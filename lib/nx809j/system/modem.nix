@@ -5,7 +5,12 @@
 #
 # Verified 2026-12-01 with a T-Mobile US SIM: registered on LTE + 5G NR,
 # IPv6 data on qmapmux0.0.
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   networking.modemmanager.enable = true;
   # ModemManager 1.24.2 aborts in its cleanup (mm_iface_modem_count_bearers:
@@ -75,11 +80,14 @@
     enable = true;
     settings.plat-prefix = "64:ff9b::/96";
   };
-  # clatd exits with an error when no IPv6 route reaches the prefix yet
-  # (the home LAN has no IPv6 default route, and mobile data comes up
-  # seconds after a ModemManager restart); the dispatcher may already have
-  # fired by then. Try again instead of staying failed.
+  # clatd exits with an error when no IPv6 route reaches the prefix yet:
+  # the home LAN has no IPv6 default route, and mobile data reconnects after
+  # a ModemManager restart and after each sleep. Without a route there is
+  # nothing to translate to, so skip the start instead of failing it (a
+  # failed unit also failed switch-to-configuration); the dispatcher starts
+  # clatd again when the mobile link comes up. Other failures retry.
   systemd.services.clatd.serviceConfig = {
+    ExecCondition = "${pkgs.runtimeShell} -c '${pkgs.iproute2}/bin/ip -6 route get ${lib.head (lib.splitString "/" config.services.clatd.settings.plat-prefix)} >/dev/null 2>&1 || exit 1'";
     Restart = "on-failure";
     RestartSec = 30;
   };
