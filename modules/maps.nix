@@ -108,8 +108,16 @@
       upstream = inputs.osmscout-server-valhalla38;
 
       pure-maps = pkgs.pure-maps.overrideAttrs (old: {
-        # Qt Wayland, so the map draws as a native Wayland client.
-        buildInputs = old.buildInputs ++ [ pkgs.libsForQt5.qtwayland ];
+        # Qt Wayland, so the map draws as a native Wayland client. The QML
+        # imports nixpkgs leaves out: without QtGraphicalEffects the window
+        # stays blank; QtMultimedia plays the voice prompts; QtQuick.Dialogs
+        # comes from qtquickcontrols.
+        buildInputs = old.buildInputs ++ [
+          pkgs.libsForQt5.qtwayland
+          pkgs.libsForQt5.qtgraphicaleffects
+          pkgs.libsForQt5.qtmultimedia
+          pkgs.libsForQt5.qtquickcontrols
+        ];
         postPatch = (old.postPatch or "") + ''
           cp routers/stadiamaps.py routers/unzen.py
           substituteInPlace routers/unzen.py \
@@ -138,6 +146,14 @@
           "PATH"
           ":"
           (lib.makeBinPath [ pkgs.mimic ])
+          # QtMultimedia plays the prompts' WAV files through GStreamer.
+          "--prefix"
+          "GST_PLUGIN_SYSTEM_PATH_1_0"
+          ":"
+          (lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" [
+            pkgs.gst_all_1.gst-plugins-base
+            pkgs.gst_all_1.gst-plugins-good
+          ])
         ];
       });
     in
