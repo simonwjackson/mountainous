@@ -26,6 +26,8 @@ Measured and read on 2026-12-01:
 5. **The policy lives in the kernel devicetree** (owner, 2026-12-01): trips on the case zone with cooling maps to the CPU clusters, the GPU and the fan. It needs no daemon and holds from early boot. Rejected: a userspace service, which can stop, and a split with the fan in userspace.
 6. **The fan follows the case temperature, with one backstop: full speed when any CPU core passes 90 °C** (owner, 2026-12-01). The case changes temperature slowly, so the fan changes speed rarely. Today's fan steps on the prime cores and the GPU (every 1.5 °C from 50 to 80 °C) go, because those cores swing by tens of degrees in seconds. The fan level for each case temperature comes from a listening test of the fan's levels.
    Listening test, 2026-12-01, phone on its dock in a room with two desktops compiling (owner's ratings): level 3 (pwm 44, ~4200 RPM) and level 7 (pwm 91, ~8600 RPM) audible only with an ear next to the phone; level 12 (pwm 149, ~14000 RPM) heard only when listening; level 16 (pwm 196, ~18400 RPM) and level 21 (pwm 255, ~24000 RPM) noticeable but fine. Noise is not the limit in that room; frequent changes of speed are. The same day, after a build stopped, the CPU-driven fan went through levels 7, 2, 5, 5, 1 in 90 seconds.
+7. **Fan curve, by case temperature: 35 °C → level 7, 39 °C → 12, 42 °C → 16, 45 °C → 21**, each with 2 °C hysteresis (owner, 2026-12-01). Rejected: a curve that stays off until 38 °C (the CPU caps would start before the fan is fast) and a two-speed curve (a large jump in sound).
+8. **Lowering the charge current is a later, separate phase**, after the CPU, GPU and fan policy is proven on the phone (owner, 2026-12-01). The candidate is Joonhoe Kim's `charge_control_limit` series (v2, 2026-11-12, lore 20261112134927.95-3-26rote@gmail.com), with a cooling device on top that steps through stock row 1 (16, 13, 10, 8, 6, 4, 3, 2, 1.5, 1.0 A) from a case temperature of 40 to 52 °C and never sets a limit below 500 mA: a limit of 0 stops charging, and this firmware does not resume by itself.
 
 ## Linux sensor bring-up
 
@@ -47,3 +49,18 @@ cooling maps. The PMH0101 alarm uses die channel `0x103`, as in stock.
 PMK8850's channel `0x3` is available over IIO; stock and the port have no
 PMK8850 alarm to link. The stock GPIO2 and GPIO3 high-impedance states are
 for the QTM and PA thermistors, which this patch stack does not expose.
+
+## Building the policy
+
+Whoever builds the next asama kernel adds this to the asama patch list (`lib/nx809j/kernel/`), as devicetree in the nx809j board file:
+
+- **Case zone (`skin-msm-thermal`, 0x144) trips and cooling maps**, from stock `/vendor/etc/thermal-engine.conf`:
+  - CPU, `[SKIN_CPU_MONITOR]`: trips at 43/45/47/49/51/53 °C (clear 42/43/45/47/49/51 °C). Each trip caps cpu0-5 and cpu6-7 at stock's speeds, in kHz: 3187200+3648000, 2496000+2668800, 2227200+2438400, 1996800+2227200, 1670400+1977600, 1440000+1632000. Map each trip to the cpufreq cooling state that equals that frequency's OPP index, minimum and maximum the same, so a trip gives one exact cap.
+  - GPU, `[SKIN_GPU_MONITOR]`: trips at 40/42/44/48 °C cap the GPU at 826, 646, 578, 382 MHz, by devfreq cooling state.
+  - Fan: active trips at 35/39/42/45 °C set pwm-fan levels 7/12/16/21, with 2 °C hysteresis.
+- **Fan backstop**: one trip at 90 °C on each CPU zone sets the fan to level 21.
+- **Remove** the fan's current cooling maps on `cpu-1-0-0-thermal` and `gpuss-0-thermal` (active trips every 1.5 °C from 50 to 80 °C).
+- Keep the existing 90 °C passive CPU trips and every critical trip.
+
+Check, before `max-jobs = 0` is lifted on asama: a sustained load on the dock (for example a kernel build) holds the case at or below about 48 °C, the fan changes speed no more than every few minutes, and the battery stays below 45 °C. Record the result here.
+
