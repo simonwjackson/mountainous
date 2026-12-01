@@ -38,6 +38,12 @@
       url = "github:linux-msm/tqftpserv/b31de6db4f31d09119293203d39636b827f16321";
       flake = false;
     };
+    # The Iris VA-API driver at the commit the port packages
+    # (fedora/rpm/iris-vaapi.spec).
+    nx809j-iris-vaapi = {
+      url = "github:CFM880/iris-vaapi/9852479288b088699ae0c0b4c848dbda58bf7391";
+      flake = false;
+    };
     edk2-pytool-library = {
       url = "file+https://files.pythonhosted.org/packages/py3/e/edk2_pytool_library/edk2_pytool_library-0.23.18-py3-none-any.whl";
       flake = false;

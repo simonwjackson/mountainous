@@ -1640,6 +1640,23 @@
         "type": "github"
       }
     },
+    "nx809j-iris-vaapi": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792742680,
+        "narHash": "sha256-Tp2pxXkMgpneTwDRwK7/k9XgVUvCo3/QuDWBFtQj8LA=",
+        "owner": "CFM880",
+        "repo": "iris-vaapi",
+        "rev": "9852479288b088699ae0c0b4c848dbda58bf7391",
+        "type": "github"
+      },
+      "original": {
+        "owner": "CFM880",
+        "repo": "iris-vaapi",
+        "rev": "9852479288b088699ae0c0b4c848dbda58bf7391",
+        "type": "github"
+      }
+    },
     "nx809j-mu-silicium": {
       "flake": false,
       "locked": {
@@ -2192,6 +2209,7 @@
         "nx809j-audioreach": "nx809j-audioreach",
         "nx809j-canoe": "nx809j-canoe",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
+        "nx809j-iris-vaapi": "nx809j-iris-vaapi",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
         "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-tqftpserv": "nx809j-tqftpserv",
