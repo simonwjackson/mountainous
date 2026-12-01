@@ -40,6 +40,9 @@
       "flakes"
     ];
     trusted-users = [ "root" ];
+    # No builds on the phone until its heat policy exists; aarch64 work goes
+    # to fuji and yari (owner, 2026-12-01; docs/decisions/asama-heat.md).
+    max-jobs = 0;
   };
   nix.gc = {
     automatic = true;
