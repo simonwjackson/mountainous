@@ -84,7 +84,13 @@ stdenvNoCC.mkDerivation {
     cp -a unpacked/etc "$out/etc"
     rm -rf "$out/lib/elogind" "$out/lib/systemd/system-sleep"
     substituteInPlace "$out"/lib/systemd/user/*.service \
+      "$out"/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial.service \
       --replace-fail /usr/bin "$out/bin"
+    # Arch keeps the Settings app at /usr/lib/denial-apps/settings; the
+    # package's own copy is bin/denial-settings.
+    substituteInPlace "$out"/share/applications/org.denialwm.Settings.desktop \
+      "$out"/share/applications/org.denialwm.Welcome.desktop \
+      --replace-fail /usr/lib/denial-apps/settings "$out/bin/denial-settings"
     runHook postInstall
   '';
   meta = {
