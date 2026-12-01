@@ -69,6 +69,9 @@ in
     pkgs.xwayland
     pkgs.firefox
     pkgs.chromium
+    # The terminal myoko's Super+N opens; Denial's shortcut starts it the same
+    # way (~/.config/denial/shortcuts.json, docs/decisions/kanata.md).
+    pkgs.ghostty
   ];
   # Chromium and Electron apps as native Wayland clients.
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
