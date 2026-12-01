@@ -25,6 +25,7 @@
     ./denial-tuning.nix
     ./device.nix
     ./audio.nix
+    ./modem.nix
   ];
 
   i18n.defaultLocale = "en_US.UTF-8";

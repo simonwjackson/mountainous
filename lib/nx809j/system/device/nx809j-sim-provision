@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Open the SIM's primary GW provisioning session before ModemManager starts.
+#
+# On this modem (nx809j-mainline firmware, 2026-12-01) a SIM inserted while
+# Linux ran was seen with its USIM application, but no provisioning session
+# opened; ModemManager stopped at "sim-missing" ("GW primary session index
+# unknown"). Opening the session once fixed it, and the modem keeps that
+# choice across boots (in its file system, served by rmtfs). This boot-time
+# check covers a new or moved SIM: once per boot, it asks for the session on
+# the first USIM of the first present card when none is open. It does nothing
+# when a session exists, and never fails the boot.
+set -uo pipefail
+dev=qrtr://0
+
+for _ in $(seq 1 30); do
+	status=$(qmicli -d "$dev" --uim-get-card-status 2>/dev/null) || { sleep 1; continue; }
+	if grep -q "Primary GW:   slot" <<<"$status"; then
+		echo "nx809j-sim-provision: primary GW session already open"
+		exit 0
+	fi
+	# First slot whose card is present, and the AID of its first USIM. The
+	# card lists its applications a moment after it reports present.
+	pick=$(awk '
+		/^Slot \[[0-9]+\]:/ { gsub(/[^0-9]/, "", $2); slot = $2; present = 0; next }
+		/Card state: .present./ { present = 1 }
+		present && /Application type:.*usim/ { want = 1; next }
+		want && /Application ID:/ { getline; gsub(/[ \t]/, ""); print slot, $0; exit }
+	' <<<"$status")
+	if [ -n "$pick" ]; then
+		read -r slot aid <<<"$pick"
+		if qmicli -d "$dev" --uim-change-provisioning-session="slot=$slot,activate=yes,session-type=primary-gw-provisioning,aid=$aid"; then
+			echo "nx809j-sim-provision: opened the primary GW session on slot $slot"
+		else
+			echo "nx809j-sim-provision: the modem refused the session on slot $slot" >&2
+		fi
+		exit 0
+	fi
+	sleep 1
+done
+echo "nx809j-sim-provision: no SIM with a USIM application after 30 s"
+exit 0
