@@ -173,4 +173,13 @@ in
     pkgs.e2fsprogs
     pkgs.rsync
   ];
+
+  # The rear camera's OIS/focus driver (dw9785, i2c 8-0024) fails s2idle:
+  # "cam_cc_cam_top_ahb_clk status stuck at 'off'", then suspend aborts
+  # with -16 (EBUSY) and resume errors. That was most of 13 failed sleeps in 50
+  # (2026-12-01). Nothing uses the cameras until libcamera or Phonewave's
+  # braun is ported, so the driver stays unloaded.
+  # TODO: load it again with the camera stack, after its clock handling in
+  # suspend is fixed.
+  boot.blacklistedKernelModules = [ "dw9785" ];
 }
