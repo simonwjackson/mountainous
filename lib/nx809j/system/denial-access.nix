@@ -20,5 +20,10 @@ in
   systemd.tmpfiles.rules = [
     "z /sys/module/panel_raydium_rm692h5/parameters/ambient 0664 root video -"
   ];
-  environment.etc."denial/ambient-display.json".source = ./denial/access/ambient-display.json;
+  # Denial refuses a profile that is not a root-owned regular file, so a
+  # copy, not the default store symlink.
+  environment.etc."denial/ambient-display.json" = {
+    source = ./denial/access/ambient-display.json;
+    mode = "0644";
+  };
 }
