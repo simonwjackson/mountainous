@@ -34,6 +34,8 @@ let
   modDirVersion = "${version}-nx809j";
   dtbName = "qcom/kaanapali-nubia-nx809j";
   fragment = "${sources.port}/configs/nx809j.config";
+  # asama's own additions, merged after the port's (./asama.config).
+  asamaFragment = ./asama.config;
 
   # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the
   # llvm binutils for the target, clang for the host tools. nixpkgs' kernel
@@ -82,7 +84,7 @@ let
       runHook preBuild
       patchShebangs scripts
       make "''${makeFlags[@]}" defconfig
-      scripts/kconfig/merge_config.sh -m -O . .config ${fragment}
+      scripts/kconfig/merge_config.sh -m -O . .config ${fragment} ${asamaFragment}
       make "''${makeFlags[@]}" olddefconfig
 
       # The check of scripts/build.sh `config`: k=n means "is not set".
@@ -94,7 +96,7 @@ let
           echo "config: wanted $k=$v, got: $got"
           fail=1
         fi
-      done < ${fragment}
+      done < <(cat ${fragment} ${asamaFragment})
       [ "$fail" = 0 ]
       grep -qx 'CONFIG_LOCALVERSION="-nx809j"' .config
       runHook postBuild
