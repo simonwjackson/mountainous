@@ -84,7 +84,9 @@
   # DNS (~.), so an RFC 7050 lookup of ipv4only.arpa never reaches the
   # carrier's DNS64. T-Mobile US answers on the well-known prefix (checked
   # 2026-12-01: ping 64:ff9b::8.8.8.8 over qmapmux0.0, and a test CLAT gave
-  # IPv4 172.59.226.123 from ifconfig.co).
+  # IPv4 172.59.226.123 from ifconfig.co). Its own DNS64 synthesizes
+  # 2607:7700:0:27::/96 (ipv4only.arpa from fd00:976a::9); both reach the
+  # NAT64.
   # TODO: discover the prefix per network if another carrier or an
   # IPv6-only Wi-Fi with a different NAT64 prefix matters.
   services.clatd = {
