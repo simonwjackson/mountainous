@@ -22,7 +22,7 @@ the commands at the end.
 | `gpt/` | `nx809j-gpt`: the LUN 0 change, its refusals, and a check on a synthetic copy of the real table |
 | `images/` | `esp.img` (FAT32, label `esp`) and `rootfs.img` (ext4, label `linux`) from `tsurugi-console` |
 | `inputs.nix` | the phone's own files, by hash (never in git) |
-| `sources.nix` | the pinned public sources |
+| `sources.nix` | the pinned public sources, all flake inputs (`nx809j-*` in `flake.nix`) except the Mu-Silicium submodules |
 | `boot.nix` | composes all of it; the flake imports it as `nx809jBoot` |
 
 ## Boot chain

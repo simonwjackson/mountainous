@@ -10,8 +10,17 @@
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
     # asama, the NX809J (lib/nx809j/sources.nix): the pins its boot chain
-    # was proven on, 2026-11-30. The port and kernel sources stay fetchers
-    # there, for a byte-identical kernel.
+    # was proven on, 2026-11-30.
+    # Reixo0/nx809j-mainline: device files, kernel config fragment, uefi/.
+    nx809j-port = {
+      url = "github:Reixo0/nx809j-mainline/6a674f02bc544e5d988c70c6d348151899d85f1b";
+      flake = false;
+    };
+    # Reixo0/linux branch nx809j: linux-next 20261022 + the port's patches/.
+    nx809j-linux = {
+      url = "github:Reixo0/linux/8ad4fba4d52e822e997eee1aad66dc51bd5ac7fe";
+      flake = false;
+    };
     nx809j-canoe = {
       url = "github:1vivy/gbl_root_canoe/ae950bb4fb296e60f12db75d872cd20c796d7f99";
       flake = false;

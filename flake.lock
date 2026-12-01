@@ -1657,6 +1657,23 @@
         "type": "github"
       }
     },
+    "nx809j-linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795971462,
+        "narHash": "sha256-I8uHcvfmaXUPHMMXg4bCc3UNkS23DZSS9xQ4ilmMuBQ=",
+        "owner": "Reixo0",
+        "repo": "linux",
+        "rev": "8ad4fba4d52e822e997eee1aad66dc51bd5ac7fe",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Reixo0",
+        "repo": "linux",
+        "rev": "8ad4fba4d52e822e997eee1aad66dc51bd5ac7fe",
+        "type": "github"
+      }
+    },
     "nx809j-mu-silicium": {
       "flake": false,
       "locked": {
@@ -1688,6 +1705,23 @@
         "owner": "Reixo0",
         "repo": "phonewave",
         "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "type": "github"
+      }
+    },
+    "nx809j-port": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796064933,
+        "narHash": "sha256-4HYZXKhcHn4K6lrb9HqVMqdGicwS3vinngcHsWHRFPY=",
+        "owner": "Reixo0",
+        "repo": "nx809j-mainline",
+        "rev": "6a674f02bc544e5d988c70c6d348151899d85f1b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Reixo0",
+        "repo": "nx809j-mainline",
+        "rev": "6a674f02bc544e5d988c70c6d348151899d85f1b",
         "type": "github"
       }
     },
@@ -2227,8 +2261,10 @@
         "nx809j-canoe": "nx809j-canoe",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-iris-vaapi": "nx809j-iris-vaapi",
+        "nx809j-linux": "nx809j-linux",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
         "nx809j-phonewave": "nx809j-phonewave",
+        "nx809j-port": "nx809j-port",
         "nx809j-tqftpserv": "nx809j-tqftpserv",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",

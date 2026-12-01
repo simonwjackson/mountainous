@@ -19,10 +19,7 @@ let
     localSystem = hostSystem;
     crossSystem = "aarch64-linux";
   };
-  sources = import ./sources.nix {
-    inherit flakeInputs;
-    inherit (hostPkgs) fetchFromGitHub;
-  };
+  sources = import ./sources.nix { inherit flakeInputs; };
   # requireFile marks its result unfree; allow exactly the phone's files.
   inputNames = map (s: s.name) (
     builtins.attrValues (import ./inputs.nix { requireFile = _: null; }).spec
