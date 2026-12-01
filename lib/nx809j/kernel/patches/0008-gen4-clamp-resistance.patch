@@ -1,0 +1,28 @@
+From db79146b5d8dd2472ba6d6bed64a0225da77eb4b Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Tue, 1 Dec 2026 12:42:12 -0700
+Subject: [PATCH 08/11] iio: adc: qcom-vadc-common: Clamp Gen4 thermistor
+ resistance
+
+Near full scale, the Gen4 resistance can exceed INT_MAX. Passing it to the signed table lookup wraps a cold or open sensor into the hot end of the curve, which can trigger a critical thermal trip. Clamp it before narrowing so the table saturates at its cold endpoint.
+
+Link: https://lore.kernel.org/r/sashiko-outbox-224862@kernel.org
+Signed-off-by: Simon W. Jackson <simon@simonwjackson.io>
+---
+ drivers/iio/adc/qcom-vadc-common.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/iio/adc/qcom-vadc-common.c b/drivers/iio/adc/qcom-vadc-common.c
+index 779c2a6..3556b8a 100644
+--- a/drivers/iio/adc/qcom-vadc-common.c
++++ b/drivers/iio/adc/qcom-vadc-common.c
+@@ -576,6 +576,9 @@ static int qcom_adc5_gen4_scale_hw_calib_therm(
+ 	resistance *= R_PU_100K;
+ 	resistance = div64_s64(resistance, RATIO_MAX_ADC5_GEN4 - adc_code);
+ 
++	/* Saturate before narrowing to the table lookup's signed input. */
++	resistance = min_t(s64, resistance, INT_MAX);
++
+ 	ret = qcom_vadc_map_voltage_temp(adcmap7_100k, ARRAY_SIZE(adcmap7_100k),
+ 					 resistance, &result);
+ 	if (ret)

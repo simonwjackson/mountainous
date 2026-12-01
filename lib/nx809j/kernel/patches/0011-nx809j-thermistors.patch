@@ -1,0 +1,126 @@
+From aa43bc68545cf06bdab748b74d4afef6d30b4969 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Tue, 1 Dec 2026 12:42:12 -0700
+Subject: [PATCH 11/11] arm64: dts: qcom: kaanapali-nubia-nx809j: Expose board
+ thermistors
+
+Describe the skin, XO and camera flash thermistors with their stock
+channel IDs and settling times. Enable ADC threshold monitoring. Leave
+stock GPIO2/GPIO3 pin states alone: they are for QTM and PA thermistors,
+not the channels described here.
+
+Use one critical trip and no cooling maps. The skin and XO trips are at
+95 C, 5 C above the stock skin's last passive trip and XO's hot trip.
+The camera flash trip uses the stock passive sentinel of 125 C, near the
+upper end of the supported reading range. These are not cooling policy.
+
+Connect the PMH0101 alarm to its IIO die channel as stock does, instead
+of reporting the temperature inferred from the alarm stage. PMK8850
+has a die channel but no temperature alarm node on this board.
+
+Signed-off-by: Simon W. Jackson <simon@simonwjackson.io>
+---
+ .../boot/dts/qcom/kaanapali-nubia-nx809j.dts  | 76 +++++++++++++++++++
+ 1 file changed, 76 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+index f1c6b6c..bcc651b 100644
+--- a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
++++ b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+@@ -1984,6 +1984,11 @@
+ 	};
+ };
+ 
++&pmh0101_temp_alarm {
++	io-channels = <&pmk8850_adc 0x103>;
++	io-channel-names = "thermal";
++};
++
+ &pmh0101_pwm {
+ 	status = "okay";
+ };
+@@ -2000,6 +2005,39 @@
+ 	};
+ };
+ 
++&pmk8850_adc {
++	status = "okay";
++
++	channel@44 {
++		reg = <0x44>;
++		label = "pmk8850_xo_therm";
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		qcom,adc-tm;
++	};
++
++	channel@103 {
++		reg = <0x103>;
++		label = "pmh0101_die_temp";
++	};
++
++	channel@144 {
++		reg = <0x144>;
++		label = "pmh0101_skin_therm";
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		qcom,adc-tm;
++	};
++
++	channel@145 {
++		reg = <0x145>;
++		label = "pmh0101_cam_flash_therm";
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		qcom,adc-tm;
++	};
++};
++
+ /*
+  * The PMIC RTC counter belongs to the secure world (writes are refused), so
+  * rtc-pm8xxx keeps a UTC offset in SDAM2 instead (hwclock -w and the
+@@ -2611,6 +2649,44 @@
+ 	};
+ };
+ 
++&{/thermal-zones} {
++	cam-flash-thermal {
++		thermal-sensors = <&pmk8850_adc 0x145>;
++
++		trips {
++			critical-trip {
++				temperature = <125000>;
++				hysteresis = <0>;
++				type = "critical";
++			};
++		};
++	};
++
++	skin-msm-thermal {
++		thermal-sensors = <&pmk8850_adc 0x144>;
++
++		trips {
++			critical-trip {
++				temperature = <95000>;
++				hysteresis = <0>;
++				type = "critical";
++			};
++		};
++	};
++
++	xo-thermal {
++		thermal-sensors = <&pmk8850_adc 0x44>;
++
++		trips {
++			critical-trip {
++				temperature = <95000>;
++				hysteresis = <0>;
++				type = "critical";
++			};
++		};
++	};
++};
++
+ &{/thermal-zones/cpu-1-0-0-thermal} {
+ 	cooling-maps {
+ 		FAN_MAPS(cpu_1_0_0)

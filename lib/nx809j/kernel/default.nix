@@ -37,6 +37,22 @@ let
   # asama's own additions, merged after the port's (./asama.config).
   asamaFragment = ./asama.config;
 
+  # On top of the port's already-patched tree. The Gen4 ADC v2 series is
+  # 0001–0007, then local fixes/bindings, PMIC and board wiring.
+  asamaPatches = [
+    ./patches/0001-gen4-channel-binding.patch
+    ./patches/0002-adc-hardware-enums.patch
+    ./patches/0003-gen4-adc.patch
+    ./patches/0004-gen4-adc-tm.patch
+    ./patches/0005-adc-virtual-channels.patch
+    ./patches/0006-gen4-master-binding.patch
+    ./patches/0007-gen4-master-adc.patch
+    ./patches/0008-gen4-clamp-resistance.patch
+    ./patches/0009-adc-sdam-interrupt-names.patch
+    ./patches/0010-pmk8850-adc.patch
+    ./patches/0011-nx809j-thermistors.patch
+  ];
+
   # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the
   # llvm binutils for the target, clang for the host tools. nixpkgs' kernel
   # builder passes CC, LD, AR, ... from the cross stdenv (GNU); the same
@@ -110,6 +126,10 @@ let
     (cross.linuxManualConfig {
       inherit version modDirVersion;
       src = sources.linux;
+      kernelPatches = map (patch: {
+        inherit patch;
+        name = builtins.baseNameOf patch;
+      }) asamaPatches;
       configfile = kernelConfig;
       extraMakeFlags = llvmMakeFlags;
       # Parse the resolved .config so NixOS sees MODULES etc.
@@ -143,6 +163,7 @@ let
           # patches/0003: compatible = "nubia,nx809j", "qcom,kaanapali"
           compat="$(fdtget "$dtb" / compatible)"
           [ "$compat" = "nubia,nx809j qcom,kaanapali" ] || { echo "dtb: compatible is '$compat'"; exit 1; }
+          source ${./check-thermal-dtb.sh}
           [ -d "$modules/lib/modules/${modDirVersion}/kernel" ] || { echo "no modules installed"; exit 1; }
           # built with clang (LLVM=1), not the cross gcc
           grep -q '^CONFIG_CC_IS_CLANG=y' ${kernelConfig} || { echo "config: not a clang build"; exit 1; }

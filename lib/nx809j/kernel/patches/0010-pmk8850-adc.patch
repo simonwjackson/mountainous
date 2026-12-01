@@ -1,0 +1,42 @@
+From 2281440fca837ee5d53e57f6ca9cbc1b2ad98b33 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Tue, 1 Dec 2026 12:42:12 -0700
+Subject: [PATCH 10/11] arm64: dts: qcom: pmk8850: Describe the PMIC5 Gen4 ADC
+
+Describe the two ADC SDAM windows, their interrupts and the PMK8850 die temperature channel. Match the NX809J stock DTBO. Keep the ADC disabled until a board confirms the SDAM allocation, which depends on firmware.
+
+Signed-off-by: Simon W. Jackson <simon@simonwjackson.io>
+---
+ arch/arm64/boot/dts/qcom/pmk8850.dtsi | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/pmk8850.dtsi b/arch/arm64/boot/dts/qcom/pmk8850.dtsi
+index a2981be..1722883 100644
+--- a/arch/arm64/boot/dts/qcom/pmk8850.dtsi
++++ b/arch/arm64/boot/dts/qcom/pmk8850.dtsi
+@@ -55,6 +55,25 @@
+ 			#interrupt-cells = <2>;
+ 		};
+ 
++		pmk8850_adc: adc@9000 {
++			compatible = "qcom,spmi-adc5-gen4";
++			reg = <0x9000>, <0x9100>;
++			interrupts = <0x0 0x90 0x1 IRQ_TYPE_EDGE_RISING>,
++				     <0x0 0x91 0x1 IRQ_TYPE_EDGE_RISING>;
++			interrupt-names = "adc-sdam0", "adc-sdam1";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			#io-channel-cells = <1>;
++			#thermal-sensor-cells = <1>;
++
++			status = "disabled";
++
++			channel@3 {
++				reg = <0x3>;
++				label = "pmk8850_die_temp";
++			};
++		};
++
+ 		pmk8850_rtc: rtc@6100 {
+ 			compatible = "qcom,pmk8350-rtc";
+ 			reg = <0x6100>,
