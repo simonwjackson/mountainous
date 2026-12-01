@@ -75,6 +75,14 @@
     enable = true;
     settings.plat-prefix = "64:ff9b::/96";
   };
+  # clatd exits with an error when no IPv6 route reaches the prefix yet
+  # (the home LAN has no IPv6 default route, and mobile data comes up
+  # seconds after a ModemManager restart); the dispatcher may already have
+  # fired by then. Try again instead of staying failed.
+  systemd.services.clatd.serviceConfig = {
+    Restart = "on-failure";
+    RestartSec = 30;
+  };
 
   # The SIM's data profile. T-Mobile US is IPv6-only (bearer ipv4v6, IPv6
   # address only); IPv4 comes from clatd above.
