@@ -23,6 +23,14 @@
     enable3G = false;
     enableCDMA = false;
   };
+  # With every GeoClue source off, automatic-timezoned (base.nix) can never
+  # get a location: GeoClue exits after 60 s idle and the daemon fails with
+  # org.freedesktop.DBus.Error.NoReply at every boot (seen 2026-12-01). The
+  # time zone is set by hand (timedatectl, or Denial Settings) instead.
+  # TODO: enable it again when the phone has a location source (GNSS from
+  # the modem: ModemManager's GPS start fails with QMI GeneralError while
+  # the engine lock is set; the port's nx809j-gnss clears it).
+  services.automatic-timezoned.enable = false;
   systemd.tmpfiles.rules = builtins.filter (line: line != "") (
     lib.splitString "\n" (builtins.readFile ./denial/privacy/nx809j-privacy.conf)
   );
