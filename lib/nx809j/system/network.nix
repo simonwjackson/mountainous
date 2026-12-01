@@ -36,6 +36,13 @@
   };
   networking.useDHCP = false;
 
+  # Wi-Fi country (owner decision, 2026-12-01): US. A user hint, which
+  # ath12k passes to the firmware only with the kernel options in
+  # ../kernel/asama.config. Abroad, change it here or with `iw reg set`.
+  boot.extraModprobeConfig = ''
+    options cfg80211 ieee80211_regdom=US
+  '';
+
   # Realtek USB Ethernet (docks, adapters): r8152 loads a firmware patch
   # from rtl_nic. audio.nix turns off the redistributable firmware (it would
   # clash with the phone's own qcom and ath12k files), so take only this
@@ -82,13 +89,11 @@
   systemd.services.tailscaled.environment.TS_DEBUG_FIREWALL_MODE = "nftables";
 
   # nftables, not iptables: the kernel has no xt match modules (pkttype), so
-  # the iptables firewall fails to load. It also has no NFT_FIB_*, which the
-  # reverse-path filter needs.
+  # the iptables firewall fails to load. NFT_FIB_* for the reverse-path
+  # filter comes from ../kernel/asama.config.
   networking.nftables.enable = true;
   networking.firewall = {
     enable = true;
-    # tailscale.nix asks for "loose"; that needs NFT_FIB, which this kernel lacks.
-    checkReversePath = lib.mkForce false;
     # mDNS queries from the LAN reach resolved's responder.
     interfaces.wlan0.allowedUDPPorts = [ 5353 ];
   };
