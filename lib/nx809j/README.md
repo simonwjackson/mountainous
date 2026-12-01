@@ -25,6 +25,19 @@ the commands at the end.
 | `sources.nix` | the pinned public sources, all flake inputs (`nx809j-*` in `flake.nix`) except the Mu-Silicium submodules |
 | `boot.nix` | composes all of it; the flake imports it as `nx809jBoot` |
 
+## asama's kernel patches
+
+`kernel/patches/`, applied after the port's tree (`kernel/default.nix`,
+`asamaPatches`), and `kernel/asama.config`, merged after the port's config.
+`kernel/check-thermal-dtb.sh` checks the built board DTB.
+
+| Patches | What |
+| --- | --- |
+| 0001–0011 | PMIC5 Gen4 ADC (v2 series) and the case, crystal and camera-flash thermistors as thermal zones |
+| 0012 | The heat policy: stock's CPU and GPU steps on the case temperature, the fan by case temperature, a 90 °C fan backstop (`docs/decisions/asama-heat.md`) |
+| 0013 | `drm/edid`: 2880x1800 at 60 Hz for the dock's YMK EM160TP-A, which lists that size only at 50/100/120 Hz |
+| `asama.config` | UHID, hidraw; Wi-Fi country (CFG80211_CERTIFICATION_ONUS, ATH_REG_DYNAMIC_USER_REG_HINTS); nftables FIB for the reverse-path filter |
+
 ## Boot chain
 
 ```
