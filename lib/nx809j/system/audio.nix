@@ -108,6 +108,14 @@ in
       };
     };
 
+    # Preserve the port's SPA-JSON roles configuration as shipped.
+    services.pipewire.wireplumber.configPackages = [
+      (pkgs.runCommand "nx809j-denial-roles" { } ''
+        install -Dm644 ${./denial/50-nx809j-roles.conf} \
+          $out/share/wireplumber/wireplumber.conf.d/50-nx809j-roles.conf
+      '')
+    ];
+
     # PipeWire with the NX809J UCM profile. As on the tabs6 console, only
     # simon's user manager runs it: root's manager on an SSH login would open
     # the card first.

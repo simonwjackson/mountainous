@@ -17,6 +17,11 @@
     ./lifeline.nix
     ./network.nix
     ./denial.nix
+    ./denial-access.nix
+    ./denial-sleep.nix
+    ./denial-controls.nix
+    ./denial-privacy.nix
+    ./denial-tuning.nix
     ./device.nix
     ./audio.nix
   ];

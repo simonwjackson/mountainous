@@ -15,6 +15,7 @@ worker's: [../README.md](../README.md).
 Sources: [Reixo0/nx809j-mainline](https://github.com/Reixo0/nx809j-mainline)
 at `6a674f02bc544e5d988c70c6d348151899d85f1b` ("the port"). Every ported file
 names its source. Files in `device/` here are byte-identical copies.
+Denial assets come from the same pin; see the table below for changes.
 
 | Path (under `lib/nx809j/`) | What |
 | --- | --- |
@@ -24,7 +25,8 @@ names its source. Files in `device/` here are byte-identical copies.
 | `system/lifeline.nix`, `system/usb-gadget.sh` | USB lifeline and SSH (from tabs6) |
 | `system/network.nix` | NetworkManager, Wi-Fi MAC from persist, resolved |
 | `system/device.nix` | rmtfs from copies, tqftpserv, Bluetooth address, modem and ADSP recovery rules, deep idle, zram, GPU |
-| `system/audio.nix` | UCM, topology, hexagonrpcd audio PD, PipeWire, firmware |
+| `system/audio.nix` | UCM, topology, hexagonrpcd audio PD, PipeWire, per-role volume, firmware |
+| `system/denial*.nix`, `system/denial/` | Denial session, sysfs access, sleep, controls, privacy, and stage-2 tuning |
 | `audio/` | The AudioReach topology (`scripts/build-topology.sh`) |
 | `firmware/` | The phone's own firmware from a local tarball |
 | `module-check.nix` | Evaluation assertions (`checks.<system>.nx809j`) |
@@ -183,32 +185,35 @@ From the port's `device/rootfs`:
 | `zram-generator.conf.d/60-nx809j.conf` | `zramSwap` (zstd, 50 %) |
 | `nx809j-mark-boot-successful.service`, `fedora/rpm/qbootctl.spec` | `nx809j-mark-boot-successful`: `qbootctl -m a` only (see "Slot a and the GPT") |
 
-Dropped because they serve Denial or Droidloom:
-
-| File | Serves |
+| Denial port file | As |
 | --- | --- |
-| `nx809j-droidloom-uplink` (+ service), `sysctl.d/71-nx809j-rt-boost.conf`, `nx809j-media-key` | Droidloom |
-| `wireplumber.conf.d/50-nx809j-bluetooth-music.conf` | Droidloom's open microphone stream |
-| `etc/denial/*`, `share/denial/dictionaries` | Denial |
-| `nx809j-privacy`, `nx809j-privacy-system` (+ services, tmpfiles, polkit 48), `wireplumber/scripts/nx809j-privacy.lua`, `50-nx809j-privacy.conf` | Denial's privacy settings |
-| `nx809j-slider` (+ user service), `nx809j-triggers` (+ service, `70-nx809j-triggers.rules`) | Denial's slider and trigger settings |
-| `nx809j-sleep` (+ service), `system-sleep/nx809j-wowlan` | Denial's sleep policy |
-| `nx809j-modem-watch` (+ user service) | Denial notifications |
-| `70-nx809j-gpu-floor.rules`, `80-nx809j-ambient-display.rules`, `70-nx809j-leds.rules`, `modules-load.d/nx809j-leds.conf` | Denial's GPU floor, always-on display and Lights page |
-| `nx809j-reboot-linux` (+ service, desktop file, polkit 49) | Denial's power menu (Canoe boot-once is the boot worker's) |
-| `wireplumber.conf.d/50-nx809j-roles.conf` | Denial's per-role volume sliders |
-| `callaudio.service.d/wait-card.conf`, `lib/dmail/modem-setup`, `nx809j-gnss` (+ service), `geoclue` files, `nx809j-cell-log` | Phonewave (calls, SMS, location) |
+| `fedora/denial-nx809j/nx809j-denial.service`, `outputs.conf` | Existing tty1/login session with mobile profile and `--start-locked`. The port's output defaults are only first-use defaults; pass existing writable output state directly to the launcher to keep rotation and refresh intact. |
+| `70-nx809j-gpu-floor.rules`, `nx809j-denial.service.d/50-gpu-floor.conf` | GPU minimum frequency permissions for `video`, Denial's 578 MHz interaction floor |
+| `80-nx809j-ambient-display.rules`, `etc/denial/ambient-display.json` | Ambient switch permissions for `video`, also set by tmpfiles for the already-loaded panel; Denial's ambient policy |
+| Wi-Fi `power_save_allowed` (kernel patch 0185) | PCI udev rule grants `video` write access at add/bind; NetworkManager's default remains power save off |
+| `nx809j-sleep` (+ service), `system-sleep/nx809j-wowlan` | Sleep policy, RTC maintenance and WoWLAN; skip Droidloom wakeup policy and namespace operations when Droidloom is absent. The post-resume hook is byte-identical. Panel `retain=0` is unchanged. |
+| `70-nx809j-adsp-wakeup.rules`, `70-nx809j-dma-heap.rules` | Byte-identical udev files for ADSP wake and bounded-access DMA heap |
+| `nx809j-slider`, `nx809j-triggers` (+ units), `70-nx809j-triggers.rules` | Byte-identical scripts/rule, with NixOS evdev Python. User slider follows Denial's graphical session; udev starts the root trigger aggregator. |
+| `70-nx809j-leds.rules`, `modules-load.d/nx809j-leds.conf` | `video` write access to LEDs/torch; load pattern trigger in stage 2. Udev helpers use store paths. |
+| `wireplumber.conf.d/50-nx809j-roles.conf` | Byte-identical role sinks (the call sink does not supply telephony) |
+| `nx809j-privacy`, `nx809j-privacy-system` (+ units, tmpfiles), `nx809j-privacy.lua`, `50-nx809j-privacy.conf` | PipeWire privacy metadata and status plus GeoClue per-app opt-outs. The user script and Lua are byte-identical. The root script bounds and validates the settings files it reads. These switches are not a sandbox. Only Denial's GeoClue agent is allowed; no port GNSS or external Wi-Fi provider. |
+| `90-nx809j-watchdog.conf`, `70-nx809j-hang.conf`, `nx809j-cpufreq-boost.conf`, `nx809j-iris-vaapi.conf` | Byte-identical stage-2 configs; watchdog/lockup diagnostics, prime-core boost and Iris decode-order controls |
 
-Left out for other reasons:
+Integration not ported:
 
-| File | Why |
+| File or feature | Why / what it needs |
 | --- | --- |
-| `nx809j-usb-uplink` (+ service) | The tabs6 lifeline replaces the port's NBD/telnet bring-up link |
-| `nx809j-good-modules.service`, `nx809j-mark-good`, `nx809j-keep-pstore`, `systemd-pstore.service.d` | Fedora boot-entry and pstore tooling |
-| `system.conf.d/90-nx809j-watchdog.conf`, `sysctl.d/70-nx809j-hang.conf`, `72-nx809j-linkdown.conf` | Hang and mobile-data policy, not asked for here |
-| `resolved.conf.d/*`, `tmpfiles.d/nx809j-cpufreq-boost.conf` | Mobile-data DNS and CPU boost policy, not asked for here |
-| `70-nx809j-adsp-wakeup.rules`, `70-nx809j-dma-heap.rules`, `modprobe.d/nx809j-iris-vaapi.conf`, `iio-sensor-proxy.service.d` | Sleep wakeups, video decode and sensors, not asked for here |
-| `wireplumber.conf.d/50-nx809j-keep-awake.conf`, `nx809j-power` | Output suspend timing and a battery-drain tool, not asked for here |
+| `restart-targets.json`, `nx809j-reboot-linux` (+ service/launcher, polkit 49) | The port writes the first 32 bytes of the **raw `misc` partition** and expects Android to be the default. The restart integration must only write ESP files; no one-shot ESP mechanism was found in the pinned Canoe sources. The existing ESP-only `nx809j-boot-default` changes the persistent default, not the next boot only. Normal reboot stays unchanged. |
+| `iio-sensor-proxy.service.d/nx809j.conf`, sensors PD / auto-rotate | Pinned nixpkgs already builds iio-sensor-proxy 3.9 with `libssc` and `-Dssc-support=enabled`. The existing private firmware tarball lacks Android `/vendor/etc/sensors/{config,sns_reg_config}` and this phone's `/mnt/vendor/persist/sensors/registry/registry` calibration. Add these as private, read-only inputs for `hexagonrpcd -f /dev/fastrpc-adsp-secure -d adsp -s -R <sensor-root>` (see port `firmware/nx809j-firmware.sh` and `fedora/phonewave-nx809j/nx809j-sensors-hexagonrpcd.service`). Then add the proxy and its 3 s stop timeout, verify SSC over QRTR and provide a Denial sensor-to-transform consumer. The timeout alone does not enable sensors. |
+| `nx809j-gnss`, `nx809j-cell-log`, `callaudio.service.d/wait-card.conf`, `/usr/lib/dmail/modem-setup`, GeoClue GNSS files | Phonewave is out of scope. It needs dmail/callaudio against QRTR/QMI (not concurrent ModemManager), the generated ACDB `voice.bin`, voice UCM/DSP routing, and QMI LOC -> NMEA via `nx809j-gnss` for GeoClue. |
+| `nx809j-droidloom-uplink` (+ service), `71-nx809j-rt-boost.conf`, `nx809j-media-key`, `50-nx809j-bluetooth-music.conf` | Droidloom is out of scope. It needs the Droidloom runtime and Android container/image, host networking and uplink policy, service/socket integration and PipeWire Bluetooth/media routing. |
+| `48-nx809j-phone-settings.rules` | The 48 polkit rule is for setting the clock, locale and hostname, not privacy; no unrelated privilege grant. |
+| `nx809j-modem-watch`, `share/denial/dictionaries` | Modem notifications and the optional Spanish dictionary are outside this device-page port. |
+| `50-vaapi.conf` | Do not select `LIBVA_DRIVER_NAME=vpu` without packaging the port's `vpu_drv_video.so`. Iris config and heap access are not a complete VA-API userspace. |
+| `nx809j-usb-uplink` (+ service) | The existing USB lifeline replaces the port's NBD/telnet bring-up link. |
+| `nx809j-good-modules.service`, `nx809j-mark-good`, `nx809j-keep-pstore`, `systemd-pstore.service.d` | Fedora boot-entry and pstore tooling. |
+| `resolved.conf.d/*`, `72-nx809j-linkdown.conf` | Mobile-data DNS and linkdown policy; not needed without Phonewave mobile data. |
+| `wireplumber.conf.d/50-nx809j-keep-awake.conf`, `nx809j-power` | Output suspend timing override and battery-drain tool are outside this port. |
 
 ## Mesa
 

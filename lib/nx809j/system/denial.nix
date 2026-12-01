@@ -12,10 +12,6 @@
 # turnip's tu_AllocateMemory on the Adreno 840 (Mesa 26.2.3, 2026-12-01);
 # the GLES path on freedreno works.
 #
-# Not yet: auto-rotation. The accelerometer sits behind the SLPI sensor hub
-# (no IIO device; needs hexagonrpcd's sensors PD and a libssc
-# iio-sensor-proxy), and Denial has no sensor-driven rotation, only output
-# transforms.
 { pkgs, inputs, ... }:
 let
   denial = pkgs.callPackage ./denial/package.nix {
@@ -50,9 +46,23 @@ in
       # the GPU have bound. After 30 s Denial starts anyway.
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
       export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
-      exec ${denial}/bin/denial-session
+      export DENIAL_SHELL_PROFILE=mobile DENIAL_GPU_FLOOR_MHZ=578
+      # Bypass launcher synchronization for existing state: changing its
+      # declarative source would reset the saved rotation and refresh rate.
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
+      if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && { [ -e "$state" ] || [ -L "$state" ]; }; then
+        if [ -L "$state" ] || [ ! -f "$state" ] || [ ! -r "$state" ] || [ ! -w "$state" ]; then
+          echo "Denial output state must be a writable regular file: $state" >&2
+          exit 1
+        fi
+        export DENIAL_OUTPUT_CONFIG="$state"
+      fi
+      exec ${denial}/bin/denial-session --start-locked
     fi
   '';
+
+  # Only a first session without user output state takes these defaults.
+  environment.etc."denial/outputs.conf".source = ./denial/outputs.conf;
 
   environment.systemPackages = [
     denial
@@ -74,8 +84,14 @@ in
     ];
     config.Denial = {
       default = [ "gtk" ];
-      "org.freedesktop.impl.portal.Settings" = [ "denial" "gtk" ];
-      "org.freedesktop.impl.portal.Access" = [ "denial" "gtk" ];
+      "org.freedesktop.impl.portal.Settings" = [
+        "denial"
+        "gtk"
+      ];
+      "org.freedesktop.impl.portal.Access" = [
+        "denial"
+        "gtk"
+      ];
       "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
       "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
     };

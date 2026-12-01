@@ -1,0 +1,1482 @@
+#!/usr/bin/python3
+"""Put the phone to sleep while its screen is off, as Android does.
+
+Sleep is s2idle: the SoC powers down, the modem can still wake it for calls
+and messages, and Wi-Fi stays associated, as on Android: the PCIe link to
+the Wi-Fi chip is held through sleep (CESTA) and the chip wakes the phone
+for frames addressed to it (wake-on-WLAN: unicast to its MAC, a magic
+packet, or the access point dropping it), so pushes arrive while it sleeps
+and nothing has to reconnect after a wakeup. The phone also wakes itself now
+and then (a maintenance wakeup) for what Doze does not hold back, such as
+the heartbeats of Android's push connection, and for Doze's own maintenance
+windows. When wake-on-WLAN cannot be armed (Wi-Fi not connected), Wi-Fi
+drops in sleep and reconnects at the next wakeup, and the maintenance
+wakeups come more often, for the pushes.
+
+It sleeps when the screen has been off for a while and nothing needs the
+phone awake:
+  - a logind "sleep" block inhibitor (systemd-inhibit, or the file
+    /run/nx809j-sleep/hold for debugging),
+  - sound playing on any output (music, a ringing alarm or call),
+  - an Android app holding a partial wakelock (Droidloom's Android has no
+    kernel to pass it to), each for at most WAKELOCK_MAX: a misbehaving app
+    cannot keep the phone up all night,
+  - a call in dmail,
+  - network traffic, which keeps downloads going,
+  - an Android alarm clock about to ring,
+  - a Wi-Fi fault (a failed wake-on-WLAN resume, a firmware that stopped
+    answering): sleeping with it hung the phone (watchdog, 2026-11-25), so
+    it stays up until Wi-Fi works again, reloading the driver if the
+    driver's own recovery does not bring it back,
+  - a charger: battery does not matter then, and Android does not doze on
+    the charger, so its alarms (push reconnects among them) would wake the
+    phone again within seconds of each sleep.
+After any wakeup it stays up for a short window before sleeping again, so
+Wi-Fi can reconnect and messages arrive: at least AWAKE_FOR, and until the
+route to the internet has held for NET_SETTLE seconds (at most AWAKE_MAX),
+since pushes held during sleep come some seconds after the link to Google
+is made again.
+
+Android's own wakeup alarms (push reconnects and the like) could wake the
+phone, and so could packets on mobile data, which stays connected in sleep
+(the carrier's, or answers to connections closed before sleep). Such a
+wake, before the maintenance wakeup is due, keeps Android offline: it gets
+a few seconds for its alarm, then the phone sleeps again unless something
+else holds it up (a call, sound, an inhibitor, network traffic).
+The network comes back at the maintenance wakeup or when the screen turns
+on, so a push service that reconnects every few seconds cannot keep the
+phone awake.
+
+Android itself is put into Doze when the phone first sleeps, instead of
+half an hour later, and let out when the screen turns on: before Doze its
+push services' reconnect alarms would wake the phone every few seconds.
+
+Android alarm clocks cannot program the phone's wakeup timer themselves:
+the next one is read from Android before each sleep and the phone wakes a
+little before it.
+
+With Wi-Fi kept, Android stays online in sleep and the phone follows its
+schedule, as Android's own kernel would: before each sleep the time of
+Android's next wakeup alarm is read (Doze has already pushed back the alarms
+it holds: what is left are push heartbeats and Doze's own maintenance
+windows) and the phone wakes for it. The maintenance wakeup is only a
+fallback then.
+
+A wakeup with Wi-Fi kept lasts as long as it would on Android, which has no
+fixed awake time: it sleeps again as soon as nobody holds a wakelock. Here
+that is when no kernel wakeup source is active (a driver handling the
+wakeup, an Android timer firing), the alarm it woke for has been delivered,
+Android holds no wakelock, and no packet has gone out on Wi-Fi or to or from
+Android for QUIET seconds (for at most NET_GRACE seconds; after that only
+real traffic counts), so a push reaches its app and the app can answer or
+take a wakelock. A server closing an idle connection then costs about a
+second. Linux programs take no wakelocks: the screen turning on, a call,
+sound, an inhibitor or a transfer hand the phone back to the usual checks,
+and a wakeup of unknown cause (the modem, an SMS perhaps) gets a few seconds
+more. A Doze maintenance window keeps the phone up too, at most
+MAINTENANCE_MAX.
+
+On mobile data, with Wi-Fi not connected, the phone does the same: Android
+stays online through sleep and keeps its push connection over mobile data
+(the modem wakes the phone for its packets), the phone follows Android's
+alarms, and its wakeups are as short. Only with neither link up does Android
+go offline in sleep, with the maintenance wakeups.
+
+Settings, as environment variables (seconds):
+  NX809J_SLEEP_AFTER      screen off this long before sleeping (15)
+  NX809J_SLEEP_WAKE_EVERY maintenance wakeup interval (300)
+  NX809J_SLEEP_WAKE_EVERY_WIFI
+                          the same while Wi-Fi is kept in sleep, when the
+                          phone also wakes for Android's alarms (1800)
+  NX809J_SLEEP_AWAKE_FOR  stay up this long after a wakeup without Wi-Fi
+                          kept (30)
+  NX809J_SLEEP_NET_BYTES  traffic per second that counts as busy (30000)
+"""
+
+import glob
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+SLEEP_AFTER = int(os.environ.get("NX809J_SLEEP_AFTER", "15"))
+WAKE_EVERY = int(os.environ.get("NX809J_SLEEP_WAKE_EVERY", "300"))
+WAKE_EVERY_WIFI = int(os.environ.get("NX809J_SLEEP_WAKE_EVERY_WIFI", "1800"))
+AWAKE_FOR = int(os.environ.get("NX809J_SLEEP_AWAKE_FOR", "30"))
+NET_BYTES = int(os.environ.get("NX809J_SLEEP_NET_BYTES", "30000"))
+# Wake this long before an Android alarm clock; closer than ALARM_NEAR, stay up
+ALARM_EARLY = 20
+ALARM_NEAR = 90
+NET_WINDOW = 10
+# After a wakeup, stay up until the route has held this long, at most AWAKE_MAX
+NET_SETTLE = 25
+AWAKE_MAX = 75
+POLL = 2
+# Seconds after a wakeup before checking that Wi-Fi came back up
+WIFI_CHECK_DELAY = 20
+# After an early wakeup (Android alarm, mobile data), sleep again after this
+# long
+ANDROID_ALARM_WINDOW = 4
+# After a wakeup with Wi-Fi kept: sleep again once the network has been
+# quiet this long and nothing else holds the phone up, but not before
+# SETTLE_MIN for the cause (SETTLE_UNKNOWN for an unknown one); after
+# SETTLE_MAX the usual checks take over. Checked every SETTLE_POLL.
+QUIET = 1.0
+NET_GRACE = 3
+SETTLE_MIN = {"Wi-Fi": 0.5, "mobile data": 0.5, "Android alarm": 1.0,
+              "battery report": 0.5, "sensors": 0.5}
+SETTLE_UNKNOWN = 3.0
+SETTLE_MAX = 30
+SETTLE_POLL = 0.2
+# An Android alarm counts as delivered after this long, whatever dumpsys says
+ALARM_DELIVERY_MAX = 5
+# An Android alarm closer than this keeps the phone up instead; one overdue by
+# more than ANDROID_OVERDUE is ignored (Android may never deliver it)
+ANDROID_MIN_SLEEP = 10
+ANDROID_OVERDUE = 30
+# A Doze maintenance window keeps the phone up for at most this long
+MAINTENANCE_MAX = 300
+# The Wi-Fi chip's wakeups: its wakeup source goes away with wake-on-WLAN,
+# disarmed at every wakeup, so they are known by its interrupt
+WIFI_WAKEUP = "irq:wifi"
+# An Android wakelock keeps the phone up for at most this long; while Android
+# is offline after an alarm, for at most WAKELOCK_OFFLINE
+WAKELOCK_MAX = 600
+WAKELOCK_OFFLINE = 30
+# Mobile data may wake the phone (the modem needs the IPA data path to reach
+# Linux: it crashed once waiting on it); after this many early mobile-data
+# wakeups within MOBILE_WAKES_WINDOW seconds it may not, until they age out
+MOBILE_WAKES_MAX = 3
+MOBILE_WAKES_WINDOW = 3600
+# Net-detect while Wi-Fi is on but not connected: the firmware scans for
+# the saved networks every WATCH_FAST s for WATCH_FAST_SCANS scans, then
+# every WATCH_SLOW s, and wakes the phone when one is in range (Android's
+# PNO scans)
+WATCH_FAST = 30
+WATCH_FAST_SCANS = 10
+WATCH_SLOW = 180
+WATCH_SSIDS_MAX = 16
+# ath12k takes at most this many channels for net-detect and drops the whole
+# request beyond it (the phone has about 100); 6 GHz networks are looked for
+# on the preferred scanning channels only, as phones do
+WATCH_CHANNELS_MAX = 60
+PSC_6GHZ = range(5975, 7116, 80)
+# Stay awake this long for a saved network the firmware found to connect
+WIFI_JOIN_MAX = 20
+# Channels each saved network was last joined on, so that after a net-detect
+# wakeup the phone scans only those (the full scan takes about 9 s), at most
+# CHANNELS_PER_SSID per network
+CHANNELS_FILE = "/var/lib/nx809j-sleep/wifi-channels.json"
+CHANNELS_PER_SSID = 4
+# Stay awake while NetworkManager connects Wi-Fi (sleeping in the middle of it
+# crashed the firmware once), for at most this long per attempt
+WIFI_CONNECTING_MAX = 45
+HOLD = "/run/nx809j-sleep/hold"
+IPA_WAKEUP = "/sys/devices/platform/soc@0/3f40000.ipa/power/wakeup"
+ALARM_WAKEUP = "/sys/bus/platform/devices/alarmtimer.*/power/wakeup"
+DROIDLOOM_SOCKET = "/run/droidloom/control.sock"
+ANDROID_LINKS_HELD = "/run/nx809j-droidloom-links/held"
+# Android's address on its Wi-Fi and mobile data links, by host link prefix
+ANDROID_ADDRESSES = {"dlh": "10.177.0.2", "dlm": "10.177.0.6"}
+RTC = "/sys/class/rtc/rtc0/wakealarm"
+
+
+def log(*args):
+    print(*args, file=sys.stderr, flush=True)
+
+
+def run(args, timeout=5):
+    try:
+        return subprocess.run(args, capture_output=True, text=True,
+                              timeout=timeout).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def screen_on():
+    for path in glob.glob("/sys/class/drm/card*-DSI-*/dpms"):
+        try:
+            if open(path).read().strip() == "On":
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def sleep_blocked():
+    out = run(["busctl", "get-property", "org.freedesktop.login1",
+               "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+               "BlockInhibited"])
+    return "sleep" in out.split('"', 1)[-1].split(":")
+
+
+def session_users():
+    for path in glob.glob("/run/user/*/pulse/native"):
+        yield path.split("/")[3]
+
+
+def sound_playing():
+    for uid in session_users():
+        out = run(["setpriv", f"--reuid={uid}", f"--regid={uid}",
+                   "--clear-groups", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+                   "pactl", "list", "sinks", "short"])
+        if any(line.split("\t")[-1] == "RUNNING" for line in out.splitlines()):
+            return True
+    return False
+
+
+def on_charger():
+    """Whether a charger feeds the phone (USB or wireless).
+
+    The UCSI supply is left out: it is online too while the phone powers
+    an accessory."""
+    for psy in glob.glob("/sys/class/power_supply/*"):
+        if os.path.basename(psy).startswith("ucsi-"):
+            continue
+        try:
+            if (open(f"{psy}/type").read().strip() in ("USB", "Mains", "Wireless")
+                    and open(f"{psy}/online").read().strip() == "1"):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def in_call():
+    out = run(["busctl", "get-property", "org.dmail", "/org/dmail",
+               "org.dmail.Voice1", "Calls"])
+    m = re.match(r"a\(\w+\) (\d+)", out)
+    return bool(m and int(m.group(1)))
+
+
+def net_bytes():
+    total = 0
+    for dev in glob.glob("/sys/class/net/*"):
+        name = os.path.basename(dev)
+        if name == "wlan0" or name.startswith(("rmnet_data", "usb", "eth")):
+            for stat in ("rx_bytes", "tx_bytes"):
+                try:
+                    total += int(open(f"{dev}/statistics/{stat}").read())
+                except (OSError, ValueError):
+                    pass
+    return total
+
+
+# Traffic that shows an app at work, counted by nftables: Android's internet
+# traffic (routed through its links, either way) and the phone's own unicast
+# on Wi-Fi and mobile data. Left out: Linux talking to Android itself (adb,
+# Droidloom's services: its adb link alone sends a keepalive every second),
+# multicast announcements after each resume, ARP, and received Wi-Fi frames
+# (other devices' broadcasts never stop).
+COUNT_TABLE = "nx809j_sleep"
+COUNT_RULES = f"""destroy table inet {COUNT_TABLE}
+table inet {COUNT_TABLE} {{
+	counter android {{}}
+	counter wlan0 {{}}
+	counter mobile {{}}
+	chain forward {{
+		type filter hook forward priority filter; policy accept;
+		iifname "dl*" counter name "android"
+		oifname "dl*" counter name "android"
+	}}
+	chain output {{
+		type filter hook output priority filter; policy accept;
+		oifname "wlan0" ip daddr != 224.0.0.0/4 counter name "wlan0"
+		oifname "wlan0" ip6 daddr != ff00::/8 counter name "wlan0"
+		oifname "rmnet_data*" ip daddr != 224.0.0.0/4 counter name "mobile"
+		oifname "rmnet_data*" ip6 daddr != ff00::/8 counter name "mobile"
+	}}
+}}
+"""
+_counting = None
+
+
+def link_packets():
+    """Packets that show an app at work (see COUNT_RULES), by kind: where
+    the answer to a wake packet, or an app's work, shows."""
+    global _counting
+    if _counting is None:
+        r = subprocess.run(["nft", "-f", "-"], input=COUNT_RULES,
+                           capture_output=True, text=True)
+        _counting = r.returncode == 0
+        if not _counting:
+            log(f"cannot count traffic with nftables: {r.stderr.strip()}")
+    if not _counting:
+        return {}
+    try:
+        data = json.loads(run(["nft", "-j", "list", "counters", "table", "inet",
+                               COUNT_TABLE]) or "{}")
+    except ValueError:
+        return {}
+    return {c["counter"]["name"]: c["counter"]["packets"]
+            for c in data.get("nftables", []) if "counter" in c}
+
+
+def wakeup_active():
+    """A kernel wakeup source active now (a driver handling a wakeup, a timer
+    of Android's firing), or None."""
+    for path in glob.glob("/sys/class/wakeup/wakeup*"):
+        try:
+            with open(os.path.join(path, "active_time")) as f:
+                if int(f.read()) <= 0:
+                    continue
+            with open(os.path.join(path, "name")) as f:
+                return f.read().strip()
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def android(*args, timeout=10):
+    """Runs a command in Droidloom's Android, or returns None without it."""
+    if not os.path.exists(DROIDLOOM_SOCKET):
+        return None
+    pid = run(["pgrep", "-x", "logd"]).split()
+    if not pid:
+        return None
+    return run(["nsenter", "-t", pid[0], "-a", "/system/bin/env",
+                "PATH=/system/bin:/system/xbin", *args], timeout=timeout)
+
+
+def android_doze(on):
+    """Puts Android into deep Doze at once, or lets it out."""
+    out = android("dumpsys", "deviceidle", *(("force-idle", "deep") if on
+                                               else ("unforce",)))
+    if out is not None:
+        log(("Android dozes: " if on else "Android awake: ") + out.strip())
+    return out is not None
+
+
+def duration(text):
+    """Seconds in Android's duration format, such as -1m2s345ms."""
+    total = 0.0
+    for n, unit in re.findall(r"(\d+)(ms|d|h|m|s)", text):
+        total += int(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1,
+                           "ms": 0.001}[unit]
+    return total
+
+
+def android_wakelock(limit):
+    """A partial wakelock an Android app holds, held for less than `limit`
+    seconds, or None. Doze disables those of apps it holds back."""
+    out = android("dumpsys", "power")
+    if not out or "Wake Locks:" not in out:
+        return None
+    for line in out.split("Wake Locks:", 1)[1].splitlines()[1:]:
+        if not line.startswith("  "):
+            break
+        m = re.match(r"\s+PARTIAL_WAKE_LOCK\s+'(.*)'(.*)", line)
+        if not m or "DISABLED" in m.group(2):
+            continue
+        acq = re.search(r"ACQ=(\S+)", m.group(2))
+        if acq and duration(acq.group(1)) >= limit:
+            continue
+        uid = re.search(r"uid=(\d+)", m.group(2))
+        return m.group(1) + (f" (uid {uid.group(1)})" if uid else "")
+    return None
+
+
+def android_alarms():
+    """Android's next alarm clock and next wakeup alarm, as seconds since the
+    epoch (or None), and the wakeup alarm's tag."""
+    out = android("dumpsys", "alarm")
+    if out is None:
+        return None, None, None
+    clock = None
+    info = out.split("Next alarm clock information:", 1)
+    if len(info) == 2:
+        times = [int(t) / 1000 for t in re.findall(
+            r"time:(\d+)", info[1].split("pending alarms", 1)[0])]
+        clock = min(times) if times else None
+    # Android's elapsed time is the kernel's boot time: the same clock
+    now = re.search(r"nowELAPSED=(\d+)", out)
+    nxt = re.search(r"Next wakeup alarm: \S+ = (\d+)", out)
+    if not now or not nxt:
+        return clock, None, None
+    wake = time.time() + (int(nxt.group(1)) - int(now.group(1))) / 1000
+    # Its tag: of the wakeup alarms whose window holds that time (Android
+    # may deliver a windowed alarm at any point of it, often at the end), the
+    # one with the narrowest window: a daily alarm with an 18 h window holds
+    # nearly every time and named every wakeup
+    due, tag, best = int(nxt.group(1)), "?", None
+    for m in re.finditer(r"_WAKEUP #\d+: Alarm\{\S+ type \d+ origWhen \d+ "
+                         r"whenElapsed (\d+) ([^}]*)\}\s+tag=(\S+)\s+.*?window=(\S+)", out):
+        start, window = int(m.group(1)), duration(m.group(4)) * 1000
+        if start <= due <= start + window + 1 and (best is None or window < best):
+            best = window
+            tag = m.group(3).replace("*walarm*:", "") + " (" + m.group(2) + ")"
+    return clock, wake, tag
+
+
+def android_maintenance():
+    """True while Android runs a Doze maintenance window (deep or light)."""
+    for kind in ("deep", "light"):
+        if (android("cmd", "deviceidle", "get", kind) or "").strip() == "IDLE_MAINTENANCE":
+            return True
+    return False
+
+
+def wakeup_sources():
+    """Event counts of the kernel's wakeup sources, by name."""
+    counts = {}
+    for src in glob.glob("/sys/class/wakeup/wakeup*"):
+        try:
+            name = open(f"{src}/name").read().strip()
+            n = int(open(f"{src}/event_count").read())
+        except (OSError, ValueError):
+            continue
+        counts[name] = counts.get(name, 0) + n
+    return counts
+
+
+WAKE_IRQS = {"131072": "modem", "196608": "adsp", "851968": "soccp"}
+
+
+def wake_irq_counts():
+    """Wake interrupts from the Wi-Fi chip, and message interrupts from the
+    modem, ADSP and SOCCP (the charger) (GLINK), by sender."""
+    counts = {}
+    try:
+        for line in open("/proc/interrupts"):
+            f = line.split()
+            if not f or f[-1] not in ("glink-smem", "wlan_wake"):
+                continue
+            name = "wifi" if f[-1] == "wlan_wake" else WAKE_IRQS.get(f[-3])
+            if name:
+                counts[name] = sum(int(x) for x in f[1:-4] if x.isdigit())
+    except OSError:
+        pass
+    return counts
+
+
+def wakeup_events():
+    counts = wakeup_sources()
+    counts.update({f"irq:{k}": v for k, v in wake_irq_counts().items()})
+    return counts
+
+
+def new_events(before):
+    """Wakeup sources that fired since `before`; ours and polls left out."""
+    after = wakeup_events()
+    return sorted(name for name, n in after.items()
+                  if n > before.get(name, 0)
+                  and not name.startswith(("eventpoll", "[timerfd]", "NETLINK")))
+
+
+def uplink():
+    """The route to the internet, or "" without one."""
+    out = run(["ip", "-o", "route", "get", "1.1.1.1"])
+    m = re.search(r" dev (\S+)", out)
+    return m.group(1) if m else ""
+
+
+def boottime():
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def suspend_count():
+    """Suspends that happened or failed. Timekeeping only stops in sleep
+    when the CPUs reach a deep idle state, so a sleep does not always show
+    in the clocks."""
+    total = 0
+    for stat in ("success", "fail"):
+        try:
+            total += int(open(f"/sys/power/suspend_stats/{stat}").read())
+        except (OSError, ValueError):
+            pass
+    return total
+
+
+def wakeup_irq():
+    """The interrupt that ended the last sleep, by name if known."""
+    try:
+        irq = open("/sys/power/pm_wakeup_irq").read().strip()
+    except OSError:
+        return "none recorded"
+    try:
+        for line in open("/proc/interrupts"):
+            f = line.split()
+            if f and f[0] == irq + ":":
+                return f"{irq} ({f[-1]})"
+    except OSError:
+        pass
+    return irq
+
+
+def why_awake(now, screen_off_since, awake_since, awake_for, net_rate,
+              uplink_since, android_alarm_until, maintenance_since=None):
+    # Read the kernel's messages on every pass, so no Wi-Fi fault is missed
+    fault = wifi_fault()
+    if screen_on():
+        return "screen on"
+    if now - screen_off_since < SLEEP_AFTER:
+        return "screen just went off"
+    offline = android_alarm_until is not None
+    if offline:
+        # Woken early: Android stays offline, the phone sleeps again soon
+        if now < android_alarm_until:
+            return "early wakeup"
+    elif now - awake_since < awake_for:
+        return "just woke"
+    # Pushes held during sleep arrive once the link to Google is up again;
+    # it is made anew whenever the route changes. Like Android, stay up until
+    # it is, NET_SETTLE at most (also without a push service).
+    elif now - awake_since < AWAKE_MAX and (
+            uplink_since is None or now - uplink_since < NET_SETTLE) \
+            and not android_push_up():
+        return "network coming back"
+    if os.path.exists(HOLD):
+        return "held by " + HOLD
+    if fault:
+        return fault
+    if on_charger():
+        return "on the charger"
+    if wifi_connecting():
+        return "Wi-Fi connecting"
+    if not offline and net_rate > NET_BYTES:
+        return f"network busy ({net_rate // 1000} kB/s)"
+    if sleep_blocked():
+        return "sleep inhibitor"
+    if in_call():
+        return "call"
+    if sound_playing():
+        return "sound playing"
+    lock = android_wakelock(WAKELOCK_OFFLINE if offline else WAKELOCK_MAX)
+    if lock:
+        return f"Android wakelock {lock}"
+    if (not offline and (maintenance_since is None
+                         or now - maintenance_since < MAINTENANCE_MAX)
+            and android_maintenance()):
+        return "Android maintenance window"
+    return None
+
+
+_connecting_since = None
+
+
+def nm_wifi_state():
+    """NetworkManager's state for wlan0, such as "connected" or
+    "connecting (getting IP configuration)"."""
+    for line in run(["nmcli", "-t", "-f", "DEVICE,STATE", "device"]).splitlines():
+        if line.startswith("wlan0:"):
+            return line.split(":", 1)[1]
+    return ""
+
+
+def wifi_connecting():
+    """NetworkManager is connecting Wi-Fi (associating, DHCP): stay up until
+    it is done, WIFI_CONNECTING_MAX at most per attempt."""
+    global _connecting_since
+    if not nm_wifi_state().startswith("connecting"):
+        _connecting_since = None
+        return False
+    now = time.monotonic()
+    if _connecting_since is None:
+        _connecting_since = now
+    return now - _connecting_since < WIFI_CONNECTING_MAX
+
+
+# Kernel messages of a broken Wi-Fi: a wake-on-WLAN resume that failed (the
+# PCIe link did not come back), a firmware that does not answer
+WIFI_FAULT = re.compile(
+    r"ath12k.*(failed to wakeup from wow|firmware does not answer"
+    r"|wmi command \d+ timeout)|qcom-pcie.*failed to resume"
+    r"|Hardware became unavailable upon resume")
+# After a Wi-Fi fault: Wi-Fi counts as working again once no fault message
+# came for WIFI_FAULT_QUIET and it is connected or can scan (checked every
+# WIFI_HEALTH_EVERY); the driver is reloaded when the driver's own recovery
+# has not done it after WIFI_RELOAD_AFTER, and again every WIFI_RELOAD_EVERY
+WIFI_FAULT_QUIET = 10
+WIFI_HEALTH_EVERY = 5
+WIFI_RELOAD_AFTER = 60
+WIFI_RELOAD_EVERY = 300
+WIFI_MODULES = ["ath12k_wifi7", "ath12k"]
+
+_kmsg = None
+_wifi_fault = None      # monotonic time of the first fault message
+_wifi_fault_last = None
+_wifi_health_at = 0
+_wifi_reload_at = None
+
+
+def kernel_messages():
+    """Kernel messages logged since the last call (none on the first)."""
+    global _kmsg
+    if _kmsg is None:
+        try:
+            _kmsg = os.open("/dev/kmsg", os.O_RDONLY | os.O_NONBLOCK)
+            os.lseek(_kmsg, 0, os.SEEK_END)
+        except OSError as err:
+            log(f"cannot read kernel messages: {err}")
+            _kmsg = -1
+        return []
+    if _kmsg < 0:
+        return []
+    out = []
+    while True:
+        try:
+            record = os.read(_kmsg, 8192)
+        except BlockingIOError:
+            break
+        except BrokenPipeError:
+            continue    # overwritten records: carry on with the next one
+        except OSError:
+            break
+        if not record:
+            break
+        out.append(record.decode(errors="replace").split(";", 1)[-1].split("\n", 1)[0])
+    return out
+
+
+def wifi_healthy():
+    """Wi-Fi works: connected, switched off, or able to start a scan."""
+    if run(["nmcli", "-t", "radio", "wifi"]).strip() != "enabled":
+        return True
+    if run(["iw", "dev", "wlan0", "link"]).startswith("Connected"):
+        return True
+    return subprocess.run(["iw", "dev", "wlan0", "scan", "trigger"],
+                          capture_output=True).returncode == 0
+
+
+def wifi_reload():
+    """Reload the Wi-Fi driver, which powers the chip off and on."""
+    log("Wi-Fi still broken: reloading the driver")
+    for args in (["modprobe", "-r", *WIFI_MODULES], ["modprobe", WIFI_MODULES[0]]):
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            log(f"{' '.join(args)} did not finish")
+            return
+        if r.returncode:
+            log(f"{' '.join(args)} failed: {r.stderr.strip()}")
+            return
+
+
+def wifi_fault():
+    """Why Wi-Fi keeps the phone up after a fault, or None."""
+    global _wifi_fault, _wifi_fault_last, _wifi_health_at, _wifi_reload_at
+    now = time.monotonic()
+    for msg in kernel_messages():
+        if WIFI_FAULT.search(msg):
+            if _wifi_fault is None:
+                log(f"Wi-Fi fault, staying awake until it works: {msg.strip()}")
+                _wifi_fault = now
+                _wifi_reload_at = now + WIFI_RELOAD_AFTER
+            _wifi_fault_last = now
+    if _wifi_fault is None:
+        return None
+    if now - _wifi_fault_last >= WIFI_FAULT_QUIET and now >= _wifi_health_at:
+        _wifi_health_at = now + WIFI_HEALTH_EVERY
+        if wifi_healthy():
+            log(f"Wi-Fi works again after {now - _wifi_fault:.0f} s")
+            _wifi_fault = None
+            return None
+    if now >= _wifi_reload_at:
+        _wifi_reload_at = now + WIFI_RELOAD_EVERY
+        wifi_reload()
+    return "Wi-Fi fault"
+
+
+def linux_busy():
+    """What Linux needs the phone up for (it takes no wakelocks), or None."""
+    if os.path.exists(HOLD):
+        return "held by " + HOLD
+    fault = wifi_fault()
+    if fault:
+        return fault
+    if on_charger():
+        return "on the charger"
+    if wifi_connecting():
+        return "Wi-Fi connecting"
+    if sleep_blocked():
+        return "sleep inhibitor"
+    if in_call():
+        return "call"
+    if sound_playing():
+        return "sound playing"
+    return None
+
+
+def settle(minimum, android_due):
+    """Stay up after a wakeup with Wi-Fi kept only as long as Android would.
+    `android_due` is the wall time of the Android alarm it woke for, or None.
+    Returns why it is still awake (None when it may sleep): at SETTLE_MAX,
+    or at once when the screen turns on or Linux needs the phone; the
+    seconds it waited; and what held it, as a log text."""
+    start = time.monotonic()
+    first = link_packets()
+    last, quiet_since = sum(first.values()), start
+    rate = [(start, net_bytes())]
+    held = {}
+
+    def report():
+        moved = {k: v - first.get(k, 0) for k, v in link_packets().items()}
+        parts = [f"{k} {v:.1f} s" for k, v in held.items() if v >= 0.1]
+        if "network" in held:
+            parts.append("packets " + " ".join(f"{k} {v}" for k, v in moved.items() if v))
+        return ", ".join(parts)
+
+    prev = start
+    while True:
+        now = time.monotonic()
+        if screen_on():
+            return "screen on", now - start, report()
+        n = sum(link_packets().values())
+        if n != last:
+            last, quiet_since = n, now
+        rate = [r for r in rate if now - r[0] <= 2] + [(now, net_bytes())]
+        span = rate[-1][0] - rate[0][0]
+        busy = span >= 1 and (rate[-1][1] - rate[0][1]) / span > NET_BYTES
+        why = None
+        if now - start < minimum:
+            why = "just woke"
+        elif busy or (now - quiet_since < QUIET and now - start < NET_GRACE):
+            why = "network"
+        else:
+            source = wakeup_active()
+            if source:
+                why = f"wakeup source {source}"
+            elif android_due is not None and now - start < ALARM_DELIVERY_MAX:
+                # Delivered once Android's next wakeup alarm is a later one
+                _, wake, _ = android_alarms()
+                if wake is not None and wake <= android_due + 1:
+                    why = "Android alarm delivery"
+            if why is None:
+                lock = android_wakelock(WAKELOCK_MAX)
+                if lock:
+                    why = f"Android wakelock {lock}"
+            if why is None:
+                busy_linux = linux_busy()
+                if busy_linux:
+                    return busy_linux, now - start, report()
+        if why is not None:
+            held[why] = held.get(why, 0) + now - prev
+        prev = now
+        if why is None or now - start >= SETTLE_MAX:
+            return why, now - start, report()
+        time.sleep(SETTLE_POLL)
+
+
+def android_link_has_uplink(name):
+    """Whether nx809j-droidloom-uplink last saw an uplink for this Android
+    link (yes when it has not looked at it)."""
+    try:
+        with open(os.path.join(os.path.dirname(ANDROID_LINKS_HELD), name)) as f:
+            return bool(f.read().partition("|")[2])
+    except OSError:
+        return True
+
+
+def android_net(up, cable=True, ipa=False):
+    """Plug Droidloom's virtual cable in or out.
+
+    Unplugged with `ipa` False, mobile data does not wake the phone either.
+    It does by default: the modem crashed in sleep once when a bearer switch
+    did not complete, with the IPA data path unable to wake Linux, and
+    Android keeps it able to. suspend() turns it off only after mobile data
+    woke the phone early several times. When Wi-Fi drops in sleep, every wakeup
+    re-creates the Wi-Fi link, host traffic goes out over mobile data
+    meanwhile, and the answers came in during the next sleep and woke the
+    phone again. Calls and SMS reach it through the modem's control
+    channel, not through the IPA.
+
+    Android's wakeup alarms do not wake it either (kernel alarmtimer patch:
+    with its wakeup disabled, alarm timers do not arm the RTC). Unplugged,
+    its push service retried every 5 s, an alarm Doze does not hold back;
+    they fire at the next wakeup. Alarm clocks still ring: suspend() sets
+    the RTC for them itself."""
+    # Without Droidloom these are Linux wakeup sources, not Android policy.
+    if not os.path.exists(DROIDLOOM_SOCKET):
+        return
+    if cable:
+        # nx809j-droidloom-uplink plugs out a link whose uplink is gone and
+        # leaves the links to this while held
+        try:
+            if up:
+                os.unlink(ANDROID_LINKS_HELD)
+            else:
+                os.makedirs(os.path.dirname(ANDROID_LINKS_HELD), exist_ok=True)
+                open(ANDROID_LINKS_HELD, "w").close()
+        except OSError:
+            pass
+    for link in glob.glob("/sys/class/net/dl[hm]*") if cable else ():
+        name = os.path.basename(link)
+        if up and not android_link_has_uplink(name):
+            continue
+        run(["ip", "link", "set", name, "up" if up else "down"])
+    for path in (IPA_WAKEUP, *glob.glob(ALARM_WAKEUP)):
+        on = up or (ipa and path == IPA_WAKEUP)
+        try:
+            with open(path, "w") as f:
+                f.write("enabled" if on else "disabled")
+        except OSError as err:
+            log(f"cannot change wakeup {path}: {err}")
+
+
+def wake_patterns(mac, addrs):
+    """Frames that wake the phone, as iw patterns: sent to the phone itself
+    and carrying TCP, UDP, an ARP request or IPv6 neighbour solicitation for
+    its address, or a key. Pings and other LAN chatter do not; "-" matches
+    any byte. The address is in the pattern because access points also send
+    multicasts (mDNS, other devices' solicitations) to each station's own
+    MAC."""
+    def frame(*fields):
+        out = mac.split(":") + ["-"] * 6
+        for offset, data in fields:
+            out += ["-"] * (offset - len(out)) + data.split(":")
+        return ":".join(out)
+
+    patterns = []
+    for addr in addrs:
+        dst = addr.packed.hex(":")
+        if addr.version == 4:
+            patterns += [frame((12, "08:00"), (23, "06"), (30, dst)),
+                         frame((12, "08:00"), (23, "11"), (30, dst)),
+                         frame((12, "08:06"), (20, "00:01"), (38, dst))]
+        else:
+            patterns += [frame((12, "86:dd"), (20, "06"), (38, dst)),
+                         frame((12, "86:dd"), (20, "11"), (38, dst)),
+                         frame((12, "86:dd"), (20, "3a"), (54, "87"), (62, dst))]
+    # The chip takes 22 patterns in all, the key included: seven addresses
+    return patterns[:21] + [frame((12, "88:8e"))]
+
+
+def wifi_addresses():
+    """The phone's own addresses on Wi-Fi, IPv4 first."""
+    addrs = []
+    for line in run(["ip", "-o", "addr", "show", "dev", "wlan0"]).splitlines():
+        m = re.search(r" inet6? ([^/ ]+)", line)
+        if m:
+            addrs.append(ipaddress.ip_address(m.group(1)))
+    return sorted(addrs, key=lambda a: (a.version, a.is_link_local))
+
+
+def wifi_wakeup_phy():
+    """Let the Wi-Fi chip and its PCIe root port wake the phone, and return
+    the phy name (None if that fails). The PCIe controller only holds the
+    link through sleep for an endpoint armed to wake the phone."""
+    try:
+        phy = os.path.basename(os.path.realpath("/sys/class/net/wlan0/phy80211"))
+        dev = os.path.realpath("/sys/class/net/wlan0/device")
+        for d in (dev, os.path.dirname(dev)):
+            with open(os.path.join(d, "power/wakeup"), "w") as f:
+                f.write("enabled")
+    except OSError as err:
+        log(f"cannot arm wake-on-WLAN: {err}")
+        return None
+    return phy
+
+
+def wifi_arm(phy, *triggers):
+    """Set the wake-on-WLAN triggers. NetworkManager keeps a device up across
+    suspend only when it has wake-on-WLAN set; nx809j-wowlan (systemd-sleep
+    hook) disarms it after the wakeup, before NetworkManager hears of it, or
+    NetworkManager would take the link down and reconnect. True when armed."""
+    armed = subprocess.run(["iw", "phy", phy, "wowlan", "enable", *triggers],
+                           capture_output=True, text=True)
+    if armed.returncode != 0:
+        log(f"cannot arm wake-on-WLAN: {armed.stderr.strip()}")
+    return armed.returncode == 0
+
+
+def wifi_keep_armed():
+    """Arm wake-on-WLAN so Wi-Fi stays associated through the sleep. True
+    when armed."""
+    if not run(["iw", "dev", "wlan0", "link"]).startswith("Connected"):
+        return False
+    phy = wifi_wakeup_phy()
+    if phy is None:
+        return False
+    try:
+        mac = open("/sys/class/net/wlan0/address").read().strip()
+    except OSError as err:
+        log(f"cannot arm wake-on-WLAN: {err}")
+        return False
+    return wifi_arm(phy, "disconnect", "magic-packet", "patterns",
+                    *wake_patterns(mac, wifi_addresses()))
+
+
+def saved_ssids():
+    """SSIDs of the saved Wi-Fi networks NetworkManager joins by itself,
+    most recently used first."""
+    return [ssid for ssid, _ in saved_networks()][:WATCH_SSIDS_MAX]
+
+
+def saved_networks():
+    """(SSID, connection UUID) of the saved Wi-Fi networks NetworkManager
+    joins by itself, most recently used first, one per SSID."""
+    rows = run(["nmcli", "-t", "-f", "TYPE,AUTOCONNECT,TIMESTAMP,UUID",
+                "connection", "show"]).splitlines()
+    nets = []
+    for row in rows:
+        kind, auto, stamp, uuid = (row.split(":") + ["", "", "", ""])[:4]
+        if kind != "802-11-wireless" or auto != "yes":
+            continue
+        ssid = run(["nmcli", "-g", "802-11-wireless.ssid,802-11-wireless.mode",
+                    "connection", "show", uuid]).splitlines()
+        if len(ssid) >= 2 and ssid[0] and ssid[1] in ("", "infrastructure"):
+            nets.append((int(stamp) if stamp.isdigit() else 0, ssid[0], uuid))
+    out, seen = [], set()
+    for _, ssid, uuid in sorted(nets, reverse=True):
+        if ssid not in seen:
+            seen.add(ssid)
+            out.append((ssid, uuid))
+    return out
+
+
+def wifi_watch_armed():
+    """Wi-Fi is on but not connected: let the firmware look for the saved
+    networks through the sleep (net-detect), as Android's PNO scans do. The
+    chip stays up, so the screen comes on without a firmware boot, and the
+    phone joins a saved network as soon as it is in range. True when armed."""
+    if run(["nmcli", "-t", "radio", "wifi"]).strip() != "enabled":
+        return False
+    try:
+        with open("/sys/class/net/wlan0/flags") as f:
+            if not int(f.read(), 16) & 1:
+                return False
+    except (OSError, ValueError):
+        return False
+    ssids = saved_ssids()
+    if not ssids:
+        return False
+    phy = wifi_wakeup_phy()
+    if phy is None:
+        return False
+    wifi_scan_abort()
+    matches = []
+    for ssid in ssids:
+        matches += ["ssid", ssid]
+    # "disconnect" does nothing while not connected, but NetworkManager only
+    # keeps a device up across suspend for the triggers it knows, and
+    # net-detect is not one of them
+    freqs = watch_channels(phy)
+    return wifi_arm(phy, "disconnect", "net-detect", "scan_plans",
+                    f"{WATCH_FAST}:{WATCH_FAST_SCANS}", str(WATCH_SLOW),
+                    *(["freqs", *freqs] if freqs else []),
+                    "matches", *matches)
+
+
+def watch_channels(phy):
+    """The channels net-detect scans: every usable 2.4 and 5 GHz one, and the
+    6 GHz preferred scanning channels, WATCH_CHANNELS_MAX at most."""
+    freqs = []
+    for line in run(["iw", "phy", phy, "channels"]).splitlines():
+        m = re.match(r"\s*\*\s+(\d+)\s+MHz", line)
+        if not m or "disabled" in line:
+            continue
+        f = int(m.group(1))
+        if f < 5950 or f in PSC_6GHZ:
+            freqs.append(str(f))
+    return freqs[:WATCH_CHANNELS_MAX]
+
+
+def wifi_scan_abort():
+    """Stop a Wi-Fi scan NetworkManager may have running. One still running
+    when the phone suspends is never reported finished (ath12k queues its
+    completion as work that the suspend overtakes): mac80211 then refuses
+    every later scan, the firmware's net-detect never starts, and Wi-Fi does
+    not find any network again until the scan is aborted. Give the abort
+    a moment to complete before the suspend."""
+    if subprocess.run(["iw", "dev", "wlan0", "scan", "abort"],
+                      capture_output=True).returncode == 0:
+        time.sleep(0.3)
+
+
+def wifi_channels():
+    try:
+        with open(CHANNELS_FILE) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_channel():
+    """Note the channel of the network Wi-Fi is connected to now."""
+    ssid = freq = None
+    for line in run(["iw", "dev", "wlan0", "link"]).splitlines():
+        line = line.strip()
+        if line.startswith("SSID: "):
+            ssid = line[6:]
+        elif line.startswith("freq: "):
+            freq = int(float(line[6:]))
+    if not ssid or not freq:
+        return
+    data = wifi_channels()
+    freqs = ([freq] + [f for f in data.get(ssid, []) if f != freq])[:CHANNELS_PER_SSID]
+    if data.get(ssid) == freqs:
+        return
+    data[ssid] = freqs
+    try:
+        os.makedirs(os.path.dirname(CHANNELS_FILE), exist_ok=True)
+        tmp = CHANNELS_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, CHANNELS_FILE)
+    except OSError as err:
+        log(f"cannot save the Wi-Fi channels: {err}")
+
+
+def wifi_scan_found(freqs, ssids):
+    """Scan these channels for these networks; the saved networks heard,
+    strongest first."""
+    args = ["iw", "dev", "wlan0", "scan", "flush", "freq", *map(str, freqs)]
+    args += [a for ssid in ssids for a in ("ssid", ssid)]
+    out = run(args, timeout=15)
+    best, ssid, signal = {}, None, None
+    for line in out.splitlines() + ["BSS end"]:
+        line = line.strip()
+        if line.startswith("BSS "):
+            if ssid in ssids and signal is not None:
+                best[ssid] = max(best.get(ssid, -999), signal)
+            ssid = signal = None
+        elif line.startswith("SSID: "):
+            ssid = line[6:]
+        elif line.startswith("signal: "):
+            try:
+                signal = float(line.split()[1])
+            except (IndexError, ValueError):
+                pass
+    return sorted(best, key=best.get, reverse=True)
+
+
+def wifi_join():
+    """A saved network came in range while asleep: find it and connect, and
+    stay awake until joined (or WIFI_JOIN_MAX s, or the screen comes on).
+    Scans the channels the saved networks were last joined on first, then
+    2.4 and 5 GHz, and only then lets NetworkManager scan everything.
+    Returns the seconds it took, whether it joined, and how it found it."""
+    start = time.monotonic()
+    wifi_scan_abort()
+    nets = saved_networks()
+    uuids = dict(nets)
+    ssids = [ssid for ssid, _ in nets]
+    known = wifi_channels()
+    remembered = []
+    for ssid in ssids:
+        for f in known.get(ssid, []):
+            if f not in remembered:
+                remembered.append(f)
+    phy = wifi_wakeup_phy()
+    wide = [int(f) for f in watch_channels(phy) if int(f) < 5950] if phy else []
+    how = None
+    for name, freqs in (("remembered channels", remembered),
+                        ("2.4/5 GHz scan", [f for f in wide if f not in remembered])):
+        if not freqs or screen_on():
+            continue
+        found = wifi_scan_found(freqs, ssids)
+        if found:
+            how = name
+            # NetworkManager may have started joining by itself on the scan
+            # results: a second activation would restart it
+            if not nm_wifi_state().startswith(("connecting", "connected")):
+                # Detached: nmcli waits for the whole activation
+                subprocess.Popen(["nmcli", "connection", "up", "uuid",
+                                  uuids[found[0]], "ifname", "wlan0"],
+                                 stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            break
+    if how is None:
+        how = "full scan"
+        run(["nmcli", "device", "wifi", "rescan", "ifname", "wlan0"])
+    while time.monotonic() - start < WIFI_JOIN_MAX:
+        if run(["iw", "dev", "wlan0", "link"]).startswith("Connected"):
+            remember_channel()
+            return time.monotonic() - start, True, how
+        if screen_on():
+            break
+        time.sleep(0.2)
+    return time.monotonic() - start, False, how
+
+
+def wifi_revive():
+    """Reconnect Wi-Fi when a wakeup left the interface down.
+
+    A Wi-Fi firmware crash in sleep fails the resume; ath12k restarts the
+    chip, but leaves the interface down for the next open, and
+    NetworkManager, back from its own sleep, still counts it connected and
+    never opens it again: Wi-Fi stays dead until a reboot. Opening it lets
+    wpa_supplicant associate again (nmcli refuses a device it counts
+    connected)."""
+    try:
+        with open("/sys/class/net/wlan0/flags") as f:
+            flags = int(f.read(), 16)
+    except (OSError, ValueError):
+        return
+    if flags & 1 or run(["nmcli", "-t", "radio", "wifi"]).strip() != "enabled":
+        return
+    log("Wi-Fi left down after a wakeup: reconnecting")
+    run(["ip", "link", "set", "wlan0", "up"])
+
+
+def android_netns_ss():
+    """The ss command for Android's network, or None."""
+    if not os.path.exists(DROIDLOOM_SOCKET):
+        return None
+    pid = run(["pgrep", "-x", "logd"]).split()
+    if not pid or not glob.glob("/sys/class/net/dlh*"):
+        return None
+    return ["nsenter", "-t", pid[0], "-n", "ss"]
+
+
+def android_push_up():
+    """Whether Android's push service (Google's, ports 5228-5230) is
+    connected over one of its links that is plugged in: connections over a
+    link that lost its uplink are dead."""
+    ss = android_netns_ss()
+    if not ss:
+        return False
+    live = set()
+    for link in glob.glob("/sys/class/net/dl[hm]*"):
+        try:
+            with open(os.path.join(link, "carrier")) as f:
+                if f.read().strip() != "1":
+                    continue
+        except OSError:
+            continue
+        address = ANDROID_ADDRESSES.get(os.path.basename(link)[:3])
+        if address:
+            live.add(address)
+    out = run([*ss, "-tnH", "state", "established",
+               "( dport = :5228 or dport = :5229 or dport = :5230 )"])
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) < 4:
+            continue
+        local = f[-2].rsplit(":", 1)[0].strip("[]").removeprefix("::ffff:")
+        if local in live:
+            return True
+    return False
+
+
+def android_reset(ss, *states, port=()):
+    """Reset Android's internet connections in these states. Connections to
+    the host (Droidloom's own services) are left alone."""
+    select = [w for state in states for w in ("state", state)]
+    peers = set()
+    for line in run([*ss, "-tnH", *select, *port]).splitlines():
+        f = line.split()
+        # The peer is the last field
+        if len(f) < 4:
+            continue
+        addr = f[-1].rsplit(":", 1)[0].strip("[]")
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if (getattr(ip, "ipv4_mapped", None) or ip).is_global:
+            peers.add(addr)
+    for addr in sorted(peers):
+        run([*ss, "-K", "-tn", *select, *port, "dst",
+             f"[{addr}]" if ":" in addr else addr])
+    return len(peers)
+
+
+def android_drop_closing():
+    """Reset Android's connections whose next packet is only a goodbye.
+
+    Wi-Fi stays up, and any packet wakes the phone: the server ends an idle
+    Private DNS connection (DNS over TLS, port 853) seconds after each use,
+    and answers the end of connections Android is closing. Android opens a
+    new one when it needs it. Other connections may carry pushes."""
+    ss = android_netns_ss()
+    if ss is None:
+        return
+    n = android_reset(ss, "established", port=("dport", "=", ":853"))
+    n += android_reset(ss, "close-wait", "fin-wait-1", "fin-wait-2",
+                       "last-ack", "closing")
+    if n:
+        time.sleep(0.3)  # the resets leave through the cable
+
+
+def android_push_off(ipa=True):
+    """Close Android's internet connections before Wi-Fi goes away in sleep.
+
+    Wi-Fi drops without a word, so Google's server would keep sending
+    pushes into a connection that is dead until the phone's next wakeup,
+    and those are lost. Reset it while Wi-Fi is up, so the server holds them
+    for the next connection, and unplug Android so it does not make a new
+    one before the phone sleeps.
+
+    The other connections are reset too: a server that closes an idle one
+    (Private DNS over TLS does within minutes) gets no answer from the
+    unplugged Android and resends its FIN for a long time, and over mobile
+    data, which stays up in sleep, every resend wakes the phone."""
+    ss = android_netns_ss()
+    if ss is None:
+        return False
+    android_reset(ss, "connected")
+    time.sleep(0.3)  # the resets leave through the cable
+    android_net(False, ipa=ipa)
+    return True
+
+
+def online_in_sleep():
+    """How Android stays online through the next sleep: "Wi-Fi" (wake-on-WLAN
+    armed), "mobile data" (Wi-Fi not connected, the route to the internet
+    over the modem), or None: it goes offline. Also whether the Wi-Fi
+    firmware looks for the saved networks meanwhile (net-detect)."""
+    if wifi_keep_armed():
+        return "Wi-Fi", False
+    watching = wifi_watch_armed()
+    if uplink().startswith("rmnet"):
+        return "mobile data", watching
+    return None, watching
+
+
+def still_online(kept):
+    """Whether the link Android stayed online on is still up after a wakeup."""
+    if kept == "Wi-Fi":
+        return run(["iw", "dev", "wlan0", "link"]).startswith("Connected")
+    return kept == "mobile data" and uplink().startswith("rmnet")
+
+
+def suspend(now_wall, wake, kept, ipa=True, watching=False):
+    """Sleep until `wake` (seconds since the epoch) at the latest, with Android
+    online on `kept` ("Wi-Fi", "mobile data" or None); mobile data wakes the
+    phone if `ipa` (always while Android is online on it).
+    Returns why it did not sleep (or None), and the time it wakes for an
+    Android alarm (or None)."""
+    alarm, android_wake, tag = android_alarms()
+    if alarm is not None and alarm > now_wall - 60:
+        if alarm - now_wall < ALARM_NEAR:
+            return "alarm clock due", None
+        if alarm - ALARM_EARLY < wake:
+            wake = alarm - ALARM_EARLY
+            log("waking before an alarm clock")
+    for_android = None
+    if kept and android_wake is not None and android_wake < wake:
+        if android_wake - now_wall < -ANDROID_OVERDUE:
+            pass
+        elif android_wake - now_wall < ANDROID_MIN_SLEEP:
+            return f"Android alarm due: {tag}", None
+        else:
+            wake = for_android = android_wake
+    try:
+        with open(RTC, "w") as rtc:
+            rtc.write("0")
+        with open(RTC, "w") as rtc:
+            rtc.write(str(int(wake)))
+    except OSError as err:
+        log(f"cannot set the wakeup timer: {err}")
+        return "no wakeup timer", None
+    if kept:
+        # Android keeps its connections and gets its pushes in sleep. Only
+        # its alarms stop waking the phone: it wakes for the next one itself.
+        if kept == "mobile data":
+            ipa = True
+        log(f"sleeping on {kept}, wakeup in {int(wake - now_wall)} s"
+            + (f" for Android alarm {tag}" if for_android else "")
+            + ("" if ipa else ", mobile data wakeups off")
+            + (", Wi-Fi looking for saved networks" if watching else ""))
+        android_net(False, cable=False, ipa=ipa)
+        android_drop_closing()
+        unplugged = True
+    else:
+        log(f"sleeping, wakeup in {int(wake - now_wall)} s"
+            + ("" if ipa else ", mobile data wakeups off")
+            + (", Wi-Fi looking for saved networks" if watching else ""))
+        unplugged = android_push_off(ipa)
+    # Root may suspend through block inhibitors: why_awake checked them
+    if subprocess.run(["systemctl", "suspend"]).returncode != 0:
+        if unplugged:
+            android_net(True)
+        return "suspend refused", None
+    return None, for_android
+
+
+def main():
+    os.makedirs(os.path.dirname(HOLD), exist_ok=True)
+    # A previous run may have stopped with Android unplugged
+    android_net(True)
+    now = time.monotonic()
+    screen_off_since = now
+    awake_since = now
+    awake_for = AWAKE_FOR
+    was_on = True
+    net = [(now, net_bytes())]
+    reason = None
+    events = None
+    unplugged_android = False
+    # Set while a suspend was asked for: the suspend count and boot time then
+    asleep = None
+    # Wall time the maintenance wakeup is due, while Android stays offline
+    maintenance = None
+    android_alarm_until = None
+    # Wall time of the Android alarm the phone sleeps until, if it does
+    android_due = None
+    # Monotonic time a Doze maintenance window was first seen, after a wakeup
+    maintenance_since = None
+    dozing = False
+    # Boot times of early wakeups by mobile data: the monotonic clock stops in
+    # sleep, so the window would last most of a night
+    mobile_wakes = []
+    # Monotonic time to check that Wi-Fi came back after a wakeup
+    wifi_check = None
+    last_route = uplink()
+    uplink_since = now if last_route else None
+    # Skip the next poll pause (just woke, or just settled)
+    quick = False
+    while True:
+        time.sleep(0 if quick else POLL)
+        quick = False
+        settled = False
+        now = time.monotonic()
+        if asleep is not None and suspend_count() != asleep[0]:
+            slept_kept, slept_watching = asleep[2], asleep[3]
+            slept = boottime() - asleep[1]
+            irq = wakeup_irq()
+            fired = new_events(events) if events else []
+            asleep = None
+            events = None
+            # An Android alarm due as the phone goes to sleep makes the
+            # kernel's alarm timer cancel the sleep: no wakeup irq then
+            cause = ("Android alarm" if "rtc" in irq
+                     or (irq == "none recorded" and "alarmtimer.1.auto" in fired)
+                     else "USB plugged in" if on_charger() and (
+                         "qcom-battmgr-usb" in fired
+                         or any(f.startswith("ucsi-") for f in fired))
+                     else "mobile data" if "(ipa)" in irq
+                     else "Wi-Fi" if WIFI_WAKEUP in fired
+                     # The charger's reports and the sensors' requests: Android
+                     # sleeps again at once after these
+                     else "battery report" if irq == "none recorded"
+                     and ("qcom-battmgr-bat" in fired
+                          or any(f.startswith("ucsi-") for f in fired))
+                     else "sensors" if "(smp2p-adsp)" in irq else None)
+            # Woken for the Android alarm it slept until: Android stays online
+            for_android = (cause == "Android alarm" and android_due is not None
+                           and time.time() >= android_due - 5)
+            due_for = android_due if for_android else None
+            android_due = None
+            # Android stayed online and its link is still up: sleep again as
+            # soon as Android would
+            if not screen_on() and still_online(slept_kept):
+                log(f"woke after {int(slept)} s, wakeup irq {irq}"
+                    + (f", wakeup sources: {' '.join(fired)}" if fired else "")
+                    + (f", {cause}" if cause else ", cause unknown")
+                    + (" (the one it slept until)" if for_android else ""))
+                if cause == "mobile data":
+                    mobile_wakes.append(boottime())
+                if cause == "Wi-Fi" and slept_watching:
+                    took, joined, how = wifi_join()
+                    log(f"saved Wi-Fi network in range: "
+                        + (f"joined in {took:.1f} s" if joined
+                           else f"not joined after {took:.1f} s")
+                        + f" ({how})")
+                held, took, by = settle(SETTLE_MIN.get(cause, SETTLE_UNKNOWN), due_for)
+                log(f"awake {took:.1f} s" + (f" (held by {by})" if by else "")
+                    + (f", still awake: {held}" if held else ""))
+                now = time.monotonic()
+                if held == "screen on":
+                    # Even if it is off again by the next poll: the screen-off
+                    # wait starts over
+                    was_on = True
+                android_alarm_until = None
+                # The fallback wakeup itself: the next one gets scheduled
+                if maintenance is not None and time.time() >= maintenance - 5:
+                    maintenance = None
+                awake_for = 0
+                awake_since = now
+                maintenance_since = None
+                net = []
+                settled = True
+            else:
+                early = (maintenance is not None and time.time() < maintenance - 5
+                         and cause is not None and not screen_on()
+                         and not for_android and cause != "Wi-Fi")
+                log(f"woke after {int(slept)} s, wakeup irq {irq}"
+                    + (f", wakeup sources: {' '.join(fired)}" if fired else "")
+                    + (f", {cause}: Android stays offline" if early else ""))
+                if cause == "Wi-Fi" and slept_watching and not screen_on():
+                    took, joined, how = wifi_join()
+                    log(f"saved Wi-Fi network in range: "
+                        + (f"joined in {took:.1f} s" if joined
+                           else f"not joined after {took:.1f} s")
+                        + f" ({how})")
+                wifi_check = now + WIFI_CHECK_DELAY
+                if early and cause == "mobile data":
+                    mobile_wakes.append(boottime())
+                if early:
+                    android_alarm_until = now + ANDROID_ALARM_WINDOW
+                else:
+                    android_alarm_until = None
+                    maintenance = None
+                    awake_for = AWAKE_FOR
+                    awake_since = now
+                    maintenance_since = None
+                    net = []
+        if wifi_check is not None and now >= wifi_check and asleep is None:
+            wifi_check = None
+            wifi_revive()
+        on = screen_on()
+        if on:
+            was_on = True
+            android_alarm_until = None
+            maintenance = None
+            if dozing:
+                dozing = not android_doze(False)
+        elif was_on:
+            was_on = False
+            screen_off_since = now
+        # Awake for good: Android goes online again
+        if unplugged_android and android_alarm_until is None and asleep is None:
+            android_net(True)
+            unplugged_android = False
+        route = uplink()
+        if route != last_route:
+            last_route = route
+            uplink_since = now if route else None
+        net.append((now, net_bytes()))
+        net = [s for s in net if now - s[0] <= NET_WINDOW]
+        span = net[-1][0] - net[0][0]
+        rate = int((net[-1][1] - net[0][1]) / span) if span >= 4 else NET_BYTES + 1
+        if settled:
+            rate = 0
+        why = why_awake(now, screen_off_since, awake_since, awake_for, rate,
+                        uplink_since, android_alarm_until, maintenance_since)
+        if why == "Android maintenance window":
+            if maintenance_since is None:
+                maintenance_since = now
+        elif why is None:
+            maintenance_since = None
+        if why is None:
+            events = wakeup_events()
+            wall = time.time()
+            kept, watching = online_in_sleep()
+            if kept == "Wi-Fi":
+                remember_channel()
+            due = wall + (WAKE_EVERY_WIFI if kept else WAKE_EVERY)
+            if maintenance is None or maintenance <= wall + 5 or due < maintenance:
+                maintenance = due
+            if not dozing and not on_charger():
+                dozing = android_doze(True)
+            asleep = (suspend_count(), boottime(), kept, watching)
+            unplugged_android = True
+            mobile_wakes = [t for t in mobile_wakes
+                            if boottime() - t < MOBILE_WAKES_WINDOW]
+            why, android_due = suspend(wall, maintenance, kept,
+                                       len(mobile_wakes) < MOBILE_WAKES_MAX,
+                                       watching)
+            if why is None:
+                # Notice the wakeup at once: the monotonic clock stops in sleep
+                deadline = time.monotonic() + 5
+                while (time.monotonic() < deadline
+                       and suspend_count() == asleep[0]):
+                    time.sleep(0.1)
+                quick = True
+                continue
+            asleep = None
+            android_alarm_until = None
+            maintenance = None
+        if why != reason and not on:
+            log(f"staying awake: {why}")
+        reason = why
+
+
+if __name__ == "__main__":
+    main()
