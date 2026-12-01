@@ -26,7 +26,7 @@ Denial assets come from the same pin; see the table below for changes.
 | `system/network.nix` | NetworkManager, Wi-Fi MAC from persist, resolved |
 | `system/device.nix` | rmtfs from copies, tqftpserv, Bluetooth address, modem and ADSP recovery rules, deep idle, zram, GPU |
 | `system/audio.nix` | UCM, topology, hexagonrpcd audio PD, PipeWire, per-role volume, firmware |
-| `system/denial*.nix`, `system/denial/` | Denial session, sysfs access, sleep, controls, privacy, and stage-2 tuning |
+| `system/denial*.nix`, `system/denial/` | Denial session, sysfs access, sleep, sensors, controls, privacy, and stage-2 tuning |
 | `audio/` | The AudioReach topology (`scripts/build-topology.sh`) |
 | `firmware/` | The phone's own firmware from a local tarball |
 | `module-check.nix` | Evaluation assertions (`checks.<system>.nx809j`) |
@@ -125,6 +125,7 @@ as its `scripts/pack-firmware.py` does:
 | `lib/firmware/ath12k/PEACH/hw2.0/{amss,m3,aux_ucode,board,regdb}.bin`, `qdss_trace_config.cfg` | `modem/image/peach/{amss20.bin,phy_ucode20.elf,aux_ucode20.elf,bdwlan.elf,regdb.bin,qdss_trace_config_v2.cfg}` |
 | `lib/firmware/qca/brhbtfw20.mbn`, `brhbtnv20.*` | `bluetooth/image` |
 | `share/qcom/kaanapali/Nubia/NX809J-audio/dsp/adsp/*` | `dsp/adsp` |
+| `share/qcom/kaanapali/Nubia/NX809J/sensors/{config,sns_reg.conf,registry}` | `vendor/etc/sensors/{config,sns_reg_config}` and `/sensors/registry/registry` from `~/nx809j-edl/backup/pass1/persist.img` (read-only `debugfs`) |
 
 The voice call profile (`voice.bin`) is not included: the port generates it
 from the ACDB on a PC (`device/README.md`, "Voice call profile").
@@ -134,11 +135,13 @@ from the ACDB on a PC (`device/README.md`, "Voice call profile").
 The derivation's one input is `nx809j-firmware.tar.gz`, pinned by its
 SHA-256 in `firmware/default.nix` (`requireFile`). Make it from the EDL dumps
 (reads only; the archive is reproducible) and add it to the store as a fixed
-output:
+output. The sensors-enabled archive has SHA-256
+`b8724d1fce5dbc141f37635ea5399b0fd62c8d1c12ab10e1e0d483fdb2bbed31`.
 
 ```sh
-nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware
-nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware/nx809j-firmware.tar.gz
+nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware \
+  ~/.local/state/korri/nx809j-firmware-sensors ~/nx809j-edl/backup/pass1/persist.img
+nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-sensors/nx809j-firmware.tar.gz
 nix build .#packages.x86_64-linux.nx809j-firmware
 ```
 
@@ -146,7 +149,7 @@ To keep the tarball through garbage collection, register a root outside the
 checkout:
 
 ```sh
-p=$(nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware/nx809j-firmware.tar.gz)
+p=$(nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-sensors/nx809j-firmware.tar.gz)
 nix-store --realise --indirect \
   --add-root ~/.local/state/korri/gcroots/nx809j-firmware/nx809j-firmware.tar.gz "$p"
 ```
@@ -162,6 +165,28 @@ The kernel and tqftpserv 1.3 read `/run/current-system/firmware`, the
 `modem_oem` files from next to `modem.mbn` there. hexagonrpcd serves
 `share/qcom/kaanapali/Nubia/NX809J-audio` from the firmware's store path
 (the port's `/usr/share/qcom/kaanapali/Nubia/NX809J-audio`).
+
+## Orientation
+
+Denial 0.6.12 consumes `org.steinerd.Sensors1` on the system bus for the
+internal DSI panel. `scripts/build-denial.sh` tracks `Reixo0/phonewave`'s
+unpinned `main`; the flake locks the observed fork revision `2d77403`.
+The daemon and `steinerctl` build natively on aarch64 with the upstream
+systemd unit and D-Bus policy.
+
+`nx809j-sensors-hexagonrpcd` uses the same patched hexagonrpc as audio, but
+attaches to the sensors PD (`-s`) and serves the private registry. The kernel
+creates `/dev/fastrpc-adsp-secure` in the RPMsg probe **after** remoteproc boots
+the ADSP and its FastRPC GLINK channel opens. Linux cannot attach the daemon
+before remoteproc boot with this interface. Udev requests it at the first
+usable device event, and systemd orders it before `steinerd` when both are
+queued. This does not restart the ADSP. The initrd derivation does change
+because it references the rebuilt firmware tree, not because it runs either
+sensor service. If the
+ADSP requests the registry too early, resolving that race needs a change at
+the kernel/firmware boundary. Check `steinerctl list accel` and
+`steinerctl watch orientation` on a cold boot before relying on auto-rotate.
+Do not restart the ADSP to recover a failed probe.
 
 ## Ported, dropped and left out
 
@@ -193,6 +218,7 @@ From the port's `device/rootfs`:
 | Wi-Fi `power_save_allowed` (kernel patch 0185) | PCI udev rule grants `video` write access at add/bind; NetworkManager's default remains power save off |
 | `nx809j-sleep` (+ service), `system-sleep/nx809j-wowlan` | Sleep policy, RTC maintenance and WoWLAN; skip Droidloom wakeup policy and namespace operations when Droidloom is absent. The post-resume hook is byte-identical. Panel `retain=0` is unchanged. |
 | `70-nx809j-adsp-wakeup.rules`, `70-nx809j-dma-heap.rules` | Byte-identical udev files for ADSP wake and bounded-access DMA heap |
+| `nx809j-sensors-hexagonrpcd.service`, Phonewave `steinerd` | Private sensor registry served at the first ADSP FastRPC device event, plus orientation over QRTR and D-Bus (see “Orientation”). |
 | `nx809j-slider`, `nx809j-triggers` (+ units), `70-nx809j-triggers.rules` | Byte-identical scripts/rule, with NixOS evdev Python. User slider follows Denial's graphical session; udev starts the root trigger aggregator. |
 | `70-nx809j-leds.rules`, `modules-load.d/nx809j-leds.conf` | `video` write access to LEDs/torch; load pattern trigger in stage 2. Udev helpers use store paths. |
 | `wireplumber.conf.d/50-nx809j-roles.conf` | Byte-identical role sinks (the call sink does not supply telephony) |
@@ -204,7 +230,7 @@ Integration not ported:
 | File or feature | Why / what it needs |
 | --- | --- |
 | `restart-targets.json`, `nx809j-reboot-linux` (+ service/launcher, polkit 49) | The port writes the first 32 bytes of the **raw `misc` partition** and expects Android to be the default. The restart integration must only write ESP files; no one-shot ESP mechanism was found in the pinned Canoe sources. The existing ESP-only `nx809j-boot-default` changes the persistent default, not the next boot only. Normal reboot stays unchanged. |
-| `iio-sensor-proxy.service.d/nx809j.conf`, sensors PD / auto-rotate | Pinned nixpkgs already builds iio-sensor-proxy 3.9 with `libssc` and `-Dssc-support=enabled`. The existing private firmware tarball lacks Android `/vendor/etc/sensors/{config,sns_reg_config}` and this phone's `/mnt/vendor/persist/sensors/registry/registry` calibration. Add these as private, read-only inputs for `hexagonrpcd -f /dev/fastrpc-adsp-secure -d adsp -s -R <sensor-root>` (see port `firmware/nx809j-firmware.sh` and `fedora/phonewave-nx809j/nx809j-sensors-hexagonrpcd.service`). Then add the proxy and its 3 s stop timeout, verify SSC over QRTR and provide a Denial sensor-to-transform consumer. The timeout alone does not enable sensors. |
+| `iio-sensor-proxy.service.d/nx809j.conf`, `hapticd` | Denial uses `steinerd`, not iio-sensor-proxy. Haptics are not verified by the port and are left out. |
 | `nx809j-gnss`, `nx809j-cell-log`, `callaudio.service.d/wait-card.conf`, `/usr/lib/dmail/modem-setup`, GeoClue GNSS files | Phonewave is out of scope. It needs dmail/callaudio against QRTR/QMI (not concurrent ModemManager), the generated ACDB `voice.bin`, voice UCM/DSP routing, and QMI LOC -> NMEA via `nx809j-gnss` for GeoClue. |
 | `nx809j-droidloom-uplink` (+ service), `71-nx809j-rt-boost.conf`, `nx809j-media-key`, `50-nx809j-bluetooth-music.conf` | Droidloom is out of scope. It needs the Droidloom runtime and Android container/image, host networking and uplink policy, service/socket integration and PipeWire Bluetooth/media routing. |
 | `48-nx809j-phone-settings.rules` | The 48 polkit rule is for setting the clock, locale and hostname, not privacy; no unrelated privilege grant. |

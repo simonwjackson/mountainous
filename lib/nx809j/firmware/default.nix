@@ -15,6 +15,8 @@
 #   lib/firmware/qca/brhbtfw20.mbn brhbtnv20.*             bluetooth/image
 #   share/qcom/kaanapali/Nubia/NX809J-audio/dsp/adsp/*     dsp/adsp
 #                                    (firmware-files.sh share; audio.nix)
+#   share/qcom/kaanapali/Nubia/NX809J/sensors/           vendor and persist
+#                                    (denial-sensors.nix)
 #
 # Not here: the Adreno 840 microcode (linux-firmware) and the audio topology
 # (built from source); both are in the closure (../system/audio.nix). The
@@ -35,14 +37,14 @@
 let
   tarball = requireFile {
     name = "nx809j-firmware.tar.gz";
-    sha256 = "9ad4d457d0dc6f1a5b954aae6df75b230d221093674af1f8bd1ca8fdaf94cb4d";
+    sha256 = "b8724d1fce5dbc141f37635ea5399b0fd62c8d1c12ab10e1e0d483fdb2bbed31";
     message = ''
       nx809j-firmware.tar.gz holds the NX809J's own firmware, taken from its
       EDL dumps. It is proprietary and is not in the repository. Make it and
       add it to the store with:
 
-        nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware
-        nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware/nx809j-firmware.tar.gz
+        nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware ~/.local/state/korri/nx809j-firmware-sensors ~/nx809j-edl/backup/pass1/persist.img
+        nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-sensors/nx809j-firmware.tar.gz
     '';
   };
   dev = "qcom/kaanapali/nubia/nx809j";
@@ -94,6 +96,11 @@ stdenvNoCC.mkDerivation {
     mkdir -p $out/share/qcom/kaanapali/Nubia/NX809J-audio/dsp
     cp -r dsp/adsp $out/share/qcom/kaanapali/Nubia/NX809J-audio/dsp/
 
+    # Read-only FastRPC filesystem for the sensors PD (port firmware/nx809j-firmware.sh).
+    sensorRoot=$out/share/qcom/kaanapali/Nubia/NX809J
+    mkdir -p "$sensorRoot"
+    cp -r sensors "$sensorRoot/"
+
     chmod -R u+w,a+rX $out
     runHook postBuild
   '';
@@ -116,6 +123,10 @@ stdenvNoCC.mkDerivation {
     test -d $fw/${dev}/modem_pr
     test -d $fw/${dev}/modem_oem
     test -s $out/share/qcom/kaanapali/Nubia/NX809J-audio/dsp/adsp/fastrpc_shell_0
+    sensorRoot=$out/share/qcom/kaanapali/Nubia/NX809J/sensors
+    test -s "$sensorRoot/sns_reg.conf"
+    test -n "$(find "$sensorRoot/config" -type f -size +0c -print -quit)"
+    test -n "$(find "$sensorRoot/registry" -type f -size +0c -print -quit)"
   '';
   dontInstall = true;
   # Signed blobs must stay byte-identical: no patchelf, strip or shebang fixes.

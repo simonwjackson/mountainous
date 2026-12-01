@@ -62,6 +62,8 @@ in
   };
 
   config = {
+    _module.args.nx809jHexagonrpc = hexagonrpc;
+
     # Real files, not symlinks: NixOS compresses hardware.firmware and links
     # each compressed file to its source, which must sit in the same tree.
     nx809j.publicFirmware = pkgs.runCommand "nx809j-public-firmware" { } ''

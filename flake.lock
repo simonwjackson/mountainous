@@ -1657,6 +1657,23 @@
         "type": "github"
       }
     },
+    "nx809j-phonewave": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794693088,
+        "narHash": "sha256-mPCYFqlGFin73jaf8V9WIAfYi2cJZ/sj1QFM28pTOW0=",
+        "owner": "Reixo0",
+        "repo": "phonewave",
+        "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Reixo0",
+        "repo": "phonewave",
+        "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "type": "github"
+      }
+    },
     "nx809j-tqftpserv": {
       "flake": false,
       "locked": {
@@ -2176,6 +2193,7 @@
         "nx809j-canoe": "nx809j-canoe",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
+        "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-tqftpserv": "nx809j-tqftpserv",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",

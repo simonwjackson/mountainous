@@ -65,6 +65,8 @@ in
             gzip
             coreutils
             findutils
+            e2fsprogs
+            gawk
           ];
           text = builtins.readFile ../lib/nx809j/firmware/make-tarball.sh;
         };

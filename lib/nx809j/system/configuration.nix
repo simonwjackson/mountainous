@@ -19,6 +19,7 @@
     ./denial.nix
     ./denial-access.nix
     ./denial-sleep.nix
+    ./denial-sensors.nix
     ./denial-controls.nix
     ./denial-privacy.nix
     ./denial-tuning.nix

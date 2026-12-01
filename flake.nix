@@ -28,6 +28,12 @@
       url = "github:linux-msm/hexagonrpc/da7a3742ab8d5273a281b70ee11f16fb2cb6a690";
       flake = false;
     };
+    # The port builds the Reixo0 fork's unpinned main; lock that branch
+    # here to the observed revision so a rebuild uses the same sensor API.
+    nx809j-phonewave = {
+      url = "github:Reixo0/phonewave/2d774032405b97f9294e21b15882702bd32362cc";
+      flake = false;
+    };
     nx809j-tqftpserv = {
       url = "github:linux-msm/tqftpserv/b31de6db4f31d09119293203d39636b827f16321";
       flake = false;
