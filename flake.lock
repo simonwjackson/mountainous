@@ -1797,6 +1797,23 @@
         "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.xz"
       }
     },
+    "osmscout-server-valhalla38": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1787599031,
+        "narHash": "sha256-2aK4qU9RHwH0WGyBEPelWNbshPwuNZHXWW69m0zLEy0=",
+        "owner": "rinigus",
+        "repo": "osmscout-server",
+        "rev": "3cd99385a4ca6dc6dc49f4790c3bfb23e9bdba80",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rinigus",
+        "repo": "osmscout-server",
+        "rev": "3cd99385a4ca6dc6dc49f4790c3bfb23e9bdba80",
+        "type": "github"
+      }
+    },
     "ossicle": {
       "inputs": {
         "flake-utils": "flake-utils_4",
@@ -2216,6 +2233,7 @@
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",
         "openclaw-node-arm64": "openclaw-node-arm64",
+        "osmscout-server-valhalla38": "osmscout-server-valhalla38",
         "ossicle": "ossicle",
         "pace": "pace",
         "pace-service": "pace-service",

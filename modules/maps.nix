@@ -19,7 +19,7 @@
 #
 # nixpkgs builds Pure Maps' qtcontrols flavour. Its Kirigami flavour, the one
 # made for phones, needs Qt 5 Kirigami, which this nixpkgs no longer has.
-{ self, ... }:
+{ inputs, self, ... }:
 {
   perSystem =
     { pkgs, lib, ... }:
@@ -83,6 +83,18 @@
         ];
       };
 
+      # Upstream commit 3cd99385 ("Add support for Valhalla 3.6 and 3.8"):
+      # the configuration templates for those versions, and the file that
+      # picks one. Without them the server reads 3.4's template and aborts
+      # at start ("No such node (loki.service_defaults.mvt_min_zoom_road_class)").
+      osmscout-server = pkgs.osmscout-server.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          cp ${upstream}/data/valhalla.json-3.6.3 ${upstream}/data/valhalla.json-3.8.3 data/
+          cp ${upstream}/server/src/valhallamaster.cpp server/src/
+        '';
+      });
+      upstream = inputs.osmscout-server-valhalla38;
+
       pure-maps = pkgs.pure-maps.overrideAttrs (old: {
         # Qt Wayland, so the map draws as a native Wayland client.
         buildInputs = old.buildInputs ++ [ pkgs.libsForQt5.qtwayland ];
@@ -135,7 +147,7 @@
       config = {
         environment.systemPackages = [
           cfg.package
-          pkgs.osmscout-server
+          osmscout-server
         ];
 
         # The socket OSM Scout Server's own settings would write to
@@ -152,7 +164,7 @@
         };
         systemd.user.services.osmscout-server = {
           description = "OSM Scout Server";
-          serviceConfig.ExecStart = "${pkgs.osmscout-server}/bin/osmscout-server --systemd --quiet";
+          serviceConfig.ExecStart = "${osmscout-server}/bin/osmscout-server --systemd --quiet";
         };
       };
     };

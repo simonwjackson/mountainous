@@ -157,6 +157,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # OSM Scout Server's support for Valhalla 3.6 and 3.8 (modules/maps.nix).
+    # Release 3.1.5 knows only Valhalla 3.4's configuration, and nixpkgs
+    # builds it against Valhalla 3.8. Drop this once a release carries it.
+    osmscout-server-valhalla38 = {
+      url = "github:rinigus/osmscout-server/3cd99385a4ca6dc6dc49f4790c3bfb23e9bdba80";
+      flake = false;
+    };
+
     # Keep the reviewed runtime's own nixpkgs (Quickshell 0.3.2).
     pyxamp.url = "github:simonwjackson/pyxamp/1d774e700b5e02a16373a0aeaa3b8218f8a96e9b";
 
