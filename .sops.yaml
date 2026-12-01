@@ -26,6 +26,7 @@ keys:
   - &yari   age17cd96z69ajdlp0rhn8n2lkn4q7d297lnt3q9u6uanayn3l7r09jsmrgxrd
   - &fuji   age1uur583kgtw9avx5r3s5pnsgn0tqx8f8shknps56syrc7ndmcyczsknzrqv
   - &aka    age1879n4r5xwla54yp6hngtlfx63a0zgh7q0h2mr7l36rsd09x74puswcn3em
+  - &asama  age15yyn2359lmq485qpmavceu3atlqpydj8rwjj02p70vencgpgk49shn3yvt
 
 creation_rules:
   # Fleet-wide. Every machine needs these, so every machine can read them.
@@ -43,6 +44,7 @@ creation_rules:
           - *yari
           - *fuji
           - *aka
+          - *asama
 
   # Per-host. A machine reads only its own file.
   - path_regex: secrets/hosts/fuji\.yaml$
@@ -101,6 +103,12 @@ creation_rules:
       - age:
           - *master
           - *yari
+
+  - path_regex: secrets/hosts/asama\.yaml$
+    key_groups:
+      - age:
+          - *master
+          - *asama
 
   # Registration credentials belong to UNZEN, not to the fleet secret file.
   - path_regex: secrets/hosts/unzen-github-actions\.yaml$
@@ -174,3 +182,4 @@ creation_rules:
           - *yari
           - *fuji
           - *aka
+          - *asama

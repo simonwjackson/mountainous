@@ -14,7 +14,7 @@
     }:
     let
       enrolledHosts = lib.mapAttrs (name: _: self.nixosConfigurations.${name}) config.nixos.enrolledHosts;
-      preEnrollment = lib.genAttrs [ "asama" "asama-vm" ] (name: self.nixosConfigurations.${name}.config);
+      preEnrollment = lib.genAttrs [ "asama-vm" ] (name: self.nixosConfigurations.${name}.config);
       contract = import ../tests/app-profiles.nix {
         inherit lib preEnrollment;
         hosts = enrolledHosts;

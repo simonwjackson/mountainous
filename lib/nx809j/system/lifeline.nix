@@ -70,7 +70,9 @@ in
 
   services.openssh = {
     enable = true;
-    openFirewall = true;
+    # usb0 is trusted (above), so the lifeline reaches SSH; elsewhere only
+    # Tailscale does, the fleet baseline.
+    openFirewall = false;
     settings = {
       PermitRootLogin = "prohibit-password";
       PasswordAuthentication = false;
