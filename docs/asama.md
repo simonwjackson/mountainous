@@ -67,6 +67,18 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
 turnip on the Adreno 840.
 
+## Maps
+
+The `maps` layer (`modules/maps.nix`) brings Pure Maps and OSM Scout Server.
+Pure Maps starts in its offline profile: OSM Scout Server serves tiles,
+search and Valhalla routes from `~/Maps.OSM` on 127.0.0.1:8553 (a user
+socket starts it). Colorado was downloaded on 2026-12-01 (1.3 GB). Add or
+update regions in the OSM Scout Server app; leave its "automatic
+activation" off, the layer declares the socket. Pure Maps' online and
+mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
+which needs the tailnet. Guidance needs a position from GeoClue: see the
+GNSS row below.
+
 ## Hardware status (audit of 2026-12-01)
 
 Checked on the phone; "verified" means seen working on asama, not in the
