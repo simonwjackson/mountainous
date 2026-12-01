@@ -1,6 +1,11 @@
 # Denial Settings -> PipeWire privacy metadata, GeoClue per-desktop-id rules
 # and in-use status. These are desktop policy switches, not a sandbox.
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   services.pipewire.wireplumber.configPackages = [
     (pkgs.runCommand "nx809j-denial-privacy-wireplumber" { } ''
@@ -13,24 +18,30 @@
 
   # GeoClue can use Denial's agent. Do not add the port's Phonewave GNSS or
   # select an external Wi-Fi positioning provider for the user.
+  #
+  # automatic-timezoned (base.nix) needs one more agent. GeoClue holds every
+  # GetClient until an agent for the caller's user has registered, system
+  # component or not (gclue-service-manager.c, on_client_info_new_ready).
+  # nixpkgs' automatic-timezoned module runs geoclue's demo agent as its user
+  # for that, but leaves its whitelisting to enableDemoAgent, which is off
+  # here (simon's agent is Denial's). Without it GeoClue refused the agent,
+  # the demo agent drops that error, GetClient never returned, and GeoClue's
+  # 60 s idle exit failed automatic-timezoned with D-Bus NoReply at every
+  # boot (2026-12-01). The whitelist is a desktop id each agent states for
+  # itself, so this adds no reach beyond what any local process already has.
   services.geoclue2 = {
     enable = true;
     enableDemoAgent = false;
-    whitelistedAgents = [ "denial-portal" ];
+    whitelistedAgents = [
+      "denial-portal"
+    ]
+    ++ lib.optional config.services.automatic-timezoned.enable "geoclue-demo-agent";
     enableWifi = false;
     enableNmea = false;
     enableModemGPS = false;
     enable3G = false;
     enableCDMA = false;
   };
-  # With every GeoClue source off, automatic-timezoned (base.nix) can never
-  # get a location: GeoClue exits after 60 s idle and the daemon fails with
-  # org.freedesktop.DBus.Error.NoReply at every boot (seen 2026-12-01). The
-  # time zone is set by hand (timedatectl, or Denial Settings) instead.
-  # TODO: enable it again when the phone has a location source (GNSS from
-  # the modem: ModemManager's GPS start fails with QMI GeneralError while
-  # the engine lock is set; the port's nx809j-gnss clears it).
-  services.automatic-timezoned.enable = false;
   systemd.tmpfiles.rules = builtins.filter (line: line != "") (
     lib.splitString "\n" (builtins.readFile ./denial/privacy/nx809j-privacy.conf)
   );

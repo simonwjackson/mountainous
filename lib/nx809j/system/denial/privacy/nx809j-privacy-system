@@ -21,6 +21,8 @@ their app, so the bus is watched instead) into
 for the status bar and Settings.
 """
 
+import configparser
+import glob
 import json
 import os
 import re
@@ -41,6 +43,7 @@ GEOCLUE = 'org.freedesktop.GeoClue2'
 CLIENT = 'org.freedesktop.GeoClue2.Client'
 MANAGER = 'org.freedesktop.GeoClue2.Manager'
 APP_ID = re.compile(r'[\w.+-]+')
+GEOCLUE_CONFIGS = ('/etc/geoclue/geoclue.conf', '/etc/geoclue/conf.d/*.conf')
 
 
 def log(*args):
@@ -133,6 +136,27 @@ def apply_rules():
     subprocess.run(['systemctl', 'try-restart', 'geoclue.service'])
 
 
+def system_components():
+    """The desktop ids geoclue's configuration marks system=true, read in
+    geoclue's order (geoclue.conf, then conf.d by name; the last says).
+    geoclue leaves them out of its Manager's InUse."""
+    main, extra = GEOCLUE_CONFIGS
+    parser = configparser.ConfigParser(strict=False, interpolation=None)
+    try:
+        parser.read([main] + sorted(glob.glob(extra)))
+    except configparser.Error as error:
+        log('geoclue configuration unreadable:', error)
+        return set()
+    system = set()
+    for section in parser.sections():
+        try:
+            if parser.getboolean(section, 'system', fallback=False):
+                system.add(section)
+        except ValueError:
+            pass
+    return system
+
+
 def connection_user(name):
     out = subprocess.run(['busctl', '--system', 'call', 'org.freedesktop.DBus',
                           '/org/freedesktop/DBus', 'org.freedesktop.DBus',
@@ -149,6 +173,8 @@ class Clients:
         self.clients = {}
         # (owner, cookie) -> path of a Start waiting for its reply
         self.starting = {}
+        # read again whenever geoclue starts, as geoclue reads it
+        self.system = system_components()
         self.proc = subprocess.Popen(
             ['busctl', 'monitor', '--system', '--json=short',
              "--match=destination='%s'" % GEOCLUE,
@@ -198,6 +224,8 @@ class Clients:
         elif kind == 'signal' and m.get('member') == 'NameOwnerChanged' and len(data) == 3:
             name, _old, new = data
             if new:
+                if name == GEOCLUE:
+                    self.system = system_components()
                 return
             if name == GEOCLUE:
                 self.clients.clear()
@@ -209,8 +237,10 @@ class Clients:
                 del self.starting[key]
 
     def active(self):
-        """Whether geoclue gives anyone a location: its Manager's InUse."""
-        return any(c.get('started') for c in self.clients.values())
+        """Whether geoclue gives anyone a location: its Manager's InUse,
+        which leaves out system components (automatic-timezoned)."""
+        return any(c.get('started') and c.get('app') not in self.system
+                   for c in self.clients.values())
 
     def in_use(self):
         return sorted({(c['app'], c.get('uid')) for c in self.clients.values()
