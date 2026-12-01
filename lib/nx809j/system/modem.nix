@@ -5,10 +5,31 @@
 #
 # Verified 2026-12-01 with a T-Mobile US SIM: registered on LTE + 5G NR,
 # IPv6 data on qmapmux0.0.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 {
   networking.modemmanager.enable = true;
+  # ModemManager 1.24.2 aborts in its cleanup (mm_iface_modem_count_bearers:
+  # assertion max >= ctx.count) whenever it stops or the phone suspends with
+  # mobile data up: on IPA every bearer is multiplexed, and the cleanup
+  # compared active bearers with the non-multiplexed maximum, 0. Seen
+  # 2026-12-01 at every switch-to-configuration and at every s2idle entry;
+  # after a few restarts ModemManager lost the modem and mobile data stayed
+  # down. The upstream fix (0edcb916, main, 2025-10-03) is not in a release.
+  # TODO: drop the patch once nixpkgs ships a ModemManager that has it.
+  networking.modemmanager.package = pkgs.modemmanager.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      ./modemmanager/base-manager-fix-cleanup-of-multiplexed-bearers.patch
+    ];
+  });
   systemd.services.ModemManager = {
+    # The modem stays up through s2idle and wakes the phone for calls and
+    # data (nx809j-sleep). The default hooks tear every modem down before
+    # each sleep and probe it again after it, and the sleep policy sleeps
+    # for seconds at a time; quick mode only re-syncs state on resume.
+    serviceConfig.ExecStart = [
+      ""
+      "${config.networking.modemmanager.package}/sbin/ModemManager --test-quick-suspend-resume"
+    ];
     wantedBy = [ "multi-user.target" ];
     after = [ "nx809j-sim-provision.service" ];
     wants = [ "nx809j-sim-provision.service" ];
