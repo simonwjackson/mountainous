@@ -21,6 +21,17 @@
     # 2 = off. With power save on, ath12k misses the LAN's ARP broadcasts:
     # the phone reaches the router, but no host can reach the phone
     # (seen 2026-11-30; `iw dev wlan0 set power_save off` fixed it live).
+    #
+    # Re-tested 2026-12-01 on the running kernel, which has the port's patch
+    # 0185 (power save reaches the firmware, wake for every beacon, and
+    # power_save_allowed, which Denial clears while a screen is lit). With
+    # power save on and power_save_allowed=1, zao reached the Wi-Fi address
+    # after a fresh broadcast ARP in 3 of 8 tries (20 s idle each); unicast
+    # to a known MAC answered 5 of 5. With power_save_allowed=0, 5 of 5.
+    # So Denial's switch only covers a lit screen; with the screen off the
+    # phone drops out of the LAN. AP: DTIM 1, 5 GHz, HE.
+    # TODO: turn power save on again once ath12k receives broadcast ARP in
+    # power save (WoWLAN-style ARP offload, or a firmware fix).
     wifi.powersave = false;
   };
   networking.useDHCP = false;
