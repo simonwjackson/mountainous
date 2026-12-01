@@ -146,11 +146,14 @@
           "PATH"
           ":"
           (lib.makeBinPath [ pkgs.mimic ])
-          # QtMultimedia plays the prompts' WAV files through GStreamer.
+          # QtMultimedia plays the prompts' WAV files through GStreamer. The
+          # system path replaces GStreamer's own, so it names the core
+          # elements too.
           "--prefix"
           "GST_PLUGIN_SYSTEM_PATH_1_0"
           ":"
           (lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" [
+            pkgs.gst_all_1.gstreamer
             pkgs.gst_all_1.gst-plugins-base
             pkgs.gst_all_1.gst-plugins-good
           ])
