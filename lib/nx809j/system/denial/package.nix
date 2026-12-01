@@ -32,6 +32,7 @@
   vulkan-loader,
   pam,
   libpulseaudio,
+  wayland,
 }:
 let
   version = "0.6.12";
@@ -62,12 +63,16 @@ stdenvNoCC.mkDerivation {
     cairo
   ];
   # dlopen()ed: EGL/GL, Vulkan, PAM (the lock screen's password check),
-  # libpulse (media and volume controls).
+  # libpulse (media and volume controls), and libwayland-client/-egl: the
+  # Settings app and the polkit agent are GPUI (Rust) programs that open
+  # Wayland at run time and panic without it ("The wayland library could not
+  # be loaded").
   runtimeDependencies = [
     libglvnd
     vulkan-loader
     pam
     libpulseaudio
+    wayland
   ];
   dontUnpack = true;
   dontStrip = true;
@@ -92,6 +97,28 @@ stdenvNoCC.mkDerivation {
       "$out"/share/applications/org.denialwm.Welcome.desktop \
       --replace-fail /usr/lib/denial-apps/settings "$out/bin/denial-settings"
     runHook postInstall
+  '';
+  # autoPatchelf sees only DT_NEEDED. Each library below is dlopen()ed by
+  # name; a program that names one must find it on its RUNPATH.
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    status=0
+    for f in "$out"/bin/* "$out"/lib/denial-apps/*; do
+      [ -L "$f" ] && continue
+      isELF "$f" || continue
+      rpath=$(patchelf --print-rpath "$f")
+      for lib in libwayland-client.so.0 libwayland-egl.so.1 libEGL.so.1 libvulkan.so.1 libpam.so.0 libpulse.so.0; do
+        grep -qaF "$lib" "$f" || continue
+        found=
+        for dir in ''${rpath//:/ }; do
+          [ -e "$dir/$lib" ] && found=1 && break
+        done
+        [ -n "$found" ] || { echo "$f opens $lib, not on its RUNPATH" >&2; status=1; }
+      done
+    done
+    [ "$status" = 0 ]
+    runHook postInstallCheck
   '';
   meta = {
     description = "Denial Wayland compositor and Flutter shell (upstream aarch64 binaries)";
