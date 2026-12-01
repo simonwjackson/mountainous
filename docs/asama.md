@@ -64,10 +64,46 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 (x86_64 only); `nx809j` carries Denial's own aarch64 packages.
 `desktop-shared` (Plymouth) would change the initrd: a later, cable-in step.
 
-Not working yet: auto-rotation (the accelerometer is behind the sensor hub),
-deep suspend, haptics, fingerprint, cameras. Denial runs with
-`DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in turnip on the Adreno
-840.
+Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
+turnip on the Adreno 840.
+
+## Hardware status (audit of 2026-12-01)
+
+Checked on the phone; "verified" means seen working on asama, not in the
+port's README.
+
+| Part | Status | Evidence, or what it needs |
+|---|---|---|
+| GPU, speakers, mic, Bluetooth | verified | Simon uses them daily |
+| Wi-Fi 5 GHz | verified | HE 80 MHz, 1200 Mbit/s link, -37 dBm |
+| Wi-Fi 6 GHz, regulatory domain | needs attention | phy is self-managed at country 00: every 5/6 GHz channel is passive-scan, 20 dBm; `iw reg set US` is ignored |
+| Wi-Fi power save | workaround kept | broadcast ARP lost in power save (network.nix) |
+| s2idle sleep, wake on Wi-Fi | verified | nx809j-sleep slept 28 times in 3 min off the dock; ping and SSH woke it; power key woke the panel at once (retain=0) |
+| Sleep failures | needs attention | dw9785 (camera OIS, i2c 8-0024) fails suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off): 5 of 35 attempts |
+| Mobile data IPv6, SMS receive | verified | ModemManager, one SMS listed; sending not tried |
+| Mobile data through sleep | needs attention | ModemManager no longer crashes at sleep (modem.nix), but NetworkManager disconnects the WWAN link at every s2idle entry and reconnects it on resume: new qmapmux link and IPv6 address each time (26 times in 3 min) |
+| IPv4 over mobile (464XLAT) | verified with a test CLAT | clatd, see modem.nix |
+| GNSS | broken | ModemManager's GPS start: QMI GeneralError (engine lock); the port's nx809j-gnss clears the lock |
+| Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
+| Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
+| Battery, charge limit 70-80 %, thermals | verified | battmgr, 276 cycles, 87 % of design capacity |
+| Fan and pump | verified | pwm-fan 3/21 at about 1600 RPM, thermal-zone driven |
+| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE |
+| Dock Ethernet firmware | needs attention | rtl_nic/rtl8156b-2.fw is missing (redistributable firmware is off) |
+| Touch, volume keys, power key | verified | self-test events |
+| Game slider | verified | SW_PEN_INSERTED both ways; nx809j-slider turned the flashlight on and off |
+| Shoulder triggers | verified | BTN_TL/BTN_TR on the merged gamepad |
+| RGB lights | verified (logo, game mode, fan) | white looks yellow/pink: no colour calibration; trigger lights not seen |
+| Haptics (AW86938) | verified in the kernel | FF_RUMBLE felt on every press; no hapticd, so Denial gives no feedback |
+| Light, proximity, orientation | verified | steinerd: 1-52 lux, Near true/false when covered |
+| Iris video decode | verified (V4L2) | H.264 and HEVC 1080p bit-exact with software, about 190 fps; no VA-API driver, so browsers decode in software |
+| Cameras | kernel only | four sensors and the OIS bind; needs libcamera/Phonewave braun |
+| Fingerprint | blocked | KeyMint app is not set up when booting through Mu |
+| NFC (ST54L) | untested | driver binds, nfc0; no neard |
+| CDSP | missing | no remoteproc node; cdsp.mbn is in the firmware |
+| pm8010, pmd802x | broken (upstream) | SPMI transaction failed at probe |
+| IR, Hall | not present | no device |
+| Headset jack buttons | untested | no headset at hand |
 
 ## Design guest
 
