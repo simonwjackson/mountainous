@@ -15,7 +15,12 @@
 let
   korriHost =
     product:
-    { config, lib, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       runtimeUid = toString config.services.korriProduct.runtimeAccount.uid;
     in
@@ -61,4 +66,8 @@ in
   # Korri's server part alone (korri ADR 0051): korrid, plugins, games and
   # their stream, and no UI. For a host that only serves other devices.
   nixos.modules.korri-server = korriHost inputs.korri.nixosModules.korri-server;
+  # The whole product from the `korri-asama` input: Korri as a guest window
+  # in another compositor (modules/korri-nested.nix, Korri ADR 0124). Use it
+  # instead of `korri`, never beside it.
+  nixos.modules.korri-guest = korriHost inputs.korri-asama.nixosModules.korri-product;
 }

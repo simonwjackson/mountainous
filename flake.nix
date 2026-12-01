@@ -404,6 +404,10 @@
     # upstream versions, and its binary cache holds builds from that pin, so
     # a host that runs Korri is built from korri's nixpkgs, not ours.
     korri.url = "github:korri-os/korri";
+    # asama runs Korri nested in Denial (Korri ADR 0124), which is not on
+    # Korri's main yet: the branch is Korri main plus the nested commits. Only
+    # the `korri-guest` layer reads it, so no other Korri host moves with it.
+    korri-asama.url = "github:korri-os/korri/asama-nested";
 
     # herdr is not in nixpkgs. These are the upstream release binaries, taken
     # as inputs rather than fetchurl so `nix flake update` can move them and

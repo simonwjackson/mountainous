@@ -62,9 +62,28 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 ## Layers and what is not here yet
 
 `asama` is enrolled (2026-12-01) and takes `base`, `nx809j`, `kanata`,
-`maps`, `flatpak` and `ungoogled-chromium`. `phone` and `denial` assume the Korri product and
-Denial built from source (x86_64 only); `nx809j` carries Denial's own
-aarch64 packages.
+`maps`, `flatpak`, `ungoogled-chromium`, `onepassword`, `korri` and
+`korri-nested`. `phone` and `denial` assume Denial built from source
+(x86_64 only); `nx809j` carries Denial's own aarch64 packages.
+
+## Korri
+
+Korri runs as one window in Simon's Denial session (`modules/korri-nested.nix`,
+Korri ADR 0124): `korri-compositor` is Sway as the `korri` account with the
+wlroots Wayland backend, a client of `/run/user/1000/wayland-1`. The user
+service `korri-parent-wayland-access` follows `denial-session.target` and
+gives the group `korri-parent-wayland` traverse on `/run/user/1000` and
+read/write on that socket; only `korri-compositor.service` holds the group.
+When Denial restarts, the compositor reconnects within 30 s.
+
+Korri is a guest here (`modules/hosts/asama.nix`): the host keeps its own
+boot and session. No Korri splash, stock systemd in stage 1 and stage 2,
+dbus-broker, tty1 autologin for simon, the USB lifeline instead of Korri's
+gadget. Denial keeps the power key, display idle and GPU policy; Korri's
+clock governor is off. Without Korri's systemd patch, stopping a frozen
+game can fail. Not yet: the switch to Korri's window when a controller
+connects (it needs a Denial control command), and InputPlumber's virtual
+keyboard and mouse still reach Denial.
 
 Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
 turnip on the Adreno 840.
