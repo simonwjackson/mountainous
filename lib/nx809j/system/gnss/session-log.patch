@@ -1,0 +1,73 @@
+--- a/nx809j-gnss
++++ b/nx809j-gnss
+@@ -15,9 +15,11 @@
+   sentences are built here from the position reports.
+ """
+
++import atexit
+ import grp
+ import os
+ import selectors
++import signal
+ import socket
+ import struct
+ import sys
+@@ -190,6 +192,10 @@
+                 reports.append(t)
+
+
++def terminate(_signum, _frame):
++    raise SystemExit(0)
++
++
+ def main():
+     os.makedirs(SOCKET_DIR, exist_ok=True)
+     try:
+@@ -211,6 +217,19 @@
+     clients = set()
+     loc = None
+     last_report = 0
++    started = 0
++    report_status = None
++    fixed = False
++
++    def cleanup():
++        if loc:
++            loc.stop()
++
++    atexit.register(cleanup)
++    signal.signal(signal.SIGTERM, terminate)
++    if notify := os.getenv('NOTIFY_SOCKET'):
++        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as notifier:
++            notifier.sendto(b'READY=1', '\0' + notify[1:] if notify.startswith('@') else notify)
+
+     while True:
+         timeout = 1 if loc else None
+@@ -224,6 +243,16 @@
+                 for report in loc.read():
+                     last_report = time.monotonic()
+                     out = sentences(report).encode()
++                    status = struct.unpack('<I', report[0x01])[0] if 0x01 in report else -1
++                    if status != report_status:
++                        log('LOC position report: session status %d' % status)
++                        report_status = status
++                    if out and not fixed:
++                        acc = report.get(0x12)
++                        accuracy = 'unknown' if acc is None else '%.1f m' % struct.unpack('<f', acc[:4])[0]
++                        log('first fix in %.1f s, horizontal uncertainty %s' %
++                            (time.monotonic() - started, accuracy))
++                        fixed = True
+                     for c in list(clients):
+                         try:
+                             c.sendall(out)
+@@ -252,7 +281,9 @@
+                 loc = Loc()
+                 loc.start()
+                 sel.register(loc.sock, selectors.EVENT_READ)
+-                last_report = time.monotonic()
++                started = last_report = time.monotonic()
++                report_status = None
++                fixed = False
+                 log('location session started')
+             except OSError as e:
+                 log('cannot start a location session: %s' % e)

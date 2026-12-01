@@ -37,7 +37,7 @@
     ]
     ++ lib.optional config.services.automatic-timezoned.enable "geoclue-demo-agent";
     enableWifi = false;
-    enableNmea = false;
+    enableNmea = lib.mkDefault false;
     enableModemGPS = false;
     enable3G = false;
     enableCDMA = false;

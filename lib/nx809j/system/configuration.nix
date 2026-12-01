@@ -23,6 +23,7 @@
     ./denial-controls.nix
     ./keyboard.nix
     ./denial-privacy.nix
+    ./gnss.nix
     ./denial-tuning.nix
     ./device.nix
     ./audio.nix
