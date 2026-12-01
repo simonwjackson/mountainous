@@ -65,6 +65,15 @@ in
       "panic=10"
       "fw_devlink.sync_state=timeout"
       "pcie_port_pm=force"
+      # TODO(asama, revisit): every screen wake is a full panel restart
+      # (~0.25 s) instead of the driver's fast "retained" wake (~15 ms).
+      # With retain on (the default), a power-button wake reports success
+      # ("wake retained=1 ... result=0", DPMS on, Denial drawing) but the panel
+      # stays dark, at 144 Hz and at 60 Hz alike (2026-12-01, Denial 0.6.12,
+      # kernel Reixo0/linux 8ad4fba). No newer fix in Reixo0/linux or
+      # nx809j-mainline then. Drop this when a port update fixes the retained
+      # wake, or report it there with the logs from that day.
+      "panel_raydium_rm692h5.retain=0"
     ];
     boot.consoleLogLevel = 4;
 
