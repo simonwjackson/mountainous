@@ -36,6 +36,18 @@
   };
   networking.useDHCP = false;
 
+  # Realtek USB Ethernet (docks, adapters): r8152 loads a firmware patch
+  # from rtl_nic. audio.nix turns off the redistributable firmware (it would
+  # clash with the phone's own qcom and ath12k files), so take only this
+  # directory from linux-firmware. Without it the dock's RTL8156B logged
+  # "unable to load firmware patch rtl_nic/rtl8156b-2.fw (-2)" (2026-12-01).
+  hardware.firmware = [
+    (pkgs.runCommand "nx809j-usb-ethernet-firmware" { } ''
+      mkdir -p $out/lib/firmware
+      cp -r --no-preserve=mode ${pkgs.linux-firmware}/lib/firmware/rtl_nic $out/lib/firmware/
+    '')
+  ];
+
   # nx809j-wifi-mac.service. The script reads persist read only
   # (debugfs -c, no mount) and writes a .link file under /run.
   systemd.services.nx809j-wifi-mac = {
