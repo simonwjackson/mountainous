@@ -1,5 +1,9 @@
 { inputs, ... }:
 {
+  # Its build-client identity, so it can send work to fuji and yari
+  # (docs/decisions/asama-heat.md: the phone itself does not build).
+  fleet.hostKeys.asama = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm";
+
   # The Nubia RedMagic 11 Pro (docs/asama.md). Enrolled 2026-12-01: its own
   # SSH host key (keystore asama/) reads the fleet secrets. Built from
   # Korri's nixpkgs, the pin its kernel and boot chain were proven on.
