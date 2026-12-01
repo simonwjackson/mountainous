@@ -182,4 +182,14 @@ in
   # TODO: load it again with the camera stack, after its clock handling in
   # suspend is fixed.
   boot.blacklistedKernelModules = [ "dw9785" ];
+
+  # Charge limit. qcom_battmgr reads the stored limit (charge_limit_end 80,
+  # restart at 70, from the PMIC's SDAM, as Android left it) and reports it,
+  # but sends it to the charger firmware only when the threshold is written,
+  # so the battery charged to 100 % (2026-12-01). Send the stored values back
+  # whenever the battery supply appears, which includes a SoCCP restart.
+  # TODO: check "Not charging" on a charger between 70 and 80 %.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", RUN+="${pkgs.runtimeShell} -c 'cat /sys%p/charge_control_end_threshold > /sys%p/charge_control_end_threshold'"
+  '';
 }
