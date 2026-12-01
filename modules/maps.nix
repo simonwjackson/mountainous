@@ -92,6 +92,18 @@
           cp ${upstream}/data/valhalla.json-3.6.3 ${upstream}/data/valhalla.json-3.8.3 data/
           cp ${upstream}/server/src/valhallamaster.cpp server/src/
         '';
+        # The map manager runs bunzip2 and tar by name (filedownloader.cpp,
+        # mapmanagerfeature_packtaskworker.cpp). A user unit's PATH has
+        # neither, so every download failed.
+        qtWrapperArgs = (old.qtWrapperArgs or [ ]) ++ [
+          "--prefix"
+          "PATH"
+          ":"
+          (lib.makeBinPath [
+            pkgs.bzip2
+            pkgs.gnutar
+          ])
+        ];
       });
       upstream = inputs.osmscout-server-valhalla38;
 
