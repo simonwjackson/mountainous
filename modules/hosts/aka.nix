@@ -4,8 +4,10 @@
 # Do not add the shared `disk` layer, disko, or an installer to this host.
 # The two NVMe drives hold a btrfs RAID0 with live data; the mounts below
 # describe it as it is. An assertion keeps disko out.
-{ inputs, ... }:
+{ inputs, config, ... }:
 let
+  # Builds at once on aka, from the federation (cpus / 4, each with up to 4 cores).
+  fleetJobs = config.fleet.builders.aka.maxJobs;
   hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII39/0ibgjRrTpAHgDu2oBDUPwEC/7mBwey3Km7ZNR5z";
 in
 {
@@ -217,8 +219,10 @@ in
         # Korri's device-cache policy forces max-jobs to 0, meant for handheld
         # devices. Aka is a fleet builder (fleet.builders.aka above), so it must
         # build what it is sent. Priority 49 beats that module's mkForce (50).
+        # It uses the federation's job count, not "auto": auto with cores = 4
+        # allowed 48 build threads on 12 and stalled GPU test runs.
         # Its forwarding stays off (builders = "", distributedBuilds = false).
-        nix.settings.max-jobs = lib.mkOverride 49 "auto";
+        nix.settings.max-jobs = lib.mkOverride 49 fleetJobs;
 
         # Gaming belongs to Korri, Steam included: @korri:steam runs on x86_64
         # since korri-os/plugins 207796f, with the library in the person's
