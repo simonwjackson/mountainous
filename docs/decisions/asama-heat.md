@@ -15,4 +15,8 @@ Measured and read on 2026-12-01:
 ## Decisions
 1. **The policy is built on the case temperature, as stock Android's is.** The case sensor comes first; the policy (what to slow, the fan, charging, how far games may go) is designed after Linux reads it. Rejected: a policy on battery and CPU temperature now, because those only roughly track the case, and a build-only guard that freezes `nix-daemon`, because heat comes from any work.
 2. **The sensor work is written to mainline standards**, so it could go upstream, and carried as patches until then.
+   - asama carries the Gen4 ADC series at v2 now and moves to the merged version when it lands.
+   - The patches live in mountainous, as a short asama patch list applied after the port's (`Reixo0/nx809j-mainline`, not Simon's repository). They are offered to the port later.
+   - The first step exposes the case (0x144), crystal (`xo-therm`, 0x44) and camera-flash (0x145) thermistors as thermal zones, and gives the PMIC temp-alarm zones real die readings in place of their fixed 37 °C estimate.
+   - Before any policy relies on the case reading, it is compared with stock Android: `skin-msm-therm` read in Android and in Linux, both idle and cool, minutes apart.
 3. **Until the policy exists, asama does not build.** Its `max-jobs` is 0; aarch64 work goes to fuji and yari in equal share (one job of four cores each). Measured on 2026-12-01 with the same nixpkgs: asama builds one package 2.2–2.35 times faster than fuji (zstd 18 s vs 40 s, openssl 129 s vs 303 s), and the battery rose 6 °C in the two minutes of the openssl build. aka cannot build aarch64.
