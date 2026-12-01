@@ -37,11 +37,6 @@
       "flakes"
     ];
     trusted-users = [ "root" ];
-    # The phone does not compile by default: builds run on fuji (driven from
-    # zao) and closures are copied here (owner, 2026-12-01, after on-phone
-    # compiles held the CPU at 102 °C and the charging battery at 50 °C).
-    # A one-off `--option max-jobs auto` still works for root.
-    max-jobs = 0;
   };
   nix.gc = {
     automatic = true;

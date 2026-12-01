@@ -37,8 +37,8 @@ Never written by any tool: `abl_b`, `xbl*`, `persist`, `modemst*`, `fsg`,
 
 ## Deploy
 
-The phone does not compile (`max-jobs = 0`). From zao, build the toplevel
-(it offloads to fuji), copy it, switch:
+The phone can build (default `max-jobs`), but a system is built on zao,
+which offloads it to fuji; then copy it and switch:
 
 ```sh
 top=$(nix build --no-link --print-out-paths .#nixosConfigurations.asama.config.system.build.toplevel)

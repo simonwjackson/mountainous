@@ -33,7 +33,8 @@ Denial assets come from the same pin; see the table below for changes.
 
 ## Build
 
-On zao, which sends the work to the builders (never on the phone). The
+On zao, which sends the work to the builders. The phone can build too
+(default `max-jobs`), but a whole system is built off the phone. The
 system needs the firmware tarball in the store first (below).
 
 ```sh
