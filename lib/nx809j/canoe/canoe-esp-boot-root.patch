@@ -1,0 +1,899 @@
+diff --git a/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.c b/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.c
+index f6753770..3adba50e 100644
+--- a/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.c
++++ b/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.c
+@@ -1,23 +1,37 @@
+-/* The owned FAT view of persist/efisp.fat. No legacy directory fallback.
++/* The Canoe boot root: the FAT32 GPT partition named "esp".
++ *
++ * nx809j local change (canoe-esp-boot-root.patch). Upstream Canoe keeps its
++ * boot root in persist/efisp.fat, a FAT image inside the ext4 persist
++ * partition. On the NX809J persist is never opened: the boot root is the
++ * partition named "esp" whose type is EFI System, used through the FAT
++ * driver the connect-all pass already bound to it. canoe.cfg, the managed
++ * Android loader and the Linux dispatcher live there, beside systemd-boot.
++ *
++ * No such partition (or no FAT on it) is an unavailable boot root, exactly as
++ * a missing efisp.fat was: BDS opens its menu with Super Fastboot selected.
++ *
+  * SPDX-License-Identifier: BSD-3-Clause */
+ #include "SuperFbContainer.h"
+-#include "SuperFbImageDisk.h"
+-#include "SuperFbMenu.h"
++#include "SuperFbGptName.h"
+ #include <Library/BaseMemoryLib.h>
+ #include <Library/DebugLib.h>
+-#include <Library/DevicePathLib.h>
+ #include <Library/MemoryAllocationLib.h>
+ #include <Library/UefiBootServicesTableLib.h>
+ #include <Protocol/DevicePath.h>
++#include <Uefi/UefiGpt.h>
++
++#define SFB_BOOT_ROOT_PARTITION L"esp"
++
++extern EFI_GUID gEfiPartitionRecordGuid;
++
++/* EFI System Partition type, C12A7328-F81F-11D2-BA4B-00A0C93EC93B (UEFI 2.10,
++ * table 5-7). Spelled out so the INF needs no new GUID declaration. */
++STATIC CONST EFI_GUID mEspTypeGuid = {
++    0xc12a7328, 0xf81f, 0x11d2, {0xba, 0x4b, 0x00, 0xa0, 0xc9, 0x3e, 0xc9, 0x3b}};
+ 
+-STATIC SFB_IMAGE_DISK mDisk;
+ STATIC BOOLEAN mUsbOwned;
+-STATIC EXT4_IMAGE_MAP *mMap;
+-STATIC EFI_HANDLE mHandle;
+-STATIC EFI_HANDLE mPersist;
+-STATIC EFI_DEVICE_PATH_PROTOCOL *mPath;
+-STATIC EFI_GUID mContainerGuid = {
+-    0xf1086281, 0xc184, 0x47f7, {0xbb, 0xae, 0x30, 0x61, 0x1f, 0x90, 0xe2, 0xa4}};
++STATIC EFI_HANDLE mHandle;              /* the esp partition, while mounted */
++STATIC EFI_BLOCK_IO_PROTOCOL *mBlock;   /* its Block I/O, also through USB export */
+ 
+ STATIC EFI_STATUS GetFileSystem (EFI_HANDLE Handle, EFI_SIMPLE_FILE_SYSTEM_PROTOCOL **Fs)
+ {
+@@ -28,194 +42,112 @@ STATIC EFI_STATUS GetFileSystem (EFI_HANDLE Handle, EFI_SIMPLE_FILE_SYSTEM_PROTO
+     return EFI_SUCCESS;
+   Connect = gBS->ConnectController (Handle, NULL, NULL, TRUE);
+   Status = gBS->HandleProtocol (Handle, &gEfiSimpleFileSystemProtocolGuid, (VOID **)Fs);
+-  /* ConnectController reports whether a driver was newly started. An already
+-   * published filesystem is the result we need, including after a reconnect. */
+   if (!EFI_ERROR (Status) && *Fs != NULL)
+     return EFI_SUCCESS;
+   return EFI_ERROR (Connect) ? Connect : (EFI_ERROR (Status) ? Status : EFI_NOT_FOUND);
+ }
+ 
+-BOOLEAN SfbContainerMatchesIdentity (CONST CHAR8 *Token)
++/* The one partition named "esp" with the EFI System type. Two of them is an
++ * error, not a choice. Only GPT records are read; no partition is opened. */
++STATIC EFI_STATUS FindEspPartition (EFI_HANDLE *Found, EFI_BLOCK_IO_PROTOCOL **Block)
+ {
+-  STATIC CONST CHAR8 Alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+-  UINTN I, O = 0;
+-  if (Token == NULL || mUsbOwned || mMap == NULL || mHandle == NULL)
+-    return FALSE;
+-  for (I = 0; I < sizeof (mMap->Identity); I += 3)
++  EFI_STATUS Status;
++  EFI_HANDLE *Handles = NULL;
++  UINTN Count = 0, Index, Matches = 0;
++  *Found = NULL;
++  *Block = NULL;
++  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
++  if (EFI_ERROR (Status) || Handles == NULL)
++    return EFI_ERROR (Status) ? Status : EFI_NOT_FOUND;
++  for (Index = 0; Index < Count; Index++)
++  {
++    EFI_PARTITION_ENTRY *Part = NULL;
++    EFI_BLOCK_IO_PROTOCOL *Candidate = NULL;
++    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiPartitionRecordGuid, (VOID **)&Part)) ||
++        Part == NULL || !SfbGptNameMatchesInline (Part->PartitionName, SFB_BOOT_ROOT_PARTITION) ||
++        !CompareGuid (&Part->PartitionTypeGUID, &mEspTypeGuid))
++      continue;
++    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&Candidate)) ||
++        Candidate == NULL || Candidate->Media == NULL || !Candidate->Media->MediaPresent)
++      continue;
++    Matches++;
++    *Found = Handles[Index];
++    *Block = Candidate;
++  }
++  FreePool (Handles);
++  if (Matches > 1)
+   {
+-    UINT32 V = ((UINT32)mMap->Identity[I] << 16) |
+-               ((UINT32)mMap->Identity[I + 1] << 8) | mMap->Identity[I + 2];
+-    UINTN J;
+-    for (J = 0; J < 4; J++, O++)
+-      if (Token[O] != Alphabet[(V >> (18 - J * 6)) & 63])
+-        return FALSE;
++    DEBUG ((EFI_D_ERROR, "SFB: MARK container esp-partitions=%u refused\n", (UINT32)Matches));
++    *Found = NULL;
++    *Block = NULL;
++    return EFI_UNSUPPORTED;
+   }
+-  return Token[O] == '\0';
++  return Matches == 1 ? EFI_SUCCESS : EFI_NOT_FOUND;
++}
++
++/* An identity token binds a managed USB export to one efisp.fat image map.
++ * The esp boot root has no image map, so no token matches; ordinary exports
++ * need none. */
++BOOLEAN SfbContainerMatchesIdentity (CONST CHAR8 *Token)
++{
++  (VOID)Token;
++  return FALSE;
+ }
+ 
+ BOOLEAN SfbIsContainerVolume (EFI_HANDLE Handle)
+ {
+-  return !mUsbOwned && mHandle != NULL && Handle == mHandle && mDisk.Active;
++  return !mUsbOwned && mHandle != NULL && Handle == mHandle;
+ }
++
+ STATIC EFI_STATUS UnmountInternal (VOID)
+ {
+   EFI_STATUS Status;
+   if (mHandle != NULL)
+   {
+-    /* Driver stop must release its FAT caches and open files before storage
+-     * can be handed to USB. A refusal leaves the view alive and blocks export. */
++    /* Stop FAT on the partition so its caches are flushed and no file stays
++     * open; a refusal keeps the view and blocks export. */
+     Status = gBS->DisconnectController (mHandle, NULL, NULL);
+     if (EFI_ERROR (Status) && Status != EFI_NOT_FOUND)
+       return Status;
+-    Status = mDisk.Block.FlushBlocks (&mDisk.Block);
+-    if (EFI_ERROR (Status))
+-      return Status;
+-    Status = gBS->UninstallMultipleProtocolInterfaces (
+-        mHandle, &gEfiBlockIoProtocolGuid, &mDisk.Block, &gEfiDevicePathProtocolGuid, mPath, NULL);
+-    if (EFI_ERROR (Status))
+-      return Status;
++    if (mBlock != NULL && mBlock->FlushBlocks != NULL)
++    {
++      Status = mBlock->FlushBlocks (mBlock);
++      if (EFI_ERROR (Status))
++        return Status;
++    }
+     mHandle = NULL;
+   }
+-  if (mMap != NULL)
+-  {
+-    SfbImageDiskDestroy (&mDisk);
+-    FreePool (mMap);
+-    mMap = NULL;
+-  }
+-  if (mPath != NULL)
+-  {
+-    FreePool (mPath);
+-    mPath = NULL;
+-  }
+-  if (mPersist != NULL)
+-  {
+-    /* Invalidate the read-only ext4 driver's cached inode/superblock before a
+-     * host can allocate or remove the container through a persist export. */
+-    Status = Ext4ReleaseImageFileSystem (mPersist);
+-    if (EFI_ERROR (Status) && Status != EFI_NOT_FOUND)
+-      return Status;
+-    mPersist = NULL;
+-  }
++  mBlock = NULL;
+   return EFI_SUCCESS;
+ }
+ 
+ EFI_STATUS SfbContainerMount (VOID)
+ {
+   EFI_STATUS Status;
+-  CONST CHAR8 *Stage = "persist-connect";
+-  EFI_BLOCK_IO_PROTOCOL *Parent = NULL;
+-  EFI_HANDLE *Handles = NULL;
+-  UINTN Count = 0, I;
+-  EFI_FILE_PROTOCOL *Root = NULL, *File = NULL;
++  EFI_HANDLE Handle = NULL;
++  EFI_BLOCK_IO_PROTOCOL *Block = NULL;
+   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs = NULL;
+-  EFI_DEVICE_PATH_PROTOCOL *ParentPath;
+-  VENDOR_DEVICE_PATH Node;
+   if (mUsbOwned)
+     return EFI_ACCESS_DENIED;
+   if (mHandle != NULL)
+-  {
+-    /* A prior failed flush may have disconnected FAT but retained the disk. */
+     return GetFileSystem (mHandle, &Fs);
+-  }
+-  if (mMap != NULL || mPath != NULL)
+-  {
+-    Status = SfbContainerUnmount ();
+-    if (EFI_ERROR (Status))
+-      return Status;
+-  }
+-  Status = SfbFindPartitionByName (L"persist", &Parent);
+-  if (EFI_ERROR (Status) || Parent == NULL)
+-    return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
+-  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
++  Status = FindEspPartition (&Handle, &Block);
+   if (EFI_ERROR (Status))
+-    return Status;
+-  for (I = 0; I < Count; I++)
+   {
+-    EFI_BLOCK_IO_PROTOCOL *Candidate = NULL;
+-    if (!EFI_ERROR (
+-            gBS->HandleProtocol (Handles[I], &gEfiBlockIoProtocolGuid, (VOID **)&Candidate)) &&
+-        Candidate == Parent)
+-    {
+-      mPersist = Handles[I];
+-      break;
+-    }
++    DEBUG ((EFI_D_ERROR, "SFB: MARK container-mount stage=esp-find status=%r\n", Status));
++    return Status;
+   }
+-  FreePool (Handles);
+-  if (mPersist == NULL)
+-    return EFI_NOT_READY;
+-  Stage = "persist-filesystem";
+-  Status = Ext4OpenImageFileSystem (mPersist, &Fs);
+-  if (Status == EFI_NOT_FOUND) Status = EFI_UNSUPPORTED;
++  Status = GetFileSystem (Handle, &Fs);
+   if (EFI_ERROR (Status) || Fs == NULL)
+-    goto Failed;
+-  Stage = "persist-root";
+-  Status = Fs->OpenVolume (Fs, &Root);
+-  if (EFI_ERROR (Status))
+-    goto Failed;
+-  Stage = "container-open";
+-  Status = Root->Open (Root, &File, L"\\efisp.fat", EFI_FILE_MODE_READ, 0);
+-  if (EFI_ERROR (Status))
+-    goto Failed;
+-  Stage = "container-map";
+-  Status = Ext4MapImage (File, &mMap);
+-  File->Close (File);
+-  File = NULL;
+-  Root->Close (Root);
+-  Root = NULL;
+-  if (EFI_ERROR (Status))
+-    goto Failed;
+-  Stage = "image-disk";
+-  Status = SfbImageDiskInit (&mDisk, mMap);
+-  if (EFI_ERROR (Status))
+-    goto Failed;
+-  Stage = "persist-path";
+-  ParentPath = DevicePathFromHandle (mPersist);
+-  if (ParentPath == NULL)
+-  {
+-    Status = EFI_NOT_READY;
+-    goto Failed;
+-  }
+-  ZeroMem (&Node, sizeof (Node));
+-  Node.Header.Type = MEDIA_DEVICE_PATH;
+-  Node.Header.SubType = MEDIA_VENDOR_DP;
+-  SetDevicePathNodeLength (&Node.Header, sizeof (Node));
+-  CopyMem (&Node.Guid, &mContainerGuid, sizeof (Node.Guid));
+-  Stage = "container-path";
+-  mPath = AppendDevicePathNode (ParentPath, &Node.Header);
+-  if (mPath == NULL)
+   {
+-    Status = EFI_OUT_OF_RESOURCES;
+-    goto Failed;
++    DEBUG ((EFI_D_ERROR, "SFB: MARK container-mount stage=fat-filesystem status=%r\n", Status));
++    return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
+   }
+-  Stage = "container-publish";
+-  Status = gBS->InstallMultipleProtocolInterfaces (&mHandle, &gEfiBlockIoProtocolGuid, &mDisk.Block,
+-                                                   &gEfiDevicePathProtocolGuid, mPath, NULL);
+-  if (EFI_ERROR (Status))
+-    goto Failed;
+-  Stage = "fat-filesystem";
+-  Status = GetFileSystem (mHandle, &Fs);
+-  if (EFI_ERROR (Status) || Fs == NULL)
+-    goto Failed;
+-  DEBUG ((EFI_D_INFO, "SFB: MARK container mounted=1 bytes=%Lu\n", mMap->Bytes));
++  mHandle = Handle;
++  mBlock = Block;
++  DEBUG ((EFI_D_INFO, "SFB: MARK container mounted=1 partition=esp blocks=%Lu block-size=%u\n",
++          Block->Media->LastBlock + 1, Block->Media->BlockSize));
+   return EFI_SUCCESS;
+-Failed:
+-  (VOID) Stage;
+-  DEBUG ((EFI_D_ERROR, "SFB: MARK container-mount stage=%a status=%r\n", Stage, Status));
+-  if (File != NULL)
+-    File->Close (File);
+-  if (Root != NULL)
+-    Root->Close (Root);
+-  {
+-    EFI_STATUS Cleanup = SfbContainerUnmount ();
+-    if (EFI_ERROR (Cleanup))
+-    {
+-      DEBUG ((EFI_D_ERROR, "SFB: MARK container-cleanup status=%r\n", Cleanup));
+-      /* A cleanup failure must not replace the filesystem error that caused
+-       * cleanup. Retained handles still make the next handoff retry cleanup. */
+-      return EFI_ERROR (Status) ? Status : Cleanup;
+-    }
+-  }
+-  return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
+ }
+ 
+ EFI_STATUS SfbContainerOpenRoot (EFI_FILE_PROTOCOL **Root)
+@@ -237,14 +169,14 @@ EFI_STATUS SfbContainerOpenRoot (EFI_FILE_PROTOCOL **Root)
+ 
+ EFI_STATUS SfbContainerFlush (VOID)
+ {
+-  if (mUsbOwned || mHandle == NULL || !mDisk.Active || mDisk.Block.FlushBlocks == NULL)
++  if (mUsbOwned || mHandle == NULL || mBlock == NULL || mBlock->FlushBlocks == NULL)
+     return EFI_NOT_READY;
+-  return mDisk.Block.FlushBlocks (&mDisk.Block);
++  return mBlock->FlushBlocks (mBlock);
+ }
+ 
+ EFI_BLOCK_IO_PROTOCOL *SfbContainerDisplayDisk (VOID)
+ {
+-  return !mUsbOwned && mHandle != NULL ? &mDisk.Block : NULL;
++  return !mUsbOwned && mHandle != NULL ? mBlock : NULL;
+ }
+ 
+ EFI_STATUS SfbContainerUsbBegin (EFI_BLOCK_IO_PROTOCOL **Disk)
+@@ -255,51 +187,43 @@ EFI_STATUS SfbContainerUsbBegin (EFI_BLOCK_IO_PROTOCOL **Disk)
+ EFI_STATUS SfbContainerUsbBeginBound (EFI_BLOCK_IO_PROTOCOL **Disk, CONST CHAR8 *Identity)
+ {
+   EFI_STATUS Status;
++  EFI_BLOCK_IO_PROTOCOL *Block;
+   if (Disk == NULL)
+     return EFI_INVALID_PARAMETER;
+   *Disk = NULL;
+   if (mUsbOwned)
+     return EFI_ACCESS_DENIED;
+-  Status = SfbContainerMount ();
+-  if (EFI_ERROR (Status))
+-    return Status;
+-  /* Check the map actually handed to USB, after any host-controller reset.
+-   * An earlier fastboot preflight may have inspected a discarded map. */
+-  if (Identity != NULL && !SfbContainerMatchesIdentity (Identity))
++  if (Identity != NULL)
+     return EFI_ACCESS_DENIED;
+-  Status = gBS->DisconnectController (mHandle, NULL, NULL);
+-  if (EFI_ERROR (Status) && Status != EFI_NOT_FOUND)
+-    return Status;
+-  Status = mDisk.Block.FlushBlocks (&mDisk.Block);
++  Status = SfbContainerMount ();
+   if (EFI_ERROR (Status))
+     return Status;
+-  Status = gBS->UninstallMultipleProtocolInterfaces (
+-      mHandle, &gEfiBlockIoProtocolGuid, &mDisk.Block, &gEfiDevicePathProtocolGuid, mPath, NULL);
++  Block = mBlock;
++  /* The host owns the partition until the export ends: FAT is stopped here
++   * and reconnected by the next mount. */
++  Status = UnmountInternal ();
+   if (EFI_ERROR (Status))
+     return Status;
+-  mHandle = NULL;
+-  FreePool (mPath);
+-  mPath = NULL;
++  mBlock = Block;
+   mUsbOwned = TRUE;
+-  *Disk = &mDisk.Block;
++  *Disk = Block;
+   return EFI_SUCCESS;
+ }
+ 
+ EFI_STATUS SfbContainerUsbEnd (BOOLEAN GadgetReleased)
+ {
+-  EFI_STATUS Status;
++  EFI_STATUS Status = EFI_SUCCESS;
+   if (!mUsbOwned)
+     return EFI_NOT_STARTED;
+   if (!GadgetReleased)
+     return EFI_ACCESS_DENIED;
+-  if (mMap != NULL)
+-  {
+-    Status = mDisk.Block.FlushBlocks (&mDisk.Block);
+-    if (EFI_ERROR (Status)) return Status;
+-  }
+-  Status = UnmountInternal ();
+-  if (!EFI_ERROR (Status)) mUsbOwned = FALSE;
+-  return Status;
++  if (mBlock != NULL && mBlock->FlushBlocks != NULL)
++    Status = mBlock->FlushBlocks (mBlock);
++  if (EFI_ERROR (Status))
++    return Status;
++  mBlock = NULL;
++  mUsbOwned = FALSE;
++  return EFI_SUCCESS;
+ }
+ 
+ EFI_STATUS SfbContainerUnmount (VOID)
+diff --git a/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbFat.c b/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbFat.c
+index 3c87db77..e4b97589 100644
+--- a/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbFat.c
++++ b/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbFat.c
+@@ -285,27 +285,12 @@ SfbStartFatStack (VOID)
+   }
+ 
+   /*
+-   * The read-only EXT4 driver mounts the ext4 persist partition so its \efisp
+-   * directory can be scanned and browsed like a FAT volume. Same pattern as
+-   * FAT above: a private handle carries its driver binding, and the connect
+-   * pass at the end binds it to the Disk I/O handles of any ext4 partitions.
+-   * Failure here is non-fatal to the FAT stack already up, but the persist
+-   * volume simply will not appear.
++   * nx809j (canoe-esp-boot-root.patch): the read-only EXT4 driver is not
++   * started. Upstream it mounts the ext4 persist partition for its efisp.fat
++   * boot root; here the boot root is the FAT esp partition and persist is
++   * never mounted or read.
+    */
+-  Status = SfbCreateDriverHandle (&FatHandle);
+-  if (EFI_ERROR (Status)) {
+-    Ext4Status = Status;
+-    DEBUG ((EFI_D_WARN,
+-            "SFB: MARK fat-stack-start stage=ext4-handle status=%r\n",
+-            Status));
+-  } else {
+-    Ext4Status = Ext4EntryPoint (FatHandle, gST);
+-    if (EFI_ERROR (Ext4Status)) {
+-      DEBUG ((EFI_D_WARN,
+-              "SFB: MARK fat-stack-start stage=ext4 status=%r\n",
+-              Ext4Status));
+-    }
+-  }
++  Ext4Status = EFI_UNSUPPORTED;
+ 
+   mSfbFatStackStarted = TRUE;
+ 
+diff --git a/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbMassStorage.c b/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbMassStorage.c
+index 97951564..b985e5fb 100644
+--- a/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbMassStorage.c
++++ b/submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/SuperFbMassStorage.c
+@@ -521,8 +521,8 @@ EFI_STATUS
+ SfbRefreshMassStorageMenu (IN VOID *Context)
+ {
+   STATIC CONST SFB_MASS_STORAGE_TARGET Probe[] = {
++    /* nx809j: no persist row; boot-root is the esp partition. */
+     { L"boot-root", "boot-root", NULL },
+-    { L"persist", "persist", NULL },
+     { L"logfs",   "logfs",   NULL }
+   };
+   SFB_MASS_STORAGE_MENU_CONTEXT *State =
+@@ -657,7 +657,8 @@ ExportPartition (IN CONST CHAR16 *Target, IN CONST CHAR8 *Identity, BOOLEAN Mana
+   if (StrCmp (Target, L"boot-root") == 0) {
+     Tag = "boot-root";
+   } else if (StrCmp (Target, L"persist") == 0) {
+-    Tag = "persist";
++    /* nx809j: persist is never exported (a USB host could write it). */
++    return EFI_ACCESS_DENIED;
+   } else if (StrCmp (Target, L"logfs") == 0) {
+     Tag = "logfs";
+   } else {
+diff --git a/submodules/uefi/tests/Makefile b/submodules/uefi/tests/Makefile
+index de030f17..a2ed847d 100644
+--- a/submodules/uefi/tests/Makefile
++++ b/submodules/uefi/tests/Makefile
+@@ -253,7 +253,7 @@ test_image_disk:
+ .PHONY: test_container
+ test: test_container
+ test_container:
+-	$(CC) $(CFLAGS) -DMDEPKG_NDEBUG -Wno-unused-function -fno-builtin -fshort-wchar $(HOOK_INCLUDES) -I../edk2/Ext4Pkg/Include -o test_container test_container.c ../edk2/QcomModulePkg/Application/LinuxLoader/SuperFbImageDisk.c ../edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.c
++	$(CC) $(CFLAGS) -DMDEPKG_NDEBUG -Wno-unused-function -fno-builtin -fshort-wchar $(HOOK_INCLUDES) -o test_container test_container.c ../edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.c
+ 	./test_container
+ 
+ .PHONY: test_msd_lease
+diff --git a/submodules/uefi/tests/test_container.c b/submodules/uefi/tests/test_container.c
+index 941e07c8..c599f79b 100644
+--- a/submodules/uefi/tests/test_container.c
++++ b/submodules/uefi/tests/test_container.c
+@@ -1,4 +1,6 @@
+-/* Lifecycle contract using production container and Block I/O code. */
++/* Lifecycle contract of the esp boot root (nx809j canoe-esp-boot-root.patch),
++ * using the production container code. persist is a partition on the same
++ * bus: the container may read its GPT record and nothing else. */
+ #include <assert.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+@@ -6,130 +8,43 @@
+ #include <string.h>
+ #undef NULL
+ #include "../edk2/QcomModulePkg/Application/LinuxLoader/SuperFbContainer.h"
+-#include "../edk2/QcomModulePkg/Application/LinuxLoader/SuperFbImageDisk.h"
+-#include <Library/DevicePathLib.h>
+ #include <Library/UefiBootServicesTableLib.h>
++#include <Uefi/UefiGpt.h>
+ static EFI_BOOT_SERVICES Services;
+ EFI_BOOT_SERVICES *gBS = &Services;
+ EFI_GUID gEfiBlockIoProtocolGuid = {1, 0, 0, {0}}, gEfiDevicePathProtocolGuid = {2, 0, 0, {0}},
+-         gEfiSimpleFileSystemProtocolGuid = {3, 0, 0, {0}};
+-static EFI_HANDLE Persist = (void *)1, Virtual = (void *)2;
+-static EFI_BLOCK_IO_MEDIA Media;
+-static EFI_BLOCK_IO_PROTOCOL Parent, *Published;
++         gEfiSimpleFileSystemProtocolGuid = {3, 0, 0, {0}}, gEfiPartitionRecordGuid = {4, 0, 0, {0}};
++static CONST EFI_GUID EspType = {0xc12a7328, 0xf81f, 0x11d2, {0xba, 0x4b, 0x00, 0xa0, 0xc9, 0x3e, 0xc9, 0x3b}};
++static CONST EFI_GUID DataType = {0x0fc63daf, 0x8483, 0x4772, {0x8e, 0x79, 0x3d, 0x69, 0xd8, 0x47, 0x7d, 0xe4}};
++
++#define HANDLES 3
++static EFI_HANDLE H[HANDLES] = {(void *)1, (void *)2, (void *)3}; /* persist, esp, other */
++static EFI_PARTITION_ENTRY Part[HANDLES];
++static EFI_BLOCK_IO_MEDIA Media[HANDLES];
++static EFI_BLOCK_IO_PROTOCOL Block[HANDLES];
+ static EFI_SIMPLE_FILE_SYSTEM_PROTOCOL Fs;
+-static EFI_FILE_PROTOCOL Root, File;
+-static EFI_DEVICE_PATH_PROTOCOL Path;
+-static BOOLEAN Connected, Busy, ParentBusy, FailFlush, Missing, MountRejected, ConnectNotFound;
+-static UINTN Maps, Opens, ParentDisconnects;
+-static EFI_STATUS FindStatus;
+-static UINT8 Incarnation;
+-static UINT64 ImageBytes = EXT4_IMAGE_BYTES;
++static EFI_FILE_PROTOCOL Root;
++static BOOLEAN Connected, Busy, FailFlush, RejectFat;
++static UINTN Flushes, PersistTouches;
++
+ VOID *EFIAPI CopyMem (VOID *a, CONST VOID *b, UINTN n) { return memcpy (a, b, n); }
+ INTN EFIAPI CompareMem (CONST VOID *a, CONST VOID *b, UINTN n) { return memcmp (a, b, n); }
++BOOLEAN EFIAPI CompareGuid (CONST GUID *a, CONST GUID *b) { return memcmp (a, b, sizeof (GUID)) == 0; }
+ VOID *EFIAPI ZeroMem (VOID *a, UINTN n) { return memset (a, 0, n); }
+-VOID *EFIAPI AllocatePool (UINTN n) { return malloc (n); }
+-VOID *EFIAPI AllocateZeroPool (UINTN n) { return calloc (1, n); }
+ VOID EFIAPI FreePool (VOID *p) { free (p); }
+-VOID *EFIAPI AllocateAlignedPages (UINTN n, UINTN a)
++
++static void name (UINTN i, CONST CHAR16 *n, CONST EFI_GUID *type)
+ {
+-  return aligned_alloc (a, ((n * 4096 + a - 1) / a) * a);
+-}
+-VOID EFIAPI FreeAlignedPages (VOID *p, UINTN n)
+-{
+-  (void)n;
+-  free (p);
+-}
+-UINT16 EFIAPI SetDevicePathNodeLength (VOID *n, UINTN len)
+-{
+-  EFI_DEVICE_PATH_PROTOCOL *p = n;
+-  p->Length[0] = len & 255;
+-  p->Length[1] = len >> 8;
+-  return (UINT16)len;
+-}
+-EFI_DEVICE_PATH_PROTOCOL *EFIAPI DevicePathFromHandle (EFI_HANDLE h)
+-{
+-  assert (h == Persist);
+-  return &Path;
+-}
+-EFI_DEVICE_PATH_PROTOCOL *EFIAPI AppendDevicePathNode (CONST EFI_DEVICE_PATH_PROTOCOL *p,
+-                                                       CONST EFI_DEVICE_PATH_PROTOCOL *n)
+-{
+-  (void)p;
+-  (void)n;
+-  return calloc (1, 64);
+-}
+-static EFI_STATUS EFIAPI read_blocks (EFI_BLOCK_IO_PROTOCOL *p, UINT32 id, EFI_LBA lba, UINTN n,
+-                                      VOID *out)
+-{
+-  assert (p == &Parent && id == 5 && lba < ImageBytes / 4096 && n == 4096);
+-  memset (out, 0, n);
+-  return EFI_SUCCESS;
+-}
+-static EFI_STATUS EFIAPI write_blocks (EFI_BLOCK_IO_PROTOCOL *p, UINT32 id, EFI_LBA lba, UINTN n,
+-                                       VOID *in)
+-{
+-  (void)p;
+-  (void)id;
+-  (void)lba;
+-  (void)n;
+-  (void)in;
+-  assert (!"mount preflight must not write");
+-  return EFI_DEVICE_ERROR;
++  memset (&Part[i], 0, sizeof (Part[i]));
++  for (UINTN c = 0; n[c]; c++) Part[i].PartitionName[c] = n[c];
++  Part[i].PartitionTypeGUID = *type;
+ }
+ static EFI_STATUS EFIAPI flush (EFI_BLOCK_IO_PROTOCOL *p)
+ {
+-  assert (p == &Parent);
++  assert (p == &Block[1]);
++  Flushes++;
+   return FailFlush ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+ }
+-EFI_STATUS SfbFindPartitionByName (CONST CHAR16 *name, EFI_BLOCK_IO_PROTOCOL **out)
+-{
+-  assert (name[0] == 'p');
+-  *out = EFI_ERROR (FindStatus) ? NULL : &Parent;
+-  return FindStatus;
+-}
+-EFI_STATUS Ext4MapImage (EFI_FILE_PROTOCOL *f, EXT4_IMAGE_MAP **out)
+-{
+-  assert (f == &File);
+-  Maps++;
+-  *out = calloc (1, sizeof (**out));
+-  (*out)->Parent = &Parent;
+-  (*out)->MediaId = 5;
+-  (*out)->Count = 1;
+-  for (UINTN I = 0; I < 24; I++) (*out)->Identity[I] = (UINT8)I;
+-  (*out)->Identity[23] ^= Incarnation;
+-  (*out)->Bytes = ImageBytes;
+-  (*out)->Ranges[0] = (EXT4_IMAGE_RANGE){0, 0, ImageBytes};
+-  return EFI_SUCCESS;
+-}
+-EFI_STATUS Ext4OpenImageFileSystem (EFI_HANDLE Controller, EFI_SIMPLE_FILE_SYSTEM_PROTOCOL **Out)
+-{
+-  assert (Controller == Persist);
+-  *Out = &Fs;
+-  return EFI_SUCCESS;
+-}
+-EFI_STATUS Ext4ReleaseImageFileSystem (EFI_HANDLE Controller)
+-{
+-  assert (Controller == Persist);
+-  ParentDisconnects++;
+-  return ParentBusy ? EFI_ACCESS_DENIED : EFI_SUCCESS;
+-}
+-static EFI_STATUS EFIAPI close_file (EFI_FILE_PROTOCOL *f)
+-{
+-  assert (f == &File || f == &Root);
+-  return EFI_SUCCESS;
+-}
+-static EFI_STATUS EFIAPI open_file (EFI_FILE_PROTOCOL *r, EFI_FILE_PROTOCOL **f, CHAR16 *name,
+-                                    UINT64 mode, UINT64 attr)
+-{
+-  static CONST CHAR16 wanted[] = L"\\efisp.fat";
+-  assert (r == &Root && mode == EFI_FILE_MODE_READ && attr == 0);
+-  assert (memcmp (name, wanted, sizeof (wanted)) == 0);
+-  Opens++;
+-  if (Missing)
+-    return EFI_NOT_FOUND;
+-  *f = &File;
+-  return EFI_SUCCESS;
+-}
+ static EFI_STATUS EFIAPI open_volume (EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *fs, EFI_FILE_PROTOCOL **r)
+ {
+   assert (fs == &Fs);
+@@ -140,17 +55,29 @@ static EFI_STATUS EFIAPI locate (EFI_LOCATE_SEARCH_TYPE t, EFI_GUID *g, VOID *ke
+                                  EFI_HANDLE **out)
+ {
+   assert (t == ByProtocol && g == &gEfiBlockIoProtocolGuid && key == NULL);
+-  *count = 1;
+-  *out = malloc (sizeof (**out));
+-  (*out)[0] = Persist;
++  *count = HANDLES;
++  *out = malloc (sizeof (H));
++  memcpy (*out, H, sizeof (H));
+   return EFI_SUCCESS;
+ }
++static UINTN index_of (EFI_HANDLE h)
++{
++  for (UINTN i = 0; i < HANDLES; i++)
++    if (H[i] == h) return i;
++  assert (!"unknown handle");
++  return 0;
++}
+ static EFI_STATUS EFIAPI protocol (EFI_HANDLE h, EFI_GUID *g, VOID **out)
+ {
++  UINTN i = index_of (h);
+   *out = NULL;
+-  if (h == Persist && g == &gEfiBlockIoProtocolGuid)
+-    *out = &Parent;
+-  else if (g == &gEfiSimpleFileSystemProtocolGuid && (h == Persist || (h == Virtual && Connected)))
++  if (g == &gEfiPartitionRecordGuid)
++    *out = &Part[i];
++  else if (i == 0)
++    PersistTouches++; /* anything beyond the GPT record of persist */
++  else if (g == &gEfiBlockIoProtocolGuid)
++    *out = &Block[i];
++  else if (g == &gEfiSimpleFileSystemProtocolGuid && i == 1 && Connected)
+     *out = &Fs;
+   return *out ? EFI_SUCCESS : EFI_NOT_FOUND;
+ }
+@@ -159,157 +86,91 @@ static EFI_STATUS EFIAPI connect (EFI_HANDLE h, EFI_HANDLE *drivers, EFI_DEVICE_
+ {
+   (void)drivers;
+   (void)path;
+-  assert (recursive);
+-  if (h == Virtual)
+-  {
+-    if (MountRejected) return EFI_VOLUME_CORRUPTED;
+-    Connected = TRUE;
+-  }
+-  else
+-    assert (h == Persist);
+-  return ConnectNotFound ? EFI_NOT_FOUND : EFI_SUCCESS;
+-}
+-static EFI_STATUS EFIAPI disconnect (EFI_HANDLE h, EFI_HANDLE driver, EFI_HANDLE child)
+-{
+-  assert (driver == NULL && child == NULL);
+-  if (h == Virtual)
+-  {
+-    if (Busy)
+-      return EFI_ACCESS_DENIED;
+-    Connected = FALSE;
+-  }
+-  else
+-    assert (!"container must release ext4 through its owning driver");
+-  return EFI_SUCCESS;
+-}
+-static EFI_STATUS EFIAPI install (EFI_HANDLE *h, ...)
+-{
+-  va_list a;
+-  EFI_GUID *g;
+-  *h = Virtual;
+-  va_start (a, h);
+-  while ((g = va_arg (a, EFI_GUID *)) != NULL)
+-  {
+-    VOID *v = va_arg (a, VOID *);
+-    if (g == &gEfiBlockIoProtocolGuid)
+-      Published = v;
+-  }
+-  va_end (a);
++  assert (recursive && index_of (h) == 1);
++  if (RejectFat) return EFI_VOLUME_CORRUPTED;
++  Connected = TRUE;
+   return EFI_SUCCESS;
+ }
+-static EFI_STATUS EFIAPI uninstall (EFI_HANDLE h, ...)
++static EFI_STATUS EFIAPI disconnect (EFI_HANDLE h, EFI_HANDLE driver, EFI_HANDLE child)
+ {
+-  assert (h == Virtual && !Connected);
+-  Published = NULL;
++  assert (driver == NULL && child == NULL && index_of (h) == 1);
++  if (Busy) return EFI_ACCESS_DENIED;
++  Connected = FALSE;
+   return EFI_SUCCESS;
+ }
++
+ int main (void)
+ {
++  EFI_BLOCK_IO_PROTOCOL *Disk;
++  EFI_FILE_PROTOCOL *R;
+   Services.LocateHandleBuffer = locate;
+   Services.HandleProtocol = protocol;
+   Services.ConnectController = connect;
+   Services.DisconnectController = disconnect;
+-  Services.InstallMultipleProtocolInterfaces = install;
+-  Services.UninstallMultipleProtocolInterfaces = uninstall;
+-  Media.MediaPresent = TRUE;
+-  Media.MediaId = 5;
+-  Media.BlockSize = 4096;
+-  Media.LastBlock = EXT4_IMAGE_BYTES / 4096 - 1;
+-  Parent.Media = &Media;
+-  Parent.ReadBlocks = read_blocks;
+-  Parent.WriteBlocks = write_blocks;
+-  Parent.FlushBlocks = flush;
+   Fs.OpenVolume = open_volume;
+-  Root.Open = open_file;
+-  Root.Close = close_file;
+-  File.Close = close_file;
+-  FindStatus = EFI_OUT_OF_RESOURCES;
+-  assert (SfbContainerMount () == EFI_OUT_OF_RESOURCES);
+-  FindStatus = EFI_DEVICE_ERROR;
+-  assert (SfbContainerMount () == EFI_DEVICE_ERROR);
+-  FindStatus = EFI_SUCCESS;
+-  Missing = TRUE;
++  for (UINTN i = 0; i < HANDLES; i++)
++  {
++    Media[i].MediaPresent = TRUE;
++    Media[i].BlockSize = 4096;
++    Media[i].LastBlock = 262143;
++    Block[i].Media = &Media[i];
++    Block[i].FlushBlocks = flush;
++  }
++  name (0, L"persist", &DataType);
++  name (2, L"linux", &DataType);
++
++  /* No esp: unavailable, nothing mounted, Super Fastboot path upstream. */
++  name (1, L"userdata", &DataType);
+   assert (SfbContainerMount () == EFI_NOT_FOUND);
+-  assert (Opens == 1 && Maps == 0 && !Published);
+-  ParentBusy = TRUE;
++  assert (!SfbIsContainerVolume (H[1]) && SfbContainerDisplayDisk () == NULL);
++  assert (SfbContainerOpenRoot (&R) == EFI_NOT_FOUND);
++
++  /* A partition named esp of another type is not the boot root. */
++  name (1, L"esp", &DataType);
+   assert (SfbContainerMount () == EFI_NOT_FOUND);
+-  assert (SfbContainerUnmount () == EFI_ACCESS_DENIED);
+-  ParentBusy = FALSE;
+-  assert (SfbContainerUnmount () == EFI_SUCCESS);
+-  Missing = FALSE;
+-  MountRejected = TRUE;
++
++  /* Two EFI System partitions named esp: refused, not guessed. */
++  name (1, L"esp", &EspType);
++  name (2, L"ESP", &EspType);
++  assert (SfbContainerMount () == EFI_UNSUPPORTED);
++  name (2, L"linux", &DataType);
++
++  /* esp without a FAT on it: unavailable. */
++  RejectFat = TRUE;
+   assert (SfbContainerMount () == EFI_VOLUME_CORRUPTED);
+-  assert (!Published);
+-  MountRejected = FALSE;
+-  /* Filesystem publication, not a newly-started-driver count, proves mount.
+-   * Protocol notifications may have already connected it by this point. */
+-  ConnectNotFound = TRUE;
++  assert (!SfbIsContainerVolume (H[1]));
++  RejectFat = FALSE;
++
++  /* The esp partition mounts through FAT; it is the container volume. */
+   assert (SfbContainerMount () == EFI_SUCCESS);
+-  ConnectNotFound = FALSE;
+-  assert (SfbIsContainerVolume (Virtual) && Connected && Published);
+-  assert (SfbContainerMatchesIdentity ("AAECAwQFBgcICQoLDA0ODxAREhMUFRYX"));
+-  assert (!SfbContainerMatchesIdentity ("AAECAwQFBgcICQoLDA0ODxAREhMUFRYA"));
+-  assert (!SfbContainerMatchesIdentity ("AAECAwQFBgcICQoLDA0ODxAREhMUFRY"));
+-  assert (!SfbContainerMatchesIdentity ("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXx"));
+-  {
+-    UINTN before = Maps;
+-    assert (SfbContainerMount () == EFI_SUCCESS);
+-    assert (Maps == before);
+-  }
++  assert (SfbIsContainerVolume (H[1]) && !SfbIsContainerVolume (H[0]) && !SfbIsContainerVolume (H[2]));
++  assert (SfbContainerDisplayDisk () == &Block[1]);
++  assert (SfbContainerOpenRoot (&R) == EFI_SUCCESS && R == &Root);
++  assert (SfbContainerFlush () == EFI_SUCCESS && Flushes == 1);
++  assert (!SfbContainerMatchesIdentity ("AAECAwQFBgcICQoLDA0ODxAREhMUFRYX"));
++
++  /* A busy FAT keeps the view and blocks unmount. */
+   Busy = TRUE;
+-  assert (SfbContainerUnmount () == EFI_ACCESS_DENIED);
+-  assert (Published && SfbIsContainerVolume (Virtual));
++  assert (SfbContainerUnmount () == EFI_ACCESS_DENIED && SfbIsContainerVolume (H[1]));
+   Busy = FALSE;
++  assert (SfbContainerUnmount () == EFI_SUCCESS && !Connected && !SfbIsContainerVolume (H[1]));
++  assert (SfbContainerMount () == EFI_SUCCESS && Connected);
++
++  /* USB export: identity-bound exports are refused (no image map). */
++  assert (SfbContainerUsbBeginBound (&Disk, "x") == EFI_ACCESS_DENIED && Disk == NULL);
++  assert (SfbContainerUsbBegin (&Disk) == EFI_SUCCESS && Disk == &Block[1] && !Connected);
++  assert (!SfbIsContainerVolume (H[1]) && SfbContainerDisplayDisk () == NULL);
++  assert (SfbContainerMount () == EFI_ACCESS_DENIED && SfbContainerUnmount () == EFI_ACCESS_DENIED);
++  assert (SfbContainerUsbEnd (FALSE) == EFI_ACCESS_DENIED);
+   FailFlush = TRUE;
+-  assert (SfbContainerUnmount () == EFI_DEVICE_ERROR);
+-  assert (Published && !Connected);
++  assert (SfbContainerUsbEnd (TRUE) == EFI_DEVICE_ERROR);
+   FailFlush = FALSE;
+-  assert (SfbContainerMount () == EFI_SUCCESS);
+-  assert (Connected);
+-  assert (SfbContainerUnmount () == EFI_SUCCESS);
+-  assert (!Published && !SfbIsContainerVolume (Virtual) && ParentDisconnects >= 3);
+-  assert (SfbContainerUnmount () == EFI_SUCCESS);
+-  {
+-    EFI_BLOCK_IO_PROTOCOL *Usb = NULL;
+-    /* USB-stack setup discards the preflight map. Refuse a replacement even
+-     * when the earlier map matched and the replacement is valid FAT. */
+-    Incarnation = 1;
+-    assert (SfbContainerUsbBeginBound (&Usb, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX") == EFI_ACCESS_DENIED);
+-    assert (Usb == NULL && Published && Connected);
+-    assert (SfbContainerUnmount () == EFI_SUCCESS);
+-    Incarnation = 0;
+-    assert (SfbContainerUsbBeginBound (&Usb, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX") == EFI_SUCCESS);
+-    assert (Usb != NULL && !Published && !Connected);
+-    assert (!SfbContainerMatchesIdentity ("AAECAwQFBgcICQoLDA0ODxAREhMUFRYX"));
+-    assert (SfbContainerDisplayDisk () == NULL);
+-    assert (SfbContainerMount () == EFI_ACCESS_DENIED);
+-    assert (SfbContainerUnmount () == EFI_ACCESS_DENIED);
+-    assert (SfbContainerUsbEnd (FALSE) == EFI_ACCESS_DENIED);
+-    assert (Usb->FlushBlocks (Usb) == EFI_SUCCESS);
+-    FailFlush = TRUE;
+-    assert (SfbContainerUsbEnd (TRUE) == EFI_DEVICE_ERROR);
+-    assert (SfbContainerMount () == EFI_ACCESS_DENIED);
+-    FailFlush = FALSE;
+-    ParentBusy = TRUE;
+-    assert (SfbContainerUsbEnd (TRUE) == EFI_ACCESS_DENIED);
+-    /* The virtual disk has already been freed. Retain ownership until the
+-     * parent's ext4 cache is released; retry must not touch the freed map. */
+-    assert (SfbContainerMount () == EFI_ACCESS_DENIED);
+-    assert (SfbContainerUnmount () == EFI_ACCESS_DENIED);
+-    assert (SfbContainerDisplayDisk () == NULL);
+-    ParentBusy = FALSE;
+-    assert (SfbContainerUsbEnd (TRUE) == EFI_SUCCESS);
+-    assert (SfbContainerMount () == EFI_SUCCESS);
+-    assert (SfbContainerUnmount () == EFI_SUCCESS);
+-  }
+-  for (ImageBytes = EXT4_IMAGE_MIN_BYTES; ImageBytes <= EXT4_IMAGE_MAX_BYTES; ImageBytes += EXT4_IMAGE_STEP_BYTES) {
+-    UINT32 Total = (UINT32)(ImageBytes / 512);
+-    Media.LastBlock = ImageBytes / 4096 - 1;
+-    assert (SfbContainerMount () == EFI_SUCCESS);
+-    assert (Published && Published->Media->LastBlock == Total - 1);
+-    assert (SfbContainerUnmount () == EFI_SUCCESS);
+-  }
+-  puts ("PASS container lifecycle: exact path, filesystem-driver rejection, reuse, busy/flush handoff refusal, "
+-        "retry and cache teardown");
++  assert (SfbContainerUsbEnd (TRUE) == EFI_SUCCESS);
++  assert (SfbContainerUsbEnd (TRUE) == EFI_NOT_STARTED);
++  assert (SfbContainerMount () == EFI_SUCCESS && SfbIsContainerVolume (H[1]));
++
++  /* persist: only its GPT record was ever read. */
++  assert (PersistTouches == 0);
++  puts ("esp boot root container: passed");
+   return 0;
+ }

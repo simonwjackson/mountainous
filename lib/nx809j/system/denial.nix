@@ -1,0 +1,92 @@
+# The shell: Denial (owner, 2026-12-01), replacing Plasma Mobile
+# (plasma.nix, no longer imported).
+#
+# tty1 autologins simon and the login shell runs upstream's denial-session
+# launcher, so Denial runs in simon's own logind session (libseat through
+# logind; the lock screen needs that session to unlock). No display manager.
+# denial-session starts Xwayland (Skate 3, Dread and Odyssey draw through
+# X11), denial-session.target with the portal and polkit agent, and keeps
+# output changes such as rotation in ~/.local/state/denial/outputs.conf.
+#
+# DENIAL_NO_VULKAN=1: with the Vulkan shell, Flutter's Impeller crashes in
+# turnip's tu_AllocateMemory on the Adreno 840 (Mesa 26.2.3, 2026-12-01);
+# the GLES path on freedreno works.
+#
+# Not yet: auto-rotation. The accelerometer sits behind the SLPI sensor hub
+# (no IIO device; needs hexagonrpcd's sensors PD and a libssc
+# iio-sensor-proxy), and Denial has no sensor-driven rotation, only output
+# transforms.
+{ pkgs, inputs, ... }:
+let
+  denial = pkgs.callPackage ./denial/package.nix {
+    archives = [
+      inputs.denial-arch-denial
+      inputs.denial-arch-engine
+      inputs.denial-arch-plugin-manager
+    ];
+  };
+in
+{
+  users.users.simon = {
+    isNormalUser = true;
+    uid = 1000;
+    extraGroups = [
+      "wheel"
+      "video"
+      "render"
+      "input"
+      "audio"
+      "networkmanager"
+    ];
+  };
+  # simon has no password; root over SSH is the admin path. Denial's lock
+  # screen opens with a swipe for an account without a password.
+  security.sudo.wheelNeedsPassword = false;
+
+  services.getty.autologinUser = "simon";
+  environment.loginShellInit = ''
+    if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = simon ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
+      # Wait for msm: its render node appears only when the display pipe and
+      # the GPU have bound. After 30 s Denial starts anyway.
+      for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
+      export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
+      exec ${denial}/bin/denial-session
+    fi
+  '';
+
+  environment.systemPackages = [
+    denial
+    pkgs.xwayland
+    pkgs.firefox
+    pkgs.chromium
+  ];
+  # Chromium and Electron apps as native Wayland clients.
+  environment.sessionVariables.NIXOS_OZONE_WL = "1";
+  services.dbus.packages = [ denial ];
+  systemd.packages = [ denial ];
+  # Portal routing from upstream's denial-portals.conf.
+  xdg.portal = {
+    enable = true;
+    extraPortals = [
+      denial
+      pkgs.xdg-desktop-portal-gtk
+      pkgs.xdg-desktop-portal-wlr
+    ];
+    config.Denial = {
+      default = [ "gtk" ];
+      "org.freedesktop.impl.portal.Settings" = [ "denial" "gtk" ];
+      "org.freedesktop.impl.portal.Access" = [ "denial" "gtk" ];
+      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
+    };
+  };
+  security.polkit.enable = true;
+  fonts.packages = [ pkgs.dejavu_fonts ];
+
+  # Denial handles the power key (its own setting); logind must not act on
+  # a short press. A long press still powers off.
+  services.logind.settings.Login = {
+    HandlePowerKey = "ignore";
+    HandlePowerKeyLongPress = "poweroff";
+  };
+}

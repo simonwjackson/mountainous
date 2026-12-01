@@ -9,14 +9,52 @@
   inputs = {
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
-    nx809j-port = {
-      url = "github:Reixo0/nx809j-mainline/feb8ea8c601bdbbe1ff9c5a7428d18179f227b4e";
+    # asama, the NX809J (lib/nx809j/sources.nix): the pins its boot chain
+    # was proven on, 2026-11-30. The port and kernel sources stay fetchers
+    # there, for a byte-identical kernel.
+    nx809j-canoe = {
+      url = "github:1vivy/gbl_root_canoe/ae950bb4fb296e60f12db75d872cd20c796d7f99";
       flake = false;
     };
-    # linux/ is a separate checkout. This is the From commit of the last
-    # format-patch in the pinned port's patches/ series.
-    nx809j-linux = {
-      url = "github:Reixo0/linux/26729f82a8cc127b73526ba36739ff0a7f841dae";
+    nx809j-mu-silicium = {
+      url = "github:Reixo0/mu-silicium-nx809j/1379a965ebc223f6dfd953465a3fb81b6fd917f6";
+      flake = false;
+    };
+    nx809j-audioreach = {
+      url = "github:infiniti-mainline/audioreach-topology/15fd4b67df44e413e03b10226ca2d7c0c1fed0c2";
+      flake = false;
+    };
+    nx809j-hexagonrpc = {
+      url = "github:linux-msm/hexagonrpc/da7a3742ab8d5273a281b70ee11f16fb2cb6a690";
+      flake = false;
+    };
+    nx809j-tqftpserv = {
+      url = "github:linux-msm/tqftpserv/b31de6db4f31d09119293203d39636b827f16321";
+      flake = false;
+    };
+    edk2-pytool-library = {
+      url = "file+https://files.pythonhosted.org/packages/py3/e/edk2_pytool_library/edk2_pytool_library-0.23.18-py3-none-any.whl";
+      flake = false;
+    };
+    edk2-pytool-extensions = {
+      url = "file+https://files.pythonhosted.org/packages/py3/e/edk2_pytool_extensions/edk2_pytool_extensions-0.31.4-py3-none-any.whl";
+      flake = false;
+    };
+    mu-onecrypto = {
+      url = "file+https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.2-OneCrypto/OneCrypto-Accelerated.zip";
+      flake = false;
+    };
+    # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
+    denial-arch-denial = {
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst";
+      flake = false;
+    };
+    denial-arch-engine = {
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.6.12-1-aarch64.pkg.tar.zst";
+      flake = false;
+    };
+    denial-arch-plugin-manager = {
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial.url = "github:denialwm/denial/01b588ec50831bce9e57aed623901f49846ec791";

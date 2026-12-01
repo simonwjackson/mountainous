@@ -354,6 +354,42 @@
         "type": "github"
       }
     },
+    "denial-arch-denial": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-PhiMMDoUOyPAHt2pYJuHWn2SZUt1KzOSc/NPQ3LrWPk=",
+        "type": "file",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst"
+      }
+    },
+    "denial-arch-engine": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-v8RjMsYc9UuPUprx6SYOSbSp7ZsND32Ub7tLTZxIp0E=",
+        "type": "file",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.6.12-1-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.6.12-1-aarch64.pkg.tar.zst"
+      }
+    },
+    "denial-arch-plugin-manager": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-IyQZIQ+Djqs7LCLv4ub0Y0ctroASMQUgJornTm2NOb8=",
+        "type": "file",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst"
+      }
+    },
     "denialApps": {
       "flake": false,
       "locked": {
@@ -449,6 +485,30 @@
         "rev": "aae1854bf09c1f2eee375287e29c1533f00aeb2c",
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/ebay"
+      }
+    },
+    "edk2-pytool-extensions": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-QH1fd5c93WOEUKhBIzpoCzUcUDL4Wq+bU3sbXZdBv80=",
+        "type": "file",
+        "url": "https://files.pythonhosted.org/packages/py3/e/edk2_pytool_extensions/edk2_pytool_extensions-0.31.4-py3-none-any.whl"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://files.pythonhosted.org/packages/py3/e/edk2_pytool_extensions/edk2_pytool_extensions-0.31.4-py3-none-any.whl"
+      }
+    },
+    "edk2-pytool-library": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-kAgOc0n7z2Nuv1zhK7O8MmOFrQqvJjU/kurmiFo/KwQ=",
+        "type": "file",
+        "url": "https://files.pythonhosted.org/packages/py3/e/edk2_pytool_library/edk2_pytool_library-0.23.18-py3-none-any.whl"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://files.pythonhosted.org/packages/py3/e/edk2_pytool_library/edk2_pytool_library-0.23.18-py3-none-any.whl"
       }
     },
     "fixedsys-src": {
@@ -959,6 +1019,18 @@
         "ref": "service-app-rakku",
         "type": "git",
         "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/meetings"
+      }
+    },
+    "mu-onecrypto": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-H7DYdytflzlO3mkOnSq68D7DzXVqHwWn95CxvqLFU5Q=",
+        "type": "file",
+        "url": "https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.2-OneCrypto/OneCrypto-Accelerated.zip"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.2-OneCrypto/OneCrypto-Accelerated.zip"
       }
     },
     "nix-extras": {
@@ -1517,37 +1589,88 @@
         "type": "github"
       }
     },
-    "nx809j-linux": {
+    "nx809j-audioreach": {
       "flake": false,
       "locked": {
-        "lastModified": 1795548967,
-        "narHash": "sha256-kvbcsDPn7zMawvnDkVXVIOGQzi68ijrUy5NJFIgF3e4=",
-        "owner": "Reixo0",
-        "repo": "linux",
-        "rev": "26729f82a8cc127b73526ba36739ff0a7f841dae",
+        "lastModified": 1790465774,
+        "narHash": "sha256-IGbSJZMtYpKlZ+KqtXhhQLvawbGu7lZ7ptB60sTo9wU=",
+        "owner": "infiniti-mainline",
+        "repo": "audioreach-topology",
+        "rev": "15fd4b67df44e413e03b10226ca2d7c0c1fed0c2",
         "type": "github"
       },
       "original": {
-        "owner": "Reixo0",
-        "repo": "linux",
-        "rev": "26729f82a8cc127b73526ba36739ff0a7f841dae",
+        "owner": "infiniti-mainline",
+        "repo": "audioreach-topology",
+        "rev": "15fd4b67df44e413e03b10226ca2d7c0c1fed0c2",
         "type": "github"
       }
     },
-    "nx809j-port": {
+    "nx809j-canoe": {
       "flake": false,
       "locked": {
-        "lastModified": 1795548967,
-        "narHash": "sha256-6bb+9lbhJo7JHoh7aKnjuMD1iJl38F202aPjsCZNrTA=",
+        "lastModified": 1791498519,
+        "narHash": "sha256-zH+y3idH6K6F4W+wJGVdYqZ11o+vvmBqt9Xj0sT3AJ0=",
+        "owner": "1vivy",
+        "repo": "gbl_root_canoe",
+        "rev": "ae950bb4fb296e60f12db75d872cd20c796d7f99",
+        "type": "github"
+      },
+      "original": {
+        "owner": "1vivy",
+        "repo": "gbl_root_canoe",
+        "rev": "ae950bb4fb296e60f12db75d872cd20c796d7f99",
+        "type": "github"
+      }
+    },
+    "nx809j-hexagonrpc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789460501,
+        "narHash": "sha256-8a2XE2VbahhhVutf/BgeCecGKUP5DTOFw9AHcuOaxvk=",
+        "owner": "linux-msm",
+        "repo": "hexagonrpc",
+        "rev": "da7a3742ab8d5273a281b70ee11f16fb2cb6a690",
+        "type": "github"
+      },
+      "original": {
+        "owner": "linux-msm",
+        "repo": "hexagonrpc",
+        "rev": "da7a3742ab8d5273a281b70ee11f16fb2cb6a690",
+        "type": "github"
+      }
+    },
+    "nx809j-mu-silicium": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793065297,
+        "narHash": "sha256-VF3znuwvLxW3Z91TdUqR1YcMcuFw1IBIU/fJNafVcBU=",
         "owner": "Reixo0",
-        "repo": "nx809j-mainline",
-        "rev": "feb8ea8c601bdbbe1ff9c5a7428d18179f227b4e",
+        "repo": "mu-silicium-nx809j",
+        "rev": "1379a965ebc223f6dfd953465a3fb81b6fd917f6",
         "type": "github"
       },
       "original": {
         "owner": "Reixo0",
-        "repo": "nx809j-mainline",
-        "rev": "feb8ea8c601bdbbe1ff9c5a7428d18179f227b4e",
+        "repo": "mu-silicium-nx809j",
+        "rev": "1379a965ebc223f6dfd953465a3fb81b6fd917f6",
+        "type": "github"
+      }
+    },
+    "nx809j-tqftpserv": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792052173,
+        "narHash": "sha256-p4LRrlylnRrP2HcFEtjBfRwJm7PWcDFOt4xjliSR9Wo=",
+        "owner": "linux-msm",
+        "repo": "tqftpserv",
+        "rev": "b31de6db4f31d09119293203d39636b827f16321",
+        "type": "github"
+      },
+      "original": {
+        "owner": "linux-msm",
+        "repo": "tqftpserv",
+        "rev": "b31de6db4f31d09119293203d39636b827f16321",
         "type": "github"
       }
     },
@@ -2016,9 +2139,14 @@
         "chicago95-src": "chicago95-src",
         "chicagoflf-src": "chicagoflf-src",
         "denial": "denial",
+        "denial-arch-denial": "denial-arch-denial",
+        "denial-arch-engine": "denial-arch-engine",
+        "denial-arch-plugin-manager": "denial-arch-plugin-manager",
         "deploy-rs": "deploy-rs",
         "disko": "disko",
         "ebay": "ebay",
+        "edk2-pytool-extensions": "edk2-pytool-extensions",
+        "edk2-pytool-library": "edk2-pytool-library",
         "fixedsys-src": "fixedsys-src",
         "flake-parts": "flake-parts",
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
@@ -2035,6 +2163,7 @@
         "knowledge": "knowledge",
         "korri": "korri",
         "meetings": "meetings",
+        "mu-onecrypto": "mu-onecrypto",
         "nix-extras": "nix-extras",
         "nix-openclaw": "nix-openclaw",
         "nixos-anywhere-src": "nixos-anywhere-src",
@@ -2043,8 +2172,11 @@
         "nixpkgs-media": "nixpkgs-media",
         "nixpkgs-rakku": "nixpkgs-rakku",
         "nixpkgs-sunshine": "nixpkgs-sunshine",
-        "nx809j-linux": "nx809j-linux",
-        "nx809j-port": "nx809j-port",
+        "nx809j-audioreach": "nx809j-audioreach",
+        "nx809j-canoe": "nx809j-canoe",
+        "nx809j-hexagonrpc": "nx809j-hexagonrpc",
+        "nx809j-mu-silicium": "nx809j-mu-silicium",
+        "nx809j-tqftpserv": "nx809j-tqftpserv",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",
         "openclaw-node-arm64": "openclaw-node-arm64",

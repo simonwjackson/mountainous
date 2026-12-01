@@ -1,50 +1,75 @@
-# Asama before arrival
+# Asama
 
-`asama` is Simon's Nubia Red Magic 11 Pro, NX809J: Snapdragon 8 Elite Gen 5
-(SM8850, Kaanapali, downstream `canoe`), 24 GB RAM, 1216×2688 portrait.
-Nothing has been installed. **Do not use the fleet installer.** It delegates
-partitioning to disko. Replacing the UFS partition table would destroy modem
-state, calibration and boot firmware. The host rejects disko and the installer
-refuses `asama` before it contacts a target. NixOS is the only planned OS;
-there is no install layout. The Linux `linux` and `linux-esp` partition labels
-are placeholders, not instructions. The Linux ESP is not Canoe's `efisp`.
+`asama` is Simon's Nubia RedMagic 11 Pro, NX809J: Snapdragon 8 Elite Gen 5
+(SM8850, Kaanapali), 24 GB RAM, 1 TB UFS, a 1216×2688 panel. It runs NixOS with
+the Denial shell, dual-booted with Android. Brought up 2026-11-30 as `tsurugi`
+from korri; moved here 2026-12-01. The config is `modules/hosts/asama.nix`,
+`modules/nx809j.nix` and `lib/nx809j/` (its READMEs hold the details).
 
-## Boot and hardware
+**Never use the fleet installer.** It delegates partitioning to disko, and the
+UFS holds modem state, calibration and boot firmware. The installer refuses
+`asama` (`checks.install-refuses-asama`). Change the running phone with a
+closure copied to it and `switch-to-configuration`.
 
-The port's path is ABL → Canoe in `efisp` → Mu-Silicium UEFI → systemd-boot.
-The loader passes the NX809J device tree to the EFI-stub kernel. `fastboot boot`
-does not work. `nx809j-mainline` at `feb8ea8` publishes the config fragment
-and patch series; `linux/` is a separate repository. The kernel input matches
-the final commit in that series. Mountainous uses arm64 defconfig plus the
-fragment and its own NixOS initrd, not the bring-up ramdisk or its USB shell.
+## Boot
 
-UFS and ext4 are built in. In stage 1, after the labelled root mounts, the
-phone reads `modemst1`, `modemst2`, `fsc` and `fsg` into private regular files
-under `/var/lib/rmtfs` on that root. Existing copies are kept. After switch-root,
-`rmtfs -s -o /var/lib/rmtfs` serves only those copies. No raw-partition mode.
+ABL (`abl_a`, official 11.0.18MR1_GB, unlocked) → the Canoe boot manager in
+`efisp` (BDS patched so its files live on the `esp` partition) → Canoe's
+`linux` entry: `EFI/BOOT/BOOTAA64.EFI` on `esp`, the Mu-Silicium dispatcher →
+Mu-Silicium → systemd-boot → the kernel. Hold Volume Up at power-on for
+Canoe's menu (Android, recovery, fastboot).
 
-Upstream reports the panel, DP alt mode, touch, Adreno 840 (Freedreno/Turnip),
-UFS, USB, Wi-Fi, Bluetooth, audio, modem data, battery, game slider and s2idle
-working. No deep suspend, haptics, fingerprint enrolment or cameras. This is a
-port status report, not a test of Simon's hardware.
+| LUN 0 partition | What |
+|---|---|
+| `userdata` | Android, 64 GiB |
+| `esp` (1 GiB, FAT32, 4096-byte sectors) | Canoe's root, the dispatcher, Mu, systemd-boot, `asama/` and `loader/` |
+| `linux` (~886 GiB, ext4) | `/` |
 
-**Still needed:** delivery of the phone-specific signed firmware and calibration.
-The port lists the exact names in `scripts/firmware-files.sh`: remoteproc and IPA
-images, modem profiles, Adreno ZAP, PEACH Wi-Fi, Brahma Bluetooth and audio
-tuning. Only the distribution's redistributable GPU microcode is expected from
-linux-firmware. No device dumps, modem files or proprietary blobs belong in Git
-or a public Nix cache. Confirm labels, firmware delivery, fleet enrollment and
-the framebuffer-to-MSM splash handover on arrival.
+There is one boot entry, `loader/entries/asama.conf`, written by
+`nx809j-esp-install` (the `boot.loader.external` hook). It writes the new
+entry and the `default` line before it removes another host's entry, so the
+ESP always has a bootable default. A kernel or initrd that does not boot is
+recovered from Canoe's menu (Android) and an ESP image written over EDL from
+zao (`~/code/sandbox/nx809j-denial-vm`, `edl-write-guarded.sh`).
 
-## Session and design guest
+Never written by any tool: `abl_b`, `xbl*`, `persist`, `modemst*`, `fsg`,
+`fsc`, `fs_bkup`, `ztecfg`, `devinfo`; slot b is never made active.
 
-`asama` uses Korri's nixpkgs and does **not** take Denial yet. At `01b588e`, Denial's
-Nix outputs are x86_64-only. The ARM64 runtime engine matches upstream's SHA-256
-(`af2435ed14ce971fc249eaf2aa7bd2e5a0ef963069794db69396cb3c88a0fcff`).
-Upstream does not pin an ARM Dart SDK and matching `gen_snapshot` to build
-the shell. The blocker is the build toolchain, not the runtime engine. Korri's Sway
-runs headless so it does not compete for Denial's seat. Controller/dock/slider
-mode switching and nested Sway are later work.
+## Deploy
+
+The phone does not compile (`max-jobs = 0`). From zao, build the toplevel
+(it offloads to fuji), copy it, switch:
+
+```sh
+top=$(nix build --no-link --print-out-paths .#nixosConfigurations.asama.config.system.build.toplevel)
+NIX_SSHOPTS='-F /dev/null' nix copy --no-check-sigs --to ssh-ng://root@asama "$top"
+ssh -F /dev/null root@asama "nix-env -p /nix/var/nix/profiles/system --set $top && $top/bin/switch-to-configuration switch"
+```
+
+Use `boot` and a reboot with the USB cable in when the kernel or initrd
+changes. The USB lifeline (RNDIS) answers at 172.16.42.1.
+
+## Private files
+
+The phone's own firmware, its `uefi_a`, ABL, vbmeta and GPT listing enter the
+store by hash (`requireFile`) on the build host; `lib/nx809j/README.md` says
+how to stage them. They are unfree. The system closure carries the firmware,
+so no asama closure and no `nx809j-*` package may go to a binary cache.
+Mountainous pushes to none; the nix-extras CI builds only its own list.
+
+## Layers and what is not here yet
+
+`asama` is not enrolled (no fleet secrets) and takes only `base` and `nx809j`.
+`phone` and `denial` assume the Korri product and Denial built from source
+(x86_64 only); `nx809j` carries Denial's own aarch64 packages.
+`desktop-shared` (Plymouth) would change the initrd: a later, cable-in step.
+
+Not working yet: auto-rotation (the accelerometer is behind the sensor hub),
+deep suspend, haptics, fingerprint, cameras. Denial runs with
+`DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in turnip on the Adreno
+840.
+
+## Design guest
 
 `asama-vm` uses Denial's mobile profile. Only the guest enables the implicit
 scanout patch and uses a QEMU with the Vulkan loader on its search path.

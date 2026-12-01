@@ -1,0 +1,155 @@
+# Mainline Linux for the Nubia RedMagic 11 Pro (NX809J, SM8850 "Kaanapali"),
+# cross-compiled on the x86_64 build host with LLVM, as the port builds it.
+#
+# Source: Reixo0/linux branch nx809j (linux-next 20261022 with the port's
+# patches/ applied), see ../sources.nix. Config: arm64 `defconfig`, then the
+# port's configs/nx809j.config merged with merge_config.sh -m, then
+# olddefconfig: scripts/build.sh `config` in Reixo0/nx809j-mainline.
+#
+# One difference from scripts/build.sh: it builds the bring-up initramfs
+# into the kernel (CONFIG_INITRAMFS_SOURCE, scripts/mkinitramfs.sh). That
+# initramfs is a busybox shell for first boots; NixOS brings its own boot
+# path, so the kernel here has none built in.
+#
+# Outputs:
+#   kernel        linuxManualConfig derivation: out has Image (EFI stub),
+#                 dtbs/qcom/kaanapali-nubia-nx809j.dtb, config, System.map;
+#                 the modules output has lib/modules/<version>. For NixOS:
+#                   boot.kernelPackages = pkgs.linuxPackagesFor kernel;
+#   kernelConfig  the resolved .config.
+#   dtbName       qcom/kaanapali-nubia-nx809j (relative to dtbs/).
+{
+  cross,
+  sources,
+}:
+let
+  inherit (cross) lib;
+  # Native x86_64 LLVM: clang and lld are cross-capable by themselves, and
+  # the host tools (fixdep, ...) need a clang that targets the build host.
+  buildLlvm = cross.pkgsBuildBuild.llvmPackages;
+
+  # Makefile of the pinned commit: 7.3.0; localversion-next: -next-20261022;
+  # nx809j.config: CONFIG_LOCALVERSION="-nx809j", LOCALVERSION_AUTO off.
+  version = "7.3.0-next-20261022";
+  modDirVersion = "${version}-nx809j";
+  dtbName = "qcom/kaanapali-nubia-nx809j";
+  fragment = "${sources.port}/configs/nx809j.config";
+
+  # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the
+  # llvm binutils for the target, clang for the host tools. nixpkgs' kernel
+  # builder passes CC, LD, AR, ... from the cross stdenv (GNU); the same
+  # variables given later on the make command line override them.
+  llvmMakeFlags = [
+    "LLVM=1"
+    "CC=${buildLlvm.clang-unwrapped}/bin/clang"
+    "LD=${buildLlvm.bintools-unwrapped}/bin/ld.lld"
+    "AR=${buildLlvm.bintools-unwrapped}/bin/llvm-ar"
+    "NM=${buildLlvm.bintools-unwrapped}/bin/llvm-nm"
+    "STRIP=${buildLlvm.bintools-unwrapped}/bin/llvm-strip"
+    "OBJCOPY=${buildLlvm.bintools-unwrapped}/bin/llvm-objcopy"
+    "OBJDUMP=${buildLlvm.bintools-unwrapped}/bin/llvm-objdump"
+    "READELF=${buildLlvm.bintools-unwrapped}/bin/llvm-readelf"
+    "HOSTCC=${buildLlvm.clang}/bin/clang"
+    "HOSTCXX=${buildLlvm.clang}/bin/clang++"
+    "HOSTAR=${buildLlvm.bintools-unwrapped}/bin/llvm-ar"
+    "HOSTLD=${buildLlvm.bintools}/bin/ld.lld"
+  ];
+  makeFlags = [ "ARCH=arm64" ] ++ llvmMakeFlags;
+
+  # defconfig + fragment, resolved by the kernel's own Kconfig. The build
+  # fails if a fragment line does not survive olddefconfig: build.sh prints
+  # "warn: wanted ..." for those; here they stop the build.
+  kernelConfig = cross.stdenv.mkDerivation {
+    pname = "linux-nx809j-config";
+    inherit version;
+    src = sources.linux;
+    nativeBuildInputs =
+      with cross.buildPackages;
+      [
+        bison
+        flex
+        perl
+        bc
+        python3
+      ]
+      # LLVM=1 links the host tools with -fuse-ld=lld. The wrapped ld.lld, so
+      # host tools get the rpath of the libraries they link (libcrypto).
+      ++ [ buildLlvm.bintools ];
+    __structuredAttrs = true;
+    inherit makeFlags;
+    dontConfigure = true;
+    buildPhase = ''
+      runHook preBuild
+      patchShebangs scripts
+      make "''${makeFlags[@]}" defconfig
+      scripts/kconfig/merge_config.sh -m -O . .config ${fragment}
+      make "''${makeFlags[@]}" olddefconfig
+
+      # The check of scripts/build.sh `config`: k=n means "is not set".
+      fail=0
+      while IFS='=' read -r k v; do
+        case "$k" in CONFIG_*) ;; *) continue ;; esac
+        got=$(grep -E "^$k=|^# $k is not set" .config || echo "$k (absent)")
+        if [ "$got" != "$k=$v" ] && ! { [ "$v" = n ] && [ "$got" = "# $k is not set" ]; }; then
+          echo "config: wanted $k=$v, got: $got"
+          fail=1
+        fi
+      done < ${fragment}
+      [ "$fail" = 0 ]
+      grep -qx 'CONFIG_LOCALVERSION="-nx809j"' .config
+      runHook postBuild
+    '';
+    installPhase = ''
+      cp .config $out
+    '';
+  };
+
+  kernel =
+    (cross.linuxManualConfig {
+      inherit version modDirVersion;
+      src = sources.linux;
+      configfile = kernelConfig;
+      extraMakeFlags = llvmMakeFlags;
+      # Parse the resolved .config so NixOS sees MODULES etc.
+      allowImportFromDerivation = true;
+      # nixos/modules/system/boot/loader: an EFI-stub Image boots straight
+      # from systemd-boot.
+      features.efiBootStub = true;
+      extraMeta = {
+        description = "Linux ${version} (Reixo0/linux nx809j) for the Nubia RedMagic 11 Pro";
+        platforms = [ "aarch64-linux" ];
+        license = lib.licenses.gpl2Only;
+      };
+    }).overrideAttrs
+      (old: {
+        pname = "linux-nx809j";
+        nativeBuildInputs = old.nativeBuildInputs ++ [
+          cross.buildPackages.dtc
+          buildLlvm.bintools
+        ];
+        postInstall = old.postInstall + ''
+          ln -s ${kernelConfig} "$out/config"
+
+          # What the boot chain needs: an arm64 EFI-stub Image, the board DTB
+          # that decompiles and names the board, modules installed.
+          img="$out/Image"
+          [ "$(head -c 2 "$img")" = MZ ] || { echo "Image: no PE MZ header"; exit 1; }
+          [ "$(dd if="$img" bs=1 skip=56 count=4 status=none)" = "$(printf 'ARM\x64')" ] \
+            || { echo "Image: no arm64 magic"; exit 1; }
+          dtb="$out/dtbs/${dtbName}.dtb"
+          dtc -I dtb -O dts -o /dev/null "$dtb" || { echo "dtb: does not decompile"; exit 1; }
+          # patches/0003: compatible = "nubia,nx809j", "qcom,kaanapali"
+          compat="$(fdtget "$dtb" / compatible)"
+          [ "$compat" = "nubia,nx809j qcom,kaanapali" ] || { echo "dtb: compatible is '$compat'"; exit 1; }
+          [ -d "$modules/lib/modules/${modDirVersion}/kernel" ] || { echo "no modules installed"; exit 1; }
+          # built with clang (LLVM=1), not the cross gcc
+          grep -q '^CONFIG_CC_IS_CLANG=y' ${kernelConfig} || { echo "config: not a clang build"; exit 1; }
+        '';
+        passthru = (old.passthru or { }) // {
+          inherit dtbName;
+        };
+      });
+in
+{
+  inherit kernel kernelConfig dtbName;
+}
