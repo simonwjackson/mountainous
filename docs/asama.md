@@ -111,7 +111,7 @@ port's README.
 | RGB lights | verified (logo, game mode, fan) | white looks yellow/pink: no colour calibration; trigger lights not seen |
 | Haptics (AW86938) | verified | hapticd (haptics.nix) finds the motor at boot; Simon felt Denial's feedback on taps and keys |
 | Light, proximity, orientation | verified | steinerd: 1-52 lux, Near true/false when covered |
-| Iris video decode | verified (V4L2 and VA-API) | H.264 and HEVC 1080p bit-exact with software through V4L2 and through VA-API (video.nix, `vainfo`: H.264, HEVC Main/Main10, VP9 0/2); browsers not tried yet |
+| Iris video decode | verified (V4L2 and VA-API) | H.264 and HEVC 1080p bit-exact with software through V4L2 and through VA-API (video.nix, `vainfo`: H.264, HEVC Main/Main10, VP9 0/2). Firefox 156's own probe (`gfxtest vaapi`) reports VA-API supported; its V4L2 probe also lists AV1, which the VA-API driver does not offer. Playback in a browser on screen not yet seen (headless Firefox never tries hardware decode) |
 | Cameras | kernel only | four sensors and the OIS bind; needs libcamera/Phonewave braun |
 | Fingerprint | blocked | KeyMint app is not set up when booting through Mu |
 | NFC (ST54L) | untested | driver binds, nfc0; no neard |
