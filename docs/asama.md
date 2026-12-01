@@ -96,7 +96,7 @@ port's README.
 | Mobile data through sleep | fix deployed, sleep test pending | ModemManager no longer crashes at sleep; NetworkManager disconnected the WWAN link at every s2idle entry (26 times in 3 min) and is now patched to leave modems to ModemManager (modem.nix) |
 | IPv4 over mobile (464XLAT) | verified | clatd (modem.nix): with Wi-Fi off, ping 8.8.8.8 and an IPv4-only name (github.com) worked |
 | Carrier DNS | needs attention | T-Mobile's DNS servers (fd00:976a::9, ::10) answer neither DNS nor ping over qmapmux0.0; names resolve only through Tailscale's DNS. This also rules out RFC 7050 prefix discovery |
-| GNSS | broken | ModemManager's GPS start: QMI GeneralError (engine lock); the port's nx809j-gnss clears the lock |
+| GNSS | bridge deployed, fix not yet seen | `nx809j-gnss` receives QMI LOC reports and feeds GeoClue over a local NMEA socket. ModemManager handles mobile data, not GPS; its GPS start still fails with `GeneralError` even with the LOC engine unlocked. |
 | Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
 | Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
 | Battery, charge limit 70-80 %, thermals | verified | battmgr, 276 cycles, 87 % of design capacity |
