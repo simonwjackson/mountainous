@@ -16,6 +16,8 @@
     layers = [
       "desktop"
       "desktop-shared"
+      # Simon's keyboard remap (modules/kanata.nix).
+      "kanata"
       "disk"
       # Hensou Files: its service, the folder handler, the udisks2 rule
       # (modules/hensou-files.nix).

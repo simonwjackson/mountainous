@@ -1,6 +1,11 @@
 # Kanata: hardware-level keyboard remapping below the compositor.
 # Ports Corne home-row mods from simonwjackson/zmk-config.
 # See docs/decisions/kanata.md for layer layout, timings, and device regrab architecture.
+#
+# The `kanata` layer, on its own so a host can take the keyboard without the
+# desktop: hiyori and myoko (with `desktop`) and asama (the phone, under
+# Denial). A host whose own buttons look like keyboard keys to kanata adds
+# `linux-dev-names-exclude` to extraDefCfg (asama: lib/nx809j/system/keyboard.nix).
 let
   # Kanata's output device copies the i8042 bus type, so libinput calls it
   # internal. Keep that tag, because disable-while-typing pairs only internal
@@ -30,7 +35,7 @@ in
       '';
     };
 
-  nixos.modules.desktop = {
+  nixos.modules.kanata = {
     config,
     lib,
     pkgs,

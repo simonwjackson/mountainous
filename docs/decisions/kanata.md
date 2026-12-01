@@ -33,3 +33,10 @@ Kanata 1.12.0 creates its output device with bus type i8042 (`linux-output-devic
 The fix has two halves:
 - `/etc/libinput/local-overrides.quirks` sets `ModelTabletModeNoSuspend=1` on the device named `kanata`. The `internal` tag stays, because disable-while-typing pairs only internal keyboards with the touchpad. A `USB` bus type would fix tablet mode but break disable-while-typing, so it is rejected.
 - `kanata-tablet-mode.service` (`modules/kanata-tablet-mode.py`) watches every `SW_TABLET_MODE` switch and writes `1` to the kernel `inhibited` flag of each i8042 keyboard except kanata's. The kernel then drops the built-in keyboard's events before kanata reads them. A udev rule starts the service when a switch appears, because intel-hid can create its switch only at the first fold. `ExecStopPost` writes `0`, so a stopped watcher never leaves the built-in keyboard dead.
+
+## Hosts and the Phone
+Kanata is its own layer, `kanata`, so a host can take the remap without the desktop. Hiyori and Myoko list it next to `desktop`; Asama, the RedMagic phone under Denial, lists it next to `nx809j`.
+
+Kanata grabs every input device that reports a key code from 1 to 115. That range holds Volume Down (114) and Volume Up (115), so on the phone it would take `pmic_resin`, `gpio-keys` (Volume Up and the game slider) and the headset jack, and hide them from Denial and the slider service. `lib/nx809j/system/keyboard.nix` names every built-in input in `linux-dev-names-exclude`, so kanata takes only the docked USB keyboard and Bluetooth keyboards. Docked USB audio volume keys are still grabbed and passed through unchanged, as on the laptops.
+
+Denial's own shortcuts match the keys kanata emits. Denial binds a lone Super tap to the application list, which Hyprland does not. A Space held past 300 ms and released with no other key is such a tap, so it opens the application list on the phone.

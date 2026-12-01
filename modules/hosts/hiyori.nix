@@ -19,6 +19,8 @@
     layers = [
       "desktop"
       "desktop-shared"
+      # Simon's keyboard remap (modules/kanata.nix).
+      "kanata"
       "disk"
       "portable"
       "galaxy-book3"

@@ -21,6 +21,7 @@
     ./denial-sleep.nix
     ./denial-sensors.nix
     ./denial-controls.nix
+    ./keyboard.nix
     ./denial-privacy.nix
     ./denial-tuning.nix
     ./device.nix

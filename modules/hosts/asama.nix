@@ -6,10 +6,14 @@
   nixos.hosts.asama = {
     system = "aarch64-linux";
     nixpkgs = inputs.korri.inputs.nixpkgs;
-    # Only the phone's own layer for now. `phone` and `denial` assume the
-    # Korri product and Denial built from source (x86_64-only); the
-    # `nx809j` layer brings Denial's own aarch64 packages. `desktop-shared`
-    # would change the initrd (Plymouth): a later, cable-in step.
-    layers = [ "nx809j" ];
+    # The phone's own layer and Simon's keyboard remap for the docked and
+    # Bluetooth keyboards. `phone` and `denial` assume the Korri product and
+    # Denial built from source (x86_64-only); the `nx809j` layer brings
+    # Denial's own aarch64 packages. `desktop-shared` would change the
+    # initrd (Plymouth): a later, cable-in step.
+    layers = [
+      "nx809j"
+      "kanata"
+    ];
   };
 }
