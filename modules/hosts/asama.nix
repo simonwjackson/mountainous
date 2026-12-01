@@ -14,6 +14,8 @@
     layers = [
       "nx809j"
       "kanata"
+      # Pure Maps and OSM Scout Server (modules/maps.nix).
+      "maps"
     ];
   };
 }
