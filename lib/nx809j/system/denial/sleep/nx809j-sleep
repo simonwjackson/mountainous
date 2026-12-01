@@ -176,6 +176,9 @@ CHANNELS_PER_SSID = 4
 WIFI_CONNECTING_MAX = 45
 HOLD = "/run/nx809j-sleep/hold"
 IPA_WAKEUP = "/sys/devices/platform/soc@0/3f40000.ipa/power/wakeup"
+# Links of mobile data: Phonewave's rmnet_data*, or ModemManager's IPA
+# multiplexed link (qmapmux*) and clatd's IPv4 link (clat) on NixOS.
+MOBILE_LINKS = ("rmnet", "qmapmux", "clat")
 ALARM_WAKEUP = "/sys/bus/platform/devices/alarmtimer.*/power/wakeup"
 DROIDLOOM_SOCKET = "/run/droidloom/control.sock"
 ANDROID_LINKS_HELD = "/run/nx809j-droidloom-links/held"
@@ -256,7 +259,7 @@ def net_bytes():
     total = 0
     for dev in glob.glob("/sys/class/net/*"):
         name = os.path.basename(dev)
-        if name == "wlan0" or name.startswith(("rmnet_data", "usb", "eth")):
+        if name == "wlan0" or name.startswith(("rmnet_data", "qmapmux", "usb", "eth")):
             for stat in ("rx_bytes", "tx_bytes"):
                 try:
                     total += int(open(f"{dev}/statistics/{stat}").read())
@@ -288,6 +291,7 @@ table inet {COUNT_TABLE} {{
 		oifname "wlan0" ip6 daddr != ff00::/8 counter name "wlan0"
 		oifname "rmnet_data*" ip daddr != 224.0.0.0/4 counter name "mobile"
 		oifname "rmnet_data*" ip6 daddr != ff00::/8 counter name "mobile"
+		oifname "qmapmux*" ip6 daddr != ff00::/8 counter name "mobile"
 	}}
 }}
 """
@@ -1223,7 +1227,7 @@ def online_in_sleep():
     if wifi_keep_armed():
         return "Wi-Fi", False
     watching = wifi_watch_armed()
-    if uplink().startswith("rmnet"):
+    if uplink().startswith(MOBILE_LINKS):
         return "mobile data", watching
     return None, watching
 
@@ -1232,7 +1236,7 @@ def still_online(kept):
     """Whether the link Android stayed online on is still up after a wakeup."""
     if kept == "Wi-Fi":
         return run(["iw", "dev", "wlan0", "link"]).startswith("Connected")
-    return kept == "mobile data" and uplink().startswith("rmnet")
+    return kept == "mobile data" and uplink().startswith(MOBILE_LINKS)
 
 
 def suspend(now_wall, wake, kept, ipa=True, watching=False):

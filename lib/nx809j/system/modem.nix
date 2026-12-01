@@ -26,6 +26,17 @@
       ./modemmanager/base-manager-fix-cleanup-of-multiplexed-bearers.patch
     ];
   });
+  # NetworkManager takes every hardware device down before suspend unless it
+  # has wake-on-LAN, so mobile data dropped and reconnected at each s2idle
+  # entry (26 times in 3 min, a new qmapmux link and IPv6 address each time;
+  # 2026-12-01), although ModemManager keeps the modem up in quick mode. The
+  # patch leaves modem devices to ModemManager's own suspend handling.
+  # TODO: send it upstream, or drop it if NetworkManager gains a setting.
+  networking.networkmanager.package = pkgs.networkmanager.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      ./networkmanager/keep-modems-through-suspend.patch
+    ];
+  });
   systemd.services.ModemManager = {
     # The modem stays up through s2idle and wakes the phone for calls and
     # data (nx809j-sleep). The default hooks tear every modem down before

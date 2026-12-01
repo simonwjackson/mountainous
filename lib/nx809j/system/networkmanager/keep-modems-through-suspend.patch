@@ -1,0 +1,22 @@
+diff --git a/src/core/nm-manager.c b/src/core/nm-manager.c
+index 7099cb8..f99b1e1 100644
+--- a/src/core/nm-manager.c
++++ b/src/core/nm-manager.c
+@@ -7348,6 +7348,17 @@ do_sleep_wake(NMManager *self, gboolean sleeping_changed)
+                 if (suspending)
+                     continue;
+             }
++            /* ModemManager handles suspend for its modems itself: it removes
++             * them before suspend, or keeps them connected through it when the
++             * modem stays powered (--test-quick-suspend-resume). Taking the
++             * bearer down here would disconnect a modem that is meant to stay
++             * online and wake the host for its packets. */
++            if (suspending && nm_device_get_device_type(device) == NM_DEVICE_TYPE_MODEM) {
++                _LOGD(LOGD_SUSPEND,
++                      "sleep: device %s is a modem, ModemManager handles suspend",
++                      nm_device_get_iface(device));
++                continue;
++            }
+             /* Wake-on-LAN devices will be taken down post-suspend rather than pre- */
+             if (suspending && device_is_wake_on_lan(priv->platform, device)) {
+                 _LOGD(LOGD_SUSPEND,

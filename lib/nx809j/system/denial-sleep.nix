@@ -1,5 +1,7 @@
 # Phone sleep policy from device/rootfs. The WoWLAN hook is byte-identical;
-# nx809j-sleep only uses Droidloom paths and wakeup policy if its socket exists.
+# nx809j-sleep only uses Droidloom paths and wakeup policy if its socket exists,
+# and also counts ModemManager's qmapmux* and clatd's clat as mobile data links
+# (the port knows only Phonewave's rmnet_data*).
 { pkgs, ... }:
 let
   rules = pkgs.runCommand "nx809j-denial-sleep-rules" { } ''
