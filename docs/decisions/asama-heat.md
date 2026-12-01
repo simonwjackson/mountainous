@@ -22,6 +22,7 @@ Measured and read on 2026-12-01:
    - Before any policy relies on the case reading, it is compared with stock Android: `skin-msm-therm` read in Android and in Linux, both idle and cool, minutes apart.
      Done 2026-12-01, phone idle on a USB cable to zao (RedMagic OS 11.5.9_GB, then the sensor kernel at fdc29de7). Android 15:28-15:29: case 34.3-35.3 °C, xo 34.2-35.1 °C, camera flash 33.3-33.6 °C, battery 33 °C; its thermal service's own `skin` value was 33.2 °C, so Android adds no large offset. Linux 15:31-15:32: case 34.7-35.2 °C, xo 34.5-34.9 °C, camera flash 33.5-33.6 °C, battery 32 °C. The readings agree within 0.5 °C.
 3. **Until the policy exists, asama does not build.** Its `max-jobs` is 0; aarch64 work goes to fuji and yari in equal share (one job of four cores each). Measured on 2026-12-01 with the same nixpkgs: asama builds one package 2.2–2.35 times faster than fuji (zstd 18 s vs 40 s, openssl 129 s vs 303 s), and the battery rose 6 °C in the two minutes of the openssl build. aka cannot build aarch64.
+4. **The policy caps CPU and GPU clock speeds and drives the fan, keyed on the case temperature, with stock Nubia's steps** (owner, 2026-12-01). CPU: six steps from 43 °C. GPU: four steps from 40 °C. Games get the same steps as any other work, as they did on Android. The fan leans quiet and must not swing between loud and soft in short bursts. Lowering the charge current is investigated before it is chosen; the display refresh rate is not part of the policy.
 
 ## Linux sensor bring-up
 
