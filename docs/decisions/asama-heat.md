@@ -62,5 +62,7 @@ Whoever builds the next asama kernel adds this to the asama patch list (`lib/nx8
 - **Remove** the fan's current cooling maps on `cpu-1-0-0-thermal` and `gpuss-0-thermal` (active trips every 1.5 °C from 50 to 80 °C).
 - Keep the existing 90 °C passive CPU trips and every critical trip.
 
+Built 2026-12-01 as `lib/nx809j/kernel/patches/0012-nx809j-heat-policy.patch`; `check-thermal-dtb.sh` fails the kernel build if a trip or map differs. The GPU clear temperatures (2 °C below each trip) and the 1 s sampling come from the same stock `thermal-engine.conf`.
+
 Check, before `max-jobs = 0` is lifted on asama: a sustained load on the dock (for example a kernel build) holds the case at or below about 48 °C, the fan changes speed no more than every few minutes, and the battery stays below 45 °C. Record the result here.
 

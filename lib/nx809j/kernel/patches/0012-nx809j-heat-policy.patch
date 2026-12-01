@@ -1,0 +1,539 @@
+From 9ed9a74a049eb5b9dbd1f90ec1f12d1f3ebe6c66 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Tue, 1 Dec 2026 16:50:23 -0700
+Subject: [PATCH] arm64: dts: qcom: kaanapali-nubia-nx809j: follow the case
+ temperature
+
+Stock Android steers the RedMagic 11 Pro by its case thermistor
+(skin-msm-therm, PMK8850 ADC channel 0x144): thermal-engine caps both CPU
+clusters in six steps from 43 C and the GPU in four steps from 40 C,
+sampling once a second. Mainline only had per-core passive trips at 90 C
+and a fan that followed the prime-core and GPU sensors, which swing by tens
+of degrees in seconds, so the fan kept changing speed and the case could
+get uncomfortably hot before anything slowed down.
+
+Put the stock steps on skin-msm-thermal, one exact cooling state per trip:
+
+  trip  clear  cpu0-5 kHz  cpu6-7 kHz      trip  clear  GPU MHz
+  43    42     3187200     3648000         40    38     826
+  45    43     2496000     2668800         42    40     646
+  47    45     2227200     2438400         44    42     578
+  49    47     1996800     2227200         48    46     382
+  51    49     1670400     1977600
+  53    51     1440000     1632000
+
+and drive the fan from the same zone: levels 7, 12, 16 and 21 from 35,
+39, 42 and 45 C, each with 2 C of hysteresis. The case changes
+temperature slowly, so the fan changes speed rarely. As a backstop the fan
+runs at full speed when any CPU core passes 90 C, next to the cores' own
+90 C passive trip. The fan's old 1.5 C steps on the prime-core and GPU
+zones go; the liquid cooling pump keeps its 70 C trips there.
+
+The CPU and GPU states index the frequency tables from the top: cpu0 has
+28 steps, cpu6 29 including its two boost steps, the GPU 17 OPPs.
+---
+ .../boot/dts/qcom/kaanapali-nubia-nx809j.dts  | 454 +++++++++++++++---
+ 1 file changed, 385 insertions(+), 69 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+index bcc651b87..abcb1d613 100644
+--- a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
++++ b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+@@ -2534,72 +2534,10 @@ &usb_dwc3_hs {
+ 
+ 
+ /*
+- * Fan and liquid cooling pump follow the prime core and GPU sensors. The fan
+- * starts at 50 C and goes up one level every 1.5 C to full speed at 80 C;
+- * each level holds until 1.5 C below its trip. Idle cores sit near 40 C, where
+- * the lowest level alone cost ~140 mW of a 1.5 W screen-on idle. The pump
+- * runs at the vendor's high level from 70 C until the sensors fall below
+- * 65 C.
++ * The liquid cooling pump follows the prime core and GPU sensors: it runs at
++ * the vendor's high level from 70 C until the sensors fall below 65 C. The
++ * fan follows the case (skin-msm-thermal, below).
+  */
+-#define FAN_TRIP(zone, n, temp)						\
+-	zone##_fan##n: fan##n {						\
+-		temperature = <temp>;					\
+-		hysteresis = <1500>;					\
+-		type = "active";					\
+-	};
+-
+-#define FAN_MAP(zone, n)						\
+-	map##n {							\
+-		trip = <&zone##_fan##n>;				\
+-		cooling-device = <&fan n n>;				\
+-	};
+-
+-#define FAN_TRIPS(zone)							\
+-	FAN_TRIP(zone, 1, 50000)					\
+-	FAN_TRIP(zone, 2, 51500)					\
+-	FAN_TRIP(zone, 3, 53000)					\
+-	FAN_TRIP(zone, 4, 54500)					\
+-	FAN_TRIP(zone, 5, 56000)					\
+-	FAN_TRIP(zone, 6, 57500)					\
+-	FAN_TRIP(zone, 7, 59000)					\
+-	FAN_TRIP(zone, 8, 60500)					\
+-	FAN_TRIP(zone, 9, 62000)					\
+-	FAN_TRIP(zone, 10, 63500)					\
+-	FAN_TRIP(zone, 11, 65000)					\
+-	FAN_TRIP(zone, 12, 66500)					\
+-	FAN_TRIP(zone, 13, 68000)					\
+-	FAN_TRIP(zone, 14, 69500)					\
+-	FAN_TRIP(zone, 15, 71000)					\
+-	FAN_TRIP(zone, 16, 72500)					\
+-	FAN_TRIP(zone, 17, 74000)					\
+-	FAN_TRIP(zone, 18, 75500)					\
+-	FAN_TRIP(zone, 19, 77000)					\
+-	FAN_TRIP(zone, 20, 78500)					\
+-	FAN_TRIP(zone, 21, 80000)
+-
+-#define FAN_MAPS(zone)							\
+-	FAN_MAP(zone, 1)						\
+-	FAN_MAP(zone, 2)						\
+-	FAN_MAP(zone, 3)						\
+-	FAN_MAP(zone, 4)						\
+-	FAN_MAP(zone, 5)						\
+-	FAN_MAP(zone, 6)						\
+-	FAN_MAP(zone, 7)						\
+-	FAN_MAP(zone, 8)						\
+-	FAN_MAP(zone, 9)						\
+-	FAN_MAP(zone, 10)						\
+-	FAN_MAP(zone, 11)						\
+-	FAN_MAP(zone, 12)						\
+-	FAN_MAP(zone, 13)						\
+-	FAN_MAP(zone, 14)						\
+-	FAN_MAP(zone, 15)						\
+-	FAN_MAP(zone, 16)						\
+-	FAN_MAP(zone, 17)						\
+-	FAN_MAP(zone, 18)						\
+-	FAN_MAP(zone, 19)						\
+-	FAN_MAP(zone, 20)						\
+-	FAN_MAP(zone, 21)
+-
+ #define PUMP_TRIP(zone)							\
+ 	zone##_pump: pump {						\
+ 		temperature = <70000>;					\
+@@ -2662,16 +2600,169 @@ critical-trip {
+ 		};
+ 	};
+ 
++	/*
++	 * The heat policy (mountainous docs/decisions/asama-heat.md): stock
++	 * Nubia's [SKIN_CPU_MONITOR] and [SKIN_GPU_MONITOR] steps from
++	 * /vendor/etc/thermal-engine.conf on the case thermistor, sampled every
++	 * second as there, and the fan by case temperature. Each trip asks for
++	 * one exact cooling state; the highest state any trip asks for wins.
++	 * CPU states index the frequency tables from the top (cpu0: 28 steps,
++	 * 3628800 kHz = 0; cpu6: 29 steps with the two boost steps, 4608000 kHz
++	 * = 0), GPU states the 17 GPU OPPs (1200 MHz = 0). Fan levels are
++	 * pwm-fan cooling levels.
++	 */
+ 	skin-msm-thermal {
++		polling-delay = <1000>;
++		polling-delay-passive = <1000>;
+ 		thermal-sensors = <&pmk8850_adc 0x144>;
+ 
+ 		trips {
++			skin_cpu1: cpu1 {
++				temperature = <43000>;
++				hysteresis = <1000>;
++				type = "passive";
++			};
++			skin_cpu2: cpu2 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_cpu3: cpu3 {
++				temperature = <47000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_cpu4: cpu4 {
++				temperature = <49000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_cpu5: cpu5 {
++				temperature = <51000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_cpu6: cpu6 {
++				temperature = <53000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_gpu1: gpu1 {
++				temperature = <40000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_gpu2: gpu2 {
++				temperature = <42000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_gpu3: gpu3 {
++				temperature = <44000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_gpu4: gpu4 {
++				temperature = <48000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++			skin_fan1: fan1 {
++				temperature = <35000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++			skin_fan2: fan2 {
++				temperature = <39000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++			skin_fan3: fan3 {
++				temperature = <42000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++			skin_fan4: fan4 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
+ 			critical-trip {
+ 				temperature = <95000>;
+ 				hysteresis = <0>;
+ 				type = "critical";
+ 			};
+ 		};
++
++		cooling-maps {
++			cpu1 {
++				/* 3187200 + 3648000 kHz */
++				trip = <&skin_cpu1>;
++				cooling-device = <&cpu0 4 4>, <&cpu6 10 10>;
++			};
++			cpu2 {
++				/* 2496000 + 2668800 kHz */
++				trip = <&skin_cpu2>;
++				cooling-device = <&cpu0 9 9>, <&cpu6 14 14>;
++			};
++			cpu3 {
++				/* 2227200 + 2438400 kHz */
++				trip = <&skin_cpu3>;
++				cooling-device = <&cpu0 11 11>, <&cpu6 15 15>;
++			};
++			cpu4 {
++				/* 1996800 + 2227200 kHz */
++				trip = <&skin_cpu4>;
++				cooling-device = <&cpu0 13 13>, <&cpu6 16 16>;
++			};
++			cpu5 {
++				/* 1670400 + 1977600 kHz */
++				trip = <&skin_cpu5>;
++				cooling-device = <&cpu0 16 16>, <&cpu6 17 17>;
++			};
++			cpu6 {
++				/* 1440000 + 1632000 kHz */
++				trip = <&skin_cpu6>;
++				cooling-device = <&cpu0 18 18>, <&cpu6 20 20>;
++			};
++			gpu1 {
++				/* 826 MHz */
++				trip = <&skin_gpu1>;
++				cooling-device = <&gpu 4 4>;
++			};
++			gpu2 {
++				/* 646 MHz */
++				trip = <&skin_gpu2>;
++				cooling-device = <&gpu 6 6>;
++			};
++			gpu3 {
++				/* 578 MHz */
++				trip = <&skin_gpu3>;
++				cooling-device = <&gpu 7 7>;
++			};
++			gpu4 {
++				/* 382 MHz */
++				trip = <&skin_gpu4>;
++				cooling-device = <&gpu 11 11>;
++			};
++			fan1 {
++				trip = <&skin_fan1>;
++				cooling-device = <&fan 7 7>;
++			};
++			fan2 {
++				trip = <&skin_fan2>;
++				cooling-device = <&fan 12 12>;
++			};
++			fan3 {
++				trip = <&skin_fan3>;
++				cooling-device = <&fan 16 16>;
++			};
++			fan4 {
++				trip = <&skin_fan4>;
++				cooling-device = <&fan 21 21>;
++			};
++		};
+ 	};
+ 
+ 	xo-thermal {
+@@ -2689,22 +2780,247 @@ critical-trip {
+ 
+ &{/thermal-zones/cpu-1-0-0-thermal} {
+ 	cooling-maps {
+-		FAN_MAPS(cpu_1_0_0)
+ 		PUMP_MAP(cpu_1_0_0)
+ 	};
+ };
+ 
+ &{/thermal-zones/cpu-1-0-0-thermal/trips} {
+-	FAN_TRIPS(cpu_1_0_0)
+ 	PUMP_TRIP(cpu_1_0_0)
+ };
+ 
+ &{/thermal-zones/gpuss-0-thermal/cooling-maps} {
+-	FAN_MAPS(gpuss_0)
+ 	PUMP_MAP(gpuss_0)
+ };
+ 
+ &{/thermal-zones/gpuss-0-thermal/trips} {
+-	FAN_TRIPS(gpuss_0)
+ 	PUMP_TRIP(gpuss_0)
+ };
++
++/*
++ * Fan backstop: full speed when any CPU core passes 90 C, next to the
++ * cores' own 90 C passive trip (kaanapali-cpu-cooling.dtsi).
++ */
++&{/thermal-zones/cpu-0-0-0-thermal/trips} {
++	cpu_0_0_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-0-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_0_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-0-1-thermal/trips} {
++	cpu_0_0_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-0-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_0_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-1-0-thermal/trips} {
++	cpu_0_1_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-1-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_1_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-1-1-thermal/trips} {
++	cpu_0_1_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-1-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_1_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-2-0-thermal/trips} {
++	cpu_0_2_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-2-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_2_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-2-1-thermal/trips} {
++	cpu_0_2_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-2-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_2_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-3-0-thermal/trips} {
++	cpu_0_3_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-3-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_3_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-3-1-thermal/trips} {
++	cpu_0_3_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-3-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_3_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-4-0-thermal/trips} {
++	cpu_0_4_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-4-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_4_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-4-1-thermal/trips} {
++	cpu_0_4_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-4-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_4_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-5-0-thermal/trips} {
++	cpu_0_5_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-5-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_5_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-0-5-1-thermal/trips} {
++	cpu_0_5_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-0-5-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_0_5_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-1-0-0-thermal/trips} {
++	cpu_1_0_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-1-0-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_1_0_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-1-0-1-thermal/trips} {
++	cpu_1_0_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-1-0-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_1_0_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-1-1-0-thermal/trips} {
++	cpu_1_1_0_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-1-1-0-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_1_1_0_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};
++&{/thermal-zones/cpu-1-1-1-thermal/trips} {
++	cpu_1_1_1_fan_backstop: fan-backstop {
++		temperature = <90000>;
++		hysteresis = <5000>;
++		type = "active";
++	};
++};
++
++&{/thermal-zones/cpu-1-1-1-thermal/cooling-maps} {
++	fan-backstop {
++		trip = <&cpu_1_1_1_fan_backstop>;
++		cooling-device = <&fan 21 21>;
++	};
++};

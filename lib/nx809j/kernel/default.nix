@@ -38,7 +38,9 @@ let
   asamaFragment = ./asama.config;
 
   # On top of the port's already-patched tree. The Gen4 ADC v2 series is
-  # 0001–0007, then local fixes/bindings, PMIC and board wiring.
+  # 0001–0007, then local fixes/bindings, PMIC and board wiring; 0012 is
+  # the heat policy (docs/decisions/asama-heat.md), 0013 the 60 Hz mode
+  # of the dock's monitor.
   asamaPatches = [
     ./patches/0001-gen4-channel-binding.patch
     ./patches/0002-adc-hardware-enums.patch
@@ -51,6 +53,8 @@ let
     ./patches/0009-adc-sdam-interrupt-names.patch
     ./patches/0010-pmk8850-adc.patch
     ./patches/0011-nx809j-thermistors.patch
+    ./patches/0012-nx809j-heat-policy.patch
+    ./patches/0013-edid-em160tp-a-60hz.patch
   ];
 
   # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the
