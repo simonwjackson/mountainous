@@ -82,7 +82,8 @@ port's README.
 | Sleep failures | needs attention | dw9785 (camera OIS, i2c 8-0024) fails suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off): 5 of 35 attempts |
 | Mobile data IPv6, SMS receive | verified | ModemManager, one SMS listed; sending not tried |
 | Mobile data through sleep | needs attention | ModemManager no longer crashes at sleep (modem.nix), but NetworkManager disconnects the WWAN link at every s2idle entry and reconnects it on resume: new qmapmux link and IPv6 address each time (26 times in 3 min) |
-| IPv4 over mobile (464XLAT) | verified with a test CLAT | clatd, see modem.nix |
+| IPv4 over mobile (464XLAT) | verified | clatd (modem.nix): with Wi-Fi off, ping 8.8.8.8 and an IPv4-only name (github.com) worked |
+| Carrier DNS | needs attention | T-Mobile's DNS servers (fd00:976a::9, ::10) answer neither DNS nor ping over qmapmux0.0; names resolve only through Tailscale's DNS. This also rules out RFC 7050 prefix discovery |
 | GNSS | broken | ModemManager's GPS start: QMI GeneralError (engine lock); the port's nx809j-gnss clears the lock |
 | Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
 | Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
@@ -96,7 +97,7 @@ port's README.
 | RGB lights | verified (logo, game mode, fan) | white looks yellow/pink: no colour calibration; trigger lights not seen |
 | Haptics (AW86938) | verified in the kernel | FF_RUMBLE felt on every press; no hapticd, so Denial gives no feedback |
 | Light, proximity, orientation | verified | steinerd: 1-52 lux, Near true/false when covered |
-| Iris video decode | verified (V4L2) | H.264 and HEVC 1080p bit-exact with software, about 190 fps; no VA-API driver, so browsers decode in software |
+| Iris video decode | verified (V4L2 and VA-API) | H.264 and HEVC 1080p bit-exact with software through V4L2 and through VA-API (video.nix, `vainfo`: H.264, HEVC Main/Main10, VP9 0/2); browsers not tried yet |
 | Cameras | kernel only | four sensors and the OIS bind; needs libcamera/Phonewave braun |
 | Fingerprint | blocked | KeyMint app is not set up when booting through Mu |
 | NFC (ST54L) | untested | driver binds, nfc0; no neard |
