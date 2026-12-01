@@ -1,6 +1,7 @@
 # asama heat policy
 
-Status: being designed (2026-12-01). Nothing in this document is built yet.
+Status (2026-12-01): sensor support is in the kernel patch stack, pending
+on-device verification. Cooling policy is still being designed.
 
 ## Purpose
 Let asama work hard (builds, games, anything) without harm to the battery or to the hand that holds it. The policy reacts to temperature, not to which program runs.
@@ -20,3 +21,24 @@ Measured and read on 2026-12-01:
    - The first step exposes the case (0x144), crystal (`xo-therm`, 0x44) and camera-flash (0x145) thermistors as thermal zones, and gives the PMIC temp-alarm zones real die readings in place of their fixed 37 °C estimate.
    - Before any policy relies on the case reading, it is compared with stock Android: `skin-msm-therm` read in Android and in Linux, both idle and cool, minutes apart.
 3. **Until the policy exists, asama does not build.** Its `max-jobs` is 0; aarch64 work goes to fuji and yari in equal share (one job of four cores each). Measured on 2026-12-01 with the same nixpkgs: asama builds one package 2.2–2.35 times faster than fuji (zstd 18 s vs 40 s, openssl 129 s vs 303 s), and the battery rose 6 °C in the two minutes of the openssl build. aka cannot build aarch64.
+
+## Linux sensor bring-up
+
+The PMK8850 ADC SDAM addresses (`0x9000`, `0x9100`) and IRQ tuples
+(`<0 0x90 1 1>`, `<0 0x91 1 1>`) come from stock `dtbo_a-26.dts`.
+`vendor_boot_a-07.dts` confirms the PMK8850 and PMH0101 SPMI slave IDs;
+the board overlay supplies the ADC and its channels. Do not infer new
+SDAM addresses from adjacent devices: the driver writes to those banks.
+
+| Stock zone | Linux zone | Channel | Linux critical trip |
+| --- | --- | --- | --- |
+| `skin-msm-therm` | `skin-msm-thermal` | `0x144` | 95 °C, 5 °C above the final stock passive trip |
+| `xo-therm` | `xo-thermal` | `0x44` | 95 °C, 5 °C above the stock hot trip |
+| `cam-flash-therm` | `cam-flash-thermal` | `0x145` | 125 °C, matching the stock passive sentinel |
+
+The `-thermal` suffix is required by the upstream thermal-zone binding.
+These trips are shutdown backstops, not cooling policy. The zones have no
+cooling maps. The PMH0101 alarm uses die channel `0x103`, as in stock.
+PMK8850's channel `0x3` is available over IIO; stock and the port have no
+PMK8850 alarm to link. The stock GPIO2 and GPIO3 high-impedance states are
+for the QTM and PA thermistors, which this patch stack does not expose.
