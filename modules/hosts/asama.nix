@@ -13,13 +13,22 @@
     # The phone's own layer and Simon's keyboard remap for the docked and
     # Bluetooth keyboards. `phone` and `denial` assume the Korri product and
     # Denial built from source (x86_64-only); the `nx809j` layer brings
-    # Denial's own aarch64 packages. `desktop-shared` would change the
-    # initrd (Plymouth): a later, cable-in step.
+    # Denial's own aarch64 packages.
     layers = [
       "nx809j"
       "kanata"
       # Pure Maps and OSM Scout Server (modules/maps.nix).
       "maps"
+      # Myoko's desktop (Hyprland, Quickshell, Hensou Files, session
+      # restore) as a second session beside Denial, which stays the
+      # default (lib/nx809j/system/hyprland-session.nix; docs/asama.md,
+      # "Myoko's desktop"). Plymouth from desktop-shared waits for a
+      # cable-in reboot: it changes the initrd.
+      "desktop"
+      "desktop-shared"
+      "files"
+      "session-restore"
     ];
+    module.imports = [ ../../lib/nx809j/system/hyprland-session.nix ];
   };
 }

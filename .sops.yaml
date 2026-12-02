@@ -149,6 +149,12 @@ creation_rules:
           - *master
           - *hiyori
 
+  - path_regex: secrets/notify/asama\.yaml$
+    key_groups:
+      - age:
+          - *master
+          - *asama
+
   # Read-only Beszel MCP access for each desktop, separate from notifications.
   - path_regex: secrets/desktop/myoko\.yaml$
     key_groups:

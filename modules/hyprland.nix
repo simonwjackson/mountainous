@@ -85,6 +85,7 @@ in {
 
   nixos.modules.desktop = {
     config,
+    lib,
     pkgs,
     ...
   }: let
@@ -358,6 +359,9 @@ in {
     # Hyprland. The new build loads with the next session.
     environment.etc."hypr/plugins/hyprbars-platinum.so".source = "${titlebarsPlugin}/lib/libhyprbars.so";
     system.build.hyprbarsPlatinum = titlebarsPlugin;
+    # For a host that starts the session without greetd (asama, from its
+    # own tty1 login: lib/nx809j/system/hyprland-session.nix).
+    system.build.startMountainous = start-mountainous;
 
     # The bridge to graphical-session.target. start-mountainous starts this one;
     # systemd pulls in graphical-session.target because this target binds to
@@ -371,7 +375,9 @@ in {
     };
 
     services.greetd = {
-      enable = true;
+      # A default: asama logs in on tty1 itself and starts Denial or this
+      # session from there.
+      enable = lib.mkDefault true;
       # start-hyprland, not Hyprland. It is "a binary to properly start
       # Hyprland via a watchdog process", and it is what Hyprland's own
       # session entry runs:

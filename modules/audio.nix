@@ -30,84 +30,116 @@
 { lib, ... }:
 let
   module =
-    { ... }:
+    { config, ... }:
     let
       priority = value: { "priority.session" = value; };
       rule = matches: actions: { inherit matches actions; };
     in
     {
-      services.pipewire.wireplumber.extraConfig."60-mountainous-audio" = {
-        # Do not restore stored default devices or stored profiles: both are
-        # history. Volumes per device (routes) and per application (streams)
-        # are still remembered.
-        "wireplumber.profiles".main = {
-          "hooks.default-nodes.state" = "disabled";
-          "hooks.device.profile.state" = "disabled";
-          "custom.forget-manual-default" = "required";
-        };
-
-        "wireplumber.components" = [
-          {
-            name = "mountainous/forget-manual-default.lua";
-            type = "script/lua";
-            provides = "custom.forget-manual-default";
-          }
-        ];
-
-        # Later rules override earlier ones, so general rules come first.
-        "monitor.alsa.rules" = [
-          (rule [ { "node.name" = "~alsa_output.usb-.*"; } ] { update-props = priority 2800; })
-          (rule [ { "node.name" = "~alsa_input.usb-.*"; } ] { update-props = priority 2109; })
-          (rule [ { "node.name" = "~alsa_input.*"; "device.form-factor" = "webcam"; } ] {
-            update-props = priority 1900;
-          })
-
-          # The internal card. UCM splits the jack and the speakers into two
-          # profiles, so the Headphones node exists only while the jack holds
-          # a plug.
-          (rule [ { "node.name" = "~alsa_output.*HiFi__Headphones__sink"; } ] { update-props = priority 3000; })
-          (rule [ { "node.name" = "~alsa_output.*HiFi__Speaker__sink"; } ] { update-props = priority 1000; })
-          (rule [ { "node.name" = "~alsa_input.*HiFi__Mic2__source"; } ] { update-props = priority 2050; })
-          (rule [ { "node.name" = "~alsa_input.*HiFi__Mic1__source"; } ] { update-props = priority 1600; })
-
-          # Audioengine 2+ desk speakers. Their USB IDs collide with an Mpow
-          # headset in the USB ID database, so without this they show up as
-          # "Mpow HC5 Headset in charging mode", with form factor headset.
-          (rule [ { "device.name" = "~alsa_card.usb-Audioengine_LLC_Audioengine_2_.*"; } ] {
-            update-props = {
-              "device.description" = "Audioengine 2+";
-              "device.form-factor" = "speaker";
-            };
-          })
-          (rule [ { "node.name" = "~alsa_output.usb-Audioengine_LLC_Audioengine_2_.*"; } ] {
-            update-props = priority 2000 // {
-              "node.description" = "Audioengine 2+ Speakers";
-              "device.form-factor" = "speaker";
-            };
-          })
-
-          # Shure X2u: an XLR microphone adapter. Its output is only a monitor
-          # jack that is never used, so the output node is not created.
-          (rule [ { "node.name" = "~alsa_input.usb-Shure_Incorporated_Shure_Digital-.*"; } ] {
-            update-props = priority 2200 // { "node.description" = "Shure X2u Microphone"; };
-          })
-          (rule [ { "node.name" = "~alsa_output.usb-Shure_Incorporated_Shure_Digital-.*"; } ] {
-            update-props = { "node.disabled" = true; };
-          })
-        ];
-
-        "monitor.bluez.rules" = [
-          (rule [ { "node.name" = "~bluez_output.*"; } ] { update-props = priority 2900; })
-          # Saramonic BTW: a wireless microphone receiver. It is a microphone,
-          # not headphones, so its output never takes the sound.
-          (rule [ { "node.name" = "~bluez_output.*"; "api.bluez5.address" = "F4:4E:FC:84:E6:61"; } ] {
-            update-props = priority 400;
-          })
-        ];
+      # Asama routes sound through its own role loopbacks and keeps its
+      # stored default (lib/nx809j/system/audio.nix); it turns this off.
+      options.mountainous.audio.ranking.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Rank speakers and microphones by this file's fixed list instead of WirePlumber's stored defaults.";
       };
 
-      services.pipewire.wireplumber.extraScripts."mountainous/forget-manual-default.lua" =
-        builtins.readFile ./audio-forget-manual-default.lua;
+      config = lib.mkIf config.mountainous.audio.ranking.enable {
+        services.pipewire.wireplumber.extraConfig."60-mountainous-audio" = {
+          # Do not restore stored default devices or stored profiles: both are
+          # history. Volumes per device (routes) and per application (streams)
+          # are still remembered.
+          "wireplumber.profiles".main = {
+            "hooks.default-nodes.state" = "disabled";
+            "hooks.device.profile.state" = "disabled";
+            "custom.forget-manual-default" = "required";
+          };
+
+          "wireplumber.components" = [
+            {
+              name = "mountainous/forget-manual-default.lua";
+              type = "script/lua";
+              provides = "custom.forget-manual-default";
+            }
+          ];
+
+          # Later rules override earlier ones, so general rules come first.
+          "monitor.alsa.rules" = [
+            (rule [ { "node.name" = "~alsa_output.usb-.*"; } ] { update-props = priority 2800; })
+            (rule [ { "node.name" = "~alsa_input.usb-.*"; } ] { update-props = priority 2109; })
+            (rule
+              [
+                {
+                  "node.name" = "~alsa_input.*";
+                  "device.form-factor" = "webcam";
+                }
+              ]
+              {
+                update-props = priority 1900;
+              }
+            )
+
+            # The internal card. UCM splits the jack and the speakers into two
+            # profiles, so the Headphones node exists only while the jack holds
+            # a plug.
+            (rule [ { "node.name" = "~alsa_output.*HiFi__Headphones__sink"; } ] {
+              update-props = priority 3000;
+            })
+            (rule [ { "node.name" = "~alsa_output.*HiFi__Speaker__sink"; } ] { update-props = priority 1000; })
+            (rule [ { "node.name" = "~alsa_input.*HiFi__Mic2__source"; } ] { update-props = priority 2050; })
+            (rule [ { "node.name" = "~alsa_input.*HiFi__Mic1__source"; } ] { update-props = priority 1600; })
+
+            # Audioengine 2+ desk speakers. Their USB IDs collide with an Mpow
+            # headset in the USB ID database, so without this they show up as
+            # "Mpow HC5 Headset in charging mode", with form factor headset.
+            (rule [ { "device.name" = "~alsa_card.usb-Audioengine_LLC_Audioengine_2_.*"; } ] {
+              update-props = {
+                "device.description" = "Audioengine 2+";
+                "device.form-factor" = "speaker";
+              };
+            })
+            (rule [ { "node.name" = "~alsa_output.usb-Audioengine_LLC_Audioengine_2_.*"; } ] {
+              update-props = priority 2000 // {
+                "node.description" = "Audioengine 2+ Speakers";
+                "device.form-factor" = "speaker";
+              };
+            })
+
+            # Shure X2u: an XLR microphone adapter. Its output is only a monitor
+            # jack that is never used, so the output node is not created.
+            (rule [ { "node.name" = "~alsa_input.usb-Shure_Incorporated_Shure_Digital-.*"; } ] {
+              update-props = priority 2200 // {
+                "node.description" = "Shure X2u Microphone";
+              };
+            })
+            (rule [ { "node.name" = "~alsa_output.usb-Shure_Incorporated_Shure_Digital-.*"; } ] {
+              update-props = {
+                "node.disabled" = true;
+              };
+            })
+          ];
+
+          "monitor.bluez.rules" = [
+            (rule [ { "node.name" = "~bluez_output.*"; } ] { update-props = priority 2900; })
+            # Saramonic BTW: a wireless microphone receiver. It is a microphone,
+            # not headphones, so its output never takes the sound.
+            (rule
+              [
+                {
+                  "node.name" = "~bluez_output.*";
+                  "api.bluez5.address" = "F4:4E:FC:84:E6:61";
+                }
+              ]
+              {
+                update-props = priority 400;
+              }
+            )
+          ];
+        };
+
+        services.pipewire.wireplumber.extraScripts."mountainous/forget-manual-default.lua" =
+          builtins.readFile ./audio-forget-manual-default.lua;
+      };
     };
 in
 {
