@@ -2,8 +2,19 @@
 
 A builder's SSH key entry runs `nix-builder-gate serve` instead of the Nix
 daemon. `serve` checks the rules below. If they pass, it records the session
-and replaces itself with `nix daemon --stdio`. If they fail, it refuses, the
-client's Nix sees a failed connection, and Nix tries the next builder.
+and replaces itself with the Nix daemon (see SERVE). If they fail, it refuses,
+the client's Nix sees a failed connection, and Nix tries the next builder.
+
+A builder builds the work it receives itself. Its own nix.conf lists the other
+builders, and Nix offers every derivation to its build hook before it builds
+locally, so a received build went on to the next builder. Fuji and Yari
+passed one derivation back and forth: Zao sent log-0.4.34 to Fuji, Fuji sent
+it to Yari, Yari sent it back to Fuji, and Fuji's second build waited for the
+output lock its first build held, for 11 hours (2026-12-02). `--process-ops`
+makes this daemon handle the session itself and reach the local daemon as an
+ordinary client, so `builders = ""` applies to the builds it asks for (the
+daemon accepts an empty builders list from any client). The builder's own
+builds still use the federation.
 
 Rules (mode "home", used by a laptop):
   - at home (the default route's gateway has a MAC from homeMacs) and on
@@ -36,6 +47,11 @@ RUN_DIR = Path(os.environ.get("NIX_BUILDER_GATE_RUN", "/run/nix-builder-gate"))
 POWER = Path(os.environ.get("NIX_BUILDER_GATE_POWER", "/sys/class/power_supply"))
 PROC = Path(os.environ.get("NIX_BUILDER_GATE_PROC", "/proc"))
 DAEMON = os.environ.get("NIX_BUILDER_GATE_DAEMON", "nix")
+SERVE = [
+    "--extra-experimental-features", "mounted-ssh-store",  # for --process-ops
+    "daemon", "--stdio", "--process-ops",
+    "--option", "builders", "",
+]
 
 
 def log(message):
@@ -193,7 +209,7 @@ def main(argv):
         folder = RUN_DIR / "sessions"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / str(os.getpid())).touch()
-        os.execvp(DAEMON, [DAEMON, "daemon", "--stdio"])
+        os.execvp(DAEMON, [DAEMON, *SERVE])
     if command == "status":
         state, _ = refresh(cfg)
         if "--json" in argv:

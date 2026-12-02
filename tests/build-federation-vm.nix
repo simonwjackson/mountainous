@@ -7,7 +7,8 @@
 #   client - builds nothing itself (max-jobs 0).
 #
 # It proves: a refusing builder makes Nix use the next one; a manual choice
-# makes the preferred builder accept; a fleet host key may only run the gate;
+# makes the preferred builder accept; a builder builds the work it receives
+# itself rather than passing it on; a fleet host key may only run the gate;
 # the memory guard's settings are live; and oomd ends a cgroup in system.slice
 # under sustained memory pressure while SSH keeps answering.
 #
@@ -88,6 +89,15 @@ let
     pkgs.writeShellScript "job-${name}" ''
       nix-build --no-out-link -E 'derivation { name = "${name}"; system = builtins.currentSystem; builder = "/bin/sh"; args = [ "-c" "echo ${name} > $out" ]; }' 2>&1
     '';
+  # The same kind of job, built in the laptop's store through its gate, as
+  # another host's Nix asks for it.
+  remoteJob =
+    name:
+    pkgs.writeShellScript "remote-job-${name}" ''
+      nix build --impure --no-link --print-out-paths -L \
+        --store 'ssh-ng://simon@nix-builder-laptop?ssh-key=/etc/ssh/ssh_host_ed25519_key' \
+        --expr 'derivation { name = "${name}"; system = builtins.currentSystem; builder = "/bin/sh"; args = [ "-c" "echo ${name} > $out" ]; }' 2>&1
+    '';
   ssh = "ssh -i /root/k -o StrictHostKeyChecking=no -o ConnectTimeout=10";
 in
 pkgs.testers.runNixOSTest {
@@ -131,6 +141,17 @@ pkgs.testers.runNixOSTest {
     with subtest("a manual choice makes the preferred laptop accept"):
         laptop.succeed("su simon -c 'nix-builder-gate set on' | grep -q choice-on")
         out = client.succeed("${job "second"}")
+        path = out.strip().splitlines()[-1]
+        laptop.succeed(f"test -e {path}")
+        fast.fail(f"test -e {path}")
+
+    with subtest("a builder builds received work itself"):
+        # Fast is free and in the laptop's own builders list. With the plain
+        # daemon behind the gate, the laptop's build hook sent received work
+        # on to Fast, and two builders could pass one build back and forth
+        # (nix-builder-gate.py, SERVE).
+        out = client.succeed("${remoteJob "third"}")
+        assert "nix-builder-fast" not in out, out
         path = out.strip().splitlines()[-1]
         laptop.succeed(f"test -e {path}")
         fast.fail(f"test -e {path}")
