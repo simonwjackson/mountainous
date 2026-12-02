@@ -34,7 +34,13 @@
   ];
 
   # Simon's Galaxy Tab S11 Ultra as a wired monitor (./tablet-monitor.nix).
-  mountainous.nx809j.tabletMonitor.enable = true;
+  # Moreland leases HEADLESS-1 from Denial for each stream (an extended
+  # desktop with the tablet's touch and pen); it exists only while the
+  # tablet streams.
+  mountainous.nx809j.tabletMonitor = {
+    enable = true;
+    virtualOutput = "2960x1848@120";
+  };
 
   i18n.defaultLocale = "en_US.UTF-8";
 
