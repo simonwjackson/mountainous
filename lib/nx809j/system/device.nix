@@ -174,14 +174,15 @@ in
     pkgs.rsync
   ];
 
-  # The rear camera's OIS/focus driver (dw9785, i2c 8-0024) fails s2idle:
-  # "cam_cc_cam_top_ahb_clk status stuck at 'off'", then suspend aborts
-  # with -16 (EBUSY) and resume errors. That was most of 13 failed sleeps in 50
-  # (2026-12-01). Nothing uses the cameras until libcamera or Phonewave's
-  # braun is ported, so the driver stays unloaded.
-  # TODO: load it again with the camera stack, after its clock handling in
-  # suspend is fixed.
-  boot.blacklistedKernelModules = [ "dw9785" ];
+  # The rear camera's OIS/focus driver (dw9785, i2c 8-0024) failed s2idle on
+  # 2026-12-01: its system resume powers it up over I2C, the CCI's clock
+  # "cam_cc_cam_top_ahb_clk status stuck at 'off'", resume -16 (EBUSY). It
+  # is powered only while its subdev is open, and WirePlumber's libcamera
+  # monitor held it open from boot. That monitor is off now
+  # (denial-camera.nix); braun opens the lens only while a camera streams.
+  # The driver must load: without the lens the main camera's async
+  # sub-notifier never completes, and CAMSS offers no camera at all.
+  # TODO: a sleep while a camera streams still takes the old resume path.
 
   # Charge limit. qcom_battmgr reads the stored limit (charge_limit_end 80,
   # restart at 70, from the PMIC's SDAM, as Android left it) and reports it,
