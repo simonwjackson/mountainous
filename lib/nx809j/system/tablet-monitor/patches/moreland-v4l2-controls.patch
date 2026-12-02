@@ -1,0 +1,39 @@
+diff --git a/crates/encoder/src/memory.rs b/crates/encoder/src/memory.rs
+index 23117ea..e98cf91 100644
+--- a/crates/encoder/src/memory.rs
++++ b/crates/encoder/src/memory.rs
+@@ -220,7 +220,11 @@ impl MemoryEncoder {
+                 elements.extend([convert, i420, encoder]);
+             }
+             Backend::X265 | Backend::V4l2H265 => {
+-                let convert = gst::ElementFactory::make("videoconvert").build()?;
++                // One thread per core: a single thread converts 2960x1848 RGB
++                // to 4:2:0 at about 35 fps on the Odin 2 Portal.
++                let convert = gst::ElementFactory::make("videoconvert")
++                    .property("n-threads", 0u32)
++                    .build()?;
+                 let encoder = if config.backend == Backend::X265 {
+                     gst::ElementFactory::make("x265enc")
+                         .property("bitrate", config.bitrate_kbps)
+@@ -232,7 +236,21 @@ impl MemoryEncoder {
+                 } else {
+                     // The driver's raw caps select the 4:2:0 layout. Iris
+                     // controls and DMA-BUF import need testing on the phone.
++                    // Without controls Iris ignores --bitrate (a 150 Mbit/s
++                    // request sent ~290 Mbit/s and backed Wi-Fi up for
++                    // seconds). Mode 1 is CBR, capped at Iris's 245 Mbit/s;
++                    // the GOP matches the other backends. h265parse repeats
++                    // the parameter sets, so no header control is needed.
++                    let bps = (config.bitrate_kbps.saturating_mul(1000)).min(245_000_000) as i32;
++                    let controls = gst::Structure::builder("controls")
++                        .field("video_bitrate_mode", 1i32)
++                        .field("video_bitrate", bps)
++                        .field("video_peak_bitrate", bps)
++                        .field("video_gop_size", config.keyframe_interval as i32)
++                        .field("video_b_frames", 0i32)
++                        .build();
+                     gst::ElementFactory::make("v4l2h265enc")
++                        .property("extra-controls", &controls)
+                         .build()
+                         .context("creating v4l2h265enc")?
+                 };

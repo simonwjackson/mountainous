@@ -41,6 +41,12 @@ let
   # 0001–0007, then local fixes/bindings, PMIC and board wiring; 0012 is
   # the heat policy (docs/decisions/asama-heat.md), 0013 the 60 Hz mode
   # of the dock's monitor, 0014 the panel's wake from the always-on picture.
+  # 0015–0016: Neil Armstrong's Iris gen2 encoder fixes (linux-media,
+  # 2026-11-25, v2). Without 0015 the VPU4x encoder never sets
+  # V4L2_BUF_FLAG_KEYFRAME (it does not subscribe to HFI_PROP_PICTURE_TYPE);
+  # without 0016 S_PARM on OUTPUT sets only the operating rate, and rate
+  # control keeps its default frame rate. The tablet monitor needs both
+  # (../system/tablet-monitor.nix).
   asamaPatches = [
     ./patches/0001-gen4-channel-binding.patch
     ./patches/0002-adc-hardware-enums.patch
@@ -56,6 +62,8 @@ let
     ./patches/0012-nx809j-heat-policy.patch
     ./patches/0013-edid-em160tp-a-60hz.patch
     ./patches/0014-rm692h5-idle-exit.patch
+    ./patches/0015-iris-gen2-encoder-picture-type.patch
+    ./patches/0016-iris-venc-frame-rate.patch
   ];
 
   # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the

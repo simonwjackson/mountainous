@@ -1,0 +1,33 @@
+diff --git a/crates/capture/src/session.rs b/crates/capture/src/session.rs
+index 0a21328..dfbefef 100644
+--- a/crates/capture/src/session.rs
++++ b/crates/capture/src/session.rs
+@@ -766,7 +766,13 @@ fn dispatch_until(
+ }
+ 
+ fn pick_shm_format(formats: &[wl_shm::Format]) -> Result<wl_shm::Format> {
+-    for wanted in [wl_shm::Format::Xrgb8888, wl_shm::Format::Argb8888] {
++    // sway offers only XBGR8888 for shm captures.
++    for wanted in [
++        wl_shm::Format::Xrgb8888,
++        wl_shm::Format::Argb8888,
++        wl_shm::Format::Xbgr8888,
++        wl_shm::Format::Abgr8888,
++    ] {
+         if formats.contains(&wanted) {
+             return Ok(wanted);
+         }
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 992154e..9a8f280 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -403,6 +403,9 @@ impl ShmPipeline {
+         let format = match capture.format {
+             1 if cfg!(target_endian = "little") => "BGRx",
+             0 if cfg!(target_endian = "little") => "BGRA",
++            // XBGR8888/ABGR8888 (sway) are R,G,B,X bytes in memory.
++            0x3432_4258 if cfg!(target_endian = "little") => "RGBx",
++            0x3432_4241 if cfg!(target_endian = "little") => "RGBA",
+             code => bail!("unsupported wl_shm format {code:#x}"),
+         };
+         let mut encoder_config =

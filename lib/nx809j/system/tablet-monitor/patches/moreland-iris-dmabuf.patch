@@ -1,0 +1,814 @@
+diff --git a/crates/daemon/Cargo.toml b/crates/daemon/Cargo.toml
+index 125234d..e157a99 100644
+--- a/crates/daemon/Cargo.toml
++++ b/crates/daemon/Cargo.toml
+@@ -20,6 +20,7 @@ protocol.workspace = true
+ # KDE Plasma support: PipeWire capture and NVENC/x264 encoding. Off by default
+ # so a Hyprland build never needs libpipewire or the KDE protocol XML.
+ plasma = ["capture/plasma"]
++iris = ["encoder/iris"]
+ 
+ [[bin]]
+ name = "moreland"
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 9a8f280..5659450 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -193,7 +193,7 @@ impl Trace {
+             return None;
+         }
+         let now = Instant::now();
+-        let packet = pts_us.saturating_sub(ENCODER_PTS_BASE_US);
++        let packet = pts_us.checked_sub(ENCODER_PTS_BASE_US).unwrap_or(pts_us);
+         let mut frames = self.frames.lock().unwrap();
+         let mut state = self.shift.lock().unwrap();
+         let shift = match std::mem::replace(&mut *state, Shift::Unknown) {
+@@ -381,6 +381,62 @@ impl Pipeline for ExtPipeline {
+     }
+ }
+ 
++#[cfg(feature = "iris")]
++struct IrisPipeline {
++    encoder: encoder::iris::Iris,
++    capture: Capture,
++    dropped: u64,
++}
++
++#[cfg(feature = "iris")]
++impl IrisPipeline {
++    fn open(output: &VirtualOutput, config: &Config) -> Result<Self> {
++        if config.codec != Codec::H265 {
++            bail!("MORELAND_ENCODER=iris requires --codec hevc");
++        }
++        let capture = Capture::new(output.name(), &CaptureConfig {
++            mode: BufferMode::Dmabuf,
++            pool_size: encoder::iris::POOL_SIZE,
++            allowed_formats: [*b"XB24", *b"AB24", *b"XR24", *b"AR24"]
++                .into_iter().map(|fourcc| (u32::from_le_bytes(fourcc), 0)).collect(),
++            allowed_modifiers: vec![0],
++            paint_cursor: config.paint_cursor,
++        })?;
++        let render = capture.device_path.as_deref().context("capture advertised no DRM device")?;
++        let encoder = encoder::iris::Iris::open(render, (capture.width, capture.height),
++            config.fps, config.bitrate_kbps.unwrap_or(20_000))?;
++        tracing::info!("encoding {}x{} DMA-BUF {} modifier {:?} with Adreno + Iris HEVC",
++            capture.width, capture.height, capture::session::fourcc_name(capture.format), capture.modifier);
++        Ok(Self { encoder, capture, dropped: 0 })
++    }
++}
++
++#[cfg(feature = "iris")]
++impl Pipeline for IrisPipeline {
++    fn size(&self) -> (u32, u32) {
++        (self.capture.width, self.capture.height)
++    }
++
++    fn packets(&self) -> Arc<dyn PacketSource> {
++        self.encoder.packets()
++    }
++
++    fn dropped(&self) -> u64 {
++        self.dropped
++    }
++
++    fn step(&mut self, _output: &mut VirtualOutput, index: u64, frame_ns: u64, trace: &Trace) -> Result<bool> {
++        let timing = self.capture.capture_frame()?;
++        let captured = Instant::now();
++        let frame = self.capture.dmabuf(timing.buffer_index).context("missing capture DMA-BUF")?;
++        let pts_ns = index * frame_ns;
++        trace.pushed(pts_ns / 1000, captured);
++        let queued = self.encoder.push(timing.buffer_index, frame, pts_ns)?;
++        self.dropped += u64::from(!queued);
++        Ok(queued)
++    }
++}
++
+ /// `ext-image-copy-capture` via wl_shm for guests without a video encoder.
+ struct ShmPipeline {
+     capture: Capture,
+@@ -587,6 +643,10 @@ fn selected_memory_backend(config: &Config) -> Result<Option<encoder::memory::Ba
+ 
+ fn open_pipeline(output: &mut VirtualOutput, config: &Config) -> Result<Box<dyn Pipeline>> {
+     use encoder::memory::Backend;
++    #[cfg(feature = "iris")]
++    if std::env::var("MORELAND_ENCODER").as_deref() == Ok("iris") {
++        return Ok(Box::new(IrisPipeline::open(output, config)?));
++    }
+     #[cfg(feature = "plasma")]
+     if output.pipewire_node().is_some() {
+         return Ok(Box::new(PlasmaPipeline::open(output, config)?));
+diff --git a/crates/encoder/Cargo.toml b/crates/encoder/Cargo.toml
+index 964abdd..f666d55 100644
+--- a/crates/encoder/Cargo.toml
++++ b/crates/encoder/Cargo.toml
+@@ -16,6 +16,7 @@ capture.workspace = true
+ protocol.workspace = true
+ 
+ [features]
++iris = []
+ # Probe binaries that need the KDE capture backend.
+ plasma = ["capture/plasma"]
+ 
+@@ -27,3 +28,4 @@ path = "src/bin/encode_probe.rs"
+ name = "kwin-encode-probe"
+ path = "src/bin/kwin_encode_probe.rs"
+ required-features = ["plasma"]
++
+diff --git a/crates/encoder/build.rs b/crates/encoder/build.rs
+new file mode 100644
+index 0000000..c4714ae
+--- /dev/null
++++ b/crates/encoder/build.rs
+@@ -0,0 +1,48 @@
++use std::{env, path::PathBuf, process::Command};
++
++fn main() {
++    println!("cargo:rerun-if-changed=native/iris.c");
++    if env::var_os("CARGO_FEATURE_IRIS").is_none() {
++        return;
++    }
++    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
++    let cflags = Command::new("pkg-config")
++        .args(["--cflags", "egl", "glesv2", "gbm", "libdrm"])
++        .output()
++        .expect("run pkg-config");
++    assert!(
++        cflags.status.success(),
++        "missing EGL/GLES/GBM development files"
++    );
++    assert!(
++        Command::new(env::var_os("CC").unwrap_or_else(|| "cc".into()))
++            .args(String::from_utf8(cflags.stdout).unwrap().split_whitespace())
++            .args([
++                "-std=gnu11",
++                "-Wall",
++                "-Wextra",
++                "-O2",
++                "-fPIC",
++                "-c",
++                "native/iris.c",
++                "-o"
++            ])
++            .arg(out.join("iris.o"))
++            .status()
++            .expect("compile Iris backend")
++            .success()
++    );
++    assert!(
++        Command::new(env::var_os("AR").unwrap_or_else(|| "ar".into()))
++            .arg("crs")
++            .arg(out.join("libmoreland_iris.a"))
++            .arg(out.join("iris.o"))
++            .status()
++            .expect("archive Iris backend")
++            .success()
++    );
++    println!("cargo:rustc-link-search=native={}", out.display());
++    for library in ["moreland_iris", "EGL", "GLESv2", "gbm"] {
++        println!("cargo:rustc-link-lib={library}");
++    }
++}
+diff --git a/crates/encoder/native/iris.c b/crates/encoder/native/iris.c
+new file mode 100644
+index 0000000..3662a3e
+--- /dev/null
++++ b/crates/encoder/native/iris.c
+@@ -0,0 +1,413 @@
++// SPDX-License-Identifier: Apache-2.0
++// EGL/GLES and V4L2 UAPI bridge. The capture thread owns EGL and the V4L2
++// OUTPUT queue. The packet thread owns CAPTURE after initialization.
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <GLES3/gl3.h>
++#include <GLES2/gl2ext.h>
++#include <drm_fourcc.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <gbm.h>
++#include <linux/videodev2.h>
++#include <poll.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#define RAW V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE
++#define CODED V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE
++#define SLOTS 16
++#define INPUTS 3
++
++struct target {
++    EGLImage image;
++    GLuint texture, fbo;
++};
++struct raw_slot {
++    struct target plane[2];
++    int busy;
++};
++struct input_slot {
++    struct target rgb;
++    ino_t inode;
++    dev_t device;
++};
++struct coded_slot {
++    void *data;
++    size_t size;
++};
++struct iris {
++    int video, render;
++    struct gbm_device *gbm;
++    EGLDisplay display;
++    EGLContext context;
++    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC bind_image;
++    GLuint program;
++    GLint chroma;
++    uint32_t width, height, raw_size;
++    unsigned raw_count, coded_count;
++    struct raw_slot raw[SLOTS];
++    struct coded_slot coded[SLOTS];
++    struct input_slot input[INPUTS];
++};
++struct iris_packet {
++    const uint8_t *data;
++    size_t size;
++    uint64_t pts_ns;
++    uint32_t index, keyframe;
++};
++
++static int xioctl(int fd, unsigned long request, void *arg)
++{
++    int ret;
++    do { ret = ioctl(fd, request, arg); } while (ret < 0 && errno == EINTR);
++    return ret;
++}
++
++static struct v4l2_buffer buffer(unsigned type, unsigned index, struct v4l2_plane *plane)
++{
++    return (struct v4l2_buffer){ .type = type, .memory = V4L2_MEMORY_MMAP,
++        .index = index, .length = 1, .m.planes = plane };
++}
++
++static void clear_image(struct iris *s, struct target *t)
++{
++    glDeleteFramebuffers(1, &t->fbo);
++    glDeleteTextures(1, &t->texture);
++    if (t->image) eglDestroyImage(s->display, t->image);
++    *t = (struct target){0};
++}
++
++static int import(struct iris *s, struct target *t, unsigned width, unsigned height,
++                  unsigned fourcc, int fd, unsigned pitch, unsigned offset,
++                  uint64_t modifier, int render, char *error, size_t len)
++{
++    EGLAttrib attrs[] = {
++        EGL_WIDTH, width, EGL_HEIGHT, height, EGL_LINUX_DRM_FOURCC_EXT, fourcc,
++        EGL_DMA_BUF_PLANE0_FD_EXT, fd, EGL_DMA_BUF_PLANE0_PITCH_EXT, pitch,
++        EGL_DMA_BUF_PLANE0_OFFSET_EXT, offset,
++        EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, (uint32_t)modifier,
++        EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, (uint32_t)(modifier >> 32), EGL_NONE,
++    };
++    if (modifier == DRM_FORMAT_MOD_LINEAR) attrs[12] = EGL_NONE;
++    t->image = eglCreateImage(s->display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, attrs);
++    if (!t->image) {
++        snprintf(error, len, "eglCreateImage %.4s %ux%u pitch %u offset %u modifier %#lx: EGL %#x",
++                 (const char *)&fourcc, width, height, pitch, offset, (unsigned long)modifier, eglGetError());
++        return -1;
++    }
++    glGenTextures(1, &t->texture);
++    glBindTexture(GL_TEXTURE_2D, t->texture);
++    s->bind_image(GL_TEXTURE_2D, t->image);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    GLenum err = glGetError();
++    if (err != GL_NO_ERROR) {
++        snprintf(error, len, "GL texture import %.4s: GL %#x", (const char *)&fourcc, err);
++        return -1;
++    }
++    if (render) {
++        glGenFramebuffers(1, &t->fbo);
++        glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
++        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->texture, 0);
++        GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
++        if (status != GL_FRAMEBUFFER_COMPLETE) {
++            snprintf(error, len, "render target %.4s: FBO %#x", (const char *)&fourcc, status);
++            return -1;
++        }
++    }
++    return 0;
++}
++
++static const char *vertex = "#version 300 es\n"
++    "out highp vec2 uv;\n"
++    "void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);"
++    "gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }\n";
++
++// Pixel centers are exact for Y. For UV, linear filtering at the center of
++// each 2x2 block averages the four source pixels before applying the matrix.
++static const char *fragment = "#version 300 es\n"
++    "precision highp float; in vec2 uv; uniform sampler2D rgb; uniform bool chroma;"
++    "out vec4 color;\n"
++    "void main() { vec3 c = texture(rgb, uv).rgb;"
++    "float y = dot(c, vec3(0.2126, 0.7152, 0.0722));"
++    "color = chroma ? vec4((128.0 + 112.0 * (c.b-y)/0.9278)/255.0,"
++    "(128.0 + 112.0 * (c.r-y)/0.7874)/255.0, 0.0, 1.0)"
++    ": vec4((16.0+219.0*y)/255.0, 0.0, 0.0, 1.0); }\n";
++
++static int make_program(struct iris *s, char *error, size_t len)
++{
++    s->program = glCreateProgram();
++    for (int i = 0; i < 2; i++) {
++        GLuint shader = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
++        const char *src = i ? fragment : vertex;
++        glShaderSource(shader, 1, &src, NULL);
++        glCompileShader(shader);
++        GLint ok = 0;
++        glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
++        if (ok) glAttachShader(s->program, shader);
++        else glGetShaderInfoLog(shader, len, NULL, error);
++        glDeleteShader(shader);
++        if (!ok) return -1;
++    }
++    glLinkProgram(s->program);
++    GLint ok = 0;
++    glGetProgramiv(s->program, GL_LINK_STATUS, &ok);
++    if (!ok) {
++        glGetProgramInfoLog(s->program, len, NULL, error);
++        return -1;
++    }
++    glUseProgram(s->program);
++    s->chroma = glGetUniformLocation(s->program, "chroma");
++    glDisable(GL_DITHER);
++    return 0;
++}
++
++void moreland_iris_close(struct iris *s)
++{
++    if (s->video >= 0) {
++        unsigned raw = RAW, coded = CODED;
++        xioctl(s->video, VIDIOC_STREAMOFF, &raw);
++        xioctl(s->video, VIDIOC_STREAMOFF, &coded);
++        close(s->video);
++    }
++    for (unsigned i = 0; i < s->coded_count; i++)
++        if (s->coded[i].size) munmap(s->coded[i].data, s->coded[i].size);
++    free(s);
++}
++
++void moreland_iris_close_gl(struct iris *s)
++{
++    if (s->context) {
++        for (unsigned i = 0; i < s->raw_count; i++)
++            for (unsigned p = 0; p < 2; p++) clear_image(s, &s->raw[i].plane[p]);
++        for (unsigned i = 0; i < INPUTS; i++) clear_image(s, &s->input[i].rgb);
++        glDeleteProgram(s->program);
++        eglMakeCurrent(s->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++        eglDestroyContext(s->display, s->context);
++    }
++    if (s->display) eglTerminate(s->display);
++    if (s->gbm) gbm_device_destroy(s->gbm);
++    if (s->render >= 0) close(s->render);
++}
++
++struct iris *moreland_iris_open(const char *video, const char *render, uint32_t width,
++                               uint32_t height, uint32_t fps, uint32_t bps, uint32_t qp,
++                               char *error, size_t len)
++{
++    struct iris *s = calloc(1, sizeof(*s));
++    if (!s) {
++        snprintf(error, len, "allocating Iris context: %m");
++        return NULL;
++    }
++    s->video = s->render = -1;
++    s->width = width;
++    s->height = height;
++#define CHECK(expr) do { if (!(expr)) { snprintf(error, len, "%s: %m", #expr); goto fail; } } while (0)
++#define IO(req, arg) CHECK(xioctl(s->video, req, arg) == 0)
++#define EGL_CHECK(expr) do { if (!(expr)) { snprintf(error, len, "%s: EGL %#x", #expr, eglGetError()); goto fail; } } while (0)
++    CHECK((s->video = open(video, O_RDWR | O_CLOEXEC | O_NONBLOCK)) >= 0);
++    struct v4l2_capability cap;
++    IO(VIDIOC_QUERYCAP, &cap);
++    if (strncmp((const char *)cap.driver, "iris", sizeof(cap.driver)) != 0 &&
++        strstr((const char *)cap.card, "Iris Encoder") == NULL) {
++        snprintf(error, len, "%s is not a Qualcomm Iris encoder", video);
++        goto fail;
++    }
++    const struct v4l2_pix_format_mplane color = { .width = width, .height = height,
++        .field = V4L2_FIELD_NONE, .colorspace = V4L2_COLORSPACE_REC709,
++        .ycbcr_enc = V4L2_YCBCR_ENC_709, .quantization = V4L2_QUANTIZATION_LIM_RANGE,
++        .xfer_func = V4L2_XFER_FUNC_709 };
++    struct v4l2_format fmt = { .type = CODED, .fmt.pix_mp = color };
++    fmt.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_HEVC;
++    IO(VIDIOC_S_FMT, &fmt);
++    fmt = (struct v4l2_format){ .type = RAW, .fmt.pix_mp = color };
++    fmt.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_NV12;
++    IO(VIDIOC_S_FMT, &fmt);
++    struct v4l2_selection crop = { .type = V4L2_BUF_TYPE_VIDEO_OUTPUT,
++        .target = V4L2_SEL_TGT_CROP, .r = { .width = width, .height = height } };
++    IO(VIDIOC_S_SELECTION, &crop);
++    IO(VIDIOC_G_FMT, &fmt);
++    uint32_t pitch = fmt.fmt.pix_mp.plane_fmt[0].bytesperline;
++    uint32_t padded_height = fmt.fmt.pix_mp.height;
++    uint64_t uv_offset = (uint64_t)pitch * padded_height;
++    s->raw_size = fmt.fmt.pix_mp.plane_fmt[0].sizeimage;
++    if (fmt.fmt.pix_mp.num_planes != 1 || fmt.fmt.pix_mp.pixelformat != V4L2_PIX_FMT_NV12 ||
++        pitch < width || padded_height < height || uv_offset * 3 / 2 > s->raw_size ||
++        crop.r.width != width || crop.r.height != height) {
++        snprintf(error, len, "unsupported Iris NV12 layout: %ux%u pitch %u size %u crop %ux%u",
++                 fmt.fmt.pix_mp.width, padded_height, pitch, s->raw_size, crop.r.width, crop.r.height);
++        goto fail;
++    }
++    struct v4l2_streamparm rate = { .type = RAW,
++        .parm.output.timeperframe = { .numerator = 1, .denominator = fps } };
++    IO(VIDIOC_S_PARM, &rate);
++    struct v4l2_ext_control values[] = {
++        { .id = V4L2_CID_MPEG_VIDEO_BITRATE_MODE, .value = V4L2_MPEG_VIDEO_BITRATE_MODE_CBR },
++        { .id = V4L2_CID_MPEG_VIDEO_BITRATE, .value = bps },
++        { .id = V4L2_CID_MPEG_VIDEO_BITRATE_PEAK, .value = bps },
++        { .id = V4L2_CID_MPEG_VIDEO_GOP_SIZE, .value = fps * 2 },
++        { .id = V4L2_CID_MPEG_VIDEO_B_FRAMES, .value = 0 },
++        { .id = V4L2_CID_MPEG_VIDEO_HEVC_LEVEL, .value = V4L2_MPEG_VIDEO_HEVC_LEVEL_5_2 },
++        { .id = V4L2_CID_MPEG_VIDEO_HEADER_MODE, .value = V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME },
++        { .id = V4L2_CID_MPEG_VIDEO_PREPEND_SPSPPS_TO_IDR, .value = 1 },
++        { .id = V4L2_CID_MPEG_VIDEO_HEVC_MIN_QP, .value = qp },
++    };
++    struct v4l2_ext_controls controls = { .count = sizeof(values)/sizeof(values[0]), .controls = values };
++    if (xioctl(s->video, VIDIOC_S_EXT_CTRLS, &controls) < 0) {
++        snprintf(error, len, "Iris controls (index %u): %m", controls.error_idx);
++        goto fail;
++    }
++    CHECK((s->render = open(render, O_RDWR | O_CLOEXEC)) >= 0);
++    CHECK((s->gbm = gbm_create_device(s->render)) != NULL);
++    EGL_CHECK((s->display = eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR, s->gbm, NULL)) != EGL_NO_DISPLAY);
++    EGL_CHECK(eglInitialize(s->display, NULL, NULL));
++    EGL_CHECK(eglBindAPI(EGL_OPENGL_ES_API));
++    EGLint ctx[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
++    EGL_CHECK((s->context = eglCreateContext(s->display, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, ctx)) != EGL_NO_CONTEXT);
++    EGL_CHECK(eglMakeCurrent(s->display, EGL_NO_SURFACE, EGL_NO_SURFACE, s->context));
++    s->bind_image = (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
++    if (!s->bind_image) {
++        snprintf(error, len, "missing GL_OES_EGL_image");
++        goto fail;
++    }
++    if (make_program(s, error, len) < 0) goto fail;
++
++    for (unsigned type = CODED; ; type = RAW) {
++        struct v4l2_requestbuffers req = { .type = type, .memory = V4L2_MEMORY_MMAP, .count = 4 };
++        IO(VIDIOC_REQBUFS, &req);
++        if (req.count == 0 || req.count > SLOTS) {
++            snprintf(error, len, "unexpected V4L2 buffer pool size %u", req.count);
++            goto fail;
++        }
++        if (type == CODED) s->coded_count = req.count;
++        else s->raw_count = req.count;
++        for (unsigned i = 0; i < req.count; i++) {
++            if (type == CODED) {
++                struct v4l2_plane plane = {0};
++                struct v4l2_buffer b = buffer(type, i, &plane);
++                IO(VIDIOC_QUERYBUF, &b);
++                void *data = mmap(NULL, plane.length, PROT_READ | PROT_WRITE, MAP_SHARED,
++                                  s->video, plane.m.mem_offset);
++                CHECK(data != MAP_FAILED);
++                s->coded[i] = (struct coded_slot){ data, plane.length };
++                IO(VIDIOC_QBUF, &b);
++            } else {
++                struct v4l2_exportbuffer exp = { .type = RAW, .index = i, .flags = O_CLOEXEC | O_RDWR };
++                IO(VIDIOC_EXPBUF, &exp);
++                int ret = import(s, &s->raw[i].plane[0], width, height, DRM_FORMAT_R8,
++                                 exp.fd, pitch, 0, DRM_FORMAT_MOD_LINEAR, 1, error, len);
++                if (ret == 0)
++                    ret = import(s, &s->raw[i].plane[1], width/2, height/2, DRM_FORMAT_GR88,
++                                 exp.fd, pitch, uv_offset, DRM_FORMAT_MOD_LINEAR, 1, error, len);
++                close(exp.fd);
++                if (ret < 0) goto fail;
++            }
++        }
++        IO(VIDIOC_STREAMON, &type);
++        if (type == RAW) break;
++    }
++    return s;
++fail:
++    moreland_iris_close_gl(s);
++    moreland_iris_close(s);
++    return NULL;
++#undef CHECK
++#undef IO
++#undef EGL_CHECK
++}
++
++int moreland_iris_push(struct iris *s, unsigned slot, int fd, unsigned format,
++                       unsigned pitch, unsigned offset, uint64_t modifier, uint64_t pts_ns,
++                       char *error, size_t len)
++{
++    for (;;) {
++        struct v4l2_plane p = {0};
++        struct v4l2_buffer b = buffer(RAW, 0, &p);
++        if (xioctl(s->video, VIDIOC_DQBUF, &b) < 0) {
++            if (errno == EAGAIN) break;
++            snprintf(error, len, "VIDIOC_DQBUF OUTPUT: %m");
++            return -1;
++        }
++        s->raw[b.index].busy = 0;
++    }
++    unsigned i = 0;
++    while (i < s->raw_count && s->raw[i].busy) i++;
++    if (i == s->raw_count) return 0;
++    struct stat info;
++    if (slot >= INPUTS || fstat(fd, &info) < 0) {
++        snprintf(error, len, "invalid capture DMA-BUF slot or fd");
++        return -1;
++    }
++    struct input_slot *input = &s->input[slot];
++    if (!input->rgb.image || input->inode != info.st_ino || input->device != info.st_dev) {
++        clear_image(s, &input->rgb);
++        if (import(s, &input->rgb, s->width, s->height, format, fd, pitch, offset, modifier,
++                   0, error, len) < 0) return -1;
++        input->inode = info.st_ino;
++        input->device = info.st_dev;
++    }
++    glBindTexture(GL_TEXTURE_2D, input->rgb.texture);
++    for (unsigned p = 0; p < 2; p++) {
++        glBindFramebuffer(GL_FRAMEBUFFER, s->raw[i].plane[p].fbo);
++        glViewport(0, 0, s->width >> p, s->height >> p);
++        glUniform1i(s->chroma, p);
++        glDrawArrays(GL_TRIANGLES, 0, 3);
++    }
++    // V4L2 has no input fence API here. Also prevents reusing the RGB pool
++    // slot while the GPU is still sampling it.
++    glFinish();
++    GLenum err = glGetError();
++    if (err != GL_NO_ERROR) {
++        snprintf(error, len, "RGB to NV12 render: GL %#x", err);
++        return -1;
++    }
++    struct v4l2_plane p = { .length = s->raw_size, .bytesused = s->raw_size };
++    struct v4l2_buffer b = buffer(RAW, i, &p);
++    b.flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
++    b.timestamp.tv_sec = pts_ns / 1000000000;
++    b.timestamp.tv_usec = pts_ns % 1000000000 / 1000;
++    if (xioctl(s->video, VIDIOC_QBUF, &b) < 0) {
++        snprintf(error, len, "VIDIOC_QBUF OUTPUT: %m");
++        return -1;
++    }
++    s->raw[i].busy = 1;
++    return 1;
++}
++
++int moreland_iris_release(struct iris *s, unsigned index)
++{
++    struct v4l2_plane p = {0};
++    struct v4l2_buffer b = buffer(CODED, index, &p);
++    return xioctl(s->video, VIDIOC_QBUF, &b);
++}
++
++int moreland_iris_pull(struct iris *s, int timeout_ms, struct iris_packet *packet)
++{
++    struct pollfd pfd = { .fd = s->video, .events = POLLIN };
++    int ready = poll(&pfd, 1, timeout_ms);
++    if (ready <= 0) return ready < 0 && errno == EINTR ? 0 : ready;
++    struct v4l2_plane p = {0};
++    struct v4l2_buffer b = buffer(CODED, 0, &p);
++    if (xioctl(s->video, VIDIOC_DQBUF, &b) < 0) return errno == EAGAIN ? 0 : -1;
++    if (b.index >= s->coded_count || p.bytesused > s->coded[b.index].size ||
++        p.bytesused < p.data_offset || (b.flags & V4L2_BUF_FLAG_ERROR)) {
++        errno = EIO;
++        return -1;
++    }
++    *packet = (struct iris_packet){
++        .data = (const uint8_t *)s->coded[b.index].data + p.data_offset,
++        .size = p.bytesused - p.data_offset,
++        .pts_ns = (uint64_t)b.timestamp.tv_sec * 1000000000 + b.timestamp.tv_usec * 1000,
++        .keyframe = !!(b.flags & V4L2_BUF_FLAG_KEYFRAME), .index = b.index,
++    };
++    return 1;
++}
+diff --git a/crates/encoder/src/iris.rs b/crates/encoder/src/iris.rs
+new file mode 100644
+index 0000000..6270bb8
+--- /dev/null
++++ b/crates/encoder/src/iris.rs
+@@ -0,0 +1,206 @@
++// SPDX-License-Identifier: Apache-2.0
++//! GPU RGB -> linear NV12 -> Qualcomm Iris. Only coded packets are CPU mapped.
++
++use crate::{EncodedPacket, PacketSource};
++use anyhow::{Context, Result, bail, ensure};
++use capture::dmabuf::Dmabuf;
++use std::{
++    ffi::{CStr, CString, c_char, c_void},
++    io,
++    marker::PhantomData,
++    os::{fd::AsRawFd, unix::ffi::OsStrExt},
++    path::Path,
++    ptr::NonNull,
++    rc::Rc,
++    slice,
++    sync::{Arc, Mutex},
++    time::Duration,
++};
++
++#[repr(C)]
++struct Packet {
++    data: *const u8,
++    size: usize,
++    pts_ns: u64,
++    index: u32,
++    keyframe: u32,
++}
++
++unsafe extern "C" {
++    fn moreland_iris_open(
++        video: *const c_char,
++        render: *const c_char,
++        width: u32,
++        height: u32,
++        fps: u32,
++        bps: u32,
++        qp: u32,
++        error: *mut c_char,
++        len: usize,
++    ) -> *mut c_void;
++    fn moreland_iris_close(ctx: *mut c_void);
++    fn moreland_iris_close_gl(ctx: *mut c_void);
++    fn moreland_iris_push(
++        ctx: *mut c_void,
++        slot: u32,
++        fd: i32,
++        format: u32,
++        pitch: u32,
++        offset: u32,
++        modifier: u64,
++        pts_ns: u64,
++        error: *mut c_char,
++        len: usize,
++    ) -> i32;
++    fn moreland_iris_pull(ctx: *mut c_void, timeout_ms: i32, packet: *mut Packet) -> i32;
++    fn moreland_iris_release(ctx: *mut c_void, index: u32) -> i32;
++}
++
++struct CodedQueue {
++    ctx: NonNull<c_void>,
++    dequeue: Mutex<()>,
++}
++
++// The native queues share an immutable fd, but not mutable state. CAPTURE
++// poll/DQBUF/copy/QBUF are serialized here. EGL/OUTPUT are confined to Iris.
++// The Arc keeps the fd and coded mappings alive until both users are gone.
++unsafe impl Send for CodedQueue {}
++unsafe impl Sync for CodedQueue {}
++
++impl Drop for CodedQueue {
++    fn drop(&mut self) {
++        unsafe { moreland_iris_close(self.ctx.as_ptr()) };
++    }
++}
++
++impl PacketSource for CodedQueue {
++    fn pull_packet(&self, timeout: Duration) -> Result<Option<EncodedPacket>> {
++        let _lock = self.dequeue.lock().unwrap();
++        let mut packet = std::mem::MaybeUninit::uninit();
++        let result = unsafe {
++            moreland_iris_pull(
++                self.ctx.as_ptr(),
++                timeout.as_millis().min(i32::MAX as u128) as i32,
++                packet.as_mut_ptr(),
++            )
++        };
++        if result < 0 {
++            return Err(io::Error::last_os_error()).context("dequeueing Iris HEVC");
++        }
++        if result == 0 {
++            return Ok(None);
++        }
++        let packet = unsafe { packet.assume_init() };
++        let data = unsafe { slice::from_raw_parts(packet.data, packet.size) }.to_vec();
++        if unsafe { moreland_iris_release(self.ctx.as_ptr(), packet.index) } < 0 {
++            return Err(io::Error::last_os_error()).context("requeueing Iris bitstream buffer");
++        }
++        Ok(Some(EncodedPacket {
++            data,
++            pts_ns: packet.pts_ns,
++            keyframe: packet.keyframe != 0,
++        }))
++    }
++}
++
++pub const POOL_SIZE: usize = 3;
++
++pub struct Iris {
++    queue: Arc<CodedQueue>,
++    size: (u32, u32),
++    // EGL remains current on the thread that constructs this encoder.
++    affinity: PhantomData<Rc<()>>,
++}
++
++impl Iris {
++    pub fn open(render: &Path, size: (u32, u32), fps: u32, kbps: u32) -> Result<Self> {
++        let (width, height) = size;
++        ensure!(
++            width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0,
++            "Iris NV12 requires positive even dimensions"
++        );
++        let video =
++            std::env::var_os("MORELAND_IRIS_DEVICE").unwrap_or_else(|| "/dev/video1".into());
++        let video = CString::new(video.as_bytes())?;
++        let render = CString::new(render.as_os_str().as_bytes())?;
++        let qp = match std::env::var("MORELAND_IRIS_MIN_QP") {
++            Ok(s) => s.parse().context("MORELAND_IRIS_MIN_QP must be 1..51")?,
++            Err(std::env::VarError::NotPresent) => 36,
++            Err(e) => return Err(e.into()),
++        };
++        ensure!((1..=51).contains(&qp), "MORELAND_IRIS_MIN_QP must be 1..51");
++        let mut error = [0; 512];
++        let ctx = unsafe {
++            moreland_iris_open(
++                video.as_ptr(),
++                render.as_ptr(),
++                width,
++                height,
++                fps,
++                kbps.saturating_mul(1000).clamp(1, 245_000_000),
++                qp,
++                error.as_mut_ptr(),
++                error.len(),
++            )
++        };
++        let Some(ctx) = NonNull::new(ctx) else {
++            bail!("opening Iris: {}", message(&error));
++        };
++        Ok(Self {
++            queue: Arc::new(CodedQueue {
++                ctx,
++                dequeue: Mutex::new(()),
++            }),
++            size,
++            affinity: PhantomData,
++        })
++    }
++
++    pub fn packets(&self) -> Arc<dyn PacketSource> {
++        self.queue.clone()
++    }
++
++    /// The GPU stops sampling `frame` before this call returns. `false` means
++    /// no raw slot was available; the next capture can proceed without waiting.
++    pub fn push(&mut self, slot: usize, frame: &Dmabuf, pts_ns: u64) -> Result<bool> {
++        ensure!(
++            (frame.width, frame.height) == self.size,
++            "Iris capture size changed"
++        );
++        let [plane] = frame.planes.as_slice() else {
++            bail!("Iris requires single-plane RGB capture")
++        };
++        let mut error = [0; 512];
++        let ret = unsafe {
++            moreland_iris_push(
++                self.queue.ctx.as_ptr(),
++                slot.try_into()?,
++                plane.fd.as_raw_fd(),
++                frame.format,
++                plane.stride,
++                plane.offset,
++                frame.modifier,
++                pts_ns,
++                error.as_mut_ptr(),
++                error.len(),
++            )
++        };
++        if ret < 0 {
++            bail!("submitting Iris frame: {}", message(&error));
++        }
++        Ok(ret != 0)
++    }
++}
++
++impl Drop for Iris {
++    fn drop(&mut self) {
++        unsafe { moreland_iris_close_gl(self.queue.ctx.as_ptr()) };
++    }
++}
++
++fn message(error: &[c_char]) -> String {
++    // Native calls use snprintf or GL log functions; the buffer starts zeroed.
++    unsafe { CStr::from_ptr(error.as_ptr()) }
++        .to_string_lossy()
++        .into_owned()
++}
+diff --git a/crates/encoder/src/lib.rs b/crates/encoder/src/lib.rs
+index c92727c..4411020 100644
+--- a/crates/encoder/src/lib.rs
++++ b/crates/encoder/src/lib.rs
+@@ -14,6 +14,8 @@
+ //! so pixels never touch the CPU between compositor and encoder.
+ 
+ pub mod memory;
++#[cfg(feature = "iris")]
++pub mod iris;
+ 
+ use anyhow::{bail, Context, Result};
+ use capture::dmabuf::Dmabuf;

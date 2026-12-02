@@ -65,6 +65,12 @@
       url = "file+https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.2-OneCrypto/OneCrypto-Accelerated.zip";
       flake = false;
     };
+    # Moreland: a Wayland output streamed to an Android tablet over ADB
+    # (lib/nx809j/system/tablet-monitor). Patched there for the Iris encoder.
+    moreland = {
+      url = "github:adiimanav/moreland/e333374e2fdefc4bade456de8169621e18db76ce";
+      flake = false;
+    };
     # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
     denial-arch-denial = {
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst";

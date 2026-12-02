@@ -1021,6 +1021,23 @@
         "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/meetings"
       }
     },
+    "moreland": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794237455,
+        "narHash": "sha256-uDKH/y9ICExUDZQSMHvifyuY/TqspxmBBIEDcRe9Bvw=",
+        "owner": "adiimanav",
+        "repo": "moreland",
+        "rev": "e333374e2fdefc4bade456de8169621e18db76ce",
+        "type": "github"
+      },
+      "original": {
+        "owner": "adiimanav",
+        "repo": "moreland",
+        "rev": "e333374e2fdefc4bade456de8169621e18db76ce",
+        "type": "github"
+      }
+    },
     "mu-onecrypto": {
       "flake": false,
       "locked": {
@@ -2248,6 +2265,7 @@
         "knowledge": "knowledge",
         "korri": "korri",
         "meetings": "meetings",
+        "moreland": "moreland",
         "mu-onecrypto": "mu-onecrypto",
         "nix-extras": "nix-extras",
         "nix-openclaw": "nix-openclaw",

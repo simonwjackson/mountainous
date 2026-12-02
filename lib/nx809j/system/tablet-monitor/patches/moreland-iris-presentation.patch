@@ -1,0 +1,366 @@
+diff --git a/crates/capture/src/session.rs b/crates/capture/src/session.rs
+index b1c72bf..682a0be 100644
+--- a/crates/capture/src/session.rs
++++ b/crates/capture/src/session.rs
+@@ -96,6 +96,8 @@ pub struct FrameTiming {
+     pub age: Option<Duration>,
+     /// Index into the buffer pool that received this frame.
+     pub buffer_index: usize,
++    /// Transform already applied to the captured buffer, as a wl_output enum value.
++    pub transform: u32,
+ }
+ 
+ /// CLOCK_MONOTONIC now, matching the clock Wayland reports presentation in.
+@@ -127,6 +129,7 @@ struct State {
+     frame_failed: Option<ext_image_copy_capture_frame_v1::FailureReason>,
+     frame_failed_raw: Option<u32>,
+     presentation_ns: Option<u64>,
++    frame_transform: u32,
+ }
+ 
+ impl State {
+@@ -232,6 +235,12 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, ()> for State {
+                 let secs = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
+                 state.presentation_ns = Some(secs * 1_000_000_000 + u64::from(tv_nsec));
+             }
++            Event::Transform { transform } => {
++                state.frame_transform = match transform {
++                    WEnum::Value(value) => value as u32,
++                    WEnum::Unknown(raw) => raw,
++                };
++            }
+             Event::Ready => state.frame_ready = true,
+             Event::Failed { reason } => match reason {
+                 WEnum::Value(reason) => state.frame_failed = Some(reason),
+@@ -646,6 +655,7 @@ impl Capture {
+         let index = self.next_buffer;
+         self.next_buffer = (index + 1) % self.buffers.len();
+         self.state.frame_ready = false;
++        self.state.frame_transform = 0;
+         self.state.frame_failed = None;
+         self.state.frame_failed_raw = None;
+         self.state.presentation_ns = None;
+@@ -700,6 +710,7 @@ impl Capture {
+             presentation_ns: self.state.presentation_ns,
+             age,
+             buffer_index: index,
++            transform: self.state.frame_transform,
+         })
+     }
+ 
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 98c815f..8a420fc 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -3,6 +3,8 @@
+ //! One streaming session: virtual output -> capture -> encode -> USB -> tablet.
+ 
+ use anyhow::{bail, Context, Result};
++#[cfg(feature = "iris")]
++use anyhow::ensure;
+ use capture::session::{BufferMode, Capture, CaptureConfig};
+ use encoder::{Encoder, EncoderConfig, PacketSource};
+ use std::collections::VecDeque;
+@@ -299,6 +301,7 @@ trait Pipeline {
+     fn limit_transport(&self) -> bool {
+         false
+     }
++    fn report_motion(&self, _elapsed: Duration) {}
+     /// Frames the capture side discarded because encoding fell behind.
+     fn dropped(&self) -> u64 {
+         0
+@@ -393,6 +396,7 @@ struct IrisPipeline {
+     capture: Capture,
+     dropped: u64,
+     first_capture: Option<Instant>,
++    transform: u32,
+ }
+ 
+ #[cfg(feature = "iris")]
+@@ -401,7 +405,7 @@ impl IrisPipeline {
+         if config.codec != Codec::H265 {
+             bail!("MORELAND_ENCODER=iris requires --codec hevc");
+         }
+-        let capture = Capture::new(output.name(), &CaptureConfig {
++        let mut capture = Capture::new(output.name(), &CaptureConfig {
+             mode: BufferMode::Dmabuf,
+             pool_size: encoder::iris::POOL_SIZE,
+             allowed_formats: [*b"XB24", *b"AB24", *b"XR24", *b"AR24"]
+@@ -409,19 +413,30 @@ impl IrisPipeline {
+             allowed_modifiers: vec![0],
+             paint_cursor: config.paint_cursor,
+         })?;
++        let transform = capture.capture_frame()?.transform;
+         let render = capture.device_path.as_deref().context("capture advertised no DRM device")?;
+         let encoder = encoder::iris::Iris::open(render, (capture.width, capture.height),
+-            config.fps, config.bitrate_kbps.unwrap_or(20_000))?;
+-        tracing::info!("encoding {}x{} DMA-BUF {} modifier {:?} with Adreno + Iris HEVC",
++            config.fps, config.bitrate_kbps.unwrap_or(20_000), transform)?;
++        let (width, height) = encoder.size();
++        tracing::info!("encoding {}x{} DMA-BUF {} modifier {:?}, transform {transform} -> {width}x{height} with Adreno + Iris HEVC",
+             capture.width, capture.height, capture::session::fourcc_name(capture.format), capture.modifier);
+-        Ok(Self { encoder, capture, dropped: 0, first_capture: None })
++        Ok(Self { encoder, capture, dropped: 0, first_capture: None, transform })
+     }
+ }
+ 
+ #[cfg(feature = "iris")]
+ impl Pipeline for IrisPipeline {
+     fn size(&self) -> (u32, u32) {
+-        (self.capture.width, self.capture.height)
++        self.encoder.size()
++    }
++
++    fn report_motion(&self, elapsed: Duration) {
++        let (sampled, changed, moving) = self.encoder.motion_counts();
++        if sampled != 0 {
++            let seconds = elapsed.as_secs_f64();
++            println!("  Iris motion       {sampled} sampled, {changed} changed ({:.2}/s), {moving} moving ({:.2}/s)",
++                changed as f64 / seconds, moving as f64 / seconds);
++        }
+     }
+ 
+     fn packets(&self) -> Arc<dyn PacketSource> {
+@@ -438,6 +453,7 @@ impl Pipeline for IrisPipeline {
+ 
+     fn step(&mut self, _output: &mut VirtualOutput, _index: u64, _frame_ns: u64, trace: &Trace, skip: bool) -> Result<bool> {
+         let timing = self.capture.capture_frame()?;
++        ensure!(timing.transform == self.transform, "Iris capture transform changed; restart the stream");
+         self.capture.request_frame()?;
+         if skip {
+             self.dropped += 1;
+@@ -965,6 +981,7 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+     })();
+ 
+     let elapsed = stream_start.elapsed();
++    pipeline.report_motion(elapsed);
+     let dropped = pipeline.dropped();
+     running.store(false, Ordering::Relaxed);
+     let (sender, sent) = drain_thread
+diff --git a/crates/encoder/native/iris.c b/crates/encoder/native/iris.c
+index 3662a3e..0b8299d 100644
+--- a/crates/encoder/native/iris.c
++++ b/crates/encoder/native/iris.c
+@@ -24,6 +24,8 @@
+ #define CODED V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE
+ #define SLOTS 16
+ #define INPUTS 3
++#define SAMPLE_W 64
++#define SAMPLE_H 36
+ 
+ struct target {
+     EGLImage image;
+@@ -50,6 +52,10 @@ struct iris {
+     PFNGLEGLIMAGETARGETTEXTURE2DOESPROC bind_image;
+     GLuint program;
+     GLint chroma;
++    uint32_t transform;
++    struct target sample;
++    uint8_t previous[SAMPLE_W * SAMPLE_H * 4];
++    uint64_t sampled, changed, moving;
+     uint32_t width, height, raw_size;
+     unsigned raw_count, coded_count;
+     struct raw_slot raw[SLOTS];
+@@ -135,9 +141,17 @@ static const char *vertex = "#version 300 es\n"
+ // Pixel centers are exact for Y. For UV, linear filtering at the center of
+ // each 2x2 block averages the four source pixels before applying the matrix.
+ static const char *fragment = "#version 300 es\n"
+-    "precision highp float; in vec2 uv; uniform sampler2D rgb; uniform bool chroma;"
++    "precision highp float; in vec2 uv; uniform sampler2D rgb; uniform bool chroma; uniform int transform;"
+     "out vec4 color;\n"
+-    "void main() { vec3 c = texture(rgb, uv).rgb;"
++    // The compositor has already applied this transform to the buffer.
++    // For each output pixel, sample where it landed in that buffer. The
++    // imported DMA-BUF uses top-down rows, so a CCW turn maps (x,y) to (y,1-x).
++    "void main() { vec2 src = uv; int turn = transform & 3;"
++    "if ((transform & 4) != 0) src.x = 1.0 - src.x;"
++    "if (turn == 1) src = vec2(src.y, 1.0 - src.x);"
++    "if (turn == 2) src = vec2(1.0 - src.x, 1.0 - src.y);"
++    "if (turn == 3) src = vec2(1.0 - src.y, src.x);"
++    "vec3 c = texture(rgb, src).rgb;"
+     "float y = dot(c, vec3(0.2126, 0.7152, 0.0722));"
+     "color = chroma ? vec4((128.0 + 112.0 * (c.b-y)/0.9278)/255.0,"
+     "(128.0 + 112.0 * (c.r-y)/0.7874)/255.0, 0.0, 1.0)"
+@@ -167,10 +181,38 @@ static int make_program(struct iris *s, char *error, size_t len)
+     }
+     glUseProgram(s->program);
+     s->chroma = glGetUniformLocation(s->program, "chroma");
++    glUniform1i(glGetUniformLocation(s->program, "transform"), s->transform);
+     glDisable(GL_DITHER);
+     return 0;
+ }
+ 
++// Debug only: compare a sparse 64x36 luma grid before submitting to Iris.
++// "Moving" means average luma delta greater than 2 code values (out of 255).
++static void sample_motion(struct iris *s)
++{
++    uint8_t pixels[sizeof(s->previous)];
++    glBindFramebuffer(GL_FRAMEBUFFER, s->sample.fbo);
++    glViewport(0, 0, SAMPLE_W, SAMPLE_H);
++    glUniform1i(s->chroma, 0);
++    glDrawArrays(GL_TRIANGLES, 0, 3);
++    glReadPixels(0, 0, SAMPLE_W, SAMPLE_H, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
++    if (s->sampled++ != 0) {
++        unsigned delta = 0;
++        for (size_t i = 0; i < sizeof(pixels); i += 4)
++            delta += abs(pixels[i] - s->previous[i]);
++        s->changed += delta > 0;
++        s->moving += delta > 2 * SAMPLE_W * SAMPLE_H;
++    }
++    memcpy(s->previous, pixels, sizeof(pixels));
++}
++
++uint64_t moreland_iris_motion(struct iris *s, uint64_t *changed, uint64_t *moving)
++{
++    *changed = s->changed;
++    *moving = s->moving;
++    return s->sampled;
++}
++
+ void moreland_iris_close(struct iris *s)
+ {
+     if (s->video >= 0) {
+@@ -190,6 +232,7 @@ void moreland_iris_close_gl(struct iris *s)
+         for (unsigned i = 0; i < s->raw_count; i++)
+             for (unsigned p = 0; p < 2; p++) clear_image(s, &s->raw[i].plane[p]);
+         for (unsigned i = 0; i < INPUTS; i++) clear_image(s, &s->input[i].rgb);
++        clear_image(s, &s->sample);
+         glDeleteProgram(s->program);
+         eglMakeCurrent(s->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+         eglDestroyContext(s->display, s->context);
+@@ -201,6 +244,7 @@ void moreland_iris_close_gl(struct iris *s)
+ 
+ struct iris *moreland_iris_open(const char *video, const char *render, uint32_t width,
+                                uint32_t height, uint32_t fps, uint32_t bps, uint32_t qp,
++                               uint32_t transform, uint32_t measure_motion,
+                                char *error, size_t len)
+ {
+     struct iris *s = calloc(1, sizeof(*s));
+@@ -211,6 +255,7 @@ struct iris *moreland_iris_open(const char *video, const char *render, uint32_t
+     s->video = s->render = -1;
+     s->width = width;
+     s->height = height;
++    s->transform = transform;
+ #define CHECK(expr) do { if (!(expr)) { snprintf(error, len, "%s: %m", #expr); goto fail; } } while (0)
+ #define IO(req, arg) CHECK(xioctl(s->video, req, arg) == 0)
+ #define EGL_CHECK(expr) do { if (!(expr)) { snprintf(error, len, "%s: EGL %#x", #expr, eglGetError()); goto fail; } } while (0)
+@@ -280,6 +325,19 @@ struct iris *moreland_iris_open(const char *video, const char *render, uint32_t
+         goto fail;
+     }
+     if (make_program(s, error, len) < 0) goto fail;
++    if (measure_motion) {
++        glGenTextures(1, &s->sample.texture);
++        glBindTexture(GL_TEXTURE_2D, s->sample.texture);
++        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, SAMPLE_W, SAMPLE_H);
++        glGenFramebuffers(1, &s->sample.fbo);
++        glBindFramebuffer(GL_FRAMEBUFFER, s->sample.fbo);
++        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
++                               GL_TEXTURE_2D, s->sample.texture, 0);
++        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
++            snprintf(error, len, "incomplete Iris motion sample framebuffer");
++            goto fail;
++        }
++    }
+ 
+     for (unsigned type = CODED; ; type = RAW) {
+         struct v4l2_requestbuffers req = { .type = type, .memory = V4L2_MEMORY_MMAP, .count = 4 };
+@@ -350,12 +408,15 @@ int moreland_iris_push(struct iris *s, unsigned slot, int fd, unsigned format,
+     struct input_slot *input = &s->input[slot];
+     if (!input->rgb.image || input->inode != info.st_ino || input->device != info.st_dev) {
+         clear_image(s, &input->rgb);
+-        if (import(s, &input->rgb, s->width, s->height, format, fd, pitch, offset, modifier,
++        unsigned swap = s->transform & 1;
++        if (import(s, &input->rgb, swap ? s->height : s->width,
++                   swap ? s->width : s->height, format, fd, pitch, offset, modifier,
+                    0, error, len) < 0) return -1;
+         input->inode = info.st_ino;
+         input->device = info.st_dev;
+     }
+     glBindTexture(GL_TEXTURE_2D, input->rgb.texture);
++    if (s->sample.fbo) sample_motion(s);
+     for (unsigned p = 0; p < 2; p++) {
+         glBindFramebuffer(GL_FRAMEBUFFER, s->raw[i].plane[p].fbo);
+         glViewport(0, 0, s->width >> p, s->height >> p);
+diff --git a/crates/encoder/src/iris.rs b/crates/encoder/src/iris.rs
+index 6270bb8..f60862c 100644
+--- a/crates/encoder/src/iris.rs
++++ b/crates/encoder/src/iris.rs
+@@ -35,9 +35,12 @@ unsafe extern "C" {
+         fps: u32,
+         bps: u32,
+         qp: u32,
++        transform: u32,
++        measure_motion: u32,
+         error: *mut c_char,
+         len: usize,
+     ) -> *mut c_void;
++    fn moreland_iris_motion(ctx: *mut c_void, changed: *mut u64, moving: *mut u64) -> u64;
+     fn moreland_iris_close(ctx: *mut c_void);
+     fn moreland_iris_close_gl(ctx: *mut c_void);
+     fn moreland_iris_push(
+@@ -107,13 +110,23 @@ pub const POOL_SIZE: usize = 3;
+ 
+ pub struct Iris {
+     queue: Arc<CodedQueue>,
++    input_size: (u32, u32),
+     size: (u32, u32),
+     // EGL remains current on the thread that constructs this encoder.
+     affinity: PhantomData<Rc<()>>,
+ }
+ 
+ impl Iris {
+-    pub fn open(render: &Path, size: (u32, u32), fps: u32, kbps: u32) -> Result<Self> {
++    pub fn open(
++        render: &Path,
++        input_size: (u32, u32),
++        fps: u32,
++        kbps: u32,
++        transform: u32,
++    ) -> Result<Self> {
++        ensure!(transform <= 7, "unsupported capture transform {transform}");
++        let (w, h) = input_size;
++        let size = if transform % 2 == 0 { (w, h) } else { (h, w) };
+         let (width, height) = size;
+         ensure!(
+             width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0,
+@@ -139,6 +152,8 @@ impl Iris {
+                 fps,
+                 kbps.saturating_mul(1000).clamp(1, 245_000_000),
+                 qp,
++                transform,
++                u32::from(std::env::var("MORELAND_IRIS_MOTION").as_deref() == Ok("1")),
+                 error.as_mut_ptr(),
+                 error.len(),
+             )
+@@ -151,11 +166,22 @@ impl Iris {
+                 ctx,
+                 dequeue: Mutex::new(()),
+             }),
++            input_size,
+             size,
+             affinity: PhantomData,
+         })
+     }
+ 
++    pub fn size(&self) -> (u32, u32) {
++        self.size
++    }
++
++    pub fn motion_counts(&self) -> (u64, u64, u64) {
++        let (mut changed, mut moving) = (0, 0);
++        let sampled = unsafe { moreland_iris_motion(self.queue.ctx.as_ptr(), &mut changed, &mut moving) };
++        (sampled, changed, moving)
++    }
++
+     pub fn packets(&self) -> Arc<dyn PacketSource> {
+         self.queue.clone()
+     }
+@@ -164,7 +190,7 @@ impl Iris {
+     /// no raw slot was available; the next capture can proceed without waiting.
+     pub fn push(&mut self, slot: usize, frame: &Dmabuf, pts_ns: u64) -> Result<bool> {
+         ensure!(
+-            (frame.width, frame.height) == self.size,
++            (frame.width, frame.height) == self.input_size,
+             "Iris capture size changed"
+         );
+         let [plane] = frame.planes.as_slice() else {

@@ -1,0 +1,377 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 30a4acc..1aa703c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -281,6 +281,7 @@ dependencies = [
+  "gstreamer-allocators",
+  "gstreamer-app",
+  "gstreamer-video",
++ "protocol",
+  "tracing",
+  "tracing-subscriber",
+ ]
+diff --git a/crates/daemon/src/main.rs b/crates/daemon/src/main.rs
+index a88a7a5..bb45484 100644
+--- a/crates/daemon/src/main.rs
++++ b/crates/daemon/src/main.rs
+@@ -56,6 +56,16 @@ fn parse_args() -> Args {
+                 config.fps = next_u32(60);
+                 fps_given = true;
+             }
++            "--codec" => {
++                config.codec = match it.next().as_deref() {
++                    Some("h264") => protocol::Codec::H264,
++                    Some("hevc") => protocol::Codec::H265,
++                    _ => {
++                        eprintln!("--codec needs h264 or hevc");
++                        std::process::exit(2);
++                    }
++                };
++            }
+             "--bitrate" => config.bitrate_kbps = Some(next_u32(20_000)),
+             "--position" => config.position_x = it.next().and_then(|v| v.parse().ok()),
+             "--position-y" => config.position_y = it.next().and_then(|v| v.parse().ok()),
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 966bcd2..4f5b305 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -10,7 +10,8 @@ use std::io::Read;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+-use transport::{adb, stream_header, Sender};
++use protocol::{Codec, StreamHeader};
++use transport::{adb, Sender};
+ 
+ use crate::display::{self, Layout};
+ use crate::output::{Placement, Side, VirtualOutput, FALLBACK_POSITION};
+@@ -26,6 +27,7 @@ pub struct Config {
+     /// Cap on the auto-detected width, to keep encoder load sane.
+     pub max_width: u32,
+     pub fps: u32,
++    pub codec: Codec,
+     /// `None` lets each pipeline pick its own default.
+     pub bitrate_kbps: Option<u32>,
+     /// Explicit corner of the virtual output. When neither is set the output
+@@ -58,6 +60,7 @@ impl Default for Config {
+             // bytes, since smaller inter-frame deltas compress better. 144
+             // saturates: 163 of 1764 frames unacked and a 208 ms stall.
+             fps: 90,
++            codec: Codec::H264,
+             bitrate_kbps: None,
+             // No explicit corner: KDE sits the output against `side` of the
+             // main screen; elsewhere it goes below a primary at 0x0, at
+@@ -337,6 +340,7 @@ impl ExtPipeline {
+             capture.modifier.unwrap_or(0)
+         );
+         let encoder = Arc::new(Encoder::new(&EncoderConfig {
++            codec: config.codec,
+             width: capture.width,
+             height: capture.height,
+             framerate: config.fps,
+@@ -384,8 +388,8 @@ struct ShmPipeline {
+ }
+ 
+ impl ShmPipeline {
+-    fn open(output: &VirtualOutput, config: &Config) -> Result<Self> {
+-        use encoder::memory::{Backend, MemoryEncoder, MemoryEncoderConfig};
++    fn open(output: &VirtualOutput, config: &Config, backend: encoder::memory::Backend) -> Result<Self> {
++        use encoder::memory::{MemoryEncoder, MemoryEncoderConfig};
+ 
+         let capture = Capture::new(
+             output.name(),
+@@ -402,12 +406,12 @@ impl ShmPipeline {
+             code => bail!("unsupported wl_shm format {code:#x}"),
+         };
+         let mut encoder_config =
+-            MemoryEncoderConfig::new(Backend::X264, capture.width, capture.height, config.fps);
++            MemoryEncoderConfig::new(backend, capture.width, capture.height, config.fps);
+         if let Some(bitrate) = config.bitrate_kbps {
+             encoder_config.bitrate_kbps = bitrate;
+         }
+         let encoder = Arc::new(MemoryEncoder::new(&encoder_config, format)?);
+-        tracing::info!("encoding {}x{} wl_shm frames with x264", capture.width, capture.height);
++        tracing::info!("encoding {}x{} wl_shm frames with {}", capture.width, capture.height, backend.name());
+         Ok(Self { capture, encoder })
+     }
+ }
+@@ -483,12 +487,10 @@ impl PlasmaPipeline {
+             }
+         };
+ 
+-        let backend = match std::env::var("MORELAND_ENCODER") {
+-            Ok(name) => name.parse::<Backend>()?,
+-            Err(_) => Backend::detect().context(
+-                "no H.264 encoder available — install gst-plugins-bad (nvh264enc) or \
+-                 gst-plugins-ugly (x264enc)",
+-            )?,
++        let backend = match selected_memory_backend(config)? {
++            Some(backend) => backend,
++            None if config.codec == Codec::H265 => Backend::X265,
++            None => Backend::detect().context("no H.264 memory encoder available")?,
+         };
+         tracing::info!("encoding with {}", backend.name());
+ 
+@@ -568,19 +570,36 @@ impl Pipeline for PlasmaPipeline {
+     }
+ }
+ 
++fn selected_memory_backend(config: &Config) -> Result<Option<encoder::memory::Backend>> {
++    let backend = match std::env::var("MORELAND_ENCODER") {
++        Ok(name) => name.parse::<encoder::memory::Backend>()?,
++        Err(std::env::VarError::NotPresent) => return Ok(None),
++        Err(error) => return Err(error.into()),
++    };
++    if backend.codec() != config.codec {
++        bail!("MORELAND_ENCODER={} does not produce {:?}", backend.name(), config.codec);
++    }
++    Ok(Some(backend))
++}
++
+ fn open_pipeline(output: &mut VirtualOutput, config: &Config) -> Result<Box<dyn Pipeline>> {
++    use encoder::memory::Backend;
+     #[cfg(feature = "plasma")]
+     if output.pipewire_node().is_some() {
+         return Ok(Box::new(PlasmaPipeline::open(output, config)?));
+     }
+-    if std::env::var("MORELAND_ENCODER").as_deref() == Ok("x264") {
+-        return Ok(Box::new(ShmPipeline::open(output, config)?));
++    if let Some(backend) = selected_memory_backend(config)? {
++        return Ok(Box::new(ShmPipeline::open(output, config, backend)?));
+     }
+     match ExtPipeline::open(output, config) {
+         Ok(pipeline) => Ok(Box::new(pipeline)),
+-        Err(err) => {
+-            tracing::warn!("DMA-BUF/VA-API unavailable ({err:#}); trying wl_shm and x264");
+-            Ok(Box::new(ShmPipeline::open(output, config)?))
++        Err(error) => {
++            let backend = match config.codec {
++                Codec::H264 => Backend::X264,
++                Codec::H265 => Backend::X265,
++            };
++            tracing::warn!("DMA-BUF/VA-API unavailable ({error:#}); trying wl_shm and {}", backend.name());
++            Ok(Box::new(ShmPipeline::open(output, config, backend)?))
+         }
+     }
+ }
+@@ -721,7 +740,12 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+ 
+     let mut sender = Sender::connect(
+         port,
+-        &stream_header(frame_width, frame_height, config.fps),
++        &StreamHeader {
++            width: frame_width.try_into()?,
++            height: frame_height.try_into()?,
++            framerate: config.fps.try_into()?,
++            codec: config.codec,
++        },
+     )
+     .context("connecting to the app — is it in the foreground on the tablet?")?;
+     tracing::info!("streaming to {serial}");
+diff --git a/crates/daemon/src/usage.txt b/crates/daemon/src/usage.txt
+index b3ef6a0..77835da 100644
+--- a/crates/daemon/src/usage.txt
++++ b/crates/daemon/src/usage.txt
+@@ -14,6 +14,7 @@ OPTIONS
+     --fps <N>           virtual output refresh rate    [default: 90;
+                         60 on KDE, where 90 can stutter]
+                         120 measures better still; 144 saturates
++    --codec <h264|hevc>  stream codec (default: h264)
+     --bitrate <KBPS>    H.264 target bitrate           [default: 20000;
+                         60000 on KDE, where encoding is NVENC/x264]
+     --side <EDGE>       which edge of the main screen the tablet sits against:
+diff --git a/crates/encoder/Cargo.toml b/crates/encoder/Cargo.toml
+index ce74954..964abdd 100644
+--- a/crates/encoder/Cargo.toml
++++ b/crates/encoder/Cargo.toml
+@@ -13,6 +13,7 @@ gstreamer-app.workspace = true
+ gstreamer-video.workspace = true
+ gstreamer-allocators.workspace = true
+ capture.workspace = true
++protocol.workspace = true
+ 
+ [features]
+ # Probe binaries that need the KDE capture backend.
+diff --git a/crates/encoder/src/lib.rs b/crates/encoder/src/lib.rs
+index 6f954e8..0884e06 100644
+--- a/crates/encoder/src/lib.rs
++++ b/crates/encoder/src/lib.rs
+@@ -165,7 +165,29 @@ fn raw_format(fourcc: u32) -> Option<&'static str> {
+     }
+ }
+ 
++fn annex_b_parser(codec: protocol::Codec) -> Result<(gst::Element, gst::Element)> {
++    let (parser, media) = match codec {
++        protocol::Codec::H264 => ("h264parse", "video/x-h264"),
++        protocol::Codec::H265 => ("h265parse", "video/x-h265"),
++    };
++    let parser = gst::ElementFactory::make(parser)
++        // Send VPS/SPS/PPS in-band before keyframes, including at startup.
++        .property("config-interval", -1i32)
++        .build()
++        .context("creating Annex-B parser")?;
++    let caps = gst::Caps::builder(media)
++        .field("stream-format", "byte-stream")
++        .field("alignment", "au")
++        .build();
++    let filter = gst::ElementFactory::make("capsfilter")
++        .property("caps", &caps)
++        .build()
++        .context("creating Annex-B capsfilter")?;
++    Ok((parser, filter))
++}
++
+ pub struct EncoderConfig {
++    pub codec: protocol::Codec,
+     pub width: u32,
+     pub height: u32,
+     pub framerate: u32,
+@@ -198,6 +220,7 @@ pub struct EncoderConfig {
+ impl Default for EncoderConfig {
+     fn default() -> Self {
+         Self {
++            codec: protocol::Codec::H264,
+             width: 1920,
+             height: 1200,
+             framerate: 60,
+@@ -329,38 +352,26 @@ impl Encoder {
+             .build()
+             .context("creating capsfilter")?;
+ 
+-        let encoder = gst::ElementFactory::make("vah264enc")
++        let factory = match config.codec {
++            protocol::Codec::H264 => "vah264enc",
++            protocol::Codec::H265 => "vah265enc",
++        };
++        let encoder = gst::ElementFactory::make(factory)
+             .property_from_str("rate-control", &config.rate_control)
+             .property("bitrate", config.bitrate_kbps)
+-            // A tight coded-picture buffer forces bits to be spread evenly,
+-            // which is what keeps keyframe spikes bounded now that
+-            // intra-refresh is unavailable through gst-plugin-va.
+-            .property("cpb-size", config.bitrate_kbps / 2)
+             .property("b-frames", 0u32)
+             .property("ref-frames", 1u32)
+             .property("key-int-max", config.keyframe_interval)
+             .property("target-usage", config.target_usage)
+-            .property("cabac", config.cabac)
+             .property("num-slices", config.num_slices)
+-            .property("aud", true)
+-            .build()
+-            .context("creating vah264enc")?;
+-
+-        let parser = gst::ElementFactory::make("h264parse")
+-            // -1 repeats SPS/PPS before every keyframe, so MediaCodec can
+-            // configure itself from the stream without out-of-band csd.
+-            .property("config-interval", -1i32)
+-            .build()
+-            .context("creating h264parse")?;
+-
+-        let parsed_caps = gst::Caps::builder("video/x-h264")
+-            .field("stream-format", "byte-stream")
+-            .field("alignment", "au")
+-            .build();
+-        let parsed_filter = gst::ElementFactory::make("capsfilter")
+-            .property("caps", &parsed_caps)
+-            .build()
+-            .context("creating h264 capsfilter")?;
++            .property("aud", true);
++        let encoder = if config.codec == protocol::Codec::H264 {
++            encoder.property("cpb-size", config.bitrate_kbps / 2).property("cabac", config.cabac)
++        } else {
++            encoder
++        };
++        let encoder = encoder.build().with_context(|| format!("creating {factory}"))?;
++        let (parser, parsed_filter) = annex_b_parser(config.codec)?;
+ 
+         let appsink = gst::ElementFactory::make("appsink")
+             .property("sync", false)
+diff --git a/crates/encoder/src/memory.rs b/crates/encoder/src/memory.rs
+index 0a8b2cd..23117ea 100644
+--- a/crates/encoder/src/memory.rs
++++ b/crates/encoder/src/memory.rs
+@@ -28,6 +28,8 @@ pub enum Backend {
+     Nvenc,
+     /// libx264 on the CPU.
+     X264,
++    X265,
++    V4l2H265,
+ }
+ 
+ impl Backend {
+@@ -51,6 +53,17 @@ impl Backend {
+         match self {
+             Self::Nvenc => "nvenc",
+             Self::X264 => "x264",
++            Self::X265 => "x265",
++            Self::V4l2H265 => "v4l2h265enc",
++        }
++    }
++}
++
++impl Backend {
++    pub fn codec(self) -> protocol::Codec {
++        match self {
++            Self::Nvenc | Self::X264 => protocol::Codec::H264,
++            Self::X265 | Self::V4l2H265 => protocol::Codec::H265,
+         }
+     }
+ }
+@@ -62,7 +75,9 @@ impl std::str::FromStr for Backend {
+         match s {
+             "nvenc" => Ok(Self::Nvenc),
+             "x264" => Ok(Self::X264),
+-            other => bail!("unknown encoder backend {other:?} (expected nvenc or x264)"),
++            "x265" => Ok(Self::X265),
++            "v4l2h265enc" => Ok(Self::V4l2H265),
++            other => bail!("unknown encoder backend {other:?} (expected nvenc, x264, x265 or v4l2h265enc)"),
+         }
+     }
+ }
+@@ -204,22 +219,32 @@ impl MemoryEncoder {
+                     .context("creating x264 input capsfilter")?;
+                 elements.extend([convert, i420, encoder]);
+             }
++            Backend::X265 | Backend::V4l2H265 => {
++                let convert = gst::ElementFactory::make("videoconvert").build()?;
++                let encoder = if config.backend == Backend::X265 {
++                    gst::ElementFactory::make("x265enc")
++                        .property("bitrate", config.bitrate_kbps)
++                        .property("key-int-max", config.keyframe_interval as i32)
++                        .property_from_str("speed-preset", "ultrafast")
++                        .property_from_str("tune", "zerolatency")
++                        .build()
++                        .context("creating x265enc")?
++                } else {
++                    // The driver's raw caps select the 4:2:0 layout. Iris
++                    // controls and DMA-BUF import need testing on the phone.
++                    gst::ElementFactory::make("v4l2h265enc")
++                        .build()
++                        .context("creating v4l2h265enc")?
++                };
++                let filter = gst::ElementFactory::make("capsfilter")
++                    .property("caps", gst::Caps::builder("video/x-raw")
++                        .field("format", gst::List::new(["I420", "NV12"])).build())
++                    .build()?;
++                elements.extend([convert, filter, encoder]);
++            }
+         }
+ 
+-        let parser = gst::ElementFactory::make("h264parse")
+-            // -1 repeats SPS/PPS before every keyframe, so MediaCodec can
+-            // configure itself from the stream without out-of-band csd.
+-            .property("config-interval", -1i32)
+-            .build()
+-            .context("creating h264parse")?;
+-        let parsed_caps = gst::Caps::builder("video/x-h264")
+-            .field("stream-format", "byte-stream")
+-            .field("alignment", "au")
+-            .build();
+-        let parsed_filter = gst::ElementFactory::make("capsfilter")
+-            .property("caps", &parsed_caps)
+-            .build()
+-            .context("creating h264 capsfilter")?;
++        let (parser, parsed_filter) = crate::annex_b_parser(config.backend.codec())?;
+         let appsink = gst::ElementFactory::make("appsink")
+             .property("sync", false)
+             .property("max-buffers", 4u32)

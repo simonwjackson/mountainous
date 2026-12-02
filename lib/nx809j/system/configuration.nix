@@ -30,7 +30,11 @@
     ./modem.nix
     ./video.nix
     ./haptics.nix
+    ./tablet-monitor.nix
   ];
+
+  # Simon's Galaxy Tab S11 Ultra as a wired monitor (./tablet-monitor.nix).
+  mountainous.nx809j.tabletMonitor.enable = true;
 
   i18n.defaultLocale = "en_US.UTF-8";
 

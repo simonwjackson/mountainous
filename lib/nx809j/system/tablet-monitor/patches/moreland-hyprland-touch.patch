@@ -1,0 +1,118 @@
+diff --git a/crates/daemon/src/output.rs b/crates/daemon/src/output.rs
+index 6264470..5095ca7 100644
+--- a/crates/daemon/src/output.rs
++++ b/crates/daemon/src/output.rs
+@@ -596,6 +596,12 @@ impl VirtualOutput {
+         (self.compositor == Compositor::Kwin).then(|| format!("Virtual-{}", self.name))
+     }
+ 
++    /// The Hyprland monitor name, which `hl.device` binds input to.
++    /// `None` on every other compositor.
++    pub fn hyprland_output(&self) -> Option<String> {
++        (self.compositor == Compositor::Hyprland).then(|| self.name.clone())
++    }
++
+     /// Whether the requested mode and position were actually applied. False on
+     /// labwc, where the output is the session's rather than ours and keeps
+     /// whatever geometry it was configured with.
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 4f5b305..992154e 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -764,7 +764,16 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+                 None
+             }
+         },
+-        None => None,
++        None => match output.hyprland_output() {
++            Some(name) => match touch::create_mapped_hyprland(&name, config.palm_rejection) {
++                Ok(remote) => Some(remote),
++                Err(e) => {
++                    tracing::warn!("touch and pen disabled: {e:#}");
++                    None
++                }
++            },
++            None => None,
++        },
+     };
+ 
+     let ack_thread = {
+diff --git a/crates/daemon/src/touch.rs b/crates/daemon/src/touch.rs
+index 2bc9c07..db3d27a 100644
+--- a/crates/daemon/src/touch.rs
++++ b/crates/daemon/src/touch.rs
+@@ -4,8 +4,8 @@
+ //!
+ //! The device is created through uinput and then pinned to the virtual output
+ //! over KWin's D-Bus API; without that, KWin would stretch a touch across all
+-//! monitors together. Only KDE is supported so far, because that is the only
+-//! compositor with a mapping step implemented here.
++//! monitors together. KDE maps through KWin's D-Bus API and Hyprland through
++//! `hl.device` (see `create_mapped_hyprland`).
+ 
+ use anyhow::{bail, Context, Result};
+ use input::RemoteInput;
+@@ -74,3 +74,63 @@ fn map_to_output(sysname: &str, connector: &str, deadline: Instant) -> Result<()
+     }
+     bail!("could not map {sysname} to {connector}: {last_error}")
+ }
++
++/// Hyprland's names for the devices `RemoteInput` creates: the uinput names
++/// in lower case with spaces as dashes.
++const HYPRLAND_DEVICES: [&str; 2] = ["moreland-touchscreen", "moreland-pen"];
++
++/// Create the devices and bind both to the Hyprland output `output`.
++///
++/// Hyprland maps an unbound touch device to a monitor of its own choosing,
++/// so without the binding a touch on the tablet could land on another screen.
++/// Lua-configured Hyprland takes `hl.device{...}` through `hyprctl eval`;
++/// older releases take the `device[...]:output` keyword.
++pub fn create_mapped_hyprland(output: &str, palm_rejection: bool) -> Result<RemoteInput> {
++    let mut remote = RemoteInput::create(palm_rejection)?;
++    let deadline = Instant::now() + SETTLE_TIMEOUT;
++    loop {
++        if remote.event_nodes()?.is_some() {
++            break;
++        }
++        if Instant::now() >= deadline {
++            bail!("the kernel did not create input nodes for the devices");
++        }
++        std::thread::sleep(Duration::from_millis(50));
++    }
++    for name in HYPRLAND_DEVICES {
++        bind_hyprland(name, output, deadline)?;
++    }
++    Ok(remote)
++}
++
++fn bind_hyprland(name: &str, output: &str, deadline: Instant) -> Result<()> {
++    // Wait until Hyprland lists the device, so the rule applies to it.
++    while Instant::now() < deadline {
++        let devices = Command::new("hyprctl").arg("devices").output().context("running hyprctl")?;
++        if String::from_utf8_lossy(&devices.stdout).contains(name) {
++            break;
++        }
++        std::thread::sleep(Duration::from_millis(100));
++    }
++    let lua = format!("hl.device({{ name = \"{name}\", output = \"{output}\" }})");
++    let result = Command::new("hyprctl").args(["eval", &lua]).output().context("running hyprctl")?;
++    let text = String::from_utf8_lossy(&result.stdout).to_string()
++        + &String::from_utf8_lossy(&result.stderr);
++    if result.status.success() && !text.to_ascii_lowercase().contains("error") {
++        tracing::info!("input device {name} bound to {output}");
++        return Ok(());
++    }
++    let keyword = format!("device[{name}]:output");
++    let result = Command::new("hyprctl")
++        .args(["keyword", &keyword, output])
++        .output()
++        .context("running hyprctl")?;
++    if result.status.success() {
++        tracing::info!("input device {name} bound to {output} (keyword)");
++        return Ok(());
++    }
++    bail!(
++        "could not bind {name} to {output}: {}",
++        String::from_utf8_lossy(&result.stdout).trim()
++    )
++}

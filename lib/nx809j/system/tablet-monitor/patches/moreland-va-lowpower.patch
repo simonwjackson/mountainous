@@ -1,0 +1,44 @@
+diff --git a/crates/encoder/src/lib.rs b/crates/encoder/src/lib.rs
+index 0884e06..c92727c 100644
+--- a/crates/encoder/src/lib.rs
++++ b/crates/encoder/src/lib.rs
+@@ -352,17 +352,35 @@ impl Encoder {
+             .build()
+             .context("creating capsfilter")?;
+ 
+-        let factory = match config.codec {
+-            protocol::Codec::H264 => "vah264enc",
+-            protocol::Codec::H265 => "vah265enc",
++        // Prefer the low-power (VDEnc) entry point where the driver has one.
++        // On Intel Iris Xe at 2960x1848 it encodes H.265 at ~190 fps and
++        // H.264 at ~130 fps, against ~90 fps for the full-power H.265 path,
++        // and the full-power H.264 path refuses 120 Hz at that size.
++        let (low_power, full_power) = match config.codec {
++            protocol::Codec::H264 => ("vah264lpenc", "vah264enc"),
++            protocol::Codec::H265 => ("vah265lpenc", "vah265enc"),
+         };
++        let factory = if gst::ElementFactory::find(low_power).is_some() {
++            low_power
++        } else {
++            full_power
++        };
++        // MORELAND_VA_TARGET_USAGE overrides the speed/quality preset
++        // (1 best quality .. 7 fastest) for measurements.
++        let target_usage = std::env::var("MORELAND_VA_TARGET_USAGE")
++            .ok()
++            .and_then(|v| v.parse::<u32>().ok())
++            // The low-power path at its fastest preset kept 120 Hz at 2960x1848
++            // on Iris Xe where preset 4 fell to about 60 fps (MORELAND.md).
++            .unwrap_or(if factory == low_power { 7 } else { config.target_usage });
++        tracing::info!("VA-API encoder: {factory}, target-usage {target_usage}");
+         let encoder = gst::ElementFactory::make(factory)
+             .property_from_str("rate-control", &config.rate_control)
+             .property("bitrate", config.bitrate_kbps)
+             .property("b-frames", 0u32)
+             .property("ref-frames", 1u32)
+             .property("key-int-max", config.keyframe_interval)
+-            .property("target-usage", config.target_usage)
++            .property("target-usage", target_usage)
+             .property("num-slices", config.num_slices)
+             .property("aud", true);
+         let encoder = if config.codec == protocol::Codec::H264 {

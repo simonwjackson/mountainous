@@ -1,0 +1,318 @@
+diff --git a/crates/capture/src/session.rs b/crates/capture/src/session.rs
+index dfbefef..b1c72bf 100644
+--- a/crates/capture/src/session.rs
++++ b/crates/capture/src/session.rs
+@@ -311,6 +311,7 @@ pub struct Capture {
+     session: ExtImageCopyCaptureSessionV1,
+     buffers: Vec<PoolBuffer>,
+     next_buffer: usize,
++    pending_frame: Option<(ExtImageCopyCaptureFrameV1, usize, Instant)>,
+     pub width: u32,
+     pub height: u32,
+     pub mode: BufferMode,
+@@ -413,6 +414,7 @@ impl Capture {
+             session,
+             buffers: Vec::new(),
+             next_buffer: 0,
++            pending_frame: None,
+             width: 0,
+             height: 0,
+             mode,
+@@ -624,7 +626,16 @@ impl Capture {
+         }
+     }
+ 
+-    fn try_capture_frame(&mut self) -> std::result::Result<FrameTiming, CaptureError> {
++    /// Request the next pool slot without waiting for the compositor. When
++    /// using two or more slots, the consumer can work on the previous one.
++    pub fn request_frame(&mut self) -> Result<()> {
++        self.queue_frame().map_err(Into::into)
++    }
++
++    fn queue_frame(&mut self) -> Result<(), CaptureError> {
++        if self.pending_frame.is_some() {
++            return Ok(());
++        }
+         if self.state.session_stopped {
+             return Err(CaptureError::Stopped);
+         }
+@@ -633,8 +644,7 @@ impl Capture {
+         }
+ 
+         let index = self.next_buffer;
+-        self.next_buffer = (self.next_buffer + 1) % self.buffers.len();
+-
++        self.next_buffer = (index + 1) % self.buffers.len();
+         self.state.frame_ready = false;
+         self.state.frame_failed = None;
+         self.state.frame_failed_raw = None;
+@@ -644,8 +654,13 @@ impl Capture {
+         frame.attach_buffer(self.buffers[index].wl());
+         frame.damage_buffer(0, 0, self.width as i32, self.height as i32);
+         frame.capture();
++        self.pending_frame = Some((frame, index, Instant::now()));
++        self.queue.flush().map_err(|e| CaptureError::Other(e.into()))?;
++        Ok(())
++    }
+ 
+-        let started = Instant::now();
++    fn try_capture_frame(&mut self) -> Result<FrameTiming, CaptureError> {
++        self.queue_frame()?;
+         while !self.state.frame_ready
+             && self.state.frame_failed.is_none()
+             && self.state.frame_failed_raw.is_none()
+@@ -654,6 +669,7 @@ impl Capture {
+                 .blocking_dispatch(&mut self.state)
+                 .map_err(|e| CaptureError::Other(e.into()))?;
+         }
++        let (frame, index, started) = self.pending_frame.take().unwrap();
+         let latency = started.elapsed();
+         let received_ns = monotonic_ns();
+ 
+@@ -710,6 +726,9 @@ impl Capture {
+ 
+ impl Drop for Capture {
+     fn drop(&mut self) {
++        if let Some((frame, _, _)) = self.pending_frame.take() {
++            frame.destroy();
++        }
+         for buffer in self.buffers.drain(..) {
+             buffer.destroy();
+         }
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 5659450..98c815f 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -295,6 +295,10 @@ trait Pipeline {
+     fn size(&self) -> (u32, u32);
+     /// Where encoded packets come out.
+     fn packets(&self) -> Arc<dyn PacketSource>;
++    /// Keep the number of packets in flight bounded on the Iris Wi-Fi path.
++    fn limit_transport(&self) -> bool {
++        false
++    }
+     /// Frames the capture side discarded because encoding fell behind.
+     fn dropped(&self) -> u64 {
+         0
+@@ -308,6 +312,7 @@ trait Pipeline {
+         index: u64,
+         frame_ns: u64,
+         trace: &Trace,
++        _skip: bool,
+     ) -> Result<bool>;
+ }
+ 
+@@ -368,6 +373,7 @@ impl Pipeline for ExtPipeline {
+         index: u64,
+         frame_ns: u64,
+         trace: &Trace,
++        _skip: bool,
+     ) -> Result<bool> {
+         let timing = self.capture.capture_frame()?;
+         let captured = Instant::now();
+@@ -386,6 +392,7 @@ struct IrisPipeline {
+     encoder: encoder::iris::Iris,
+     capture: Capture,
+     dropped: u64,
++    first_capture: Option<Instant>,
+ }
+ 
+ #[cfg(feature = "iris")]
+@@ -407,7 +414,7 @@ impl IrisPipeline {
+             config.fps, config.bitrate_kbps.unwrap_or(20_000))?;
+         tracing::info!("encoding {}x{} DMA-BUF {} modifier {:?} with Adreno + Iris HEVC",
+             capture.width, capture.height, capture::session::fourcc_name(capture.format), capture.modifier);
+-        Ok(Self { encoder, capture, dropped: 0 })
++        Ok(Self { encoder, capture, dropped: 0, first_capture: None })
+     }
+ }
+ 
+@@ -425,14 +432,26 @@ impl Pipeline for IrisPipeline {
+         self.dropped
+     }
+ 
+-    fn step(&mut self, _output: &mut VirtualOutput, index: u64, frame_ns: u64, trace: &Trace) -> Result<bool> {
++    fn limit_transport(&self) -> bool {
++        true
++    }
++
++    fn step(&mut self, _output: &mut VirtualOutput, _index: u64, _frame_ns: u64, trace: &Trace, skip: bool) -> Result<bool> {
+         let timing = self.capture.capture_frame()?;
++        self.capture.request_frame()?;
++        if skip {
++            self.dropped += 1;
++            return Ok(false);
++        }
+         let captured = Instant::now();
+         let frame = self.capture.dmabuf(timing.buffer_index).context("missing capture DMA-BUF")?;
+-        let pts_ns = index * frame_ns;
++        let pts_ns = (captured - *self.first_capture.get_or_insert(captured)).as_nanos() as u64;
+         trace.pushed(pts_ns / 1000, captured);
+         let queued = self.encoder.push(timing.buffer_index, frame, pts_ns)?;
+-        self.dropped += u64::from(!queued);
++        if !queued {
++            trace.frames.lock().unwrap().remove(&(pts_ns / 1000));
++            self.dropped += 1;
++        }
+         Ok(queued)
+     }
+ }
+@@ -490,6 +509,7 @@ impl Pipeline for ShmPipeline {
+         index: u64,
+         frame_ns: u64,
+         trace: &Trace,
++        _skip: bool,
+     ) -> Result<bool> {
+         let timing = self.capture.capture_frame()?;
+         let captured = Instant::now();
+@@ -591,6 +611,7 @@ impl Pipeline for PlasmaPipeline {
+         _index: u64,
+         _frame_ns: u64,
+         trace: &Trace,
++        _skip: bool,
+     ) -> Result<bool> {
+         use capture::plasma::stream::Event;
+ 
+@@ -679,7 +700,7 @@ pub fn check_capture(config: &Config) -> Result<()> {
+     let trace = Trace::new(false);
+     let start = Instant::now();
+     for index in 0..10 {
+-        if !pipeline.step(&mut output, index, 1_000_000_000 / u64::from(config.fps), &trace)? {
++        if !pipeline.step(&mut output, index, 1_000_000_000 / u64::from(config.fps), &trace, false)? {
+             bail!("no captured frame");
+         }
+         let packet = pipeline.packets().pull_packet(Duration::from_secs(2))?
+@@ -811,10 +832,12 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+         },
+     )
+     .context("connecting to the app — is it in the foreground on the tablet?")?;
++    let stream_start = Instant::now();
++    let limited_transport = pipeline.limit_transport();
+     tracing::info!("streaming to {serial}");
+ 
+     let running = Arc::new(AtomicBool::new(true));
+-    let sent_at: Arc<Mutex<VecDeque<Instant>>> = Arc::new(Mutex::new(VecDeque::new()));
++    let sent_at: Arc<Mutex<VecDeque<(u64, Instant)>>> = Arc::new(Mutex::new(VecDeque::new()));
+     let round_trips: Arc<Mutex<Vec<Duration>>> = Arc::new(Mutex::new(Vec::new()));
+     let trace = Arc::new(Trace::new(config.stats));
+ 
+@@ -871,8 +894,9 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+                 };
+                 for message in messages {
+                     match message {
+-                        protocol::DeviceMessage::Ack { .. } => {
+-                            if let Some(sent) = sent_at.lock().unwrap().pop_front() {
++                        protocol::DeviceMessage::Ack { pts_ns } => {
++                            let sent = ack_frame(&mut sent_at.lock().unwrap(), pts_ns, limited_transport);
++                            if let Some(sent) = sent {
+                                 round_trips.lock().unwrap().push(sent.elapsed());
+                             }
+                         }
+@@ -912,7 +936,7 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+                     match packets.pull_packet(Duration::from_millis(100))? {
+                         Some(p) => {
+                             let key = trace.encoded(p.pts_ns / 1000);
+-                            sent_at.lock().unwrap().push_back(Instant::now());
++                            sent_at.lock().unwrap().push_back((p.pts_ns / 1000, Instant::now()));
+                             sender.send_frame(&p.data, p.pts_ns, p.keyframe)?;
+                             trace.sent(key);
+                         }
+@@ -932,13 +956,15 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+     let mut index = 0u64;
+     let result = (|| -> Result<()> {
+         while !shutdown.load(Ordering::Relaxed) && !link_down.load(Ordering::Relaxed) {
+-            if pipeline.step(&mut output, index, frame_duration_ns, &trace)? {
++            let skip = limited_transport && congested(&sent_at.lock().unwrap())?;
++            if pipeline.step(&mut output, index, frame_duration_ns, &trace, skip)? {
+                 index += 1;
+             }
+         }
+         Ok(())
+     })();
+ 
++    let elapsed = stream_start.elapsed();
+     let dropped = pipeline.dropped();
+     running.store(false, Ordering::Relaxed);
+     let (sender, sent) = drain_thread
+@@ -951,8 +977,9 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+     if config.stats {
+         report(
+             &round_trips.lock().unwrap(),
+-            index,
++            index + if limited_transport { dropped } else { 0 },
+             sender.bytes_sent(),
++            elapsed,
+             dropped,
+             &trace,
+         );
+@@ -967,12 +994,35 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+     result
+ }
+ 
+-fn report(trips: &[Duration], frames: u64, bytes: u64, dropped: u64, trace: &Trace) {
++// The Iris backend has no reordered frames. A later ACK supersedes entries
++// the decoder dropped, but a mismatched or duplicate ACK grants no credit.
++fn ack_frame(queue: &mut VecDeque<(u64, Instant)>, pts_ns: u64, limited: bool) -> Option<Instant> {
++    if limited {
++        let pos = queue.iter().position(|(pts_us, _)| *pts_us == pts_ns / 1000)?;
++        queue.drain(..=pos).last().map(|(_, at)| at)
++    } else {
++        queue.pop_front().map(|(_, at)| at)
++    }
++}
++
++fn congested(queue: &VecDeque<(u64, Instant)>) -> Result<bool> {
++    let age = queue.front().map(|(_, at)| at.elapsed()).unwrap_or_default();
++    if age >= Duration::from_secs(3) {
++        bail!("tablet stopped acknowledging Iris frames");
++    }
++    // Leave room for frames in the decoder and on Wi-Fi, but do not queue raw
++    // frames behind a stalled sender. Never drop encoded inter references.
++    Ok(queue.len() >= 10 || age >= Duration::from_millis(70))
++}
++
++fn report(trips: &[Duration], frames: u64, bytes: u64, elapsed: Duration, dropped: u64, trace: &Trace) {
+     println!("\n  frames captured   {frames}");
+-    println!("  bytes sent        {:.1} MB", bytes as f64 / 1e6);
++    let seconds = elapsed.as_secs_f64();
++    println!("  streaming time    {seconds:.3} s ({:.2} captured fps, {:.2} acked fps)", frames as f64 / seconds, trips.len() as f64 / seconds);
++    println!("  bytes sent        {:.1} MB ({:.2} Mbit/s)", bytes as f64 / 1e6, bytes as f64 * 8e-6 / seconds);
+     println!("  acks received     {}", trips.len());
+     if dropped > 0 {
+-        println!("  frames dropped    {dropped}  (queue full; mostly at startup)");
++        println!("  frames dropped    {dropped}  (before encoding)");
+     }
+     if trips.is_empty() {
+         println!("\n  no acknowledgements — check `adb logcat -s Moreland`");
+@@ -1092,6 +1142,31 @@ mod tests {
+         assert!(frames[&33_105].encoded.is_none());
+     }
+ 
++    #[test]
++    fn iris_ack_skips_missing_frame_without_crediting_it() {
++        let first = Instant::now();
++        let second = first + Duration::from_millis(1);
++        let mut queue = VecDeque::from([(1_000, first), (2_000, second)]);
++        assert_eq!(ack_frame(&mut queue, 3_000_000, true), None);
++        assert_eq!(ack_frame(&mut queue, 2_000_000, true), Some(second));
++        assert!(queue.is_empty());
++        assert_eq!(ack_frame(&mut queue, 2_000_000, true), None);
++    }
++
++    #[test]
++    fn iris_send_window_stops_capture_submissions() {
++        let now = Instant::now();
++        let mut queue: VecDeque<_> = (0..9).map(|pts| (pts, now)).collect();
++        assert!(!congested(&queue).unwrap());
++        queue.push_back((9, now));
++        assert!(congested(&queue).unwrap());
++        queue.clear();
++        queue.push_back((0, now - Duration::from_millis(100)));
++        assert!(congested(&queue).unwrap());
++        queue.push_front((0, now - Duration::from_secs(4)));
++        assert!(congested(&queue).is_err());
++    }
++
+     #[test]
+     fn session_socket_names_are_fresh_and_shell_safe() {
+         let a = session_socket_name().unwrap();

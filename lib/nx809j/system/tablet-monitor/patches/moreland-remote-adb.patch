@@ -1,0 +1,68 @@
+diff --git a/crates/daemon/src/tracker.rs b/crates/daemon/src/tracker.rs
+index d2291a0..c9ffe23 100644
+--- a/crates/daemon/src/tracker.rs
++++ b/crates/daemon/src/tracker.rs
+@@ -13,8 +13,6 @@ use std::io::{Read, Write};
+ use std::net::TcpStream;
+ use std::process::Command;
+ 
+-const ADB_SERVER: &str = "127.0.0.1:5037";
+-
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub struct Device {
+     pub serial: String,
+@@ -42,8 +40,9 @@ impl DeviceTracker {
+         .arg("start-server")
+         .output();
+ 
+-        let mut stream = TcpStream::connect(ADB_SERVER)
+-            .with_context(|| format!("connecting to the ADB server at {ADB_SERVER}"))?;
++        let (host, port) = transport::adb::tcp_server()?;
++        let mut stream = TcpStream::connect((host.as_str(), port))
++            .with_context(|| format!("connecting to the ADB server at {host}:{port}"))?;
+ 
+         send_request(&mut stream, "host:track-devices")?;
+         Ok(Self { stream })
+diff --git a/crates/transport/src/adb.rs b/crates/transport/src/adb.rs
+index 290db30..1e4f08b 100644
+--- a/crates/transport/src/adb.rs
++++ b/crates/transport/src/adb.rs
+@@ -10,6 +10,22 @@ fn adb_binary() -> String {
+     std::env::var("MORELAND_ADB").unwrap_or_else(|_| "adb".to_string())
+ }
+ 
++/// The server owns forwarded TCP listeners, even when the CLI is remote.
++pub fn tcp_server() -> Result<(String, u16)> {
++    let raw = match std::env::var("ADB_SERVER_SOCKET") {
++        Ok(raw) => raw,
++        Err(std::env::VarError::NotPresent) => return Ok(("127.0.0.1".into(), 5037)),
++        Err(error) => return Err(error.into()),
++    };
++    let target = raw.strip_prefix("tcp:").context("ADB_SERVER_SOCKET must use TCP")?;
++    let (host, port) = target.rsplit_once(':').context("expected ADB_SERVER_SOCKET=tcp:HOST:PORT")?;
++    let host = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);
++    if host.is_empty() {
++        bail!("ADB_SERVER_SOCKET has no host");
++    }
++    Ok((host.to_owned(), port.parse().context("invalid ADB server port")?))
++}
++
+ fn adb(args: &[&str]) -> Result<String> {
+     let output = Command::new(adb_binary())
+         .args(args)
+diff --git a/crates/transport/src/lib.rs b/crates/transport/src/lib.rs
+index 4efeebb..0a8255c 100644
+--- a/crates/transport/src/lib.rs
++++ b/crates/transport/src/lib.rs
+@@ -19,8 +19,9 @@ pub struct Sender {
+ impl Sender {
+     /// Connect to the adb-forwarded port and send the stream header.
+     pub fn connect(port: u16, header: &StreamHeader) -> Result<Self> {
+-        let stream = TcpStream::connect(("127.0.0.1", port))
+-            .with_context(|| format!("connecting to forwarded port {port}"))?;
++        let (host, _) = adb::tcp_server()?;
++        let stream = TcpStream::connect((host.as_str(), port))
++            .with_context(|| format!("connecting to ADB forward {host}:{port}"))?;
+ 
+         // Nagle batches small writes waiting for an ack. On a per-frame video
+         // stream that is pure added latency, and our frames are already

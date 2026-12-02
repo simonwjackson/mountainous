@@ -1,0 +1,73 @@
+diff --git a/crates/daemon/src/output.rs b/crates/daemon/src/output.rs
+index 3284602..6264470 100644
+--- a/crates/daemon/src/output.rs
++++ b/crates/daemon/src/output.rs
+@@ -29,6 +29,8 @@ pub enum Compositor {
+     /// runtime IPC to *create* an output, so the session attaches to one the
+     /// compositor was started with. See `docs/COMPATIBILITY.md`.
+     Labwc,
++    /// Attaches to a static output; no display management or rotation.
++    Denial,
+     /// KDE Plasma. KWin implements no capture protocol, but its own
+     /// `zkde_screencast_unstable_v1` creates the output and hands back a
+     /// PipeWire node in one call. Needs the `plasma` cargo feature.
+@@ -104,6 +106,10 @@ impl Compositor {
+     pub fn detect() -> Self {
+         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+ 
++        if desktop.eq_ignore_ascii_case("Denial") {
++            return Compositor::Denial;
++        }
++
+         if (std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+             || desktop.eq_ignore_ascii_case("Hyprland"))
+             && run("hyprctl", &["version"]).is_ok()
+@@ -141,6 +147,7 @@ impl Compositor {
+             Compositor::Hyprland => "Hyprland",
+             Compositor::Sway => "Sway",
+             Compositor::Labwc => "labwc",
++            Compositor::Denial => "Denial",
+             Compositor::Kwin => "KDE Plasma",
+             Compositor::Unsupported => "unsupported",
+         }
+@@ -157,7 +164,7 @@ impl Compositor {
+                  itself, so the daemon must diff `swaymsg -t get_outputs` to \
+                  discover it. See docs/COMPATIBILITY.md."
+             ),
+-            Compositor::Labwc => Ok(()),
++            Compositor::Labwc | Compositor::Denial => Ok(()),
+             #[cfg(feature = "plasma")]
+             Compositor::Kwin => Ok(()),
+             #[cfg(not(feature = "plasma"))]
+@@ -355,6 +362,13 @@ impl VirtualOutput {
+         let name = &layout.name;
+         let compositor = Compositor::detect();
+         match compositor {
++            Compositor::Denial => {
++                if layout.transform != 0 {
++                    bail!("Denial's fixed output does not support --transform");
++                }
++                // Capture discovery verifies the output name and obtains its mode.
++                return Ok(Self::new(compositor, name));
++            }
+             // labwc cannot create an output at runtime — wlroots only builds
+             // headless outputs at backend init, from `WLR_HEADLESS_OUTPUTS`.
+             // So the session attaches to an output that already exists and
+@@ -586,7 +600,7 @@ impl VirtualOutput {
+     /// labwc, where the output is the session's rather than ours and keeps
+     /// whatever geometry it was configured with.
+     pub fn applied_mode(&self) -> bool {
+-        self.compositor != Compositor::Labwc
++        !matches!(self.compositor, Compositor::Labwc | Compositor::Denial)
+     }
+ }
+ 
+@@ -596,7 +610,7 @@ impl Drop for VirtualOutput {
+             Compositor::Hyprland => run("hyprctl", &["output", "remove", &self.name]),
+             Compositor::Sway => run("swaymsg", &["output", &self.name, "unplug"]),
+             // Never created here, so not ours to remove.
+-            Compositor::Labwc => return,
++            Compositor::Labwc | Compositor::Denial => return,
+             // Dropping `plasma` removes the monitor.
+             Compositor::Kwin => return,
+             Compositor::Unsupported => return,

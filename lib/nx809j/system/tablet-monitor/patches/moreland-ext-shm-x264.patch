@@ -1,0 +1,187 @@
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -377,6 +377,68 @@
+     }
+ }
+
++/// `ext-image-copy-capture` via wl_shm for guests without a video encoder.
++struct ShmPipeline {
++    capture: Capture,
++    encoder: Arc<encoder::memory::MemoryEncoder>,
++}
++
++impl ShmPipeline {
++    fn open(output: &VirtualOutput, config: &Config) -> Result<Self> {
++        use encoder::memory::{Backend, MemoryEncoder, MemoryEncoderConfig};
++
++        let capture = Capture::new(
++            output.name(),
++            &CaptureConfig {
++                mode: BufferMode::Shm,
++                paint_cursor: config.paint_cursor,
++                ..Default::default()
++            },
++        )?;
++        // wl_shm's native-endian XRGB8888/ARGB8888 is BGRx/BGRA on this guest.
++        let format = match capture.format {
++            1 if cfg!(target_endian = "little") => "BGRx",
++            0 if cfg!(target_endian = "little") => "BGRA",
++            code => bail!("unsupported wl_shm format {code:#x}"),
++        };
++        let mut encoder_config =
++            MemoryEncoderConfig::new(Backend::X264, capture.width, capture.height, config.fps);
++        if let Some(bitrate) = config.bitrate_kbps {
++            encoder_config.bitrate_kbps = bitrate;
++        }
++        let encoder = Arc::new(MemoryEncoder::new(&encoder_config, format)?);
++        tracing::info!("encoding {}x{} wl_shm frames with x264", capture.width, capture.height);
++        Ok(Self { capture, encoder })
++    }
++}
++
++impl Pipeline for ShmPipeline {
++    fn size(&self) -> (u32, u32) {
++        (self.capture.width, self.capture.height)
++    }
++
++    fn packets(&self) -> Arc<dyn PacketSource> {
++        self.encoder.clone()
++    }
++
++    fn step(
++        &mut self,
++        _output: &mut VirtualOutput,
++        index: u64,
++        frame_ns: u64,
++        trace: &Trace,
++    ) -> Result<bool> {
++        let timing = self.capture.capture_frame()?;
++        let captured = Instant::now();
++        let (data, stride) = self.capture.shm_bytes(timing.buffer_index)
++            .context("capture produced no shared-memory pixels")?;
++        let pts = index * frame_ns;
++        trace.pushed(pts / 1000, captured);
++        self.encoder.push_frame(data, stride, pts)?;
++        Ok(true)
++    }
++}
++
+ /// KWin's PipeWire stream into a system-memory encoder (NVENC, else x264).
+ /// How long KWin may hold the stream paused before the session is given up.
+ /// Long enough to ride out a renegotiation, short enough that a dead stream
+@@ -511,7 +573,41 @@
+     if output.pipewire_node().is_some() {
+         return Ok(Box::new(PlasmaPipeline::open(output, config)?));
+     }
+-    Ok(Box::new(ExtPipeline::open(output, config)?))
++    if std::env::var("MORELAND_ENCODER").as_deref() == Ok("x264") {
++        return Ok(Box::new(ShmPipeline::open(output, config)?));
++    }
++    match ExtPipeline::open(output, config) {
++        Ok(pipeline) => Ok(Box::new(pipeline)),
++        Err(err) => {
++            tracing::warn!("DMA-BUF/VA-API unavailable ({err:#}); trying wl_shm and x264");
++            Ok(Box::new(ShmPipeline::open(output, config)?))
++        }
++    }
++}
++
++/// Check the actual capture and encode path without starting ADB.
++pub fn check_capture(config: &Config) -> Result<()> {
++    let mode = config.resolution.context("--capture-check requires --width and --height")?;
++    let mut output = VirtualOutput::create(&config.layout(mode), config.placement(), config.paint_cursor)?;
++    let mut pipeline = open_pipeline(&mut output, config)?;
++    let size = pipeline.size();
++    if size != mode {
++        bail!("expected {}x{}, captured {}x{}", mode.0, mode.1, size.0, size.1);
++    }
++    let trace = Trace::new(false);
++    let start = Instant::now();
++    for index in 0..10 {
++        if !pipeline.step(&mut output, index, 1_000_000_000 / u64::from(config.fps), &trace)? {
++            bail!("no captured frame");
++        }
++        let packet = pipeline.packets().pull_packet(Duration::from_secs(2))?
++            .context("no encoded packet within 2 s")?;
++        if index == 0 && !packet.keyframe {
++            bail!("first packet is not a keyframe");
++        }
++    }
++    println!("{}x{}: captured and encoded 10 frames in {:.1} ms", size.0, size.1, start.elapsed().as_secs_f64() * 1000.0);
++    Ok(())
+ }
+
+ /// `moreland-` and 128 random bits in hex: unguessable, and safe to pass
+--- a/crates/daemon/src/main.rs
++++ b/crates/daemon/src/main.rs
+@@ -29,6 +29,7 @@
+     cursor_given: bool,
+     once: bool,
+     seconds: Option<u64>,
++    capture_check: bool,
+ }
+
+ fn parse_args() -> Args {
+@@ -37,6 +38,7 @@
+     let mut fps_given = false;
+     let mut cursor_given = false;
+     let mut seconds = None;
++    let mut capture_check = false;
+     let mut print_rule = false;
+     let (mut width, mut height) = (None, None);
+
+@@ -96,6 +98,7 @@
+             "--print-rule" => print_rule = true,
+             "--once" => once = true,
+             "--stats" => config.stats = true,
++            "--capture-check" => capture_check = true,
+             "--seconds" => {
+                 seconds = it.next().and_then(|v| v.parse().ok());
+                 once = true;
+@@ -140,6 +143,7 @@
+         cursor_given,
+         once,
+         seconds,
++        capture_check,
+     }
+ }
+
+@@ -174,6 +178,10 @@
+         args.config.paint_cursor = true;
+     }
+
++    if args.capture_check {
++        return session::check_capture(&args.config);
++    }
++
+     let shutdown = Arc::new(AtomicBool::new(false));
+
+     // SIGTERM matters here: systemd uses it to stop the service, and the
+--- a/crates/encoder/src/memory.rs
++++ b/crates/encoder/src/memory.rs
+@@ -196,8 +196,13 @@
+                     .property_from_str("tune", "zerolatency")
+                     .build()
+                     .context("creating x264enc")?;
+-                elements.push(convert);
+-                elements.push(encoder);
++                // Android hardware decoders generally expect 4:2:0 video,
++                // not the 4:4:4 profile x264 can choose for packed RGB input.
++                let i420 = gst::ElementFactory::make("capsfilter")
++                    .property("caps", gst::Caps::builder("video/x-raw").field("format", "I420").build())
++                    .build()
++                    .context("creating x264 input capsfilter")?;
++                elements.extend([convert, i420, encoder]);
+             }
+         }
+
+--- a/crates/daemon/src/usage.txt
++++ b/crates/daemon/src/usage.txt
+@@ -46,6 +46,7 @@
+     --once              stream one session, then exit
+     --seconds <N>       stop after N seconds (implies --once and --stats)
+     --stats             print round-trip latency statistics on exit
++    --capture-check     capture and encode 10 frames without ADB
+     -h, --help          show this help
+
+ NOTES

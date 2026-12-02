@@ -1,0 +1,116 @@
+# The Galaxy Tab S11 Ultra as a wired monitor for asama, with Moreland
+# (./tablet-monitor/package.nix): Denial output -> Adreno RGB->NV12 ->
+# Iris HEVC hardware encoder -> ADB over USB -> the tablet's hardware HEVC
+# decoder. The tablet's touch and S Pen come back as uinput devices.
+#
+# Plug the tablet (USB debugging on, the Moreland app installed) into the
+# dock or the phone. udev starts moreland.service when a USB device of
+# `vendorId` with an ADB interface appears; the unit stops on unplug. The
+# first time, the tablet asks to allow simon's ADB key (~simon/.android).
+#
+# The unit runs as simon (his Wayland socket, the render node, /dev/video1)
+# and is the only process given uinput (group uinput: hardware.uinput, which
+# the kanata layer enables; simon is not a member) and the
+# tablet's USB node (group moreland): denial-controls.nix keeps uinput away
+# from the session user. Needs kernel patches 0012/0013 (Iris keyframe flag
+# and frame rate). See ./tablet-monitor/README.md and docs/asama.md.
+{
+  config,
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
+let
+  cfg = config.mountainous.nx809j.tabletMonitor;
+  moreland = pkgs.callPackage ./tablet-monitor/package.nix { src = inputs.moreland; };
+  args = lib.escapeShellArgs [
+    "--output-name"
+    cfg.output
+    "--codec"
+    "hevc"
+    "--width"
+    (toString cfg.width)
+    "--height"
+    (toString cfg.height)
+    "--fps"
+    (toString cfg.fps)
+    "--bitrate"
+    (toString cfg.bitrateKbps)
+  ];
+in
+{
+  options.mountainous.nx809j.tabletMonitor = {
+    enable = lib.mkEnableOption "the tablet as a wired monitor (Moreland, Iris HEVC)";
+    output = lib.mkOption {
+      type = lib.types.str;
+      default = "DSI-1";
+      description = "Denial output to stream. DSI-1 mirrors the panel.";
+    };
+    width = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 1216;
+      description = "Width of `output` in pixels; Moreland checks it against the capture.";
+    };
+    height = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 2688;
+      description = "Height of `output` in pixels.";
+    };
+    fps = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 120;
+      description = "Capture and encode rate.";
+    };
+    bitrateKbps = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 150000;
+      description = "HEVC CBR target. 150 Mbit/s kept fast text sharp on the tablet (2026-11-26).";
+    };
+    vendorId = lib.mkOption {
+      type = lib.types.str;
+      default = "04e8";
+      description = "USB vendor of the tablet (Samsung). Other ADB devices do not start Moreland.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    # Moreland binds its uinput devices only through that group.
+    hardware.uinput.enable = true;
+    environment.systemPackages = [ moreland ];
+    users.groups.moreland = { };
+
+    services.udev.extraRules = ''
+      SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="${cfg.vendorId}", ENV{ID_USB_INTERFACES}=="*:ff4201:*", GROUP="moreland", MODE="0660", TAG+="systemd", ENV{SYSTEMD_ALIAS}="/sys/subsystem/usb/moreland-tablet", ENV{SYSTEMD_WANTS}+="moreland.service"
+    '';
+
+    systemd.services.moreland = {
+      description = "Tablet monitor (Moreland, Iris HEVC over ADB)";
+      bindsTo = [ "sys-subsystem-usb-moreland\\x2dtablet.device" ];
+      after = [ "sys-subsystem-usb-moreland\\x2dtablet.device" ];
+      environment = {
+        HOME = "/home/simon";
+        XDG_RUNTIME_DIR = "/run/user/1000";
+        WAYLAND_DISPLAY = "wayland-1";
+        XDG_CURRENT_DESKTOP = "Denial";
+        RUST_LOG = "info";
+      };
+      serviceConfig = {
+        User = "simon";
+        SupplementaryGroups = [
+          "moreland"
+          "uinput"
+          "video"
+          "render"
+        ];
+        # "+": as root, before the switch to simon.
+        ExecStartPre = "+${pkgs.kmod}/bin/modprobe uinput";
+        ExecStart = "${moreland}/bin/moreland ${args}";
+        # The ADB server Moreland starts belongs to this unit.
+        KillMode = "control-group";
+        Restart = "on-failure";
+        RestartSec = 3;
+      };
+    };
+  };
+}
