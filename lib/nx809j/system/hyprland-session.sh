@@ -39,7 +39,8 @@ tty1_session() {
 }
 
 running() {
-  if pgrep -u "$uid" -x Hyprland > /dev/null; then
+  # NixOS wraps Hyprland: its process name is .Hyprland-wrapp(ed).
+  if pgrep -u "$uid" -f '/bin/Hyprland( |$)' > /dev/null; then
     echo hyprland
   elif pgrep -u "$uid" -x deniald > /dev/null; then
     echo denial

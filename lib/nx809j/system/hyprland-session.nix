@@ -88,6 +88,17 @@ in
     partOf = [ "hyprland-session.target" ];
   });
 
+  # Denial's portal backend restarts on failure. When logind ends Denial's
+  # session it loses Denial's IPC, fails, and restarted every 3 s under
+  # Hyprland (seen 2026-12-02). It serves only Denial. A plain drop-in:
+  # systemd.user.services would also replace the upstream unit's PATH.
+  systemd.packages = [
+    (pkgs.writeTextDir "lib/systemd/user/denial-portal.service.d/10-denial-only.conf" ''
+      [Unit]
+      ConditionEnvironment=XDG_CURRENT_DESKTOP=Denial
+    '')
+  ];
+
   environment.systemPackages = [
     asamaSession
     toHyprland
