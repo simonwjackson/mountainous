@@ -9,7 +9,8 @@
 # the repository listing and check the .sig files first.
 #
 # With denialSource, deniald (compositor.nix) and the Flutter shell
-# (shell.nix) are built from that tree. The engine, its ICU
+# (shell.nix) are built from that tree; with denialAppsSource and
+# gpuiTouchSource, so is the Settings app (settings.nix). The engine, its ICU
 # data and the plugin build kit stay the Arch release's: the shell is
 # compiled with that kit, so it matches that engine.
 {
@@ -22,6 +23,8 @@
   pluginManagerArchive ? null,
   taskbarSource ? null,
   dartSdk ? null,
+  denialAppsSource ? null,
+  gpuiTouchSource ? null,
   stdenvNoCC,
   # The three archives: denial, denial-flutter-engine, denial-plugin-manager.
   archives,
@@ -65,12 +68,19 @@ let
         inherit denialSource taskbarSource;
         toolchain = callPackage ./shell-toolchain.nix { inherit pluginManagerArchive dartSdk; };
       };
+  settings =
+    if denialAppsSource == null then
+      null
+    else
+      callPackage ./settings.nix { inherit denialAppsSource gpuiTouchSource; };
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";
   inherit version;
   srcs = archives;
-  passthru = lib.optionalAttrs (compositor != null) { inherit compositor shell; };
+  passthru =
+    lib.optionalAttrs (compositor != null) { inherit compositor shell; }
+    // lib.optionalAttrs (settings != null) { inherit settings; };
   nativeBuildInputs = [
     autoPatchelfHook
     zstd
@@ -122,6 +132,9 @@ stdenvNoCC.mkDerivation {
       install -m755 ${shell}/lib/libapp.so "$out/lib/denial/flutter/lib/libapp.so"
       rm -r "$out/lib/denial/flutter/data/flutter_assets"
       cp -R ${shell}/data/flutter_assets "$out/lib/denial/flutter/data/flutter_assets"
+    ''}${lib.optionalString (settings != null) ''
+      # A link, as upstream's Nix package does: autoPatchelf leaves it as built.
+      ln -sf ${settings}/lib/denial-apps/settings "$out/lib/denial-apps/settings"
     ''}
     # denial-session resolves its package from its own path and reads
     # $out/etc/denial/{session,outputs}.conf when /etc has none.
@@ -158,6 +171,9 @@ stdenvNoCC.mkDerivation {
       test -n "$snapshot"
       grep -qaF "$snapshot" "$out/lib/denial/flutter/lib/libflutter_engine.so"
       test -f "$out/lib/denial/flutter/.denial-ui-source.json"
+    ''}${lib.optionalString (settings != null) ''
+      test -x "$out/bin/denial-settings"
+      test "$(readlink -f "$out/bin/denial-settings")" = ${settings}/lib/denial-apps/settings
     ''}
     status=0
     for f in "$out"/bin/* "$out"/lib/denial-apps/*; do

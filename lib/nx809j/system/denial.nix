@@ -23,10 +23,13 @@ let
   virtualOutput = config.mountainous.nx809j.tabletMonitor.virtualOutput;
   denial = pkgs.callPackage ./denial/package.nix {
     denialSource = if virtualOutput == null then null else inputs.denial-source;
-    # The shell from source as well (denial/shell.nix).
+    # The shell and Settings from source as well (denial/shell.nix,
+    # denial/settings.nix).
     pluginManagerArchive = inputs.denial-arch-plugin-manager;
     taskbarSource = inputs.denial-plugins-source;
     dartSdk = inputs.denial-dart-sdk;
+    denialAppsSource = if virtualOutput == null then null else inputs.denial-apps-source;
+    gpuiTouchSource = inputs.gpui-touch-source;
     archives = [
       inputs.denial-arch-denial
       inputs.denial-arch-engine

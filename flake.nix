@@ -97,6 +97,16 @@
       url = "github:denialwm/denial/8dc0d842be6bdd3626ddc197598d8da59bab26c8"; # v0.6.12
       flake = false;
     };
+    # Settings from source (lib/nx809j/system/denial/settings.nix): the
+    # commits denial-source's settings/SOURCE_LOCK.json names.
+    denial-apps-source = {
+      url = "github:denialwm/denial-apps/7bc75edd92f346eb2ab216afcbfab606575930fc";
+      flake = false;
+    };
+    gpui-touch-source = {
+      url = "github:denialwm/gpui-touch/c43cd83e664437d70fff17aaf631e6a714e9cd3c";
+      flake = false;
+    };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
     # plugin collection that dart_shell/pubspec.lock pins (a dev dependency),
     # and the Dart SDK the plugin build kit's kit.json names.
