@@ -61,8 +61,8 @@ let
   # An exception to AGENTS.md's "take external sources as flake inputs, do
   # not use fetchurl", agreed in review (2026-12-02): each package's version
   # and hash come from the lock file inside the Denial source, so they move
-  # with the denial-source input, which is that rule's intent. About a
-  # hundred per-package flake inputs would duplicate the lock.
+  # with the denial-source input, which is that rule's intent. One flake
+  # input per package (79 at v0.6.12) would duplicate the lock.
   archive =
     name: package:
     assert lib.assertMsg (

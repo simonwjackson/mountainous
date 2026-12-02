@@ -93,14 +93,19 @@
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst";
       flake = false;
     };
+    # v0.6.12 plus Monitor only (Settings > Monitor > Phone screen): the
+    # integration fork recompithecus/abnuo, tag integration/2026-12-02-86f453680922
+    # (local/monitor-only-dock, local/external-only-desktop on denialwm 8dc0d842).
     denial-source = {
-      url = "github:denialwm/denial/8dc0d842be6bdd3626ddc197598d8da59bab26c8"; # v0.6.12
+      url = "github:recompithecus/abnuo/86f453680922f5a4d0ab06d0543e0d6f01f3efe9";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names.
+    # commits denial-source's settings/SOURCE_LOCK.json names. 6789db3d is
+    # recompithecus/nutus local/monitor-only-dock (Phone screen), in its
+    # integration tag integration/2026-12-02-0de5130190b3.
     denial-apps-source = {
-      url = "github:denialwm/denial-apps/7bc75edd92f346eb2ab216afcbfab606575930fc";
+      url = "github:recompithecus/nutus/6789db3d7d3ad47731d2528f9e5e90b01482b373";
       flake = false;
     };
     gpui-touch-source = {
