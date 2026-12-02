@@ -90,18 +90,23 @@ in
     };
     bitrateKbps = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 150000;
-      description = "HEVC CBR target. 150 Mbit/s kept fast text sharp on the tablet (2026-11-26).";
+      default = 245000;
+      description = ''
+        HEVC CBR target; 245 Mbit/s is the Iris driver's maximum. 150 Mbit/s already
+        kept fast text sharp (2026-11-26); at 245 with QP floor 1, scrolling text
+        on HEADLESS-1 encoded in 3.65 ms median and round-tripped in 16.7 ms.
+      '';
     };
     minQp = lib.mkOption {
       type = lib.types.ints.between 1 51;
-      default = 12;
+      default = 1;
       description = ''
         Lowest HEVC QP the Iris encoder may use (MORELAND_IRIS_MIN_QP;
         Moreland's own default is 36). Measured on a still desktop,
         2026-12-02: 36 gave 31.0 dB PSNR at 0.73 Mbit/s and visible blocks,
         24 gave 38.1 dB, 12 gave 38.7 dB at 2.1 Mbit/s, 1 gave 39.0 dB at
-        6.4 Mbit/s; the 4:2:0 conversion alone allows 43.0 dB.
+        6.4 Mbit/s; the 4:2:0 conversion alone allows 43.0 dB. 1 = "max it
+        out" (Simon, 2026-12-02); no added lag measured.
       '';
     };
     vendorId = lib.mkOption {
