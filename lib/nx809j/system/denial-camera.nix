@@ -46,7 +46,12 @@ in
   };
   services.dbus.packages = [ braun ];
   systemd.packages = [ braun ];
-  systemd.user.services.braun-loopback.wantedBy = [ "default.target" ];
+  # One writer per webcam: only simon's session runs it, not root's or
+  # another user's manager (each copy fought over the devices).
+  systemd.user.services.braun-loopback = {
+    wantedBy = [ "default.target" ];
+    unitConfig.ConditionUser = "simon";
+  };
   # v4l2loopback (exclusive_caps) offers capture only once braun-loopback has
   # set the format; a v4l2 device PipeWire creates before that has no
   # capture node, and a later change event does not add one.
