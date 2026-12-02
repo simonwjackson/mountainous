@@ -17,6 +17,13 @@ rustPlatform.buildRustPackage {
   postPatch = ''
     substituteInPlace src/profile.rs \
       --replace-fail /usr/share/braun/sensors "$out/share/braun/sensors"
+    # loopback.toml is read by braun-loopback, not a sensor calibration.
+    substituteInPlace src/profile.rs \
+      --replace-fail 'let calibration: Calibration = toml::from_str(&text)' '
+                if path.file_name().is_some_and(|name| name == "loopback.toml") {
+                    continue;
+                }
+                let calibration: Calibration = toml::from_str(&text)'
   '';
 
   postInstall = ''
