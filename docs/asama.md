@@ -89,7 +89,7 @@ port's README.
 |---|---|---|
 | GPU, speakers, mic, Bluetooth | verified | Simon uses them daily |
 | Wi-Fi 5 GHz | verified | HE 80 MHz, 1200 Mbit/s link, -37 dBm |
-| Wi-Fi 6 GHz, regulatory domain | built, not yet booted | Was self-managed at country 00 (every 5/6 GHz channel passive-scan, 20 dBm; `iw reg set US` ignored). The kernel now has CFG80211_CERTIFICATION_ONUS and ATH_REG_DYNAMIC_USER_REG_HINTS (kernel/asama.config) and network.nix sets US (owner decision) |
+| Wi-Fi 6 GHz, regulatory domain | verified (US) | Booted 2026-12-01: phy#0 reports `country US: DFS-FCC` (kernel/asama.config options, network.nix sets US, owner decision). Abroad, change the country |
 | Wi-Fi power save | workaround kept | broadcast ARP lost in power save (network.nix) |
 | s2idle sleep, wake on Wi-Fi | verified | nx809j-sleep slept 28 times in 3 min off the dock; ping and SSH woke it; power key woke the panel at once (retain=0) |
 | Sleep failures | fix deployed, sleep test pending | dw9785 (camera OIS, i2c 8-0024) failed suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off); it is now kept unloaded (device.nix) |
@@ -102,11 +102,11 @@ port's README.
 | Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
 | Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
-| Fan and pump | heat policy built, not yet booted | Fan by case temperature (35/39/42/45 °C → levels 7/12/16/21), CPU and GPU caps in stock's steps from 43 and 40 °C, full fan above 90 °C on any core (kernel patch 0012, docs/decisions/asama-heat.md). Pump unchanged |
-| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock's monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; 60 Hz ran clean at 24 bpp with a test EDID, and kernel patch 0013 adds it for that monitor (built, not yet booted) |
+| Fan and pump | heat policy running, heat test pending | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
+| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01) |
 | Dock Ethernet firmware | fixed | rtl_nic from linux-firmware (network.nix); re-dock to see r8152 load the patch |
 | Touch, volume keys, power key | verified | self-test events |
-| Panel after the always-on clock | fix built, not yet booted | A wake from the always-on clock left the panel dimmer, slower and with a tear line until the next full start (Simon, 2026-12-01: gone with the clock off, back with it on). Kernel patch 0014 makes such a wake reinitialize the panel; `idle_exit=1` (resend the refresh rate, as stock) is the faster candidate to try |
+| Panel after the always-on clock | fix booted, not yet exercised | A wake from the always-on clock left the panel dim, slow and with a tear line until the next full start (Simon, 2026-12-01: gone with the clock off, back with it on). Patch 0014 reinitializes the panel on such a wake (`idle_exit=2`, the default). The first test after boot never entered idle mode (no "blank into idle mode" in the log); look for "wake from idle mode, reinitialized" |
 | Game slider | verified | SW_PEN_INSERTED both ways; nx809j-slider turned the flashlight on and off |
 | Shoulder triggers | verified | BTN_TL/BTN_TR on the merged gamepad |
 | RGB lights | verified (logo, game mode, fan) | white looks yellow/pink: no colour calibration; trigger lights not seen |
