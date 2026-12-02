@@ -7,10 +7,21 @@
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
 # the repository listing and check the .sig files first.
+#
+# With denialSource, deniald (compositor.nix) and the Flutter shell
+# (shell.nix) are built from that tree. The engine, its ICU
+# data and the plugin build kit stay the Arch release's: the shell is
+# compiled with that kit, so it matches that engine.
 {
   lib,
   callPackage,
   denialSource ? null,
+  # For the shell: the denial-plugin-manager archive (it carries the plugin
+  # build kit), the denial-plugins commit dart_shell/pubspec.lock names, and
+  # the Dart SDK zip the kit names.
+  pluginManagerArchive ? null,
+  taskbarSource ? null,
+  dartSdk ? null,
   stdenvNoCC,
   # The three archives: denial, denial-flutter-engine, denial-plugin-manager.
   archives,
@@ -39,17 +50,27 @@
 }:
 let
   version = "0.6.12";
+  # The commit the Arch packages were built from (their kit.json identity).
+  releaseRevision = "8dc0d842be6bdd3626ddc197598d8da59bab26c8";
   compositor =
     if denialSource == null then
       null
     else
       callPackage ./compositor.nix { inherit denialSource version; };
+  shell =
+    if denialSource == null then
+      null
+    else
+      callPackage ./shell.nix {
+        inherit denialSource taskbarSource;
+        toolchain = callPackage ./shell-toolchain.nix { inherit pluginManagerArchive dartSdk; };
+      };
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";
   inherit version;
   srcs = archives;
-  passthru = lib.optionalAttrs (compositor != null) { inherit compositor; };
+  passthru = lib.optionalAttrs (compositor != null) { inherit compositor shell; };
   nativeBuildInputs = [
     autoPatchelfHook
     zstd
@@ -96,6 +117,11 @@ stdenvNoCC.mkDerivation {
     cp -a unpacked/usr/. "$out/"
     ${lib.optionalString (compositor != null) ''
       install -m755 ${compositor}/bin/deniald "$out/bin/deniald"
+      # deniald loads lib/denial/flutter as one bundle: the Arch engine and
+      # ICU data with this shell's snapshot and assets.
+      install -m755 ${shell}/lib/libapp.so "$out/lib/denial/flutter/lib/libapp.so"
+      rm -r "$out/lib/denial/flutter/data/flutter_assets"
+      cp -R ${shell}/data/flutter_assets "$out/lib/denial/flutter/data/flutter_assets"
     ''}
     # denial-session resolves its package from its own path and reads
     # $out/etc/denial/{session,outputs}.conf when /etc has none.
@@ -124,9 +150,14 @@ stdenvNoCC.mkDerivation {
       abi=$(jq -er '.compatibility.flutter_engine_abi' "$metadata/manifest.json")
       kit="$out/lib/denial/plugin-build-kit/kit.json"
       test "$(jq -er '.identity.flutter_generation' "$kit")" = "$abi"
-      test "$(jq -er '.identity.source_revision' "$kit")" = ${lib.escapeShellArg denialSource.rev}
+      test "$(jq -er '.identity.source_revision' "$kit")" = ${releaseRevision}
       test "$(jq -er '.identity.engine_source_lock_sha256' "$kit")" = "$(sha256sum "$metadata/SOURCE_LOCK.json" | cut -d ' ' -f 1)"
       "$out/bin/deniald" --version | grep -xF "deniald $version (build $version; Flutter Engine ABI $abi)"
+      # The shell's snapshot must be the one the Arch engine runs.
+      snapshot=$(grep -aoE '[0-9a-f]{32}product ' "$out/lib/denial/flutter/lib/libapp.so" | head -n1 | cut -c1-32)
+      test -n "$snapshot"
+      grep -qaF "$snapshot" "$out/lib/denial/flutter/lib/libflutter_engine.so"
+      test -f "$out/lib/denial/flutter/.denial-ui-source.json"
     ''}
     status=0
     for f in "$out"/bin/* "$out"/lib/denial-apps/*; do

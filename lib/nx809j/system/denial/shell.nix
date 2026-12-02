@@ -1,0 +1,176 @@
+# Denial's Flutter shell (dart_shell) compiled ahead of time for aarch64 from
+# a Denial source tree: lib/libapp.so and data/flutter_assets, laid out as the
+# Arch package installs them under lib/denial/flutter.
+#
+# The compiler is upstream's release plugin build kit (shell-toolchain.nix):
+# the same Flutter tool, gen_snapshot and patched SDK the Arch release shell
+# and every plugin composition are built with, so the snapshot matches the
+# Arch package's libflutter_engine.so. The flags are upstream's
+# (tools/denial-pc build_bundle, nix/dart-shell.nix).
+#
+# Pub runs offline. Hosted packages come from the source's
+# nix/dart_shell-pubspec-lock.json (Denial's JSON copy of
+# dart_shell/pubspec.lock), each fetched by the content hash the lock
+# records. The lock's one Git package, the denial_taskbar dev dependency,
+# becomes a path dependency on denial-plugins-source, as upstream's
+# nix/package.nix does.
+{
+  lib,
+  stdenvNoCC,
+  fetchurl,
+  runCommand,
+  yq-go,
+  which,
+  toolchain,
+  denialSource,
+  # denialwm/denial-plugins at the commit the lock names for denial_taskbar.
+  taskbarSource,
+}:
+let
+  root = toString denialSource;
+  lockJson = "${root}/nix/dart_shell-pubspec-lock.json";
+  pubspecLock = lib.importJSON lockJson;
+  packages = pubspecLock.packages;
+  taskbar = packages.denial_taskbar;
+  # Only what the shell and its path dependencies read, so a compositor or
+  # documentation change in the source does not recompile the shell.
+  included = [
+    "dart_shell"
+    "packages/denial_sdk"
+    "packages/denial_flutter_sdk"
+    "plugins"
+    "protocol/generated/dart"
+  ];
+  source = builtins.path {
+    name = "denial-shell-source";
+    path = denialSource;
+    filter =
+      path: type:
+      let
+        relative = lib.removePrefix "${root}/" (toString path);
+        within = prefix: relative == prefix || lib.hasPrefix "${prefix}/" relative;
+        leadsTo = prefix: lib.hasPrefix "${relative}/" prefix;
+      in
+      !(builtins.elem (baseNameOf relative) [
+        ".dart_tool"
+        "build"
+      ])
+      && lib.any (prefix: within prefix || (type == "directory" && leadsTo prefix)) included;
+  };
+  hosted = lib.filterAttrs (_: package: package.source == "hosted") packages;
+  archive =
+    name: package:
+    assert lib.assertMsg (
+      package.description.url == "https://pub.dev"
+    ) "${name}: only pub.dev packages are supported";
+    fetchurl {
+      name = "pub-${name}-${package.version}.tar.gz";
+      url = "https://pub.dev/packages/${package.description.name}/versions/${package.version}.tar.gz";
+      sha256 = package.description.sha256;
+    };
+  # A Pub cache with every locked hosted package, and the content hash Pub
+  # checks it against.
+  pubCache = runCommand "denial-shell-pub-cache" { } (
+    ''
+      mkdir -p "$out/hosted/pub.dev" "$out/hosted-hashes/pub.dev"
+    ''
+    + lib.concatStrings (
+      lib.mapAttrsToList (name: package: ''
+        mkdir "$out/hosted/pub.dev/${name}-${package.version}"
+        tar -xzf ${archive name package} -C "$out/hosted/pub.dev/${name}-${package.version}"
+        printf '%s' ${package.description.sha256} \
+          >"$out/hosted-hashes/pub.dev/${name}-${package.version}.sha256"
+      '') hosted
+    )
+  );
+in
+assert lib.assertMsg (pubspecLock.source_sha256 == builtins.hashFile "sha256" "${root}/dart_shell/pubspec.lock") ''
+  dart_shell/pubspec.lock changed without nix/dart_shell-pubspec-lock.json;
+  run `tools/denial-nix refresh-pub-locks` in the Denial source.
+'';
+assert lib.assertMsg (
+  lib.all (package: builtins.elem package.source [ "hosted" "path" "sdk" ]) (
+    lib.attrValues (removeAttrs packages [ "denial_taskbar" ])
+  )
+) "dart_shell/pubspec.lock has a Git package other than denial_taskbar";
+assert lib.assertMsg (
+  taskbar.source == "git" && (taskbarSource.rev or taskbar.description.resolved-ref) == taskbar.description.resolved-ref
+) "denial-plugins-source must be the commit dart_shell/pubspec.lock names for denial_taskbar";
+stdenvNoCC.mkDerivation {
+  pname = "denial-shell";
+  version = denialSource.shortRev or "source";
+  src = source;
+  # The Flutter tool runs which on start.
+  nativeBuildInputs = [
+    yq-go
+    which
+  ];
+  dontConfigure = true;
+  dontStrip = true;
+  dontPatchELF = true;
+  postPatch = ''
+    cp -R ${taskbarSource}/${taskbar.description.path} plugins/denial_taskbar
+    chmod -R u+w plugins/denial_taskbar
+    yq -i '.dev_dependencies.denial_taskbar = {"path": "../plugins/denial_taskbar"}' \
+      dart_shell/pubspec.yaml
+    yq -i '.packages.denial_taskbar.source = "path" |
+      .packages.denial_taskbar.description = {"path": "../plugins/denial_taskbar", "relative": true}' \
+      dart_shell/pubspec.lock
+  '';
+  buildPhase = ''
+    runHook preBuild
+    export HOME="$TMPDIR/home"
+    mkdir -p "$HOME"
+    export FLUTTER_SUPPRESS_ANALYTICS=true DART_SUPPRESS_ANALYTICS=true
+    # The Flutter tool writes its lock and stamps beside itself.
+    cp -R ${toolchain}/kit "$TMPDIR/kit"
+    chmod -R u+w "$TMPDIR/kit"
+    # The copy's Dart links, as the plugin manager makes them after copying.
+    ln -sfn ${toolchain}/dart-sdk "$TMPDIR/kit/flutter/bin/cache/dart-sdk"
+    ln -sfn ${toolchain}/dart-sdk "$TMPDIR/kit/engine/out/denial_linux_arm64_release/dart-sdk"
+    flutter="$TMPDIR/kit/flutter/bin/flutter"
+    export PUB_CACHE="$TMPDIR/pub-cache"
+    cp -R ${pubCache} "$PUB_CACHE"
+    chmod -R u+w "$PUB_CACHE"
+
+    cd dart_shell
+    "$flutter" --suppress-analytics pub get --offline --enforce-lockfile
+    "$flutter" --suppress-analytics assemble \
+      --resource-pool-size="$NIX_BUILD_CORES" \
+      --output="$TMPDIR/assembly" \
+      -dTargetFile=lib/main.dart \
+      -dBuildMode=release \
+      -dTargetPlatform=linux-arm64 \
+      -dDartObfuscation=false \
+      -dTrackWidgetCreation=true \
+      -dTreeShakeIcons=true \
+      release_bundle_linux-arm64_assets
+    runHook postBuild
+  '';
+  installPhase = ''
+    runHook preInstall
+    install -Dm755 "$TMPDIR/assembly/lib/libapp.so" "$out/lib/libapp.so"
+    mkdir -p "$out/data"
+    cp -R "$TMPDIR/assembly/flutter_assets" "$out/data/flutter_assets"
+    runHook postInstall
+  '';
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    test -f "$out/data/flutter_assets/AssetManifest.bin"
+    test ! -e "$out/data/flutter_assets/kernel_blob.bin"
+    # The snapshot names its VM: the engine's gen_snapshot hash, product
+    # mode, arm64.
+    grep -qaF "product no-asan" "$out/lib/libapp.so"
+    grep -qaF " arm64 linux " "$out/lib/libapp.so"
+    grep -qaF "package:denial_dart_shell/main.dart" "$out/lib/libapp.so"
+    runHook postInstallCheck
+  '';
+  passthru = { inherit toolchain pubCache source; };
+  meta = {
+    description = "Denial's Flutter shell, AOT-compiled for aarch64 with the release plugin build kit";
+    homepage = "https://github.com/denialwm/denial";
+    license = lib.licenses.gpl3Plus;
+    platforms = [ "aarch64-linux" ];
+  };
+}

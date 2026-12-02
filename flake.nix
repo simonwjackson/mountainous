@@ -97,6 +97,17 @@
       url = "github:denialwm/denial/8dc0d842be6bdd3626ddc197598d8da59bab26c8"; # v0.6.12
       flake = false;
     };
+    # The shell from source (lib/nx809j/system/denial/shell.nix): the
+    # plugin collection that dart_shell/pubspec.lock pins (a dev dependency),
+    # and the Dart SDK the plugin build kit's kit.json names.
+    denial-plugins-source = {
+      url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
+      flake = false;
+    };
+    denial-dart-sdk = {
+      url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.13.4/sdk/dartsdk-linux-arm64-release.zip";
+      flake = false;
+    };
     denial.url = "github:denialwm/denial/01b588ec50831bce9e57aed623901f49846ec791";
 
     # Release packaging and its locked npm closure; ARM uses our runtime below.
