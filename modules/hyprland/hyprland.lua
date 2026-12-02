@@ -29,6 +29,15 @@ hl.monitor({
 -- but only one desktop/workspace destination. eDP-1 is never a candidate.
 require("duplicate-outputs").attach()
 
+-- A host's own screens, on hosts that install host-outputs.lua next to
+-- this file (asama: lib/nx809j/system/hyprland-outputs.lua); others skip it.
+if package.searchpath("host-outputs", package.path) then
+    local ok, err = pcall(function() require("host-outputs").attach() end)
+    if not ok then
+        hl.notification.create({ text = "Host outputs did not load: " .. tostring(err), timeout = 8000 })
+    end
+end
+
 -- The pointer follows the desktop theme (modules/desktop-art.nix).
 -- desktop-theme writes ~/.icons/Mountainous-cursors, a theme that only
 -- inherits the current one, and runs `setcursor` on a switch. XCursor

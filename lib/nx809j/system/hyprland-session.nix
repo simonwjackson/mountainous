@@ -107,6 +107,9 @@ in
     '')
   ];
 
+  # The panel's fixed place in Hyprland (./hyprland-outputs.lua).
+  hjem.users.${user}.files.".config/hypr/host-outputs.lua".source = ./hyprland-outputs.lua;
+
   environment.systemPackages = [
     asamaSession
     toHyprland
