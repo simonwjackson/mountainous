@@ -1,0 +1,79 @@
+diff --git a/compositor/kms/src/gpu_transfer/mod.rs b/compositor/kms/src/gpu_transfer/mod.rs
+index da99d6a..4e47f9c 100644
+--- a/compositor/kms/src/gpu_transfer/mod.rs
++++ b/compositor/kms/src/gpu_transfer/mod.rs
+@@ -859,6 +859,15 @@ impl GpuTarget {
+             .dmabuf_render_formats()
+             .contains(&lease.scanout.format())
+         {
++            let scanout = lease.scanout.format();
++            let same_code: Vec<_> = destination
++                .display
++                .dmabuf_render_formats()
++                .iter()
++                .filter(|f| f.code == scanout.code)
++                .map(|f| f.modifier)
++                .collect();
++            tracing::warn!(?scanout, ?same_code, "vm-debug: destination render formats");
+             return Err("destination EGL cannot render the returned scanout layout".into());
+         }
+         let sampled = if pair.is_none() {
+diff --git a/compositor/kms/src/kms_state.rs b/compositor/kms/src/kms_state.rs
+index 842bd32..2055e21 100644
+--- a/compositor/kms/src/kms_state.rs
++++ b/compositor/kms/src/kms_state.rs
+@@ -719,7 +719,12 @@ impl SceneTransferAllocator {
+                             )
+                         };
+                         let source_buffer = match allocation {
+-                            Ok(bo) => GbmBuffer::from_bo(bo, false),
++                            // A buffer from plain gbm_bo_create has the driver's
++                            // implicit layout. Mark it implicit so its format
++                            // reports MOD_INVALID and EGL imports it without an
++                            // explicit modifier; virgl allocates LINEAR here but
++                            // cannot bind an explicit-LINEAR import as an FBO.
++                            Ok(bo) => GbmBuffer::from_bo(bo, !explicit),
+                             Err(error) => {
+                                 failures.push(format!(
+                                     "{fourcc:?} source flags={flags:?} explicit={explicit}: {error}"
+@@ -852,7 +857,22 @@ impl ScanoutBuffer {
+         code: Fourcc,
+         modifiers: &[Modifier],
+     ) -> Result<Self, Box<dyn Error>> {
+-        let buffer = allocator.create_buffer(size.width, size.height, code, modifiers)?;
++        // DENIAL_VM_IMPLICIT_SCANOUT (virtio-gpu with virgl): the negotiated
++        // list is explicit LINEAR, which virtio-gpu rejects in ADDFB2 and
++        // virgl's EGL cannot render into. Allocate with the implicit layout.
++        // Smithay's allocator still reports virgl's buffer as explicit LINEAR,
++        // so allocate through plain gbm_bo_create and mark it implicit here.
++        let buffer = if std::env::var_os("DENIAL_VM_IMPLICIT_SCANOUT").is_some() {
++            let bo = allocator.as_ref().create_buffer_object::<()>(
++                size.width,
++                size.height,
++                code,
++                GbmBufferFlags::SCANOUT | GbmBufferFlags::RENDERING,
++            )?;
++            GbmBuffer::from_bo(bo, true)
++        } else {
++            allocator.create_buffer(size.width, size.height, code, modifiers)?
++        };
+         let format = smithay::backend::allocator::Buffer::format(&buffer);
+         let dmabuf = buffer.export()?;
+         let framebuffer = if cross_device {
+@@ -1124,8 +1144,15 @@ impl OutputSwapchains {
+                 .hdr
+                 .zip(denial_color::output_color::hdr_request(&scanout.output.name))
+                 .map(|(display, mode)| denial_color::output_color::HdrOutput::new(display, mode));
++            // virtio-gpu scans out XR24 only in the Venus test guest.
++            let scanout_fourccs: &[Fourcc] =
++                if std::env::var_os("DENIAL_VM_IMPLICIT_SCANOUT").is_some() {
++                    &[Fourcc::Xrgb8888]
++                } else {
++                    &SCANOUT_FOURCCS
++                };
+             let formats = compatible_scanout_formats(
+-                &SCANOUT_FOURCCS,
++                scanout_fourccs,
+                 &[&scanout.surface.plane_info().formats],
+                 render_formats,
+             );

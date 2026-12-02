@@ -84,6 +84,10 @@
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst";
       flake = false;
     };
+    denial-source = {
+      url = "github:denialwm/denial/8dc0d842be6bdd3626ddc197598d8da59bab26c8"; # v0.6.12
+      flake = false;
+    };
     denial.url = "github:denialwm/denial/01b588ec50831bce9e57aed623901f49846ec791";
 
     # Release packaging and its locked npm closure; ARM uses our runtime below.

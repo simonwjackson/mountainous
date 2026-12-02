@@ -1,0 +1,218 @@
+diff --git a/compositor/src/bin/deniald/wayland_frontend.rs b/compositor/src/bin/deniald/wayland_frontend.rs
+index 3f81a81..a6b3953 100644
+--- a/compositor/src/bin/deniald/wayland_frontend.rs
++++ b/compositor/src/bin/deniald/wayland_frontend.rs
+@@ -149,8 +149,6 @@ use super::wire::{
+ mod app_scale;
+ #[path = "wayland_frontend/app_specific.rs"]
+ mod app_specific;
+-#[path = "wayland_frontend/own_dialogs.rs"]
+-mod own_dialogs;
+ #[path = "wayland_frontend/clipboard.rs"]
+ mod clipboard_io;
+ #[path = "wayland_frontend/color_management.rs"]
+@@ -182,13 +180,15 @@ mod input_deck;
+ mod input_hotplug;
+ #[path = "wayland_frontend/input_timestamps.rs"]
+ mod input_timestamps;
++#[path = "wayland_frontend/own_dialogs.rs"]
++mod own_dialogs;
+ #[cfg(feature = "flutter")]
+ pub(super) use input_deck::{snapshot as input_deck_snapshot, synchronize_input_deck};
+-#[path = "wayland_frontend/input_method.rs"]
+-pub(super) mod input_method;
+ #[cfg(feature = "flutter")]
+ #[path = "wayland_frontend/exact_placement.rs"]
+ mod exact_placement;
++#[path = "wayland_frontend/input_method.rs"]
++pub(super) mod input_method;
+ #[cfg(feature = "flutter")]
+ #[path = "wayland_frontend/insets.rs"]
+ mod insets;
+@@ -754,6 +754,7 @@ pub(super) struct WaylandFrontend {
+     input_deck_output: Option<OutputId>,
+     touch_bounds: smithay::utils::Rectangle<i32, Logical>,
+     touch_transform: OutputTransform,
++    input_output_bindings: HashMap<String, String>,
+     tablet_output_mappings: HashMap<String, String>,
+     pointer_location: Point<f64, Logical>,
+     /// The pointer's focus got relative motion in the frame being sent.
+diff --git a/compositor/src/bin/deniald/wayland_frontend/input.rs b/compositor/src/bin/deniald/wayland_frontend/input.rs
+index e2ffcbf..c3621a5 100644
+--- a/compositor/src/bin/deniald/wayland_frontend/input.rs
++++ b/compositor/src/bin/deniald/wayland_frontend/input.rs
+@@ -1,4 +1,4 @@
+-use std::collections::HashSet;
++use std::collections::{HashMap, HashSet};
+ use std::error::Error;
+ use std::ffi::OsStr;
+ 
+@@ -140,15 +140,48 @@ pub(super) fn cancel_touch_for_surface(state: &mut RuntimeState, surface: &WlSur
+     affected
+ }
+ 
++pub(super) fn parse_output_bindings(value: &str) -> Result<HashMap<String, String>, &'static str> {
++    const ERROR: &str = "DENIAL_INPUT_OUTPUTS expects DEVICE=OUTPUT pairs separated by semicolons";
++    let mut bindings = HashMap::new();
++    if value.is_empty() {
++        return Ok(bindings);
++    }
++    for pair in value.split(';') {
++        let (device, output) = pair.split_once('=').ok_or(ERROR)?;
++        if device.is_empty() || output.is_empty() || output.contains('=') {
++            return Err(ERROR);
++        }
++        if bindings
++            .insert(device.to_owned(), output.to_owned())
++            .is_some()
++        {
++            return Err("duplicate device in DENIAL_INPUT_OUTPUTS");
++        }
++    }
++    Ok(bindings)
++}
++
++impl WaylandFrontend {
++    fn configured_input_output(&self, device: &LibinputDevice) -> Option<&str> {
++        self.input_output_bindings
++            .get(Device::name(device).as_ref())
++            .map(String::as_str)
++    }
++
++    fn named_input_output(&self, name: &str) -> Option<&super::WaylandOutput> {
++        self.outputs.iter().find(|output| output.connector == name)
++    }
++}
++
+ pub(super) fn touch_output_for_device<'a>(
+     frontend: &'a WaylandFrontend,
+     device: &LibinputDevice,
+ ) -> Option<&'a super::WaylandOutput> {
++    if let Some(name) = frontend.configured_input_output(device) {
++        return frontend.named_input_output(name);
++    }
+     if let Some(name) = device.output_name() {
+-        return frontend
+-            .outputs
+-            .iter()
+-            .find(|output| output.connector == name.as_ref());
++        return frontend.named_input_output(name.as_ref());
+     }
+     frontend
+         .outputs
+@@ -212,6 +245,35 @@ fn project_touch_position(
+ #[cfg(test)]
+ mod absolute_touch_bounds_tests {
+     use super::*;
++    #[test]
++    fn output_bindings_use_exact_device_names_and_reject_duplicates() {
++        let bindings = parse_output_bindings("USB Touch=DP-1;USB Pen=HEADLESS-1").unwrap();
++        assert_eq!(bindings.get("USB Touch").map(String::as_str), Some("DP-1"));
++        assert_eq!(
++            bindings.get("USB Pen").map(String::as_str),
++            Some("HEADLESS-1")
++        );
++        assert!(!bindings.contains_key("USB"));
++        assert!(parse_output_bindings("").unwrap().is_empty());
++        for invalid in [
++            "=DP-1",
++            "Pen=",
++            "Pen",
++            "Pen=DP-1=HEADLESS-1",
++            "Pen=DP-1;Pen=DSI-1",
++        ] {
++            assert!(parse_output_bindings(invalid).is_err(), "{invalid}");
++        }
++    }
++
++    #[test]
++    fn absolute_position_uses_rotated_logical_extent_and_origin() {
++        let logical_bounds = Rectangle::new((608, -100).into(), (924, 1480).into());
++        let position =
++            project_touch_position(logical_bounds, OutputTransform::Rotate90, 0.25, 0.75);
++        assert_eq!(position, Point::from((839.0, 270.0)));
++    }
++
+     #[test]
+     fn edge_contacts_remain_on_their_associated_output_after_rotation() {
+         let bounds = Rectangle::new((-800, 150).into(), (800, 600).into());
+@@ -1869,6 +1931,20 @@ fn process_input_event(
+     state: &mut RuntimeState,
+     mut event: InputEvent<LibinputInputBackend>,
+ ) -> bool {
++    // Never let a bound touch fall through to the built-in panel while its
++    // target is absent. Still process contact release/cancel for existing grabs.
++    let touch_device = match &event {
++        InputEvent::TouchDown { event, .. } => Some(event.device()),
++        InputEvent::TouchMotion { event, .. } => Some(event.device()),
++        _ => None,
++    };
++    if let Some(device) = touch_device
++        && let Some(frontend) = state.wayland.as_ref()
++        && let Some(name) = frontend.configured_input_output(&device)
++        && frontend.named_input_output(name).is_none()
++    {
++        return false;
++    }
+     let mut tablet_clients_changed = false;
+     #[cfg(feature = "flutter")]
+     let pointer_kinds = state.input_devices.pointer_kinds();
+diff --git a/compositor/src/bin/deniald/wayland_frontend/input/tablet.rs b/compositor/src/bin/deniald/wayland_frontend/input/tablet.rs
+index 2a88ed9..047b8fa 100644
+--- a/compositor/src/bin/deniald/wayland_frontend/input/tablet.rs
++++ b/compositor/src/bin/deniald/wayland_frontend/input/tablet.rs
+@@ -43,6 +43,15 @@ fn tablet_output_mapping(
+     frontend: &mut WaylandFrontend,
+     device: &LibinputDevice,
+ ) -> Option<TabletOutputMapping> {
++    if let Some(name) = frontend.configured_input_output(device) {
++        let output = frontend
++            .named_input_output(name)
++            .filter(|output| output.powered)?;
++        return Some(TabletOutputMapping {
++            bounds: output.logical_geometry,
++            transform: output.transform,
++        });
++    }
+     if let Some(output) = frontend
+         .tablet_output_mappings
+         .get(device.sysname())
+@@ -99,7 +108,13 @@ where
+ {
+     let mapping = tablet_output_mapping(frontend, &event.device())?;
+     let position = output_bound_absolute_position(event, mapping.bounds, mapping.transform);
+-    Some(frontend.clamp_pointer(position))
++    Some(
++        if frontend.configured_input_output(&event.device()).is_some() {
++            position
++        } else {
++            frontend.clamp_pointer(position)
++        },
++    )
+ }
+ 
+ fn tool_handle<E>(state: &mut RuntimeState, event: &E) -> TabletToolHandle<RuntimeState>
+diff --git a/compositor/src/bin/deniald/wayland_frontend/startup.rs b/compositor/src/bin/deniald/wayland_frontend/startup.rs
+index 426f60f..90eba76 100644
+--- a/compositor/src/bin/deniald/wayland_frontend/startup.rs
++++ b/compositor/src/bin/deniald/wayland_frontend/startup.rs
+@@ -310,6 +310,11 @@ impl WaylandFrontend {
+                 "loaded saved window placements"
+             );
+         }
++        let input_output_bindings = match std::env::var("DENIAL_INPUT_OUTPUTS") {
++            Ok(value) => input::parse_output_bindings(&value)?,
++            Err(std::env::VarError::NotPresent) => HashMap::new(),
++            Err(error) => return Err(error.into()),
++        };
+         let libinput = init_libinput(event_loop, session.clone(), seat_name)?;
+         #[cfg(feature = "flutter")]
+         let input_rescan = super::input_hotplug::init(event_loop, &session)?;
+@@ -579,6 +584,7 @@ impl WaylandFrontend {
+             input_deck_output: None,
+             touch_bounds,
+             touch_transform,
++            input_output_bindings,
+             tablet_output_mappings: HashMap::new(),
+             pointer_location,
+             pointer_frame_has_relative: false,

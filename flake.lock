@@ -390,6 +390,23 @@
         "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst"
       }
     },
+    "denial-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796000839,
+        "narHash": "sha256-Fq1bWSwPuziMO+0Q5PbRihayFauQOSHYNVqW2woU6Kk=",
+        "owner": "denialwm",
+        "repo": "denial",
+        "rev": "8dc0d842be6bdd3626ddc197598d8da59bab26c8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "denial",
+        "rev": "8dc0d842be6bdd3626ddc197598d8da59bab26c8",
+        "type": "github"
+      }
+    },
     "denialApps": {
       "flake": false,
       "locked": {
@@ -2244,6 +2261,7 @@
         "denial-arch-denial": "denial-arch-denial",
         "denial-arch-engine": "denial-arch-engine",
         "denial-arch-plugin-manager": "denial-arch-plugin-manager",
+        "denial-source": "denial-source",
         "deploy-rs": "deploy-rs",
         "disko": "disko",
         "ebay": "ebay",

@@ -12,9 +12,17 @@
 # turnip's tu_AllocateMemory on the Adreno 840 (Mesa 26.2.3, 2026-12-01);
 # the GLES path on freedreno works.
 #
-{ pkgs, inputs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
 let
+  virtualOutput = config.mountainous.nx809j.tabletMonitor.virtualOutput;
   denial = pkgs.callPackage ./denial/package.nix {
+    denialSource = if virtualOutput == null then null else inputs.denial-source;
     archives = [
       inputs.denial-arch-denial
       inputs.denial-arch-engine
@@ -23,6 +31,8 @@ let
   };
 in
 {
+  imports = [ ./denial-virtual-output.nix ];
+
   users.users.simon = {
     isNormalUser = true;
     uid = 1000;
@@ -47,6 +57,10 @@ in
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
       export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
       export DENIAL_SHELL_PROFILE=mobile DENIAL_GPU_FLOOR_MHZ=578
+      ${lib.optionalString (virtualOutput != null) ''
+        export DENIAL_VIRTUAL_OUTPUT=${lib.escapeShellArg virtualOutput}
+        export DENIAL_INPUT_OUTPUTS='moreland-touchscreen=HEADLESS-1;moreland-pen=HEADLESS-1'
+      ''}
       # Bypass launcher synchronization for existing state: changing its
       # declarative source would reset the saved rotation and refresh rate.
       state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
