@@ -105,7 +105,7 @@ port's README.
 | Wi-Fi 6 GHz, regulatory domain | verified (US) | Booted 2026-12-01: phy#0 reports `country US: DFS-FCC` (kernel/asama.config options, network.nix sets US, owner decision). Abroad, change the country |
 | Wi-Fi power save | workaround kept | broadcast ARP lost in power save (network.nix) |
 | s2idle sleep, wake on Wi-Fi | verified | nx809j-sleep slept 28 times in 3 min off the dock; ping and SSH woke it; power key woke the panel at once (retain=0) |
-| Sleep failures | fix deployed, sleep test pending | dw9785 (camera OIS, i2c 8-0024) failed suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off); it is now kept unloaded (device.nix) |
+| Sleep failures | fix deployed, sleep test pending | dw9785 (camera OIS, i2c 8-0024) failed suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off) because WirePlumber's libcamera monitor held its subdev open from boot. That monitor is off (denial-camera.nix) and dw9785 loads again (the cameras need it); a sleep while a camera streams is untested |
 | Sleep while docked | blocked on purpose | A forced s2idle on the TB4 dock woke after 4 s, the dock's hub failed (error -108), deniald crashed and the phone reset (2026-12-01). A sleep lock holds while a USB-C partner is attached (denial-sleep.nix) |
 | Mobile data IPv6, SMS receive | verified | ModemManager, one SMS listed; sending not tried |
 | Mobile data through sleep | fix deployed, sleep test pending | ModemManager no longer crashes at sleep; NetworkManager disconnected the WWAN link at every s2idle entry (26 times in 3 min) and is now patched to leave modems to ModemManager (modem.nix) |
@@ -126,7 +126,7 @@ port's README.
 | Haptics (AW86938) | verified | hapticd (haptics.nix) finds the motor at boot; Simon felt Denial's feedback on taps and keys |
 | Light, proximity, orientation | verified | steinerd: 1-52 lux, Near true/false when covered |
 | Iris video decode | verified (V4L2 and VA-API) | H.264 and HEVC 1080p bit-exact with software through V4L2 and through VA-API (video.nix, `vainfo`: H.264, HEVC Main/Main10, VP9 0/2). Firefox 156's own probe (`gfxtest vaapi`) reports VA-API supported; its V4L2 probe also lists AV1, which the VA-API driver does not offer. Playback in a browser on screen not yet seen (headless Firefox never tries hardware decode) |
-| Cameras | kernel only | four sensors and the OIS bind; needs libcamera/Phonewave braun |
+| Cameras | verified (photos), sleep and video pending | All four sensors probe at boot (kernel patch 0017: the front and aux sensors share cci1 and timed out when probing at once) and stream raw at 30 fps. braun (Phonewave) owns CAMSS and does AE/AWB/focus on the CPU; `braunctl shot` made photos from all four (2026-12-02); Denial's Camera app (upstream denial-apps, GPL) opens them. Apps get the back and front cameras as PipeWire sources from braun-loopback (/dev/video40, /dev/video41, MJPEG, upright portrait); WirePlumber's libcamera monitor is off and CAMSS's raw nodes are hidden. All cameras are untuned (no colour matrix or lens shading) |
 | Fingerprint | blocked | KeyMint app is not set up when booting through Mu |
 | NFC (ST54L) | untested | driver binds, nfc0; no neard |
 | CDSP | missing | no remoteproc node; cdsp.mbn is in the firmware |
