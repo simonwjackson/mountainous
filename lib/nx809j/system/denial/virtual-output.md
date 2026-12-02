@@ -37,3 +37,18 @@ physical output are still required. Independent DPMS is not supported.
 `DENIAL_VIRTUAL_OUTPUT` still works for standalone static use. The Nix option
 no longer exports it. A static output occupies the one virtual slot, so use
 Moreland's `--attach-output` if you intend to capture that static output.
+
+The leased output defaults to `mountainous.nx809j.tabletMonitor.scale = 1.5`,
+which Moreland sends using `--scale`. Denial rounds to the nearest 1/120. A
+saved `scale=HEADLESS-1,...` in `outputs.conf` takes precedence. In Settings →
+Display, select `Virtual display (HEADLESS-1)` while the stream is live to change
+scale, position or rotation. Apply and keep the changes to save them by name
+for the next stream. The mode comes from Moreland's lease; the virtual display
+cannot be disabled or put into DPMS from Settings.
+
+Settings is the prebuilt 0.6.12 app. It reads only the global output
+capabilities, so it still offers mode and enable/DPMS for the virtual display;
+Denial rejects those with `unsupported`. A Settings patch that reads per-output
+capabilities (`apps/settings` in denialwm/denial-apps, about 30 lines) is
+written but not shipped: it needs a source build of Settings, which another
+session is working on.

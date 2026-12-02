@@ -1,0 +1,189 @@
+diff --git a/crates/daemon/src/main.rs b/crates/daemon/src/main.rs
+index 56326ef..0a974e3 100644
+--- a/crates/daemon/src/main.rs
++++ b/crates/daemon/src/main.rs
+@@ -32,7 +32,7 @@ struct Args {
+     capture_check: bool,
+ }
+ 
+-fn parse_args() -> Args {
++fn parse_args() -> Result<Args> {
+     let mut config = session::Config::default();
+     let mut once = false;
+     let mut fps_given = false;
+@@ -80,6 +80,14 @@ fn parse_args() -> Args {
+                     std::process::exit(2);
+                 }
+             },
++            "--scale" => {
++                let raw = it.next().context("--scale requires a number")?;
++                let scale: f64 = raw.parse().context("--scale requires a number")?;
++                if !(0.25..=8.0).contains(&scale) {
++                    anyhow::bail!("--scale must be finite and within [0.25, 8]");
++                }
++                config.denial_scale = Some(scale);
++            }
+             "--attach-output" => config.attach_output = true,
+             "--output-name" => {
+                 if let Some(name) = it.next() {
+@@ -148,14 +156,14 @@ fn parse_args() -> Args {
+         std::process::exit(0);
+     }
+ 
+-    Args {
++    Ok(Args {
+         config,
+         fps_given,
+         cursor_given,
+         once,
+         seconds,
+         capture_check,
+-    }
++    })
+ }
+ 
+ fn main() -> Result<()> {
+@@ -166,7 +174,7 @@ fn main() -> Result<()> {
+         )
+         .init();
+ 
+-    let mut args = parse_args();
++    let mut args = parse_args()?;
+ 
+     // Refuse to start rather than discovering this once per device event. The
+     // compositor cannot change under a running daemon — the unit is
+@@ -175,6 +183,9 @@ fn main() -> Result<()> {
+     // as the session lasts.
+     let compositor = output::Compositor::detect();
+     compositor.ensure_supported()?;
++    if args.config.denial_scale.is_some() && (compositor != output::Compositor::Denial || args.config.attach_output) {
++        anyhow::bail!("--scale requires a leased Denial output");
++    }
+     tracing::info!("compositor: {}", compositor.name());
+ 
+     // The KDE path copies every frame through system memory, and 90 Hz showed
+diff --git a/crates/daemon/src/output.rs b/crates/daemon/src/output.rs
+index 85fd5a4..6ba6e61 100644
+--- a/crates/daemon/src/output.rs
++++ b/crates/daemon/src/output.rs
+@@ -360,7 +360,7 @@ pub struct VirtualOutput {
+ impl VirtualOutput {
+     // `paint_cursor` only matters to the KDE backend.
+     #[cfg_attr(not(feature = "plasma"), allow(unused_variables))]
+-    pub fn create(layout: &Layout, placement: Placement, paint_cursor: bool, attach_output: bool) -> Result<Self> {
++    pub fn create(layout: &Layout, placement: Placement, paint_cursor: bool, attach_output: bool, denial_scale: Option<f64>) -> Result<Self> {
+         let name = &layout.name;
+         let compositor = Compositor::detect();
+         match compositor {
+@@ -370,7 +370,7 @@ impl VirtualOutput {
+                 }
+                 let mut output = Self::new(compositor, name);
+                 if !attach_output {
+-                    output.denial_lease = Some(denial::lease(layout)?);
++                    output.denial_lease = Some(denial::lease(layout, denial_scale)?);
+                 }
+                 return Ok(output);
+             }
+diff --git a/crates/daemon/src/output/denial.rs b/crates/daemon/src/output/denial.rs
+index f663054..76503f6 100644
+--- a/crates/daemon/src/output/denial.rs
++++ b/crates/daemon/src/output/denial.rs
+@@ -9,7 +9,7 @@ use std::os::unix::net::UnixStream;
+ use std::path::PathBuf;
+ use std::time::Duration;
+ 
+-pub(super) fn lease(layout: &Layout) -> Result<UnixStream> {
++pub(super) fn lease(layout: &Layout, scale: Option<f64>) -> Result<UnixStream> {
+     let path = match env::var_os("DENIAL_SOCKET") {
+         Some(path) => PathBuf::from(path),
+         None => PathBuf::from(env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is unset")?)
+@@ -17,15 +17,18 @@ pub(super) fn lease(layout: &Layout) -> Result<UnixStream> {
+     };
+     let stream = UnixStream::connect(&path)
+         .with_context(|| format!("opening Denial control socket {}", path.display()))?;
+-    request_lease(stream, layout)
++    request_lease(stream, layout, scale)
+ }
+ 
+-fn request_lease(mut stream: UnixStream, layout: &Layout) -> Result<UnixStream> {
++fn request_lease(mut stream: UnixStream, layout: &Layout, scale: Option<f64>) -> Result<UnixStream> {
+     let (width, height) = layout.mode;
+-    let request = json!({"version": 1, "id": 1, "method": "outputs.virtual.lease", "params": {
++    let mut request = json!({"version": 1, "id": 1, "method": "outputs.virtual.lease", "params": {
+         "name": layout.name,
+         "mode": format!("{width}x{height}@{}", layout.refresh),
+     }});
++    if let Some(scale) = scale {
++        request["params"]["scale"] = json!(scale);
++    }
+     stream.set_read_timeout(Some(Duration::from_secs(17)))?;
+     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+     serde_json::to_writer(&mut stream, &request)?;
+@@ -66,7 +69,7 @@ mod tests {
+             assert_eq!(request["method"], "outputs.virtual.lease");
+             assert_eq!(
+                 request["params"],
+-                json!({"name":"HEADLESS-1", "mode":"2960x1848@120"})
++                json!({"name":"HEADLESS-1", "mode":"2960x1848@120", "scale":1.5})
+             );
+             server
+                 .write_all(
+@@ -85,7 +88,7 @@ mod tests {
+         };
+         let mut output =
+             crate::output::VirtualOutput::new(crate::output::Compositor::Denial, &layout.name);
+-        output.denial_lease = Some(request_lease(client, &layout).unwrap());
++        output.denial_lease = Some(request_lease(client, &layout, Some(1.5)).unwrap());
+         assert!(output.applied_mode());
+         drop(output);
+         worker.join().unwrap();
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index f3c6d04..c049d2f 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -44,6 +44,7 @@ pub struct Config {
+     pub output_name: String,
+     /// Denial only: stream an existing output rather than lease a new one.
+     pub attach_output: bool,
++    pub denial_scale: Option<f64>,
+     /// Composite the mouse cursor into the streamed frames.
+     pub paint_cursor: bool,
+     /// Ignore fingers while the pen is in range.
+@@ -77,6 +78,7 @@ impl Default for Config {
+             transform: 0,
+             output_name: capture::VIRTUAL_OUTPUT_NAME.to_string(),
+             attach_output: false,
++            denial_scale: None,
+             paint_cursor: false,
+             palm_rejection: true,
+             stats: false,
+@@ -710,7 +712,7 @@ fn open_pipeline(output: &mut VirtualOutput, config: &Config) -> Result<Box<dyn
+ /// Check the actual capture and encode path without starting ADB.
+ pub fn check_capture(config: &Config) -> Result<()> {
+     let mode = config.resolution.context("--capture-check requires --width and --height")?;
+-    let mut output = VirtualOutput::create(&config.layout(mode), config.placement(), config.paint_cursor, config.attach_output)?;
++    let mut output = VirtualOutput::create(&config.layout(mode), config.placement(), config.paint_cursor, config.attach_output, config.denial_scale)?;
+     let mut pipeline = open_pipeline(&mut output, config)?;
+     let size = pipeline.size();
+     if size != mode {
+@@ -816,7 +818,7 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+         .context("launching the display app")?;
+     std::thread::sleep(Duration::from_millis(2500));
+ 
+-    let mut output = VirtualOutput::create(&layout, config.placement(), config.paint_cursor, config.attach_output)?;
++    let mut output = VirtualOutput::create(&layout, config.placement(), config.paint_cursor, config.attach_output, config.denial_scale)?;
+     if output.applied_mode() {
+         let (logical_width, logical_height) = layout.logical_size();
+         tracing::info!(
+diff --git a/crates/daemon/src/usage.txt b/crates/daemon/src/usage.txt
+index 55d2a62..9e9003a 100644
+--- a/crates/daemon/src/usage.txt
++++ b/crates/daemon/src/usage.txt
+@@ -33,6 +33,7 @@ OPTIONS
+                         name of the virtual output      [default: moreland]
+                         required on labwc, which cannot create one and must
+                         be pointed at an existing headless output
++    --scale <SCALE>     default scale for a leased Denial output (0.25–8)
+     --attach-output     on Denial, attach to an existing output instead of leasing one
+     --print-rule        print the compositor configuration for the current
+                         options, then exit: the `monitor=` line for

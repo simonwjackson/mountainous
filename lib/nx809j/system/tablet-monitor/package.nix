@@ -47,6 +47,7 @@ rustPlatform.buildRustPackage {
       ./patches/moreland-iris-pacing.patch
       ./patches/moreland-iris-presentation.patch
       ./patches/moreland-denial-output-lease.patch
+      ./patches/moreland-denial-output-scale.patch
     ];
   };
   cargoHash = "sha256-2t9UxoVEoh4FJFDFrCamwa6ywO9TMMPj8aOX8x64mmc=";

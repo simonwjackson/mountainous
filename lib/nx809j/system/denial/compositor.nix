@@ -17,6 +17,7 @@
       ./patches/0002-virtual-output.patch
       ./patches/0003-input-output-binding.patch
       ./patches/0004-dynamic-virtual-output.patch
+      ./patches/0005-virtual-output-geometry.patch
     ];
     patchFlags = [ "-p2" ]; # sourceRoot is source/compositor
     cargoBuildFlags = [

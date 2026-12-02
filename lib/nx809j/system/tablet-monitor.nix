@@ -44,7 +44,15 @@ let
     '';
   };
   args = lib.escapeShellArgs (
-    lib.optional (virtual == null) "--attach-output"
+    (
+      if virtual == null then
+        [ "--attach-output" ]
+      else
+        [
+          "--scale"
+          (toString cfg.scale)
+        ]
+    )
     ++ [
       "--output-name"
       cfg.output
@@ -87,6 +95,11 @@ in
       default =
         if virtual == null || builtins.length virtual == 2 then 120 else builtins.elemAt virtual 2;
       description = "Capture, encode and leased output refresh rate in Hz.";
+    };
+    scale = lib.mkOption {
+      type = lib.types.addCheck lib.types.number (scale: scale >= 0.25 && scale <= 8);
+      default = 1.5;
+      description = "Default scale of the leased Denial output. A saved per-output scale takes precedence.";
     };
     bitrateKbps = lib.mkOption {
       type = lib.types.ints.positive;
