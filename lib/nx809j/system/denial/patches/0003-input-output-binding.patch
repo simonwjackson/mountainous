@@ -38,7 +38,7 @@ index 3f81a81..a6b3953 100644
      pointer_location: Point<f64, Logical>,
      /// The pointer's focus got relative motion in the frame being sent.
 diff --git a/compositor/src/bin/deniald/wayland_frontend/input.rs b/compositor/src/bin/deniald/wayland_frontend/input.rs
-index e2ffcbf..c3621a5 100644
+index e2ffcbf..766bbb0 100644
 --- a/compositor/src/bin/deniald/wayland_frontend/input.rs
 +++ b/compositor/src/bin/deniald/wayland_frontend/input.rs
 @@ -1,4 +1,4 @@
@@ -75,7 +75,7 @@ index e2ffcbf..c3621a5 100644
 +impl WaylandFrontend {
 +    fn configured_input_output(&self, device: &LibinputDevice) -> Option<&str> {
 +        self.input_output_bindings
-+            .get(Device::name(device).as_ref())
++            .get::<str>(device.name().as_ref())
 +            .map(String::as_str)
 +    }
 +
