@@ -20,6 +20,7 @@
     ./denial-access.nix
     ./denial-sleep.nix
     ./denial-sensors.nix
+    ./denial-camera.nix
     ./denial-controls.nix
     ./keyboard.nix
     ./denial-privacy.nix

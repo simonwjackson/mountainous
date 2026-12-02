@@ -1657,6 +1657,40 @@
         "type": "github"
       }
     },
+    "nx809j-denial-apps": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796068131,
+        "narHash": "sha256-H+aSOk3NvwkXbvomY+4f7h+xEEhjz76swQrr3ay/zhk=",
+        "owner": "Reixo0",
+        "repo": "denial-apps",
+        "rev": "a1155a533ff4dd2cf204d99132327f135c0c63a9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Reixo0",
+        "repo": "denial-apps",
+        "rev": "a1155a533ff4dd2cf204d99132327f135c0c63a9",
+        "type": "github"
+      }
+    },
+    "nx809j-gpui-touch": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795815489,
+        "narHash": "sha256-e38SPsX9bEbIvCK7pAxbwTPE9qh2ypkQ2YPtCFPfGzo=",
+        "owner": "denialwm",
+        "repo": "gpui-touch",
+        "rev": "c43cd83e664437d70fff17aaf631e6a714e9cd3c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "gpui-touch",
+        "rev": "c43cd83e664437d70fff17aaf631e6a714e9cd3c",
+        "type": "github"
+      }
+    },
     "nx809j-hexagonrpc": {
       "flake": false,
       "locked": {
@@ -2295,6 +2329,8 @@
         "nixpkgs-sunshine": "nixpkgs-sunshine",
         "nx809j-audioreach": "nx809j-audioreach",
         "nx809j-canoe": "nx809j-canoe",
+        "nx809j-denial-apps": "nx809j-denial-apps",
+        "nx809j-gpui-touch": "nx809j-gpui-touch",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-iris-vaapi": "nx809j-iris-vaapi",
         "nx809j-linux": "nx809j-linux",

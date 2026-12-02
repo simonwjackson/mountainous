@@ -43,6 +43,14 @@
       url = "github:Reixo0/phonewave/2d774032405b97f9294e21b15882702bd32362cc";
       flake = false;
     };
+    nx809j-denial-apps = {
+      url = "github:Reixo0/denial-apps/a1155a533ff4dd2cf204d99132327f135c0c63a9";
+      flake = false;
+    };
+    nx809j-gpui-touch = {
+      url = "github:denialwm/gpui-touch/c43cd83e664437d70fff17aaf631e6a714e9cd3c";
+      flake = false;
+    };
     nx809j-tqftpserv = {
       url = "github:linux-msm/tqftpserv/b31de6db4f31d09119293203d39636b827f16321";
       flake = false;
