@@ -47,8 +47,10 @@
       url = "github:Reixo0/denial-apps/a1155a533ff4dd2cf204d99132327f135c0c63a9";
       flake = false;
     };
+    # Last gpui-touch revision before the November 18 Zed merge; matches
+    # the Denial Apps workspace lock and its original GPUI Element API.
     nx809j-gpui-touch = {
-      url = "github:denialwm/gpui-touch/c43cd83e664437d70fff17aaf631e6a714e9cd3c";
+      url = "github:denialwm/gpui-touch/5509db51ec10a030f07b5883dd66e34c0b81dee3";
       flake = false;
     };
     nx809j-tqftpserv = {

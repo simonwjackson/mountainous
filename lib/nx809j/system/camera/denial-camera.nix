@@ -18,9 +18,6 @@ let
   src = runCommand "denial-camera-source" { } ''
     mkdir -p "$out"
     cp -r ${denialApps} "$out/denial-apps"
-    # Denial Apps recorded an older GPUI dependency graph.
-    chmod u+w "$out/denial-apps" "$out/denial-apps/Cargo.lock"
-    patch -d "$out/denial-apps" -p1 < ${./gpui-touch-lock.patch}
     cp -r ${gpuiTouch} "$out/gpui-touch"
     cp -r ${phonewave} "$out/phonewave"
   '';
@@ -29,11 +26,9 @@ rustPlatform.buildRustPackage {
   pname = "denial-camera";
   version = "0.1.0-unstable-2026-11-30";
   inherit src;
-  # Current GPUI implements IntoElement for every Element.
-  patches = [ ./gpui-touch-compat.patch ];
   cargoRoot = "denial-apps";
   buildAndTestSubdir = "denial-apps";
-  cargoHash = "sha256-3lUFWZ7ayKWufvgVDDgPLDwW5dax1nDr2rpYRJL1XHc=";
+  cargoHash = "sha256-b5XkvacqhbEcN5rVjK645gMPnIGfxNGJY3QnSOTqZLs=";
   cargoBuildFlags = [
     "--locked"
     "-p"
