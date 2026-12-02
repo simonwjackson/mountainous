@@ -28,6 +28,7 @@
     ./device.nix
     ./audio.nix
     ./modem.nix
+    ./fleet-ssh.nix
     ./video.nix
     ./haptics.nix
     ./tablet-monitor.nix
