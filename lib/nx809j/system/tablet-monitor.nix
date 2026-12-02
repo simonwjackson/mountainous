@@ -93,6 +93,17 @@ in
       default = 150000;
       description = "HEVC CBR target. 150 Mbit/s kept fast text sharp on the tablet (2026-11-26).";
     };
+    minQp = lib.mkOption {
+      type = lib.types.ints.between 1 51;
+      default = 12;
+      description = ''
+        Lowest HEVC QP the Iris encoder may use (MORELAND_IRIS_MIN_QP;
+        Moreland's own default is 36). Measured on a still desktop,
+        2026-12-02: 36 gave 31.0 dB PSNR at 0.73 Mbit/s and visible blocks,
+        24 gave 38.1 dB, 12 gave 38.7 dB at 2.1 Mbit/s, 1 gave 39.0 dB at
+        6.4 Mbit/s; the 4:2:0 conversion alone allows 43.0 dB.
+      '';
+    };
     vendorId = lib.mkOption {
       type = lib.types.str;
       default = "04e8";
@@ -109,7 +120,10 @@ in
     ];
     users.groups.moreland = { };
 
+    # The Iris encoder's node number moves with probe order (video1 on one
+    # boot, video16 on the next, after the camera nodes): a stable name.
     services.udev.extraRules = ''
+      SUBSYSTEM=="video4linux", ATTR{name}=="qcom-iris-encoder", SYMLINK+="iris-encoder"
       SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="${cfg.vendorId}", ENV{ID_USB_INTERFACES}=="*:ff4201:*", GROUP="moreland", MODE="0660", TAG+="systemd", ENV{SYSTEMD_ALIAS}="/sys/subsystem/usb/moreland-tablet", ENV{SYSTEMD_WANTS}+="moreland.service"
     '';
 
@@ -122,6 +136,8 @@ in
         XDG_RUNTIME_DIR = "/run/user/1000";
         WAYLAND_DISPLAY = "wayland-1";
         XDG_CURRENT_DESKTOP = "Denial";
+        MORELAND_IRIS_DEVICE = "/dev/iris-encoder";
+        MORELAND_IRIS_MIN_QP = toString cfg.minQp;
         RUST_LOG = "info";
       };
       serviceConfig = {

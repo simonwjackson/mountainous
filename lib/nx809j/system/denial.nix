@@ -57,8 +57,10 @@ in
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
       export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
       export DENIAL_SHELL_PROFILE=mobile DENIAL_GPU_FLOOR_MHZ=578
+      # Exact libinput names: Moreland creates "Moreland Touchscreen" and
+      # "Moreland Pen" (moreland-touchscreen is Hyprland's normalized form).
       ${lib.optionalString (virtualOutput != null) ''
-        export DENIAL_INPUT_OUTPUTS=${lib.escapeShellArg "moreland-touchscreen=${config.mountainous.nx809j.tabletMonitor.output};moreland-pen=${config.mountainous.nx809j.tabletMonitor.output}"}
+        export DENIAL_INPUT_OUTPUTS=${lib.escapeShellArg "Moreland Touchscreen=${config.mountainous.nx809j.tabletMonitor.output};Moreland Pen=${config.mountainous.nx809j.tabletMonitor.output}"}
       ''}
       # Bypass launcher synchronization for existing state: changing its
       # declarative source would reset the saved rotation and refresh rate.

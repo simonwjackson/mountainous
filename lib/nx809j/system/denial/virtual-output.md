@@ -23,8 +23,8 @@ The same topology transaction that handles DRM hotplug moves windows off the
 removed output. That transaction rebuilds the render pools and can briefly
 interrupt the shell on the physical display.
 
-The login sets `DENIAL_INPUT_OUTPUTS` to bind `moreland-touchscreen` and
-`moreland-pen` to the configured output name. Bindings take precedence over
+The login sets `DENIAL_INPUT_OUTPUTS` to bind `Moreland Touchscreen` and
+`Moreland Pen` (the exact libinput names) to the configured output name. Bindings take precedence over
 libinput's output association. An unbound phone touchscreen still uses the
 internal panel. Denial applies the same logical-coordinate conversion to touch
 and pen.
