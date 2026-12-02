@@ -29,6 +29,8 @@ rustPlatform.buildRustPackage {
   pname = "denial-camera";
   version = "0.1.0-unstable-2026-11-30";
   inherit src;
+  # Current GPUI implements IntoElement for every Element.
+  patches = [ ./gpui-touch-compat.patch ];
   cargoRoot = "denial-apps";
   buildAndTestSubdir = "denial-apps";
   cargoHash = "sha256-3lUFWZ7ayKWufvgVDDgPLDwW5dax1nDr2rpYRJL1XHc=";
