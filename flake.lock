@@ -1657,37 +1657,37 @@
         "type": "github"
       }
     },
-    "nx809j-denial-apps": {
+    "nx809j-denial-apps-upstream": {
       "flake": false,
       "locked": {
-        "lastModified": 1796068131,
-        "narHash": "sha256-H+aSOk3NvwkXbvomY+4f7h+xEEhjz76swQrr3ay/zhk=",
-        "owner": "Reixo0",
+        "lastModified": 1795224368,
+        "narHash": "sha256-UM3b3acXG1MBWAbtgz1QIke8IEOb1tiKA3sfN0ONnfk=",
+        "owner": "denialwm",
         "repo": "denial-apps",
-        "rev": "a1155a533ff4dd2cf204d99132327f135c0c63a9",
+        "rev": "8a1c4bef5354effdbcd8de344e75aca5fc839c1a",
         "type": "github"
       },
       "original": {
-        "owner": "Reixo0",
+        "owner": "denialwm",
         "repo": "denial-apps",
-        "rev": "a1155a533ff4dd2cf204d99132327f135c0c63a9",
+        "rev": "8a1c4bef5354effdbcd8de344e75aca5fc839c1a",
         "type": "github"
       }
     },
     "nx809j-gpui-touch": {
       "flake": false,
       "locked": {
-        "lastModified": 1794922292,
-        "narHash": "sha256-R2kYy70rOTMlkL0QO8OXykwz9xF0QsU2mF+fi0G82X0=",
+        "lastModified": 1795224368,
+        "narHash": "sha256-ZTUDnzdfJvi8YL2zwiv7CzI/vXZOlw7KptM7bh3vT3A=",
         "owner": "denialwm",
         "repo": "gpui-touch",
-        "rev": "5509db51ec10a030f07b5883dd66e34c0b81dee3",
+        "rev": "442f7f6ef8e3813aac8e5f66afedb330600df063",
         "type": "github"
       },
       "original": {
         "owner": "denialwm",
         "repo": "gpui-touch",
-        "rev": "5509db51ec10a030f07b5883dd66e34c0b81dee3",
+        "rev": "442f7f6ef8e3813aac8e5f66afedb330600df063",
         "type": "github"
       }
     },
@@ -2329,7 +2329,7 @@
         "nixpkgs-sunshine": "nixpkgs-sunshine",
         "nx809j-audioreach": "nx809j-audioreach",
         "nx809j-canoe": "nx809j-canoe",
-        "nx809j-denial-apps": "nx809j-denial-apps",
+        "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-iris-vaapi": "nx809j-iris-vaapi",

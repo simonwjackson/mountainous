@@ -10,12 +10,11 @@ let
   braun = pkgs.callPackage ./camera/braun.nix { inherit phonewave; };
   camera = pkgs.callPackage ./camera/denial-camera.nix {
     inherit phonewave;
-    denialApps = inputs.nx809j-denial-apps;
+    denialApps = inputs.nx809j-denial-apps-upstream;
     gpuiTouch = inputs.nx809j-gpui-touch;
   };
 in
 {
-  nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "denial-camera";
   environment.systemPackages = [
     braun
     camera

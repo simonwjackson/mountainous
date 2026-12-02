@@ -24,11 +24,11 @@ let
 in
 rustPlatform.buildRustPackage {
   pname = "denial-camera";
-  version = "0.1.0-unstable-2026-11-30";
+  version = "0.1.0-unstable-2026-11-21";
   inherit src;
   cargoRoot = "denial-apps";
   buildAndTestSubdir = "denial-apps";
-  cargoHash = "sha256-b5XkvacqhbEcN5rVjK645gMPnIGfxNGJY3QnSOTqZLs=";
+  cargoHash = "sha256-bx50t40EuOuTHnq5QQzXiUUcXyNNEDeFHvj7Ud0zB2M=";
   cargoBuildFlags = [
     "--locked"
     "-p"
@@ -58,6 +58,7 @@ rustPlatform.buildRustPackage {
       --replace-fail 'Exec=/home/logix/.local/bin/camera' "Exec=$out/bin/denial-camera"
     install -Dm644 "$assets/org.denialwm.Camera.png" "$out/share/icons/hicolor/512x512/apps/org.denialwm.Camera.png"
     install -Dm644 denial-apps/LICENSE.md "$out/share/licenses/denial-camera/LICENSE.md"
+    cp -r denial-apps/LICENSES "$out/share/licenses/denial-camera/LICENSES"
   '';
 
   # GPUI opens these libraries dynamically. Keep the real executable name:
@@ -75,13 +76,8 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "Denial Camera app for Phonewave's braun service";
-    homepage = "https://github.com/Reixo0/denial-apps";
-    license = {
-      shortName = "SUL-1.0";
-      fullName = "Sustainable Use License 1.0";
-      free = false;
-      redistributable = true;
-    };
+    homepage = "https://github.com/denialwm/denial-apps";
+    license = lib.licenses.gpl3Plus;
     platforms = [ "aarch64-linux" ];
     mainProgram = "denial-camera";
   };

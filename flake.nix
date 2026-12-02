@@ -43,14 +43,13 @@
       url = "github:Reixo0/phonewave/2d774032405b97f9294e21b15882702bd32362cc";
       flake = false;
     };
-    nx809j-denial-apps = {
-      url = "github:Reixo0/denial-apps/a1155a533ff4dd2cf204d99132327f135c0c63a9";
+    nx809j-denial-apps-upstream = {
+      url = "github:denialwm/denial-apps/8a1c4bef5354effdbcd8de344e75aca5fc839c1a";
       flake = false;
     };
-    # Last gpui-touch revision before the November 18 Zed merge; matches
-    # the Denial Apps workspace lock and its original GPUI Element API.
+    # Denial Apps 8a1c4be uses this revision's app zoom API and Cargo graph.
     nx809j-gpui-touch = {
-      url = "github:denialwm/gpui-touch/5509db51ec10a030f07b5883dd66e34c0b81dee3";
+      url = "github:denialwm/gpui-touch/442f7f6ef8e3813aac8e5f66afedb330600df063";
       flake = false;
     };
     nx809j-tqftpserv = {
