@@ -1,6 +1,7 @@
 {
   lib,
   runCommand,
+  applyPatches,
   rustPlatform,
   pkg-config,
   patchelf,
@@ -10,14 +11,21 @@
   libglvnd,
   vulkan-loader,
   wayland,
+  gst_all_1,
+  pipewire,
   phonewave,
   denialApps,
   gpuiTouch,
 }:
 let
+  patchedApps = applyPatches {
+    name = "denial-apps-camera-video";
+    src = denialApps;
+    patches = [ ./denial-camera-video.patch ];
+  };
   src = runCommand "denial-camera-source" { } ''
     mkdir -p "$out"
-    cp -r ${denialApps} "$out/denial-apps"
+    cp -r ${patchedApps} "$out/denial-apps"
     cp -r ${gpuiTouch} "$out/gpui-touch"
     cp -r ${phonewave} "$out/phonewave"
   '';
@@ -28,12 +36,13 @@ rustPlatform.buildRustPackage {
   inherit src;
   cargoRoot = "denial-apps";
   buildAndTestSubdir = "denial-apps";
-  cargoHash = "sha256-bx50t40EuOuTHnq5QQzXiUUcXyNNEDeFHvj7Ud0zB2M=";
+  cargoHash = "sha256-ed+5J+B7mU6P2tkuPwbLkPsbTUz52buzKa/yAWpkk2M=";
   cargoBuildFlags = [
     "--locked"
     "-p"
     "camera"
   ];
+  doCheck = true;
   cargoTestFlags = [
     "--locked"
     "-p"
@@ -48,6 +57,19 @@ rustPlatform.buildRustPackage {
     fontconfig
     freetype
     libxkbcommon
+    gst_all_1.gstreamer
+    gst_all_1.gst-plugins-base
+  ];
+
+  # Embed the plugin search path instead of wrapping or renaming the binary:
+  # PipeWire, like braun, must see it as denial-camera for privacy switches.
+  env.DENIAL_CAMERA_GST_PLUGINS = lib.makeSearchPath "lib/gstreamer-1.0" [
+    gst_all_1.gstreamer.out
+    gst_all_1.gst-plugins-base
+    gst_all_1.gst-plugins-good
+    gst_all_1.gst-plugins-bad
+    gst_all_1.gst-plugins-ugly
+    pipewire
   ];
 
   postInstall = ''

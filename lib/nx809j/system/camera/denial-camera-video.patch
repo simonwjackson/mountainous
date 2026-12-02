@@ -1,0 +1,1576 @@
+From 75c23aec84b4b4b2ef4d0422c90dbb52e60b46f2 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Wed, 2 Dec 2026 10:22:44 -0700
+Subject: [PATCH] camera: record braun previews and microphone to MP4
+
+---
+ Cargo.lock                | 246 ++++++++++++++++++++++++++++-
+ apps/camera/Cargo.toml    |   2 +
+ apps/camera/README.md     |  28 +++-
+ apps/camera/src/camera.rs | 232 +++++++++++++++++++++++----
+ apps/camera/src/engine.rs | 151 ++++++++++++++++--
+ apps/camera/src/main.rs   |  18 ++-
+ apps/camera/src/video.rs  | 322 ++++++++++++++++++++++++++++++++++++++
+ apps/camera/src/words.rs  |  22 ++-
+ 8 files changed, 953 insertions(+), 68 deletions(-)
+ create mode 100644 apps/camera/src/video.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 490b7a5..8162173 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -379,6 +379,12 @@ version = "1.1.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
+ 
++[[package]]
++name = "atomic_refcell"
++version = "0.1.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "21e4227379beff4205943696e6c3e0cd809bacdf3f0edd6e3dd153e2269571a4"
++
+ [[package]]
+ name = "atspi"
+ version = "0.29.0"
+@@ -685,6 +691,8 @@ dependencies = [
+  "denial-look-gpui",
+  "gpui",
+  "gpui_platform",
++ "gstreamer",
++ "gstreamer-app",
+  "image",
+  "libc",
+ ]
+@@ -728,6 +736,16 @@ dependencies = [
+  "shlex",
+ ]
+ 
++[[package]]
++name = "cfg-expr"
++version = "0.20.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "edd44d82755fb9210fb10d9daf8dd7e522da0efe1d5f263cffc5db07725663ff"
++dependencies = [
++ "smallvec",
++ "target-lexicon",
++]
++
+ [[package]]
+ name = "cfg-if"
+ version = "1.0.5"
+@@ -1625,6 +1643,19 @@ version = "0.32.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7"
+ 
++[[package]]
++name = "gio-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9c253490f9a475047f109bf6ccb68c407e9d186b7bfab01849188f4e669e669"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps",
++ "windows-sys",
++]
++
+ [[package]]
+ name = "gl_generator"
+ version = "0.14.0"
+@@ -1636,6 +1667,49 @@ dependencies = [
+  "xml-rs",
+ ]
+ 
++[[package]]
++name = "glib"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c9c4cbf1972a07741ae5ce9b23a582a90efc69745fc713f8b037b8d962f604da"
++dependencies = [
++ "bitflags 2.13.2",
++ "futures-channel",
++ "futures-core",
++ "futures-executor",
++ "futures-task",
++ "futures-util",
++ "gio-sys",
++ "glib-macros",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "memchr",
++ "smallvec",
++]
++
++[[package]]
++name = "glib-macros"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d4014e54e2049108c93cf278b64e89f490849402e09b455a25dfa2098cc35093"
++dependencies = [
++ "heck 0.5.0",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.9",
++]
++
++[[package]]
++name = "glib-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b01e8b94529c2698b98f765b887f1e001b76195c1e25d1139aa9336019e745d"
++dependencies = [
++ "libc",
++ "system-deps",
++]
++
+ [[package]]
+ name = "glow"
+ version = "0.18.0"
+@@ -1657,6 +1731,17 @@ dependencies = [
+  "gl_generator",
+ ]
+ 
++[[package]]
++name = "gobject-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07595c9ba696bd9819cb6a8df39f08078f3dd679508fe052dd558492c2053834"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps",
++]
++
+ [[package]]
+ name = "gpu-allocator"
+ version = "0.28.0"
+@@ -1696,7 +1781,7 @@ dependencies = [
+  "icu_segmenter",
+  "image",
+  "inventory",
+- "itertools",
++ "itertools 0.14.0",
+  "libc",
+  "log",
+  "lyon_path",
+@@ -1854,7 +1939,7 @@ dependencies = [
+  "gpui_apple",
+  "gpui_util",
+  "image",
+- "itertools",
++ "itertools 0.14.0",
+  "log",
+  "objc2 0.6.5",
+  "objc2-app-kit 0.3.2",
+@@ -1955,7 +2040,7 @@ dependencies = [
+  "etagere",
+  "gpui",
+  "gpui_util",
+- "itertools",
++ "itertools 0.14.0",
+  "js-sys",
+  "log",
+  "parking_lot",
+@@ -1984,7 +2069,7 @@ dependencies = [
+  "gpui",
+  "gpui_util",
+  "image",
+- "itertools",
++ "itertools 0.14.0",
+  "log",
+  "parking_lot",
+  "rand 0.9.5",
+@@ -1998,6 +2083,99 @@ dependencies = [
+  "windows-registry",
+ ]
+ 
++[[package]]
++name = "gstreamer"
++version = "0.25.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4237e2066a25ecb7e54be6c066409e30615920265b9799b8d560ef8ac9857c6"
++dependencies = [
++ "cfg-if",
++ "futures-channel",
++ "futures-core",
++ "futures-util",
++ "glib",
++ "gstreamer-sys",
++ "itertools 0.15.0",
++ "kstring",
++ "libc",
++ "muldiv",
++ "num-integer",
++ "num-rational",
++ "option-operations",
++ "pastey 0.2.3",
++ "pin-project-lite",
++ "smallvec",
++ "thiserror 2.0.21",
++]
++
++[[package]]
++name = "gstreamer-app"
++version = "0.25.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "97f8ae9238c2352398dcc084de28df3f7099af216ac6c160b52318d23f25c010"
++dependencies = [
++ "futures-core",
++ "futures-sink",
++ "glib",
++ "gstreamer",
++ "gstreamer-app-sys",
++ "gstreamer-base",
++ "libc",
++]
++
++[[package]]
++name = "gstreamer-app-sys"
++version = "0.25.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0798b8aef6694341d40bb81edc759f8979b896b59f9f0f45d8cfa3bb7bf2e743"
++dependencies = [
++ "glib-sys",
++ "gstreamer-base-sys",
++ "gstreamer-sys",
++ "libc",
++ "system-deps",
++]
++
++[[package]]
++name = "gstreamer-base"
++version = "0.25.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "17cbd8f59586a369c40d4b0d2f3a61cf9e9287b3cf5503cdcd8e7c5faa99265e"
++dependencies = [
++ "atomic_refcell",
++ "cfg-if",
++ "glib",
++ "gstreamer",
++ "gstreamer-base-sys",
++ "libc",
++]
++
++[[package]]
++name = "gstreamer-base-sys"
++version = "0.25.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3b05f77bfd76b5afee6b29c27dae19eaf5018b5cf8d0d17520f3de44c6385c32"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "gstreamer-sys",
++ "libc",
++ "system-deps",
++]
++
++[[package]]
++name = "gstreamer-sys"
++version = "0.25.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "436d9532847489a8285d57b8c3670762c12a18f777fdc2ab159b52e0e6f521b9"
++dependencies = [
++ "cfg-if",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps",
++]
++
+ [[package]]
+ name = "half"
+ version = "2.7.1"
+@@ -2429,6 +2607,15 @@ dependencies = [
+  "either",
+ ]
+ 
++[[package]]
++name = "itertools"
++version = "0.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
++dependencies = [
++ "either",
++]
++
+ [[package]]
+ name = "itoa"
+ version = "1.0.18"
+@@ -2501,6 +2688,15 @@ version = "3.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
+ 
++[[package]]
++name = "kstring"
++version = "2.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7a09b82a7f771ed02dc0dd9b27130a0fa5499fa15ed3027116c1e5e4e591bd9e"
++dependencies = [
++ "static_assertions",
++]
++
+ [[package]]
+ name = "kurbo"
+ version = "0.13.1"
+@@ -2775,6 +2971,12 @@ dependencies = [
+  "pxfm",
+ ]
+ 
++[[package]]
++name = "muldiv"
++version = "1.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "956787520e75e9bd233246045d19f42fb73242759cc57fba9611d940ae96d4b0"
++
+ [[package]]
+ name = "naga"
+ version = "30.0.0"
+@@ -3324,6 +3526,15 @@ version = "0.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+ 
++[[package]]
++name = "option-operations"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aca39cf52b03268400c16eeb9b56382ea3c3353409309b63f5c8f0b1faf42754"
++dependencies = [
++ "pastey 0.2.3",
++]
++
+ [[package]]
+ name = "ordered-float"
+ version = "5.5.0"
+@@ -3817,7 +4028,7 @@ dependencies = [
+  "built",
+  "cfg-if",
+  "interpolate_name",
+- "itertools",
++ "itertools 0.14.0",
+  "libc",
+  "libfuzzer-sys",
+  "log",
+@@ -4621,6 +4832,19 @@ dependencies = [
+  "windows 0.57.0",
+ ]
+ 
++[[package]]
++name = "system-deps"
++version = "9.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d"
++dependencies = [
++ "cfg-expr",
++ "heck 0.5.0",
++ "pkg-config",
++ "toml 1.1.8+spec-1.1.0",
++ "version-compare",
++]
++
+ [[package]]
+ name = "taffy"
+ version = "0.15.0"
+@@ -4632,6 +4856,12 @@ dependencies = [
+  "smallvec",
+ ]
+ 
++[[package]]
++name = "target-lexicon"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
++
+ [[package]]
+ name = "tauri-winrt-notification"
+ version = "0.8.1"
+@@ -5069,6 +5299,12 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "version-compare"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "03c2856837ef78f57382f06b2b8563a2f512f7185d732608fd9176cb3b8edf0e"
++
+ [[package]]
+ name = "version_check"
+ version = "0.9.5"
+diff --git a/apps/camera/Cargo.toml b/apps/camera/Cargo.toml
+index 01d415a..49299a0 100644
+--- a/apps/camera/Cargo.toml
++++ b/apps/camera/Cargo.toml
+@@ -13,6 +13,8 @@ denial-look = { path = "../../libraries/denial-look" }
+ denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
+ image = { version = "0.25", default-features = false, features = ["jpeg"] }
+ libc = "0.2"
++gstreamer = "0.25"
++gstreamer-app = { version = "0.25", features = ["v1_20"] }
+ # The local gpui-touch checkout, as Messages builds against; see
+ # apps/messages/Cargo.toml for what it carries beyond the pinned branch.
+ gpui = { path = "../../../gpui-touch/crates/gpui" }
+diff --git a/apps/camera/README.md b/apps/camera/README.md
+index b05068c..1f5a4f4 100644
+--- a/apps/camera/README.md
++++ b/apps/camera/README.md
+@@ -44,6 +44,31 @@ Photos are JPEGs at the sensor's full output in
+ `<name>.jpg.partial`, which the app renames once braun says it is whole.
+ The arc on the last photo turns while photos develop.
+ 
++## Video
++
++Choose **Video** above the shutter, tap the shutter to record, and tap the
++square to stop. The elapsed time appears above the shutter. You can still tap
++to focus and zoom the open camera; changing cameras or lenses that use a
++different sensor requires stopping first. Hiding the window stops and saves
++an active recording before the app can record again.
++
++Clips go to `~/Videos/Camera/VID_<date>_<time>.mp4`. The app writes
++`.mp4.partial` and renames it after both tracks finish and the MP4 is whole.
++The preview and microphone use the same GStreamer clock. AAC is used for
++audio because more MP4 players support it than Opus in MP4. Microphone
++capture runs in `denial-camera` through PipeWire, so Denial's app privacy
++switch applies. If the microphone is unavailable, the app does not save a
++silent clip.
++
++Video records braun's **upright preview resolution**, not the full sensor
++resolution (for example, 768×1024 portrait on the main camera). The file
++keeps the starting dimensions, scaling later crops to fit; the front video
++keeps the preview's mirroring. The capture rate depends on how fast braun
++delivers previews, up to 30 frames per second; recording does not insert
++copies of frames to make up the difference. The app uses the Iris V4L2 H.264
++encoder when present and x264 only when Iris is absent. It logs the encoder.
++Videos are not shown in the photo gallery.
++
+ ## Raw frames for tuning
+ 
+ While `~/Pictures/Camera/raw` exists, every photo also keeps the raw frame
+@@ -56,7 +81,8 @@ folder to stop.
+ ## Build
+ 
+ On the host, `cargo run --release` builds it; it opens a camera where braun
+-runs.
++runs. Video needs GStreamer and libgstapp to build, and the base, good (with
++V4L2 codec probing), bad, ugly and PipeWire GStreamer plugins to run.
+ 
+ For the phones, Phonewave's `denial-apps` recipe packages every app, built
+ against the Arch Linux ARM sysroot; from the workspace root,
+diff --git a/apps/camera/src/camera.rs b/apps/camera/src/camera.rs
+index fee2899..3e8f316 100644
+--- a/apps/camera/src/camera.rs
++++ b/apps/camera/src/camera.rs
+@@ -27,6 +27,7 @@ use braun::client::Info;
+ 
+ use crate::engine::{Command, Commands, Event, Facing};
+ use crate::library::{self, Loaded, Request};
++use crate::video::{self, elapsed_text};
+ 
+ use gallery::Viewer;
+ 
+@@ -71,6 +72,26 @@ const BLINK: f32 = 0.75;
+ const SPIN: Duration = Duration::from_millis(900);
+ const NOTICE: Duration = Duration::from_millis(motion::NOTICE);
+ 
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Mode {
++    Photo,
++    Video,
++}
++
++#[derive(Clone, Copy)]
++enum VideoState {
++    Idle,
++    Starting,
++    Recording(Instant),
++    Finishing,
++}
++
++impl VideoState {
++    fn busy(self) -> bool {
++        !matches!(self, Self::Idle)
++    }
++}
++
+ enum State {
+     Opening,
+     Live,
+@@ -126,6 +147,9 @@ pub struct Camera {
+     _countdown: Option<Task<()>>,
+     /// The burst is being taken.
+     capturing: bool,
++    mode: Mode,
++    video: VideoState,
++    _elapsed: Option<Task<()>>,
+     /// Photos being developed.
+     developing: usize,
+     flash: Option<Tween>,
+@@ -204,6 +228,9 @@ impl Camera {
+             countdown: None,
+             _countdown: None,
+             capturing: false,
++            mode: Mode::Photo,
++            video: VideoState::Idle,
++            _elapsed: None,
+             developing: 0,
+             flash: None,
+             mark: None,
+@@ -219,7 +246,9 @@ impl Camera {
+             asked_full: None,
+             viewer: Viewer::default(),
+             _events: cx.spawn_in(window, async move |this, cx| Self::follow(this, events, cx).await),
+-            _loaded: cx.spawn_in(window, async move |this, cx| Self::follow_library(this, loaded, cx).await),
++            _loaded: cx.spawn_in(window, async move |this, cx| {
++                Self::follow_library(this, loaded, cx).await
++            }),
+             _settings: cx.spawn(async move |this, cx| Self::follow_settings(this, cx).await),
+             // Denial suspends a window no one can see; the camera closes
+             // with it.
+@@ -327,6 +356,39 @@ impl Camera {
+                 self.developing = self.developing.saturating_sub(1);
+                 self.note(error);
+             }
++            Event::Recording(at) => {
++                if matches!(self.video, VideoState::Starting) {
++                    self.video = VideoState::Recording(at);
++                    self._elapsed = Some(cx.spawn(async move |this, cx| {
++                        loop {
++                            cx.background_executor().timer(Duration::from_secs(1)).await;
++                            if this.update(cx, |_, cx| cx.notify()).is_err() {
++                                return;
++                            }
++                        }
++                    }));
++                }
++            }
++            Event::VideoFinishing => {
++                self.video = VideoState::Finishing;
++                self._elapsed = None;
++            }
++            Event::VideoSaved => {
++                self.video = VideoState::Idle;
++                self._elapsed = None;
++                self.note(tr("Saved to Videos"));
++            }
++            Event::VideoFailed(error) => {
++                self.video = VideoState::Idle;
++                self._elapsed = None;
++                match error {
++                    video::Error::Microphone => self.note(tr("Microphone unavailable")),
++                    video::Error::Recorder(error) => {
++                        eprintln!("camera: video: {error}");
++                        self.note(tr("Video not saved"));
++                    }
++                }
++            }
+             Event::Failed(error) => self.state = State::Failed(error.into()),
+         }
+         cx.notify();
+@@ -398,6 +460,24 @@ impl Camera {
+     /// The shutter: the photo now, or after the timer; during the timer, a
+     /// stop.
+     fn release(&mut self, cx: &mut Context<Self>) {
++        if self.mode == Mode::Video {
++            match self.video {
++                VideoState::Starting | VideoState::Recording(_) => {
++                    if self.commands.try_send(Command::StopRecording).is_ok() {
++                        self.video = VideoState::Finishing;
++                        self._elapsed = None;
++                    }
++                }
++                VideoState::Idle if matches!(self.state, State::Live) && !self.capturing && !self.closed => {
++                    if self.commands.try_send(Command::Record).is_ok() {
++                        self.video = VideoState::Starting;
++                    }
++                }
++                _ => {}
++            }
++            cx.notify();
++            return;
++        }
+         if self.countdown.is_some() {
+             self.cancel_countdown();
+             cx.notify();
+@@ -467,7 +547,7 @@ impl Camera {
+ 
+     /// Opens camera `id`, unless a burst is being taken; true if asked.
+     fn open(&mut self, id: String) -> bool {
+-        if self.capturing || self.commands.try_send(Command::Open(id.clone())).is_err() {
++        if self.capturing || self.video.busy() || self.commands.try_send(Command::Open(id.clone())).is_err() {
+             return false;
+         }
+         self.camera = Some(id);
+@@ -542,9 +622,9 @@ impl Camera {
+     fn preview_bounds(&self, width: f32, height: f32) -> (f32, f32, f32, f32) {
+         let aspect = self.aspect;
+         let above = 2.0 * INSET + BAR;
+-        let below = GESTURE_INSET + (SHUTTER + 2.0 * CHIP_ROOM);
++        let below = GESTURE_INSET + SHUTTER + BAR + 2.0 * CHIP_ROOM;
+         let room = (height - above - below).max(0.0);
+-        let mut preview_width = width - 2.0 * INSET;
++        let mut preview_width = (width - 2.0 * INSET).max(0.0);
+         let mut preview_height = preview_width * aspect;
+         if preview_height > room {
+             preview_height = room;
+@@ -645,7 +725,7 @@ impl Camera {
+                     .flex()
+                     .items_center()
+                     .gap(px(2.))
+-                    .child(timer)
++                    .when(self.mode == Mode::Photo, |pill| pill.child(timer))
+                     .child(grid),
+             )
+     }
+@@ -674,7 +754,12 @@ impl Camera {
+         if let Some(image) = &self.preview
+             && !matches!(self.state, State::Failed(_))
+         {
+-            area = area.child(img(image.clone()).size_full().rounded(radius).object_fit(ObjectFit::Cover));
++            area = area.child(
++                img(image.clone())
++                    .size_full()
++                    .rounded(radius)
++                    .object_fit(ObjectFit::Cover),
++            );
+             if matches!(self.state, State::Opening) {
+                 area = area.child(
+                     layer()
+@@ -727,13 +812,20 @@ impl Camera {
+             State::Opening | State::Live => None,
+         };
+         area = area.children(message.map(|message| {
+-            div().absolute().inset_0().flex().items_center().justify_center().p(px(24.)).child(
+-                island(look)
+-                    .p(px(16.))
+-                    .text_size(px(15.))
+-                    .text_color(solid(look.palette.foreground))
+-                    .child(message),
+-            )
++            div()
++                .absolute()
++                .inset_0()
++                .flex()
++                .items_center()
++                .justify_center()
++                .p(px(24.))
++                .child(
++                    island(look)
++                        .p(px(16.))
++                        .text_size(px(15.))
++                        .text_color(solid(look.palette.foreground))
++                        .child(message),
++                )
+         }));
+         area.child(self.lens_buttons(cx))
+     }
+@@ -744,8 +836,10 @@ impl Camera {
+         let look = &self.look;
+         let buttons = self.lenses().into_iter().enumerate().map(|(index, (id, crop, zoom))| {
+             let chosen = self.camera.as_deref() == Some(id.as_str()) && crop == self.zoom;
++            let enabled = !self.video.busy() || self.camera.as_deref() == Some(id.as_str());
+             div()
+                 .id(("lens", index))
++                .opacity(if enabled { 1.0 } else { 0.4 })
+                 .h(px(ZOOM))
+                 .min_w(px(ZOOM))
+                 .px(px(6.))
+@@ -797,6 +891,7 @@ impl Camera {
+             let radius = px(SIDE_RADIUS * size / SIDE);
+             div()
+                 .id("last")
++                .opacity(if self.video.busy() { 0.4 } else { 1.0 })
+                 .flex_none()
+                 .size(px(SIDE))
+                 .flex()
+@@ -811,16 +906,23 @@ impl Camera {
+                         .child(img(thumbnail).size_full().rounded(radius).object_fit(ObjectFit::Cover))
+                         .when(self.developing > 0, |frame| frame.child(self.developing_arc(radius))),
+                 )
+-                .on_click(cx.listener(|this, _, window, cx| this.open_viewer(0, false, window, cx)))
++                .on_click(cx.listener(|this, _, window, cx| {
++                    if !this.video.busy() {
++                        this.open_viewer(0, false, window, cx)
++                    }
++                }))
+         });
+-        let disc = if self.countdown.is_some() {
+-            div().size(px(STOP)).rounded(px(6.)).bg(solid(foreground))
++        let video_mode = self.mode == Mode::Video;
++        let stop = self.countdown.is_some() || matches!(self.video, VideoState::Starting | VideoState::Recording(_));
++        let release_color = if video_mode { look.accent } else { foreground };
++        let disc = if stop {
++            div().size(px(STOP)).rounded(px(6.)).bg(solid(release_color))
+         } else {
+             let release = if self.capturing { RELEASE_BUSY } else { RELEASE };
+-            div()
+-                .size(px(release))
+-                .rounded_full()
+-                .bg(color(foreground, if ready { 1.0 } else { 0.4 }))
++            div().size(px(release)).rounded_full().bg(color(
++                release_color,
++                if ready && !self.video.busy() { 1.0 } else { 0.4 },
++            ))
+         };
+         let shutter = div()
+             .id("shutter")
+@@ -834,13 +936,19 @@ impl Camera {
+             .items_center()
+             .justify_center()
+             .cursor_pointer()
+-            .child(div().id("release").child(disc).when(ready && self.countdown.is_none(), |disc| {
+-                disc.group_active("shutter", |disc| disc.size(px(RELEASE_PRESSED)))
+-            }))
++            .child(
++                div()
++                    .id("release")
++                    .child(disc)
++                    .when(ready && !stop && !self.video.busy(), |disc| {
++                        disc.group_active("shutter", |disc| disc.size(px(RELEASE_PRESSED)))
++                    }),
++            )
+             .on_click(cx.listener(|this, _, _, cx| this.release(cx)));
+         let turn = self.turn.map_or(0.0, |turn| decelerate(turn.progress(now)));
+         let flip = self
+             .round("flip", SIDE)
++            .opacity(if self.video.busy() { 0.4 } else { 1.0 })
+             .child(
+                 icon(Icon::Flip, px(ICON), solid(foreground))
+                     .with_transformation(Transformation::rotate(radians(std::f32::consts::PI * turn))),
+@@ -861,6 +969,61 @@ impl Camera {
+             .child(side(Some(flip)))
+     }
+ 
++    /// The mode island shares the top pill's palette and button height.
++    fn mode_control(&self, top: f32, cx: &mut Context<Self>) -> impl IntoElement {
++        let choices = [
++            (Mode::Photo, "mode-photo", tr("Photo")),
++            (Mode::Video, "mode-video", tr("Video")),
++        ];
++        div()
++            .absolute()
++            .top(px(top))
++            .left_0()
++            .right_0()
++            .h(px(BAR))
++            .flex()
++            .justify_center()
++            .child(
++                island(&self.look)
++                    .h_full()
++                    .rounded_full()
++                    .p(px(2.))
++                    .flex()
++                    .items_center()
++                    .children(choices.into_iter().map(|(mode, id, label)| {
++                        let selected = mode == self.mode;
++                        let enabled = !self.video.busy() && !self.capturing;
++                        div()
++                            .id(id)
++                            .h_full()
++                            .min_w(px(SIDE))
++                            .px(px(INSET))
++                            .flex()
++                            .items_center()
++                            .justify_center()
++                            .rounded_full()
++                            .font_weight(FontWeight::SEMIBOLD)
++                            .text_size(px(14.))
++                            .text_color(solid(if selected {
++                                self.look.accent
++                            } else {
++                                self.look.palette.foreground
++                            }))
++                            .when(selected, |button| button.bg(solid(self.look.palette.control)))
++                            .when(enabled, |button| button.cursor_pointer())
++                            .opacity(if enabled || selected { 1.0 } else { 0.4 })
++                            .child(label)
++                            .on_click(cx.listener(move |this, _, _, cx| {
++                                if !this.video.busy() && !this.capturing {
++                                    this.cancel_countdown();
++                                    this.mode = mode;
++                                    cx.notify();
++                                }
++                            }))
++                    })),
++            )
++    }
++
+     /// A turning arc over the last photo while photos are developed.
+     fn developing_arc(&self, radius: gpui::Pixels) -> impl IntoElement {
+         let turn = epoch().elapsed().as_secs_f32() / SPIN.as_secs_f32();
+@@ -881,9 +1044,14 @@ impl Camera {
+     /// A chip a gutter under the preview: what was just done, or that
+     /// photos are developing.
+     fn notice(&self, top: f32, now: Instant) -> Option<impl IntoElement> {
+-        let text: SharedString = match &self.notice {
+-            Some((text, at)) if now - *at < NOTICE => text.clone(),
+-            _ if self.developing > 1 => fill("Developing {count} photos", &[("count", &self.developing.to_string())]).into(),
++        let text: SharedString = match (&self.video, &self.notice) {
++            (VideoState::Starting, _) => tr("Starting video…").into(),
++            (VideoState::Recording(at), _) => elapsed_text(now.saturating_duration_since(*at)).into(),
++            (VideoState::Finishing, _) => tr("Saving video…").into(),
++            (_, Some((text, at))) if now - *at < NOTICE => text.clone(),
++            _ if self.developing > 1 => {
++                fill("Developing {count} photos", &[("count", &self.developing.to_string())]).into()
++            }
+             _ if self.developing > 0 => tr("Developing").into(),
+             _ => return None,
+         };
+@@ -904,6 +1072,9 @@ impl Camera {
+         let height = f32::from(size.height);
+         let bounds = self.preview_bounds(f32::from(size.width), height);
+         let below = bounds.1 + bounds.3;
++        let bottom = height - GESTURE_INSET;
++        let controls_top = (bottom - SHUTTER).max(0.0);
++        let mode_top = (controls_top - BAR - INSET).max(0.0);
+         let bar_top = ((bounds.1 - BAR) / 2.0).max(INSET);
+         div()
+             .size_full()
+@@ -911,14 +1082,19 @@ impl Camera {
+             .child(self.top_bar(bar_top, cx))
+             .child(self.preview(bounds, now, cx))
+             .children(self.notice(below, now))
+-            .child(self.controls((below, height - GESTURE_INSET), now, cx))
++            .child(self.mode_control(mode_top, cx))
++            .child(self.controls((controls_top, bottom.max(0.0)), now, cx))
+     }
+ }
+ 
+ /// A zoom as a lens button shows it: ".6" and "2", and chosen "0.6×" and
+ /// "2×".
+ fn zoom_label(zoom: f32, chosen: bool) -> String {
+-    let number = if zoom.fract() == 0.0 { format!("{zoom}") } else { format!("{zoom:.1}") };
++    let number = if zoom.fract() == 0.0 {
++        format!("{zoom}")
++    } else {
++        format!("{zoom:.1}")
++    };
+     if chosen {
+         format!("{number}×")
+     } else {
+diff --git a/apps/camera/src/engine.rs b/apps/camera/src/engine.rs
+index 5e17396..35db730 100644
+--- a/apps/camera/src/engine.rs
++++ b/apps/camera/src/engine.rs
+@@ -8,6 +8,9 @@ use std::collections::HashMap;
+ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+ use std::path::PathBuf;
+ use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use crate::video::{self, Recording};
+ 
+ use braun::client::{self, Info, Session};
+ use braun::proto::{Reply, Request};
+@@ -66,6 +69,9 @@ pub enum Command {
+     /// no one can see it.
+     Hide(bool),
+     Shoot,
++    Record,
++    StopRecording,
++    Shutdown,
+     /// Focus on this point of the preview, 0 to 1 across and down.
+     Focus(f32, f32),
+     /// Crop the middle `1 / zoom` of the frame, in the preview and the
+@@ -78,13 +84,21 @@ pub enum Event {
+     Cameras(Vec<Info>),
+     /// Camera `id` is open: its frame upright is `aspect` times as tall as
+     /// it is wide, and it can focus if it has a `lens`.
+-    Opened { id: String, aspect: f32, lens: bool },
++    Opened {
++        id: String,
++        aspect: f32,
++        lens: bool,
++    },
+     Preview(Arc<RenderImage>),
+     /// The burst is in; the photo is being developed.
+     Captured,
+     Saved(PathBuf),
+     /// A photo failed; the camera goes on.
+     PhotoFailed(String),
++    Recording(Instant),
++    VideoFinishing,
++    VideoSaved,
++    VideoFailed(video::Error),
+     /// The camera failed, or braun did.
+     Failed(String),
+ }
+@@ -113,7 +127,7 @@ pub struct Inbox {
+ }
+ 
+ pub fn commands() -> (Commands, Inbox) {
+-    let (sender, receiver) = async_channel::bounded(8);
++    let (sender, receiver) = async_channel::unbounded();
+     // SAFETY: a new eventfd this process owns.
+     let wake = Arc::new(unsafe { OwnedFd::from_raw_fd(libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK)) });
+     (
+@@ -134,6 +148,12 @@ struct Shot {
+     captured: bool,
+ }
+ 
++enum Video {
++    Idle,
++    WaitingForFrame(Instant),
++    Recording(Recording),
++}
++
+ struct Engine {
+     events: async_channel::Sender<Event>,
+     session: Option<Session>,
+@@ -149,6 +169,7 @@ struct Engine {
+     stalled: bool,
+     shots: HashMap<u32, Shot>,
+     next_shot: u32,
++    video: Video,
+ }
+ 
+ /// Runs the camera until the window goes away.
+@@ -164,6 +185,7 @@ pub fn run(inbox: Inbox, events: async_channel::Sender<Event>) {
+         stalled: false,
+         shots: HashMap::new(),
+         next_shot: 1,
++        video: Video::Idle,
+     };
+     loop {
+         engine.catch_up();
+@@ -180,21 +202,27 @@ pub fn run(inbox: Inbox, events: async_channel::Sender<Event>) {
+             });
+         }
+         // SAFETY: `fds` holds valid pollfds for the call.
+-        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) };
++        let timeout = if matches!(engine.video, Video::Idle) { -1 } else { 50 };
++        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
+         let mut count = [0u8; 8];
+         // SAFETY: reads the eventfd's count into 8 bytes.
+         unsafe { libc::read(inbox.wake.as_raw_fd(), count.as_mut_ptr().cast(), count.len()) };
+         loop {
+             match inbox.receiver.try_recv() {
++                Ok(Command::Shutdown) | Err(async_channel::TryRecvError::Closed) => {
++                    engine.stop_recording();
++                    while !matches!(engine.video, Video::Idle) {
++                        engine.poll_recording();
++                        std::thread::sleep(Duration::from_millis(20));
++                    }
++                    return;
++                }
+                 Ok(command) => engine.command(command),
+                 Err(async_channel::TryRecvError::Empty) => break,
+-                Err(async_channel::TryRecvError::Closed) => return,
+             }
+         }
+         engine.replies();
+-        if engine.events.is_closed() {
+-            return;
+-        }
++        engine.poll_recording();
+     }
+ }
+ 
+@@ -222,7 +250,10 @@ impl Engine {
+     }
+ 
+     fn open_wanted(&mut self) {
+-        let wanted = self.wanted.clone().or_else(|| Facing::Back.camera(&self.cameras).map(|camera| camera.id.clone()));
++        let wanted = self
++            .wanted
++            .clone()
++            .or_else(|| Facing::Back.camera(&self.cameras).map(|camera| camera.id.clone()));
+         let Some(id) = wanted else {
+             return self.failed("no camera".into());
+         };
+@@ -247,6 +278,9 @@ impl Engine {
+         self.stalled = false;
+         match command {
+             Command::Open(id) => {
++                if !matches!(self.video, Video::Idle) {
++                    return;
++                }
+                 self.wanted = Some(id);
+                 if self.shown && self.session.is_some() {
+                     self.open_wanted();
+@@ -254,8 +288,11 @@ impl Engine {
+             }
+             Command::Hide(hidden) => {
+                 self.shown = !hidden;
+-                if hidden && self.open.take().is_some() {
+-                    self.send(&Request::Close, &[]);
++                if hidden {
++                    if self.open.take().is_some() {
++                        self.send(&Request::Close, &[]);
++                    }
++                    self.stop_recording();
+                 }
+             }
+             Command::Zoom(zoom) => {
+@@ -265,9 +302,20 @@ impl Engine {
+             Command::Focus(x, y) => {
+                 self.send(&Request::Focus(x, y), &[]);
+             }
++            Command::Record => {
++                if self.open.is_some() && self.shown && matches!(self.video, Video::Idle) {
++                    self.video = Video::WaitingForFrame(Instant::now());
++                } else {
++                    self.finish_recording(Err(video::Error::Recorder("no live camera".into())));
++                }
++            }
++            Command::StopRecording => self.stop_recording(),
++            Command::Shutdown => unreachable!(),
+             Command::Shoot => {
+                 if let Err(error) = self.shoot() {
+-                    let _ = self.events.send_blocking(Event::PhotoFailed(format!("saving the photo: {error}")));
++                    let _ = self
++                        .events
++                        .send_blocking(Event::PhotoFailed(format!("saving the photo: {error}")));
+                 }
+             }
+         }
+@@ -320,22 +368,33 @@ impl Engine {
+                 Err(_) => return self.lost("the camera service stopped".into()),
+             };
+             match reply {
+-                Reply::Opened { width, height, lens, .. } => {
++                Reply::Opened {
++                    width, height, lens, ..
++                } => {
+                     let _ = self.events.send_blocking(Event::Opened {
+                         id: self.open.clone().unwrap_or_default(),
+                         aspect: height as f32 / width.max(1) as f32,
+                         lens,
+                     });
+                 }
+-                Reply::Frame { slot, width, height, .. } => {
++                Reply::Frame {
++                    slot, width, height, ..
++                } => {
+                     let pixels = session.frame(slot, width, height).map(<[u8]>::to_vec);
+                     self.send(&Request::Release(slot), &[]);
+-                    let Some(image) = pixels.and_then(|pixels| RgbaImage::from_raw(width, height, pixels)) else {
++                    let Some(pixels) = pixels else { continue };
++                    self.record_frame(width, height, &pixels);
++                    if !self.shown || !self.events.is_empty() {
++                        continue;
++                    }
++                    let Some(image) = RgbaImage::from_raw(width, height, pixels) else {
+                         continue;
+                     };
+                     // The window takes one preview at a time; one it has no
+                     // time for is dropped.
+-                    let _ = self.events.try_send(Event::Preview(Arc::new(RenderImage::new([Frame::new(image)]))));
++                    let _ = self
++                        .events
++                        .try_send(Event::Preview(Arc::new(RenderImage::new([Frame::new(image)]))));
+                 }
+                 Reply::Captured(shot) => {
+                     if let Some(shot) = self.shots.get_mut(&shot) {
+@@ -369,12 +428,69 @@ impl Engine {
+         }
+     }
+ 
++    fn record_frame(&mut self, width: u32, height: u32, pixels: &[u8]) {
++        if matches!(self.video, Video::WaitingForFrame(_)) {
++            match Recording::start(width, height) {
++                Ok(recording) => {
++                    self.video = Video::Recording(recording);
++                    let _ = self.events.try_send(Event::Recording(Instant::now()));
++                }
++                Err(error) => return self.finish_recording(Err(error)),
++            }
++        }
++        if let Video::Recording(recording) = &mut self.video
++            && let Err(error) = recording.push(width, height, pixels)
++        {
++            self.finish_recording(Err(error));
++        }
++    }
++
++    fn stop_recording(&mut self) {
++        match &mut self.video {
++            Video::Recording(recording) => {
++                let _ = self.events.try_send(Event::VideoFinishing);
++                recording.stop();
++            }
++            Video::WaitingForFrame(_) => self.finish_recording(Err(video::Error::Recorder("no preview frame".into()))),
++            Video::Idle => {}
++        }
++    }
++
++    fn poll_recording(&mut self) {
++        let outcome = match &self.video {
++            Video::Recording(recording) => recording.poll(),
++            Video::WaitingForFrame(at) if at.elapsed() > Duration::from_secs(4) => {
++                Some(Err(video::Error::Recorder("no preview frame".into())))
++            }
++            _ => None,
++        };
++        if let Some(outcome) = outcome {
++            self.finish_recording(outcome);
++        }
++    }
++
++    fn finish_recording(&mut self, result: Result<(), video::Error>) {
++        self.video = Video::Idle;
++        let event = match result {
++            Ok(()) => Event::VideoSaved,
++            Err(error) => Event::VideoFailed(error),
++        };
++        let _ = self.events.try_send(event);
++    }
++
+     fn fail_shots(&mut self, which: impl Fn(&Shot) -> bool, error: &str) {
+-        let failed: Vec<u32> = self.shots.iter().filter(|(_, shot)| which(shot)).map(|(&id, _)| id).collect();
++        let failed: Vec<u32> = self
++            .shots
++            .iter()
++            .filter(|(_, shot)| which(shot))
++            .map(|(&id, _)| id)
++            .collect();
+         for id in failed {
+             if let Some(shot) = self.shots.remove(&id) {
+                 let _ = std::fs::remove_file(&shot.partial);
+-                let _ = self.events.send_blocking(Event::PhotoFailed(format!("saving the photo: {error}")));
++                let _ = self
++                    .events
++                    .send_blocking(Event::PhotoFailed(format!("saving the photo: {error}")));
+             }
+         }
+     }
+@@ -388,6 +504,7 @@ impl Engine {
+     }
+ 
+     fn failed(&mut self, error: String) {
++        self.stop_recording();
+         let _ = self.events.send_blocking(Event::Failed(error));
+         self.stalled = true;
+     }
+diff --git a/apps/camera/src/main.rs b/apps/camera/src/main.rs
+index 81d9bde..c0d7d43 100644
+--- a/apps/camera/src/main.rs
++++ b/apps/camera/src/main.rs
+@@ -1,11 +1,12 @@
+ mod camera;
+ mod engine;
+ mod library;
++mod video;
+ mod words;
+ 
+ use gpui::{
+-    App, Bounds, Focusable, KeyBinding, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
+-    WindowOptions, prelude::*, px, size,
++    App, Bounds, Focusable, KeyBinding, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions,
++    prelude::*, px, size,
+ };
+ use gpui_platform::application;
+ 
+@@ -14,12 +15,18 @@ use crate::camera::{Back, Camera};
+ const APP_ID: &str = "org.denialwm.Camera";
+ 
+ fn main() {
++    if let Some(plugins) = option_env!("DENIAL_CAMERA_GST_PLUGINS") {
++        // SAFETY: no other threads have been started. Do not wrap the binary:
++        // braun and PipeWire both use its name for Denial's privacy switches.
++        unsafe { std::env::set_var("GST_PLUGIN_PATH_1_0", plugins) };
++    }
+     denial_look::words::register_chinese(words::CHINESE);
+     let (commands, inbox) = engine::commands();
+     // One preview frame waits at most; the camera drops frames the window
+     // has no time for.
+-    let (engine_events, events) = async_channel::bounded(1);
+-    std::thread::Builder::new()
++    let (engine_events, events) = async_channel::unbounded();
++    let shutdown = commands.clone();
++    let camera_thread = std::thread::Builder::new()
+         .name("camera".into())
+         .spawn(move || engine::run(inbox, engine_events))
+         .expect("camera thread");
+@@ -62,5 +69,6 @@ fn main() {
+             cx.on_window_closed(|cx, _| cx.quit()).detach();
+             cx.activate(true);
+         });
++    let _ = shutdown.try_send(engine::Command::Shutdown);
++    let _ = camera_thread.join();
+ }
+-
+diff --git a/apps/camera/src/video.rs b/apps/camera/src/video.rs
+new file mode 100644
+index 0000000..c339447
+--- /dev/null
++++ b/apps/camera/src/video.rs
+@@ -0,0 +1,322 @@
++//! Records the upright braun preview and the session microphone on one clock.
++
++use gstreamer as gst;
++use gstreamer::prelude::*;
++use gstreamer_app as app;
++use std::fs::{self, OpenOptions};
++use std::io;
++use std::path::{Path, PathBuf};
++use std::sync::{
++    Arc, OnceLock,
++    atomic::{AtomicBool, Ordering},
++};
++use std::time::{Duration, Instant};
++
++const LIMIT: Duration = Duration::from_secs(4);
++const IRIS_NAME: &str = "qcom-iris-encoder";
++
++pub fn elapsed_text(elapsed: Duration) -> String {
++    let seconds = elapsed.as_secs();
++    if seconds >= 3600 {
++        format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
++    } else {
++        format!("{:02}:{:02}", seconds / 60, seconds % 60)
++    }
++}
++
++struct Output {
++    path: PathBuf,
++    partial: PathBuf,
++}
++
++impl Output {
++    fn reserve(folder: &Path, time: &libc::tm) -> io::Result<Self> {
++        fs::create_dir_all(folder)?;
++        let name = format!(
++            "VID_{:04}{:02}{:02}_{:02}{:02}{:02}",
++            time.tm_year + 1900,
++            time.tm_mon + 1,
++            time.tm_mday,
++            time.tm_hour,
++            time.tm_min,
++            time.tm_sec
++        );
++        for index in 0.. {
++            let stem = if index == 0 {
++                name.clone()
++            } else {
++                format!("{name}_{index}")
++            };
++            let path = folder.join(format!("{stem}.mp4"));
++            if path.exists() {
++                continue;
++            }
++            let partial = path.with_extension("mp4.partial");
++            match OpenOptions::new().write(true).create_new(true).open(&partial) {
++                Ok(_) => return Ok(Self { path, partial }),
++                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
++                Err(error) => return Err(error),
++            }
++        }
++        unreachable!()
++    }
++
++    fn publish(&self) -> io::Result<()> {
++        fs::rename(&self.partial, &self.path)
++    }
++}
++
++impl Drop for Output {
++    fn drop(&mut self) {
++        let _ = fs::remove_file(&self.partial);
++    }
++}
++
++pub struct Recording {
++    pipeline: gst::Pipeline,
++    frames: app::AppSrc,
++    bus: gst::Bus,
++    output: Output,
++    audio: Arc<AtomicBool>,
++    started: Instant,
++    stopping: Option<Instant>,
++    input: (u32, u32),
++    received: u64,
++}
++
++#[derive(Debug)]
++pub enum Error {
++    Microphone,
++    Recorder(String),
++}
++
++fn recorder(error: impl std::fmt::Display) -> Error {
++    Error::Recorder(error.to_string())
++}
++
++impl Recording {
++    pub fn start(width: u32, height: u32) -> Result<Self, Error> {
++        static INIT: OnceLock<Result<(), String>> = OnceLock::new();
++        INIT.get_or_init(|| gst::init().map_err(|error| error.to_string()))
++            .as_ref()
++            .map_err(recorder)?;
++        let encoder = encoder()?;
++        let home = std::env::var_os("HOME").ok_or_else(|| recorder("no home folder"))?;
++        let now = unsafe { libc::time(std::ptr::null_mut()) };
++        let mut time = unsafe { std::mem::zeroed() };
++        // SAFETY: localtime_r fills `time` from `now`.
++        if unsafe { libc::localtime_r(&now, &mut time) }.is_null() {
++            return Err(recorder("cannot read local time"));
++        }
++        let output = Output::reserve(&PathBuf::from(home).join("Videos/Camera"), &time).map_err(recorder)?;
++        // Fixed even dimensions for 4:2:0; zoom can change braun's input size.
++        let format = if encoder.starts_with("v4l2") { "NV12" } else { "I420" };
++        let dimensions = format!("width={},height={}", width & !1, height & !1);
++        let pipeline = gst::parse::launch(&format!(
++            "appsrc name=frames is-live=true format=time do-timestamp=true max-buffers=2 max-bytes=0 leaky-type=downstream \
++             ! videoconvertscale ! video/x-raw,format={format},{dimensions},pixel-aspect-ratio=1/1 \
++             ! videorate drop-only=true ! video/x-raw,framerate=30/1 \
++             ! {encoder} ! h264parse ! queue ! mux.video_0 \
++             pipewiresrc name=mic provide-clock=false client-name=denial-camera ! audio/x-raw ! audioconvert ! audioresample \
++             ! audio/x-raw,rate=48000,channels=1 ! voaacenc bitrate=96000 ! aacparse name=aac ! queue ! mux.audio_0 \
++             mp4mux name=mux ! filesink name=file sync=false"
++        )).map_err(recorder)?.downcast::<gst::Pipeline>().map_err(|_| recorder("not a recording pipeline"))?;
++        pipeline.by_name("file").unwrap().set_property(
++            "location",
++            output
++                .partial
++                .to_str()
++                .ok_or_else(|| recorder("video path is not UTF-8"))?,
++        );
++        let frames = pipeline.by_name("frames").unwrap().downcast::<app::AppSrc>().unwrap();
++        let audio = Arc::new(AtomicBool::new(false));
++        let seen = audio.clone();
++        pipeline.by_name("aac").unwrap().static_pad("src").unwrap().add_probe(
++            gst::PadProbeType::BUFFER,
++            move |_, _| {
++                seen.store(true, Ordering::Relaxed);
++                gst::PadProbeReturn::Remove
++            },
++        );
++        let bus = pipeline.bus().unwrap();
++        let mut recording = Self {
++            pipeline,
++            frames,
++            bus,
++            output,
++            audio,
++            started: Instant::now(),
++            stopping: None,
++            input: (0, 0),
++            received: 0,
++        };
++        recording.caps(width, height);
++        recording.pipeline.set_state(gst::State::Playing).map_err(recorder)?;
++        Ok(recording)
++    }
++
++    fn caps(&mut self, width: u32, height: u32) {
++        self.frames.set_caps(Some(
++            &gst::Caps::builder("video/x-raw")
++                .field("format", "BGRA")
++                .field("width", width as i32)
++                .field("height", height as i32)
++                .field("framerate", gst::Fraction::new(30, 1))
++                .build(),
++        ));
++        self.input = (width, height);
++    }
++
++    // AppSrc owns the bytes and drops the oldest queued frame if encoding
++    // falls behind. Neither the camera socket nor the UI waits for Iris.
++    pub fn push(&mut self, width: u32, height: u32, pixels: &[u8]) -> Result<(), Error> {
++        if self.stopping.is_none() {
++            if self.input != (width, height) {
++                self.caps(width, height);
++            }
++            self.frames
++                .push_buffer(gst::Buffer::from_slice(pixels.to_vec()))
++                .map_err(recorder)?;
++            self.received += 1;
++        }
++        Ok(())
++    }
++
++    pub fn stop(&mut self) {
++        if self.stopping.is_none() {
++            self.stopping = Some(Instant::now());
++            // The pipeline sends EOS to both sources. The muxer writes the
++            // index only after both tracks have drained.
++            self.pipeline.send_event(gst::event::Eos::new());
++        }
++    }
++
++    pub fn poll(&self) -> Option<Result<(), Error>> {
++        while let Some(message) = self.bus.pop() {
++            match message.view() {
++                gst::MessageView::Error(error) => {
++                    let detail = format!(
++                        "{}: {} ({:?})",
++                        error.src().map(|src| src.path_string()).unwrap_or_default(),
++                        error.error(),
++                        error.debug()
++                    );
++                    eprintln!("camera: video: {detail}");
++                    return Some(Err(if error.src().is_some_and(|src| src.name() == "mic") {
++                        Error::Microphone
++                    } else {
++                        recorder(detail)
++                    }));
++                }
++                gst::MessageView::Eos(_) => {
++                    if !self.audio.load(Ordering::Relaxed) {
++                        return Some(Err(Error::Microphone));
++                    }
++                    let elapsed = self.stopping.unwrap_or_else(Instant::now) - self.started;
++                    eprintln!(
++                        "camera: video received {} preview frames in {:.2} s",
++                        self.received,
++                        elapsed.as_secs_f64()
++                    );
++                    return Some(
++                        self.pipeline
++                            .set_state(gst::State::Null)
++                            .map_err(recorder)
++                            .and_then(|_| self.output.publish().map_err(recorder)),
++                    );
++                }
++                _ => {}
++            }
++        }
++        if !self.audio.load(Ordering::Relaxed) && self.started.elapsed() > LIMIT {
++            return Some(Err(Error::Microphone));
++        }
++        if self.stopping.is_some_and(|stopped| stopped.elapsed() > LIMIT) {
++            return Some(Err(recorder("timed out finishing MP4")));
++        }
++        None
++    }
++}
++
++impl Drop for Recording {
++    fn drop(&mut self) {
++        let _ = self.pipeline.set_state(gst::State::Null);
++    }
++}
++
++fn iris_device() -> Option<PathBuf> {
++    fs::canonicalize("/dev/iris-encoder").ok().or_else(|| {
++        fs::read_dir("/sys/class/video4linux")
++            .ok()?
++            .flatten()
++            .find_map(|entry| {
++                let name = fs::read_to_string(entry.path().join("name")).ok()?;
++                (name.trim() == IRIS_NAME).then(|| Path::new("/dev").join(entry.file_name()))
++            })
++    })
++}
++
++fn encoder() -> Result<String, Error> {
++    let Some(device) = iris_device() else {
++        eprintln!("camera: video encoder: x264 (Iris not present)");
++        return Ok("x264enc tune=zerolatency speed-preset=ultrafast bitrate=6000 key-int-max=30".into());
++    };
++    // gst-plugins-good registers one factory per device at probe time. Its
++    // device property is read-only; select the factory that owns Iris.
++    for factory in gst::ElementFactory::factories_with_type(gst::ElementFactoryType::VIDEO_ENCODER, gst::Rank::NONE) {
++        let name = factory.name();
++        if name.starts_with("v4l2")
++            && name.ends_with("h264enc")
++            && let Ok(element) = factory.create().build()
++            && let Some(path) = element.property::<Option<String>>("device")
++            && fs::canonicalize(path).ok().as_ref() == Some(&device)
++        {
++            eprintln!("camera: video encoder: Iris ({name}, {})", device.display());
++            return Ok(name.to_string());
++        }
++    }
++    Err(recorder(format!(
++        "Iris at {} has no usable GStreamer H.264 encoder",
++        device.display()
++    )))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn video_is_only_published_when_complete() {
++        let folder = std::env::temp_dir().join(format!("denial-camera-video-test-{}", std::process::id()));
++        let time = libc::tm {
++            tm_year: 126,
++            tm_mon: 10,
++            tm_mday: 21,
++            tm_hour: 4,
++            tm_min: 5,
++            tm_sec: 6,
++            ..unsafe { std::mem::zeroed() }
++        };
++        let first = Output::reserve(&folder, &time).unwrap();
++        assert_eq!(first.path.file_name().unwrap(), "VID_20261121_040506.mp4");
++        assert_eq!(first.partial.file_name().unwrap(), "VID_20261121_040506.mp4.partial");
++        fs::write(&first.partial, b"finished clip").unwrap();
++        assert!(!first.path.exists());
++        let second = Output::reserve(&folder, &time).unwrap();
++        assert_eq!(second.path.file_name().unwrap(), "VID_20261121_040506_1.mp4");
++        first.publish().unwrap();
++        assert_eq!(fs::read(&first.path).unwrap(), b"finished clip");
++        assert!(!first.partial.exists());
++        let abandoned = second.partial.clone();
++        drop(second);
++        assert!(!abandoned.exists());
++        fs::remove_dir_all(folder).unwrap();
++    }
++
++    #[test]
++    fn formats_elapsed_recording_time() {
++        for (seconds, text) in [(0, "00:00"), (59, "00:59"), (65, "01:05"), (3661, "1:01:01")] {
++            assert_eq!(elapsed_text(Duration::from_secs(seconds)), text);
++        }
++    }
++}
+diff --git a/apps/camera/src/words.rs b/apps/camera/src/words.rs
+index f9c7a7c..e659996 100644
+--- a/apps/camera/src/words.rs
++++ b/apps/camera/src/words.rs
+@@ -9,6 +9,13 @@ pub static CHINESE: &[(&str, &str)] = &[
+     ("Developing", "正在处理"),
+     ("Developing {count} photos", "正在处理 {count} 张照片"),
+     ("Saved to Pictures", "已保存到图片"),
++    // Recording video.
++    ("Video", "视频"),
++    ("Starting video…", "正在启动录像…"),
++    ("Saving video…", "正在保存视频…"),
++    ("Saved to Videos", "已保存到视频"),
++    ("Microphone unavailable", "麦克风不可用"),
++    ("Video not saved", "视频未保存"),
+     // The gallery.
+     ("Photos", "照片"),
+     ("Photo", "照片"),
+@@ -23,10 +30,7 @@ pub static CHINESE: &[(&str, &str)] = &[
+     ("Size", "尺寸"),
+     ("File", "文件"),
+     ("Exposure", "曝光"),
+-    (
+-        "{sensor} · {speed} · gain {gain}×",
+-        "{sensor} · {speed} · 增益 {gain}×",
+-    ),
++    ("{sensor} · {speed} · gain {gain}×", "{sensor} · {speed} · 增益 {gain}×"),
+     (" · digital {digital}×", " · 数字 {digital}×"),
+     ("Delete", "删除"),
+     ("Cancel", "取消"),
+@@ -55,19 +59,13 @@ pub static CHINESE: &[(&str, &str)] = &[
+     ("December", "12月"),
+     ("{day} {month}", "{month}{day}日"),
+     ("{day} {month} {year}", "{year}年{month}{day}日"),
+-    (
+-        "{day} {month} {year}, {time}",
+-        "{year}年{month}{day}日 {time}",
+-    ),
++    ("{day} {month} {year}, {time}", "{year}年{month}{day}日 {time}"),
+ ];
+ 
+ #[cfg(test)]
+ mod tests {
+     #[test]
+     fn table_is_sound() {
+-        assert_eq!(
+-            denial_look::words::faults(super::CHINESE),
+-            Vec::<String>::new()
+-        );
++        assert_eq!(denial_look::words::faults(super::CHINESE), Vec::<String>::new());
+     }
+ }
+-- 
+2.53.0
+
