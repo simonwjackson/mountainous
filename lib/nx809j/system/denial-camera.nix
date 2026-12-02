@@ -26,11 +26,13 @@ in
         "ov50e40"
         "ov50d40"
         "ov02f10"
-        "loopback"
       ])
       (name: {
         source = "${rootfs}/etc/${name}";
-      });
+      })
+    // {
+      "braun/loopback.toml".source = ./camera/loopback.toml;
+    };
 
   boot.kernelModules = [ "v4l2loopback" ];
   boot.extraModprobeConfig = builtins.readFile "${rootfs}/usr/lib/modprobe.d/braun-loopback.conf";
@@ -45,6 +47,13 @@ in
   services.dbus.packages = [ braun ];
   systemd.packages = [ braun ];
   systemd.user.services.braun-loopback.wantedBy = [ "default.target" ];
+  # v4l2loopback (exclusive_caps) offers capture only once braun-loopback has
+  # set the format; a v4l2 device PipeWire creates before that has no
+  # capture node, and a later change event does not add one.
+  systemd.user.services.wireplumber = {
+    after = [ "braun-loopback.service" ];
+    wants = [ "braun-loopback.service" ];
+  };
 
   services.pipewire.wireplumber.configPackages = [
     (pkgs.runCommand "nx809j-denial-camera-wireplumber" { } ''

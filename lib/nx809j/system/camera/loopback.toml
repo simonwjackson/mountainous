@@ -1,0 +1,19 @@
+# braun-loopback: braun's back (main) and front cameras as webcams for
+# Linux apps, through v4l2loopback devices 40 and 41 (the port's
+# modprobe.d/braun-loopback.conf), which PipeWire offers as camera sources.
+# The port's own file turns the frames the way the sensor sits, for
+# Droidloom's Android camera HAL; Droidloom is not on asama, and desktop
+# apps do not rotate a webcam, so these frames are upright (rotation 0),
+# portrait as the phone is held, at the port's sizes.
+
+[[camera]]
+device = "/dev/video40"
+facing = "back"
+width = 768
+height = 1024
+
+[[camera]]
+device = "/dev/video41"
+facing = "front"
+width = 480
+height = 640
