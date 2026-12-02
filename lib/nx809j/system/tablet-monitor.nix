@@ -23,6 +23,12 @@
 }:
 let
   cfg = config.mountainous.nx809j.tabletMonitor;
+  # "2960x1848@120" -> [ 2960 1848 120 ] (./denial-virtual-output.nix).
+  virtual =
+    if cfg.virtualOutput == null then
+      null
+    else
+      map lib.toInt (builtins.filter builtins.isString (builtins.split "[x@]" cfg.virtualOutput));
   moreland = pkgs.callPackage ./tablet-monitor/package.nix { src = inputs.moreland; };
   args = lib.escapeShellArgs [
     "--output-name"
@@ -44,17 +50,20 @@ in
     enable = lib.mkEnableOption "the tablet as a wired monitor (Moreland, Iris HEVC)";
     output = lib.mkOption {
       type = lib.types.str;
-      default = "DSI-1";
-      description = "Denial output to stream. DSI-1 mirrors the panel.";
+      default = if virtual == null then "DSI-1" else "HEADLESS-1";
+      defaultText = lib.literalExpression ''if virtualOutput == null then "DSI-1" else "HEADLESS-1"'';
+      description = "Denial output to stream. DSI-1 mirrors the panel; HEADLESS-1 is the extended desktop.";
     };
     width = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 1216;
+      default = if virtual == null then 1216 else builtins.elemAt virtual 0;
+      defaultText = lib.literalExpression "the width of virtualOutput, else 1216 (DSI-1)";
       description = "Width of `output` in pixels; Moreland checks it against the capture.";
     };
     height = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 2688;
+      default = if virtual == null then 2688 else builtins.elemAt virtual 1;
+      defaultText = lib.literalExpression "the height of virtualOutput, else 2688 (DSI-1)";
       description = "Height of `output` in pixels.";
     };
     fps = lib.mkOption {
