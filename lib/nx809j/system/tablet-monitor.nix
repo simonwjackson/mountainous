@@ -30,6 +30,19 @@ let
     else
       map lib.toInt (builtins.filter builtins.isString (builtins.split "[x@]" cfg.virtualOutput));
   moreland = pkgs.callPackage ./tablet-monitor/package.nix { src = inputs.moreland; };
+  # A tablet on the phone's own USB-C port wins the host role (the phone then
+  # shows up as a USB gadget on the tablet). This takes the host role back.
+  # Manual on purpose: the port reports no partner identity, so an automatic
+  # swap could not tell the tablet from zao's lifeline cable.
+  usbHost = pkgs.writeShellApplication {
+    name = "nx809j-usb-host";
+    text = ''
+      role=/sys/class/typec/port0/data_role
+      if [ "$(id -u)" != 0 ]; then exec sudo "$0" "$@"; fi
+      echo host > "$role"
+      cat "$role"
+    '';
+  };
   args = lib.escapeShellArgs [
     "--output-name"
     cfg.output
@@ -86,7 +99,10 @@ in
   config = lib.mkIf cfg.enable {
     # Moreland binds its uinput devices only through that group.
     hardware.uinput.enable = true;
-    environment.systemPackages = [ moreland ];
+    environment.systemPackages = [
+      moreland
+      usbHost
+    ];
     users.groups.moreland = { };
 
     services.udev.extraRules = ''

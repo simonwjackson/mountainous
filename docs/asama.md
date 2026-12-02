@@ -80,6 +80,19 @@ mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
 which needs the tailnet. Guidance needs a position from GeoClue: see the
 GNSS row below.
 
+## Tablet monitor
+
+The Galaxy Tab S11 Ultra is a wired monitor for the phone
+(`lib/nx809j/system/tablet-monitor.nix`, details and measurements in
+`lib/nx809j/system/tablet-monitor/README.md`). Moreland captures a Denial
+output, the Adreno converts it to NV12, and the Iris encoder produces
+HEVC. ADB carries it to the tablet's hardware decoder. Nothing
+runs in software. Plug the tablet into the dock, or into the phone and
+run `nx809j-usb-host`. `moreland.service` starts by itself. It
+mirrors DSI-1 today; Denial's extended output HEADLESS-1, with touch and
+pen bound to it, is `mountainous.nx809j.tabletMonitor.virtualOutput`
+(off: it is static and would make the phone act docked without the tablet).
+
 ## Hardware status (audit of 2026-12-01)
 
 Checked on the phone; "verified" means seen working on asama, not in the
