@@ -106,6 +106,7 @@ port's README.
 | USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock's monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; 60 Hz ran clean at 24 bpp with a test EDID, and kernel patch 0013 adds it for that monitor (built, not yet booted) |
 | Dock Ethernet firmware | fixed | rtl_nic from linux-firmware (network.nix); re-dock to see r8152 load the patch |
 | Touch, volume keys, power key | verified | self-test events |
+| Panel after the always-on clock | fix built, not yet booted | A wake from the always-on clock left the panel dimmer, slower and with a tear line until the next full start (Simon, 2026-12-01: gone with the clock off, back with it on). Kernel patch 0014 makes such a wake reinitialize the panel; `idle_exit=1` (resend the refresh rate, as stock) is the faster candidate to try |
 | Game slider | verified | SW_PEN_INSERTED both ways; nx809j-slider turned the flashlight on and off |
 | Shoulder triggers | verified | BTN_TL/BTN_TR on the merged gamepad |
 | RGB lights | verified (logo, game mode, fan) | white looks yellow/pink: no colour calibration; trigger lights not seen |

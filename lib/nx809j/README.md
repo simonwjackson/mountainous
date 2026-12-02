@@ -36,6 +36,7 @@ the commands at the end.
 | 0001–0011 | PMIC5 Gen4 ADC (v2 series) and the case, crystal and camera-flash thermistors as thermal zones |
 | 0012 | The heat policy: stock's CPU and GPU steps on the case temperature, the fan by case temperature, a 90 °C fan backstop (`docs/decisions/asama-heat.md`) |
 | 0013 | `drm/edid`: 2880x1800 at 60 Hz for the dock's YMK EM160TP-A, which lists that size only at 50/100/120 Hz |
+| 0014 | Panel: a wake from the always-on picture leaves idle mode fully (`panel_raydium_rm692h5.idle_exit`: 0 exit only, 1 also resend the refresh rate, 2 reinitialize, the default) |
 | `asama.config` | UHID, hidraw; Wi-Fi country (CFG80211_CERTIFICATION_ONUS, ATH_REG_DYNAMIC_USER_REG_HINTS); nftables FIB for the reverse-path filter |
 
 ## Boot chain
