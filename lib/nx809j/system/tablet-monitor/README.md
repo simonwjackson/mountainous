@@ -20,8 +20,8 @@ paths that the patches keep for other hosts cannot load.
 - Moreland: flake input `moreland` (github adiimanav/moreland e333374), plus
   `patches/` from the nx809j-denial-vm spikes (2026-11-26/27), in the order
   that `package.nix` applies them.
-- Kernel: `../../kernel/patches/0012` and `0013`, Neil Armstrong's Iris gen2
-  encoder series (linux-media, v2, 2026-11-25). Without 0012 the VPU4x
+- Kernel: `../../kernel/patches/0015` and `0016`, Neil Armstrong's Iris gen2
+  encoder series (linux-media, v2, 2026-11-25). Without 0015 the VPU4x
   encoder never sets `V4L2_BUF_FLAG_KEYFRAME`, and Moreland stops with
   "first packet is not a keyframe".
 

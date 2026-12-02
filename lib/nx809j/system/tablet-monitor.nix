@@ -12,7 +12,7 @@
 # and is the only process given uinput (group uinput: hardware.uinput, which
 # the kanata layer enables; simon is not a member) and the
 # tablet's USB node (group moreland): denial-controls.nix keeps uinput away
-# from the session user. Needs kernel patches 0012/0013 (Iris keyframe flag
+# from the session user. Needs kernel patches 0015/0016 (Iris keyframe flag
 # and frame rate). See ./tablet-monitor/README.md and docs/asama.md.
 {
   config,
