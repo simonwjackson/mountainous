@@ -95,9 +95,14 @@ config) applies in both sessions, as `desktop-shared` intends for mobile
 sessions. Notifications sync as ntfy user `desktop-asama`
 (`secrets/notify/asama.yaml`).
 
-Not on the phone in Hyprland: Denial's auto-rotation (steinerd), its power
-key handling (logind ignores a short press; hypridle and Super+L lock),
-Plymouth (initrd).
+The power key: a short press under Hyprland locks (logind's `lock`; the
+panel blanks 30 s later); Denial holds logind's power-key inhibitor and
+keeps its own handling. A long press still powers off.
+
+Not on the phone in Hyprland: Denial's auto-rotation (steinerd); Hensou
+Files and the desktop icons (the Hensou flake publishes x86_64 packages
+only, so the `files` layer installs just its polkit rule); Plymouth
+(initrd).
 
 ## Maps
 

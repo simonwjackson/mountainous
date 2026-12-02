@@ -77,6 +77,14 @@ in
   # (./audio.nix), which the ranking does not know.
   mountainous.audio.ranking.enable = false;
 
+  # The power key. Denial handles it itself and holds logind's
+  # handle-power-key block inhibitor while it runs, so this setting acts
+  # only when Denial does not: under Hyprland a short press locks the
+  # session (hypridle runs hyprlock; the panel blanks 30 s later, the
+  # layer's lock policy). With ./denial.nix's "ignore" it did nothing, and
+  # a long press, still poweroff, was the only way out (2026-12-02).
+  services.logind.settings.Login.HandlePowerKey = lib.mkForce "lock";
+
   # TODO(asama, cable-in reboot): Plymouth (desktop-shared) changes the
   # initrd, so it waits for a reboot with the USB lifeline attached
   # (docs/asama.md, Deploy). Until then this system's initrd is the one
