@@ -46,6 +46,7 @@ rustPlatform.buildRustPackage {
       ./patches/moreland-iris-dmabuf.patch
       ./patches/moreland-iris-pacing.patch
       ./patches/moreland-iris-presentation.patch
+      ./patches/moreland-denial-output-lease.patch
     ];
   };
   cargoHash = "sha256-2t9UxoVEoh4FJFDFrCamwa6ywO9TMMPj8aOX8x64mmc=";
@@ -56,6 +57,7 @@ rustPlatform.buildRustPackage {
     "--package"
     "capture"
   ];
+  doCheck = true;
   cargoTestFlags = [
     "--package"
     "daemon"

@@ -58,8 +58,7 @@ in
       export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
       export DENIAL_SHELL_PROFILE=mobile DENIAL_GPU_FLOOR_MHZ=578
       ${lib.optionalString (virtualOutput != null) ''
-        export DENIAL_VIRTUAL_OUTPUT=${lib.escapeShellArg virtualOutput}
-        export DENIAL_INPUT_OUTPUTS='moreland-touchscreen=HEADLESS-1;moreland-pen=HEADLESS-1'
+        export DENIAL_INPUT_OUTPUTS=${lib.escapeShellArg "moreland-touchscreen=${config.mountainous.nx809j.tabletMonitor.output};moreland-pen=${config.mountainous.nx809j.tabletMonitor.output}"}
       ''}
       # Bypass launcher synchronization for existing state: changing its
       # declarative source would reset the saved rotation and refresh rate.

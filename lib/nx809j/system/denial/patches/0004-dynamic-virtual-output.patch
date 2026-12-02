@@ -1,0 +1,489 @@
+diff --git a/compositor/src/bin/deniald/flutter_event_loop.rs b/compositor/src/bin/deniald/flutter_event_loop.rs
+index 09d12a2..c6bebe2 100644
+--- a/compositor/src/bin/deniald/flutter_event_loop.rs
++++ b/compositor/src/bin/deniald/flutter_event_loop.rs
+@@ -22,6 +22,8 @@ mod reconfiguration;
+ mod screenshots;
+ #[path = "flutter_event_loop/services.rs"]
+ mod services;
++#[path = "flutter_event_loop/virtual_output.rs"]
++mod virtual_output;
+ 
+ const BACKGROUND_SERVICE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
+ const BACKGROUND_MAINTENANCE_INTERVAL: Duration = Duration::from_millis(100);
+@@ -152,7 +154,8 @@ fn create_frame_schedulers(
+             )
+         })
+         .collect();
+-    let mut frame_scheduler = frame_scheduler::FrameScheduler::new(scanouts, virtual_refresh, Instant::now());
++    let mut frame_scheduler =
++        frame_scheduler::FrameScheduler::new(scanouts, virtual_refresh, Instant::now());
+     frame_scheduler.set_clock_by_motion(flutter.reports_scene_changes());
+     Ok((scheduler, frame_scheduler))
+ }
+@@ -270,6 +273,7 @@ struct Session<'a, 'event_loop> {
+     output_config: Option<PathBuf>,
+     output_control: output_control::OutputControlPublisher,
+     output_configuration: RuntimeOutputConfiguration,
++    virtual_output_lease: Option<std::sync::Weak<()>>,
+     policy_journal: output_policy::OutputPolicyJournal,
+     ready_output_apply: Option<(PendingOutputApply, Vec<ConnectedConnector>)>,
+     pending_output_success: Option<PendingOutputApply>,
+@@ -301,7 +305,8 @@ impl Session<'_, '_> {
+             &self.volition_events,
+             self.output_configuration
+                 .virtual_output
+-                .map(|mode| mode.refresh_millihz),
++                .as_ref()
++                .map(|output| output.mode.refresh_millihz),
+             self.scanouts,
+             self.swapchain,
+             self.flutter,
+@@ -605,6 +610,10 @@ impl Session<'_, '_> {
+                 continue;
+             }
+ 
++            if self.service_virtual_output()? {
++                continue;
++            }
++
+             if self.service_flutter_reload()? {
+                 continue;
+             }
+@@ -1040,7 +1049,8 @@ pub(super) fn run_flutter_event_loop(
+         &volition_events,
+         output_configuration
+             .virtual_output
+-            .map(|mode| mode.refresh_millihz),
++            .as_ref()
++            .map(|output| output.mode.refresh_millihz),
+         scanouts,
+         swapchain,
+         flutter,
+@@ -1092,6 +1102,7 @@ pub(super) fn run_flutter_event_loop(
+         output_control,
+         output_configuration,
+         policy_journal,
++        virtual_output_lease: None,
+         ready_output_apply: None,
+         pending_output_success: None,
+         pending_output_confirmation_success: VecDeque::new(),
+diff --git a/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs b/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
+new file mode 100644
+index 0000000..8f4c1bf
+--- /dev/null
++++ b/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
+@@ -0,0 +1,101 @@
++//! A control connection leases the software output. The compositor owns all
++//! topology work, including the same window reconciliation as DRM hotplug.
++
++use super::*;
++
++impl Session<'_, '_> {
++    pub(super) fn service_virtual_output(&mut self) -> Result<bool, Box<dyn Error>> {
++        let expired = self
++            .virtual_output_lease
++            .as_ref()
++            .is_some_and(|lease| lease.strong_count() == 0);
++        while let Some(request) = self.events.control.virtual_outputs.front() {
++            let rejection = if request.lease.strong_count() == 0 {
++                Some("virtual output owner disconnected")
++            } else if self
++                .scanouts
++                .iter()
++                .any(|scanout| scanout.output.name == request.output.name)
++            {
++                Some("the requested name is already used by a physical output")
++            } else if self.events.secure_session_locked() {
++                Some("unlock Denial before creating a virtual output")
++            } else if self.output_configuration.virtual_output.is_some() && !expired {
++                Some("the virtual output slot is already in use")
++            } else {
++                break;
++            };
++            if let Some(message) = rejection {
++                let request = self.events.control.virtual_outputs.pop_front().unwrap();
++                let _ = request.reply.send(Err(message.to_owned()));
++            }
++        }
++        if !expired && self.events.control.virtual_outputs.is_empty() {
++            return Ok(false);
++        }
++        if self.scheduler.has_pending_scanout_work() || self.scheduler.has_pending_virtual_frame() {
++            self.drain_frames_before_reconfiguration()?;
++            return Ok(true);
++        }
++        let request = if expired {
++            None
++        } else {
++            self.events.control.virtual_outputs.pop_front()
++        };
++        let mut configuration = self.output_configuration.clone();
++        configuration.virtual_output = request.as_ref().map(|request| request.output.clone());
++        cancel_active_screenshot(
++            &mut self.screenshot_manager,
++            self.flutter,
++            true,
++            "virtual output lease changed",
++        )?;
++        self.scheduler
++            .prepare_reconfiguration(self.scanouts, &mut self.events)?;
++        let outputs = self
++            .scanouts
++            .iter()
++            .map(|scanout| scanout.output.clone())
++            .collect();
++        if let Err(error) = apply_hotplug_topology(HotplugRequest {
++            renderer: self.renderer,
++            allocator: self.scanout_allocator,
++            drm: self.drm,
++            swapchain: self.swapchain,
++            scanouts: self.scanouts,
++            restore_state: self.restore_state,
++            topology: self.topology,
++            outputs,
++            configuration: &configuration,
++            frame_number: self.raster_frames,
++            event_loop: self.event_loop,
++            events: &mut self.events,
++            flutter: Some(&mut *self.flutter),
++            flutter_launcher: Some(&mut *self.flutter_launcher),
++        }) {
++            if !self.flutter.is_running() {
++                return Err(error);
++            }
++            warn!(%error, "virtual output topology change rolled back");
++            if let Some(request) = request {
++                let _ = request.reply.send(Err(error.to_string()));
++            } else {
++                self.event_loop
++                    .dispatch(KMS_PRESENTATION_RECOVERY_RETRY, &mut self.events)?;
++            }
++            return Ok(true);
++        }
++        self.output_configuration = configuration;
++        self.virtual_output_lease = request.as_ref().map(|request| request.lease.clone());
++        self.replace_frame_schedulers("virtual output change left no output pools")?;
++        self.events.output_control_dirty = true;
++        self.events.scanout_rebased = false;
++        if let Some(request) = request {
++            info!(output = %request.output.name, "created leased virtual output");
++            let _ = request.reply.send(Ok(()));
++        } else {
++            info!("removed leased virtual output");
++        }
++        Ok(true)
++    }
++}
+diff --git a/compositor/src/bin/deniald/output_control.rs b/compositor/src/bin/deniald/output_control.rs
+index 1926cb2..f301cd8 100644
+--- a/compositor/src/bin/deniald/output_control.rs
++++ b/compositor/src/bin/deniald/output_control.rs
+@@ -17,7 +17,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
+ use std::os::unix::net::{UnixListener, UnixStream};
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+-use std::sync::{Arc, Mutex, RwLock, mpsc};
++use std::sync::{Arc, Mutex, RwLock, Weak, mpsc};
+ use std::thread::{self, JoinHandle};
+ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+ 
+@@ -26,7 +26,7 @@ use serde_json::{Value, json};
+ use smithay::reexports::calloop::channel::{Channel, SyncSender, sync_channel};
+ use tracing::{info, warn};
+ 
+-use super::output_topology::ScrollingLayoutAxis;
++use super::output_topology::{ScrollingLayoutAxis, VirtualOutputSpec};
+ use super::ui_development::{
+     CommandKind as UiDevelopmentCommandKind, UiDevelopmentCommand, UiDevelopmentState,
+ };
+@@ -717,8 +717,48 @@ impl PendingSystemControlWait {
+     }
+ }
+ 
++/// The compositor holds only a weak token; the control stream owns the lease.
++#[derive(Debug)]
++pub(super) struct PendingVirtualOutput {
++    pub(super) output: VirtualOutputSpec,
++    pub(super) lease: Weak<()>,
++    pub(super) reply: mpsc::Sender<Result<(), String>>,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct VirtualOutputParams {
++    name: String,
++    mode: String,
++}
++
++impl TryFrom<VirtualOutputParams> for VirtualOutputSpec {
++    type Error = &'static str;
++
++    fn try_from(params: VirtualOutputParams) -> Result<Self, Self::Error> {
++        let name = &params.name;
++        if name.is_empty()
++            || name.len() > 32
++            || !name.as_bytes()[0].is_ascii_alphabetic()
++            || !name
++                .bytes()
++                .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-' || ch == b'_')
++        {
++            return Err(
++                "virtual output name must be 1..32 ASCII letters, digits, hyphens or underscores, starting with a letter",
++            );
++        }
++        Ok(Self {
++            name: params.name,
++            mode: params.mode.parse()?,
++        })
++    }
++}
++
+ #[derive(Debug)]
+ pub(super) enum ControlEvent {
++    VirtualOutput(PendingVirtualOutput),
++    VirtualOutputReleased,
+     OutputApply(PendingOutputApply),
+     OutputConfirmation(PendingOutputConfirmation),
+     Shell(PendingShellControl),
+@@ -1563,6 +1603,10 @@ fn handle_connection(
+         return stream_settings_documents(&mut stream, request.id, publisher, stopping);
+     }
+ 
++    if request.method == "outputs.virtual.lease" {
++        return lease_virtual_output(&mut stream, request.id, request.params, events, stopping);
++    }
++
+     let response = match request.method.as_str() {
+         "outputs.get" => success_response(request.id, publisher.snapshot()),
+         "wallpaper.status" => success_response(request.id, publisher.wallpaper_status()),
+@@ -2550,6 +2594,131 @@ fn queue_ui_development(
+     }
+ }
+ 
++fn lease_virtual_output(
++    stream: &mut UnixStream,
++    id: u64,
++    params: Value,
++    events: &SyncSender<ControlEvent>,
++    stopping: &AtomicBool,
++) -> io::Result<()> {
++    let output = match serde_json::from_value::<VirtualOutputParams>(params)
++        .map_err(|error| error.to_string())
++        .and_then(|params| VirtualOutputSpec::try_from(params).map_err(str::to_owned))
++    {
++        Ok(output) => output,
++        Err(error) => {
++            return write_response(stream, &error_response(Some(id), "invalid_params", error));
++        }
++    };
++    let lease = Arc::new(());
++    let (reply, response) = mpsc::channel();
++    let name = output.name.clone();
++    if let Err(error) = events.try_send(ControlEvent::VirtualOutput(PendingVirtualOutput {
++        output,
++        lease: Arc::downgrade(&lease),
++        reply,
++    })) {
++        return write_response(stream, &error_response(Some(id), "busy", error.to_string()));
++    }
++    let response = match response.recv_timeout(Duration::from_secs(15)) {
++        Ok(Ok(())) => success_response(id, json!({"name": name})),
++        Ok(Err(error)) => error_response(Some(id), "virtual_output_rejected", error),
++        Err(error) => error_response(Some(id), "unavailable", error.to_string()),
++    };
++    let result = write_response(stream, &response).and_then(|()| {
++        if response["ok"] == true {
++            // No further messages belong to a lease. EOF, a stray byte,
++            // or compositor shutdown all relinquish it.
++            let mut byte = [0];
++            while !stopping.load(Ordering::Acquire) {
++                match stream.read(&mut byte) {
++                    Ok(_) => break,
++                    Err(error)
++                        if matches!(
++                            error.kind(),
++                            io::ErrorKind::TimedOut
++                                | io::ErrorKind::WouldBlock
++                                | io::ErrorKind::Interrupted
++                        ) => {}
++                    Err(error) => return Err(error),
++                }
++            }
++        }
++        Ok(())
++    });
++    drop(lease);
++    // If the bounded channel is full its queued work already wakes the loop.
++    let _ = events.try_send(ControlEvent::VirtualOutputReleased);
++    result
++}
++
++#[cfg(test)]
++mod virtual_output_tests {
++    use super::*;
++
++    #[test]
++    fn lease_lives_until_control_stream_disconnects() {
++        let (mut client, mut server) = UnixStream::pair().unwrap();
++        let (events, source) = sync_channel(2);
++        // Dispatch the actual event source as the compositor does.
++        let mut loop_ =
++            smithay::reexports::calloop::EventLoop::<Option<Weak<()>>>::try_new().unwrap();
++        loop_
++            .handle()
++            .insert_source(source, |event, _, state| {
++                if let smithay::reexports::calloop::channel::Event::Msg(
++                    ControlEvent::VirtualOutput(request),
++                ) = event
++                {
++                    assert_eq!(request.output.name, "HEADLESS-1");
++                    *state = Some(request.lease);
++                    request.reply.send(Ok(())).unwrap();
++                }
++            })
++            .unwrap();
++        let worker = thread::spawn(move || {
++            lease_virtual_output(
++                &mut server,
++                7,
++                json!({"name":"HEADLESS-1", "mode":"2960x1848@120"}),
++                &events,
++                &AtomicBool::new(false),
++            )
++            .unwrap()
++        });
++        let mut lease = None;
++        loop_.dispatch(Duration::from_secs(3), &mut lease).unwrap();
++        let mut line = String::new();
++        client
++            .set_read_timeout(Some(Duration::from_secs(3)))
++            .unwrap();
++        BufReader::new(&mut client).read_line(&mut line).unwrap();
++        assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["ok"], true);
++        let lease = lease.unwrap();
++        assert_eq!(lease.strong_count(), 1);
++        drop(client);
++        worker.join().unwrap();
++        assert_eq!(lease.strong_count(), 0);
++    }
++
++    #[test]
++    fn virtual_output_rejects_malformed_name_or_mode() {
++        for (name, mode) in [
++            ("", "2960x1848@120"),
++            ("bad/name", "2960x1848@120"),
++            ("HEADLESS-1", "2960x1848@0"),
++        ] {
++            assert!(
++                VirtualOutputSpec::try_from(VirtualOutputParams {
++                    name: name.into(),
++                    mode: mode.into()
++                })
++                .is_err()
++            );
++        }
++    }
++}
++
+ fn read_request(stream: &UnixStream) -> io::Result<RequestEnvelope> {
+     let mut reader = BufReader::new(stream);
+     let mut bytes = Vec::new();
+diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
+index fd931f2..ce82a10 100644
+--- a/compositor/src/bin/deniald/output_topology.rs
++++ b/compositor/src/bin/deniald/output_topology.rs
+@@ -41,6 +41,12 @@ pub(super) struct OutputModePreference {
+ pub(super) const VIRTUAL_OUTPUT_NAME: &str = "HEADLESS-1";
+ pub(super) use denial_core::topology::VIRTUAL_OUTPUT_ID;
+ 
++#[derive(Clone, Debug)]
++pub(super) struct VirtualOutputSpec {
++    pub(super) name: String,
++    pub(super) mode: VirtualOutputMode,
++}
++
+ #[derive(Clone, Copy, Debug)]
+ pub(super) struct VirtualOutputMode {
+     size: PixelSize,
+@@ -77,7 +83,7 @@ impl std::str::FromStr for VirtualOutputMode {
+ #[derive(Clone, Debug)]
+ pub(super) struct RuntimeOutputConfiguration {
+     pub(super) primary_output: Option<String>,
+-    pub(super) virtual_output: Option<VirtualOutputMode>,
++    pub(super) virtual_output: Option<VirtualOutputSpec>,
+     pub(super) positions: BTreeMap<String, LogicalPoint>,
+     pub(super) modes: BTreeMap<String, OutputModePreference>,
+     pub(super) scales_120: BTreeMap<String, u32>,
+@@ -1007,21 +1013,21 @@ fn output_specs(
+         ));
+     }
+ 
+-    if let Some(mode) = configuration.virtual_output {
+-        let position = configuration.positions.get(VIRTUAL_OUTPUT_NAME).copied();
++    if let Some(VirtualOutputSpec { name, mode }) = &configuration.virtual_output {
++        let position = configuration.positions.get(name).copied();
+         pending.push((
+             OutputSpec {
+                 id: VIRTUAL_OUTPUT_ID,
+-                name: VIRTUAL_OUTPUT_NAME.to_owned(),
++                name: name.clone(),
+                 position: position.unwrap_or(LogicalPoint::new(0, 0)),
+                 mode: mode.size,
+                 scale_120: configuration
+                     .scales_120
+-                    .get(VIRTUAL_OUTPUT_NAME)
++                    .get(name)
+                     .copied()
+                     .unwrap_or(SCALE_BASE),
+                 refresh_millihz: mode.refresh_millihz,
+-                transform: configuration.effective_transform(VIRTUAL_OUTPUT_NAME),
++                transform: configuration.effective_transform(name),
+             },
+             position.is_some(),
+         ));
+diff --git a/compositor/src/bin/deniald/runtime_state.rs b/compositor/src/bin/deniald/runtime_state.rs
+index 3540449..8d167d7 100644
+--- a/compositor/src/bin/deniald/runtime_state.rs
++++ b/compositor/src/bin/deniald/runtime_state.rs
+@@ -7,6 +7,7 @@ use std::collections::HashMap;
+ #[cfg(feature = "flutter")]
+ #[derive(Default)]
+ pub(super) struct ControlRequests {
++    pub(super) virtual_outputs: VecDeque<output_control::PendingVirtualOutput>,
+     pub(super) output_applies: VecDeque<PendingOutputApply>,
+     pub(super) output_confirmations: VecDeque<PendingOutputConfirmation>,
+     pub(super) settings: VecDeque<PendingSettingsControl>,
+@@ -212,6 +213,16 @@ impl RuntimeState {
+     pub(super) fn receive_control(&mut self, event: ControlEvent) {
+         let control = &mut self.control;
+         match event {
++            ControlEvent::VirtualOutput(request) => {
++                if control.virtual_outputs.is_empty() {
++                    control.virtual_outputs.push_back(request);
++                } else {
++                    let _ = request
++                        .reply
++                        .send(Err("another virtual output request is pending".into()));
++                }
++            }
++            ControlEvent::VirtualOutputReleased => {}
+             ControlEvent::OutputApply(request) => control.output_applies.push_back(request),
+             ControlEvent::OutputConfirmation(request) => {
+                 control.output_confirmations.push_back(request);
+diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
+index 1135827..05f2ed8 100644
+--- a/compositor/src/bin/deniald/startup.rs
++++ b/compositor/src/bin/deniald/startup.rs
+@@ -163,7 +163,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+             if options.flutter_bundle.is_none() {
+                 return Err("DENIAL_VIRTUAL_OUTPUT requires the Flutter shell".into());
+             }
+-            output_configuration.virtual_output = Some(mode.parse()?);
++            output_configuration.virtual_output = Some(output_topology::VirtualOutputSpec {
++                name: output_topology::VIRTUAL_OUTPUT_NAME.to_owned(),
++                mode: mode.parse()?,
++            });
+         }
+         Err(std::env::VarError::NotPresent) => {}
+         Err(error) => return Err(error.into()),

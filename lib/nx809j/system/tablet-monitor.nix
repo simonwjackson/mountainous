@@ -43,20 +43,23 @@ let
       cat "$role"
     '';
   };
-  args = lib.escapeShellArgs [
-    "--output-name"
-    cfg.output
-    "--codec"
-    "hevc"
-    "--width"
-    (toString cfg.width)
-    "--height"
-    (toString cfg.height)
-    "--fps"
-    (toString cfg.fps)
-    "--bitrate"
-    (toString cfg.bitrateKbps)
-  ];
+  args = lib.escapeShellArgs (
+    lib.optional (virtual == null) "--attach-output"
+    ++ [
+      "--output-name"
+      cfg.output
+      "--codec"
+      "hevc"
+      "--width"
+      (toString cfg.width)
+      "--height"
+      (toString cfg.height)
+      "--fps"
+      (toString cfg.fps)
+      "--bitrate"
+      (toString cfg.bitrateKbps)
+    ]
+  );
 in
 {
   options.mountainous.nx809j.tabletMonitor = {
@@ -81,8 +84,9 @@ in
     };
     fps = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 120;
-      description = "Capture and encode rate.";
+      default =
+        if virtual == null || builtins.length virtual == 2 then 120 else builtins.elemAt virtual 2;
+      description = "Capture, encode and leased output refresh rate in Hz.";
     };
     bitrateKbps = lib.mkOption {
       type = lib.types.ints.positive;

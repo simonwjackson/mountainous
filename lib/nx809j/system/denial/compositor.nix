@@ -16,6 +16,7 @@
       ./patches/0001-kms-implicit-gbm.patch
       ./patches/0002-virtual-output.patch
       ./patches/0003-input-output-binding.patch
+      ./patches/0004-dynamic-virtual-output.patch
     ];
     patchFlags = [ "-p2" ]; # sourceRoot is source/compositor
     cargoBuildFlags = [

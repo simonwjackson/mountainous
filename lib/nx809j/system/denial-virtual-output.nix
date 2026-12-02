@@ -7,8 +7,9 @@
     default = null;
     example = "2960x1848@120";
     description = ''
-      Enable Denial's static HEADLESS-1 output and bind Moreland's touchscreen
-      and pen to it. Null uses the unmodified release compositor.
+      Give Moreland a leased Denial output while it streams and bind its
+      touchscreen and pen to it. This sets the default stream mode.
+      Null uses the unmodified release compositor and mirrors the panel.
     '';
   };
 }

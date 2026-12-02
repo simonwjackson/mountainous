@@ -39,7 +39,9 @@ moreland`. On the tablet: `adb logcat -s Moreland`.
 
 By default it mirrors DSI-1. `mountainous.nx809j.tabletMonitor.virtualOutput`
 (`../denial-virtual-output.nix`) switches to Denial's extended output
-HEADLESS-1, with Moreland's touchscreen and pen bound to it.
+HEADLESS-1, with Moreland's touchscreen and pen bound to it. Moreland leases
+the output for the stream; unplugging the tablet or exiting Moreland removes
+it and moves its windows back to a remaining display.
 
 ## Measured on asama (2026-12-02)
 

@@ -1,0 +1,310 @@
+diff --git a/crates/daemon/src/main.rs b/crates/daemon/src/main.rs
+index bb45484..56326ef 100644
+--- a/crates/daemon/src/main.rs
++++ b/crates/daemon/src/main.rs
+@@ -80,6 +80,7 @@ fn parse_args() -> Args {
+                     std::process::exit(2);
+                 }
+             },
++            "--attach-output" => config.attach_output = true,
+             "--output-name" => {
+                 if let Some(name) = it.next() {
+                     config.output_name = name;
+diff --git a/crates/daemon/src/output.rs b/crates/daemon/src/output.rs
+index 5095ca7..7a53733 100644
+--- a/crates/daemon/src/output.rs
++++ b/crates/daemon/src/output.rs
+@@ -16,6 +16,7 @@
+ //! See `docs/COMPATIBILITY.md` for what each compositor needs.
+ 
+ use anyhow::{bail, Context, Result};
++mod denial;
+ use std::process::Command;
+ 
+ use crate::display::{lua_string, Layout};
+@@ -29,7 +30,7 @@ pub enum Compositor {
+     /// runtime IPC to *create* an output, so the session attaches to one the
+     /// compositor was started with. See `docs/COMPATIBILITY.md`.
+     Labwc,
+-    /// Attaches to a static output; no display management or rotation.
++    /// Leases one virtual output over Denial’s control connection.
+     Denial,
+     /// KDE Plasma. KWin implements no capture protocol, but its own
+     /// `zkde_screencast_unstable_v1` creates the output and hands back a
+@@ -287,6 +288,7 @@ fn hyprland_monitor_state() -> Result<Vec<MonitorState>> {
+ 
+         states.push(MonitorState {
+             name: name.to_string(),
++            denial_lease: None,
+             x: i32::try_from(x).context("Hyprland monitor x position is out of range")?,
+             y: i32::try_from(y).context("Hyprland monitor y position is out of range")?,
+             width: u32::try_from(width).context("Hyprland monitor width is out of range")?,
+@@ -349,6 +351,7 @@ fn restore_hyprland_monitor_state(
+ pub struct VirtualOutput {
+     compositor: Compositor,
+     name: String,
++    denial_lease: Option<std::os::unix::net::UnixStream>,
+     /// On KDE the output's lifetime is the Wayland connection that created it,
+     /// so this is what keeps the monitor alive.
+     #[cfg(feature = "plasma")]
+@@ -358,16 +361,19 @@ pub struct VirtualOutput {
+ impl VirtualOutput {
+     // `paint_cursor` only matters to the KDE backend.
+     #[cfg_attr(not(feature = "plasma"), allow(unused_variables))]
+-    pub fn create(layout: &Layout, placement: Placement, paint_cursor: bool) -> Result<Self> {
++    pub fn create(layout: &Layout, placement: Placement, paint_cursor: bool, attach_output: bool) -> Result<Self> {
+         let name = &layout.name;
+         let compositor = Compositor::detect();
+         match compositor {
+             Compositor::Denial => {
+                 if layout.transform != 0 {
+-                    bail!("Denial's fixed output does not support --transform");
++                    bail!("Denial uses outputs.conf for output transforms");
+                 }
+-                // Capture discovery verifies the output name and obtains its mode.
+-                return Ok(Self::new(compositor, name));
++                let mut output = Self::new(compositor, name);
++                if !attach_output {
++                    output.denial_lease = Some(denial::lease(layout)?);
++                }
++                return Ok(output);
+             }
+             // labwc cannot create an output at runtime — wlroots only builds
+             // headless outputs at backend init, from `WLR_HEADLESS_OUTPUTS`.
+@@ -606,7 +612,15 @@ impl VirtualOutput {
+     /// labwc, where the output is the session's rather than ours and keeps
+     /// whatever geometry it was configured with.
+     pub fn applied_mode(&self) -> bool {
+-        !matches!(self.compositor, Compositor::Labwc | Compositor::Denial)
++        match self.compositor {
++            Compositor::Labwc => false,
++            Compositor::Denial => self.denial_lease.is_some(),
++            _ => true,
++        }
++    }
++
++    pub fn denial_output_leased(&self) -> bool {
++        self.denial_lease.is_some()
+     }
+ }
+ 
+@@ -615,7 +629,7 @@ impl Drop for VirtualOutput {
+         let result = match self.compositor {
+             Compositor::Hyprland => run("hyprctl", &["output", "remove", &self.name]),
+             Compositor::Sway => run("swaymsg", &["output", &self.name, "unplug"]),
+-            // Never created here, so not ours to remove.
++            // Denial removes a leased output when the control stream drops.
+             Compositor::Labwc | Compositor::Denial => return,
+             // Dropping `plasma` removes the monitor.
+             Compositor::Kwin => return,
+diff --git a/crates/daemon/src/output/denial.rs b/crates/daemon/src/output/denial.rs
+new file mode 100644
+index 0000000..f663054
+--- /dev/null
++++ b/crates/daemon/src/output/denial.rs
+@@ -0,0 +1,93 @@
++// SPDX-License-Identifier: Apache-2.0
++
++use super::Layout;
++use anyhow::{bail, Context, Result};
++use serde_json::{json, Value};
++use std::env;
++use std::io::{BufRead, BufReader, Read, Write};
++use std::os::unix::net::UnixStream;
++use std::path::PathBuf;
++use std::time::Duration;
++
++pub(super) fn lease(layout: &Layout) -> Result<UnixStream> {
++    let path = match env::var_os("DENIAL_SOCKET") {
++        Some(path) => PathBuf::from(path),
++        None => PathBuf::from(env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is unset")?)
++            .join("denial/control.sock"),
++    };
++    let stream = UnixStream::connect(&path)
++        .with_context(|| format!("opening Denial control socket {}", path.display()))?;
++    request_lease(stream, layout)
++}
++
++fn request_lease(mut stream: UnixStream, layout: &Layout) -> Result<UnixStream> {
++    let (width, height) = layout.mode;
++    let request = json!({"version": 1, "id": 1, "method": "outputs.virtual.lease", "params": {
++        "name": layout.name,
++        "mode": format!("{width}x{height}@{}", layout.refresh),
++    }});
++    stream.set_read_timeout(Some(Duration::from_secs(17)))?;
++    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
++    serde_json::to_writer(&mut stream, &request)?;
++    stream.write_all(b"\n")?;
++    let mut bytes = Vec::new();
++    BufReader::new(&stream)
++        .take(64 * 1024)
++        .read_until(b'\n', &mut bytes)?;
++    let response: Value =
++        serde_json::from_slice(&bytes).context("reading Denial lease response")?;
++    if response["version"] != 1 || response["id"] != 1 {
++        bail!("unexpected response from Denial control socket");
++    }
++    if response["ok"] != true {
++        bail!(
++            "Denial could not create {}: {}",
++            layout.name,
++            response["error"]
++        );
++    }
++    if response["result"]["name"].as_str() != Some(&layout.name) {
++        bail!("Denial acknowledged a different output name");
++    }
++    Ok(stream)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn keep_control_stream_open_until_output_is_dropped() {
++        let (client, mut server) = UnixStream::pair().unwrap();
++        let worker = std::thread::spawn(move || {
++            let mut request = String::new();
++            BufReader::new(&server).read_line(&mut request).unwrap();
++            let request: Value = serde_json::from_str(&request).unwrap();
++            assert_eq!(request["method"], "outputs.virtual.lease");
++            assert_eq!(
++                request["params"],
++                json!({"name":"HEADLESS-1", "mode":"2960x1848@120"})
++            );
++            server
++                .write_all(
++                    b"{\"version\":1,\"id\":1,\"ok\":true,\"result\":{\"name\":\"HEADLESS-1\"}}\n",
++                )
++                .unwrap();
++            assert_eq!(server.read(&mut [0]).unwrap(), 0);
++        });
++        let layout = Layout {
++            name: "HEADLESS-1".into(),
++            mode: (2960, 1848),
++            refresh: 120,
++            position: (0, 0),
++            scale: 1.0,
++            transform: 0,
++        };
++        let mut output =
++            crate::output::VirtualOutput::new(crate::output::Compositor::Denial, &layout.name);
++        output.denial_lease = Some(request_lease(client, &layout).unwrap());
++        assert!(output.applied_mode());
++        drop(output);
++        worker.join().unwrap();
++    }
++}
+diff --git a/crates/daemon/src/session.rs b/crates/daemon/src/session.rs
+index 8a420fc..f3c6d04 100644
+--- a/crates/daemon/src/session.rs
++++ b/crates/daemon/src/session.rs
+@@ -42,6 +42,8 @@ pub struct Config {
+     /// monitor rule the daemon issues, or Hyprland resets it to 0.
+     pub transform: i32,
+     pub output_name: String,
++    /// Denial only: stream an existing output rather than lease a new one.
++    pub attach_output: bool,
+     /// Composite the mouse cursor into the streamed frames.
+     pub paint_cursor: bool,
+     /// Ignore fingers while the pen is in range.
+@@ -74,6 +76,7 @@ impl Default for Config {
+             side: None,
+             transform: 0,
+             output_name: capture::VIRTUAL_OUTPUT_NAME.to_string(),
++            attach_output: false,
+             paint_cursor: false,
+             palm_rejection: true,
+             stats: false,
+@@ -707,7 +710,7 @@ fn open_pipeline(output: &mut VirtualOutput, config: &Config) -> Result<Box<dyn
+ /// Check the actual capture and encode path without starting ADB.
+ pub fn check_capture(config: &Config) -> Result<()> {
+     let mode = config.resolution.context("--capture-check requires --width and --height")?;
+-    let mut output = VirtualOutput::create(&config.layout(mode), config.placement(), config.paint_cursor)?;
++    let mut output = VirtualOutput::create(&config.layout(mode), config.placement(), config.paint_cursor, config.attach_output)?;
+     let mut pipeline = open_pipeline(&mut output, config)?;
+     let size = pipeline.size();
+     if size != mode {
+@@ -778,27 +781,6 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+ 
+     let layout = config.layout((width, height));
+ 
+-    let mut output = VirtualOutput::create(&layout, config.placement(), config.paint_cursor)?;
+-    if output.applied_mode() {
+-        let (logical_width, logical_height) = layout.logical_size();
+-        tracing::info!(
+-            "virtual output {} at {}x{}@{} transform {} -> logical {}x{}",
+-            output.name(),
+-            width,
+-            height,
+-            config.fps,
+-            layout.transform,
+-            logical_width,
+-            logical_height
+-        );
+-    } else {
+-        tracing::info!(
+-            "using existing output {} with its own mode; encoding at whatever \
+-             size it reports",
+-            output.name()
+-        );
+-    }
+-
+     // A fresh name per session. Abstract socket names are first-come on
+     // Android, so with a fixed one any app on the tablet could bind it while
+     // ours is force-stopped below and receive the desktop stream instead.
+@@ -834,6 +816,27 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+         .context("launching the display app")?;
+     std::thread::sleep(Duration::from_millis(2500));
+ 
++    let mut output = VirtualOutput::create(&layout, config.placement(), config.paint_cursor, config.attach_output)?;
++    if output.applied_mode() {
++        let (logical_width, logical_height) = layout.logical_size();
++        tracing::info!(
++            "virtual output {} at {}x{}@{} transform {} -> logical {}x{}",
++            output.name(),
++            width,
++            height,
++            config.fps,
++            layout.transform,
++            logical_width,
++            logical_height
++        );
++    } else {
++        tracing::info!(
++            "using existing output {} with its own mode; encoding at whatever \
++             size it reports",
++            output.name()
++        );
++    }
++
+     let mut pipeline = open_pipeline(&mut output, config)?;
+     let (frame_width, frame_height) = pipeline.size();
+     let packets = pipeline.packets();
+@@ -874,6 +877,13 @@ pub fn run(serial: &str, config: &Config, shutdown: &AtomicBool) -> Result<()> {
+                     None
+                 }
+             },
++            None if output.denial_output_leased() => match input::RemoteInput::create(config.palm_rejection) {
++                Ok(remote) => Some(remote),
++                Err(error) => {
++                    tracing::warn!("touch and pen disabled: {error:#}");
++                    None
++                }
++            },
+             None => None,
+         },
+     };
+diff --git a/crates/daemon/src/usage.txt b/crates/daemon/src/usage.txt
+index 77835da..55d2a62 100644
+--- a/crates/daemon/src/usage.txt
++++ b/crates/daemon/src/usage.txt
+@@ -33,6 +33,7 @@ OPTIONS
+                         name of the virtual output      [default: moreland]
+                         required on labwc, which cannot create one and must
+                         be pointed at an existing headless output
++    --attach-output     on Denial, attach to an existing output instead of leasing one
+     --print-rule        print the compositor configuration for the current
+                         options, then exit: the `monitor=` line for
+                         hyprland.conf and the `hl.monitor` call for
