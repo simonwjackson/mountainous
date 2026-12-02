@@ -11,7 +11,7 @@ index bb45484..56326ef 100644
                  if let Some(name) = it.next() {
                      config.output_name = name;
 diff --git a/crates/daemon/src/output.rs b/crates/daemon/src/output.rs
-index 5095ca7..7a53733 100644
+index 5095ca7..85fd5a4 100644
 --- a/crates/daemon/src/output.rs
 +++ b/crates/daemon/src/output.rs
 @@ -16,6 +16,7 @@
@@ -31,15 +31,7 @@ index 5095ca7..7a53733 100644
      Denial,
      /// KDE Plasma. KWin implements no capture protocol, but its own
      /// `zkde_screencast_unstable_v1` creates the output and hands back a
-@@ -287,6 +288,7 @@ fn hyprland_monitor_state() -> Result<Vec<MonitorState>> {
- 
-         states.push(MonitorState {
-             name: name.to_string(),
-+            denial_lease: None,
-             x: i32::try_from(x).context("Hyprland monitor x position is out of range")?,
-             y: i32::try_from(y).context("Hyprland monitor y position is out of range")?,
-             width: u32::try_from(width).context("Hyprland monitor width is out of range")?,
-@@ -349,6 +351,7 @@ fn restore_hyprland_monitor_state(
+@@ -349,6 +350,7 @@ fn restore_hyprland_monitor_state(
  pub struct VirtualOutput {
      compositor: Compositor,
      name: String,
@@ -47,7 +39,7 @@ index 5095ca7..7a53733 100644
      /// On KDE the output's lifetime is the Wayland connection that created it,
      /// so this is what keeps the monitor alive.
      #[cfg(feature = "plasma")]
-@@ -358,16 +361,19 @@ pub struct VirtualOutput {
+@@ -358,16 +360,19 @@ pub struct VirtualOutput {
  impl VirtualOutput {
      // `paint_cursor` only matters to the KDE backend.
      #[cfg_attr(not(feature = "plasma"), allow(unused_variables))]
@@ -71,6 +63,14 @@ index 5095ca7..7a53733 100644
              }
              // labwc cannot create an output at runtime — wlroots only builds
              // headless outputs at backend init, from `WLR_HEADLESS_OUTPUTS`.
+@@ -462,6 +467,7 @@ impl VirtualOutput {
+         Self {
+             compositor,
+             name: name.to_string(),
++            denial_lease: None,
+             #[cfg(feature = "plasma")]
+             plasma: None,
+         }
 @@ -606,7 +612,15 @@ impl VirtualOutput {
      /// labwc, where the output is the session's rather than ours and keeps
      /// whatever geometry it was configured with.
