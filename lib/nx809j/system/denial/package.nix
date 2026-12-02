@@ -52,8 +52,11 @@
   wayland,
 }:
 let
+  # The Arch release, in one place: bump version and releaseRevision together
+  # with the three denial-arch-* inputs. releaseRevision is the commit those
+  # packages were built from (their kit.json identity). shell-toolchain.nix
+  # takes both from here and checks them against the kit.
   version = "0.6.12";
-  # The commit the Arch packages were built from (their kit.json identity).
   releaseRevision = "8dc0d842be6bdd3626ddc197598d8da59bab26c8";
   compositor =
     if denialSource == null then
@@ -66,13 +69,20 @@ let
     else
       callPackage ./shell.nix {
         inherit denialSource taskbarSource;
-        toolchain = callPackage ./shell-toolchain.nix { inherit pluginManagerArchive dartSdk; };
+        toolchain = callPackage ./shell-toolchain.nix {
+          inherit
+            pluginManagerArchive
+            dartSdk
+            version
+            releaseRevision
+            ;
+        };
       };
   settings =
     if denialAppsSource == null then
       null
     else
-      callPackage ./settings.nix { inherit denialAppsSource gpuiTouchSource; };
+      callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiTouchSource; };
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";
@@ -132,6 +142,20 @@ stdenvNoCC.mkDerivation {
       install -m755 ${shell}/lib/libapp.so "$out/lib/denial/flutter/lib/libapp.so"
       rm -r "$out/lib/denial/flutter/data/flutter_assets"
       cp -R ${shell}/data/flutter_assets "$out/lib/denial/flutter/data/flutter_assets"
+      ${lib.optionalString ((denialSource.rev or null) != releaseRevision) ''
+        # The shell's source identity. deniald loads a plugin composition
+        # only when its sealed identity equals this marker, and the plugin
+        # manager compiles compositions from the build kit's runtime, which
+        # holds the release's Dart, not this tree's. With the release marker
+        # a composition would load and drop this shell's changes; with this
+        # one deniald turns it away ("plugin bundle source does not match
+        # installed Denial"), the manager refuses an automatic rebuild
+        # (rebuild.rs require_matching_kit), and this shell stays.
+        jq --arg revision ${lib.escapeShellArg (denialSource.rev or "unknown")} \
+          '.source_revision = $revision' \
+          "$out/lib/denial/flutter/.denial-ui-source.json" >denial-ui-source.json
+        install -m644 denial-ui-source.json "$out/lib/denial/flutter/.denial-ui-source.json"
+      ''}
     ''}${lib.optionalString (settings != null) ''
       # A link, as upstream's Nix package does: autoPatchelf leaves it as built.
       ln -sf ${settings}/lib/denial-apps/settings "$out/lib/denial-apps/settings"

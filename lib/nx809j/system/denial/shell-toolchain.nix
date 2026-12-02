@@ -20,10 +20,13 @@
   pluginManagerArchive,
   # dartsdk-linux-arm64-release.zip.
   dartSdk,
+  # The Arch release the archive belongs to (package.nix holds both).
+  version,
+  releaseRevision,
 }:
 stdenv.mkDerivation {
   pname = "denial-shell-toolchain";
-  version = "0.6.12";
+  inherit version;
   dontUnpack = true;
   dontConfigure = true;
   dontStrip = true;
@@ -49,6 +52,7 @@ stdenv.mkDerivation {
     target=$(jq -er .engineTarget "$kit/kit.json")
     test "$target" = denial_linux_arm64_release
     test "$(jq -er .platform "$kit/kit.json")" = linux-arm64
+    test "$(jq -er .identity.source_revision "$kit/kit.json")" = ${releaseRevision}
     test "$(cat "$out/dart-sdk/version")" = "$(jq -er .dartVersion "$kit/kit.json")"
 
     autoPatchelf "$out/dart-sdk/bin" "$out/dart-sdk/bin/utils" \
@@ -81,7 +85,7 @@ stdenv.mkDerivation {
     runHook postInstallCheck
   '';
   meta = {
-    description = "Denial 0.6.12 plugin build kit with Dart 3.13.4 (aarch64)";
+    description = "Denial ${version} plugin build kit with the Dart SDK it names (aarch64)";
     platforms = [ "aarch64-linux" ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };

@@ -14,10 +14,21 @@
   libglvnd,
   vulkan-loader,
   wayland,
+  # The Denial tree whose settings/SOURCE_LOCK.json names the two commits.
+  denialSource,
   denialAppsSource,
   gpuiTouchSource,
 }:
 let
+  sourceLock = lib.importJSON "${denialSource}/settings/SOURCE_LOCK.json";
+  pinned =
+    name: input: locked:
+    lib.assertMsg ((input.rev or null) == locked.revision) ''
+      ${name} is ${input.rev or "an input without a revision"}, but the Denial
+      source's settings/SOURCE_LOCK.json names ${locked.revision} (${locked.repository}).
+      Point the ${name} flake input at that commit, or move the lock in the
+      Denial source.
+    '';
   # denial-apps finds gpui-touch beside itself.
   source = runCommand "denial-settings-source" { } ''
     mkdir $out
@@ -36,6 +47,8 @@ let
   ];
   runtimeLibraryPath = lib.makeLibraryPath dlopened;
 in
+assert pinned "denial-apps-source" denialAppsSource sourceLock.denial_apps;
+assert pinned "gpui-touch-source" gpuiTouchSource sourceLock.gpui_touch;
 rustPlatform.buildRustPackage {
   pname = "denial-settings";
   version = denialAppsSource.shortRev or "source";
@@ -53,6 +66,10 @@ rustPlatform.buildRustPackage {
   # The workspace's own Cargo configuration builds into the denial-apps
   # checkout's shared target, outside the part of the source made writable.
   CARGO_TARGET_DIR = "target";
+  # Crates are fetched by Nixpkgs (fetchurl, and builtins.fetchGit for the
+  # git ones) at the versions and hashes in denial-apps' Cargo.lock. The same
+  # exception to AGENTS.md's flake-input rule as shell.nix's Pub packages:
+  # they move with the denial-apps-source input.
   cargoLock = {
     lockFile = "${denialAppsSource}/apps/settings/Cargo.lock";
     # GPUI's git dependencies, each at the commit the lock names.
