@@ -80,7 +80,12 @@ in
                 let
                   appUnit = c.systemd.services."assistant-app-${name}-${app}";
                 in
-                want appUnit.enable "assistant-app-${name}-${app} is disabled with its runtime"
+                want (
+                  appUnit.enable == cfg.people.${name}.apps.${app}.enable
+                ) "assistant-app-${name}-${app} does not follow its app's enable"
+                ++ want (
+                  lib.elem "multi-user.target" appUnit.wantedBy == cfg.people.${name}.apps.${app}.enable
+                ) "assistant-app-${name}-${app} starts at boot while its app is off, or not while on"
                 ++ want (
                   appUnit.serviceConfig.User == "pi-${name}"
                 ) "assistant-app-${name}-${app} does not run as pi-${name}"
@@ -337,7 +342,7 @@ in
           id = lib.replaceStrings [ "-" ] [ "_" ] app;
           inherit (spec) title readOnlyTools;
           url = "http://127.0.0.1:${toString spec.port}/mcp";
-        }) (instances.${name}.apps or { })
+        }) (enabledAppsOf name)
         # Remote modules supply their own manifests, like Atlas. They have no
         # local units or startup port waits; core handles an unreachable module.
         ++ lib.mapAttrsToList (id: spec: {
@@ -361,6 +366,9 @@ in
           builtins.toJSON { servers = mcpServersOf name; }
         );
       appsOf = name: instances.${name}.apps or { };
+      # An app that is off keeps its options, state and secrets; it only has
+      # no running unit, no place in mcp-apps.json and no startup wait.
+      enabledAppsOf = name: lib.filterAttrs (_: spec: spec.enable) (appsOf name);
 
       # Runs as the instance's user before each start. It keeps the host's
       # proxy address and key current in the home, and seeds a new home.
@@ -409,7 +417,7 @@ in
                 curl -s -o /dev/null -m 1 http://127.0.0.1:${toString spec.port}/ && break
                 sleep 1
               done
-            '') (lib.attrValues (appsOf name))}
+            '') (lib.attrValues (enabledAppsOf name))}
             ${lib.optionalString (cfg.groceries != null) ''
               # The core wants an owner-only 0600 file. The credential is root's,
               # with an ACL for this user, so it is copied.
@@ -617,6 +625,11 @@ in
                     type = lib.types.attrsOf (
                       lib.types.submodule {
                         options = {
+                          enable = lib.mkOption {
+                            type = lib.types.bool;
+                            default = true;
+                            description = "Run this app. Off stops and removes only its unit and its mcp-apps.json entry; its options, port, state directory and secrets stay, so turning it on again restores it.";
+                          };
                           title = lib.mkOption {
                             type = lib.types.str;
                             description = "The app's name in the assistant, such as \"To-do board\".";
@@ -908,13 +921,13 @@ in
                 "network-online.target"
               ]
               ++ lib.optional (config.mountainous.features.ai-gateway.enable or false) "ai-gateway.service"
-              ++ lib.mapAttrsToList (app: _: "assistant-app-${name}-${app}.service") (appsOf name);
+              ++ lib.mapAttrsToList (app: _: "assistant-app-${name}-${app}.service") (enabledAppsOf name);
               after = [
                 "network-online.target"
                 "cliproxyapi.service"
               ]
               ++ lib.optional (config.mountainous.features.ai-gateway.enable or false) "ai-gateway.service"
-              ++ lib.mapAttrsToList (app: _: "assistant-app-${name}-${app}.service") (appsOf name);
+              ++ lib.mapAttrsToList (app: _: "assistant-app-${name}-${app}.service") (enabledAppsOf name);
               environment = environmentOf name instance;
               # The application brings its own tools; the host adds the signed-in
               # gh and the commands the shared skills run.
@@ -989,8 +1002,9 @@ in
             lib.mapAttrs' (
               app: spec:
               lib.nameValuePair "assistant-app-${name}-${app}" {
+                inherit (spec) enable;
                 description = "${spec.title} for ${name}'s assistant";
-                wantedBy = [ "multi-user.target" ];
+                wantedBy = lib.optional spec.enable "multi-user.target";
                 wants = [
                   "network-online.target"
                 ]

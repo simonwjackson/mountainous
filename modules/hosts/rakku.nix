@@ -46,6 +46,8 @@ in
       let
         piRestartUnits =
           units: lib.optionals config.mountainous.features.pi-assistant.instances.enable units;
+        # A secret rotation restarts Simon's Google app only while it runs.
+        googleRestartUnits = lib.optional config.mountainous.features.pi-assistant.people.simon.apps.google.enable "assistant-app-simon-google.service";
         # The eBay seller tools and their runtime dependencies, locked in
         # modules/pi-ebay-seller (runtime only: the upstream lock has entries
         # without integrity). Pi supplies the pi-* and typebox peers.
@@ -233,14 +235,13 @@ in
         sops.secrets.ai-gateway-key-assistant-rakku =
           lib.mkIf config.mountainous.features.ai-gateway.enable
             {
-              restartUnits = [
-                "assistant-app-simon-google.service"
-              ]
-              ++ piRestartUnits [
-                "pi-assistant-simon.service"
-                "pi-assistant-laure.service"
-                "pi-assistant-household.service"
-              ];
+              restartUnits =
+                googleRestartUnits
+                ++ piRestartUnits [
+                  "pi-assistant-simon.service"
+                  "pi-assistant-laure.service"
+                  "pi-assistant-household.service"
+                ];
             };
         # eBay seller credentials, from the old agenix ebay-api-env and
         # ebay-refresh-token. Root reads the env file for the simon unit.
@@ -370,6 +371,10 @@ in
               # The to-do board retired when Atlas replaced it (ADR 0017); its
               # data stays in apps/todo-board as a backup.
               apps.google = {
+                # Off, not removed (Simon, 2026-12-05: "Let's shut down the
+                # Gmail service"). The gog sign-in, its secrets and
+                # /var/lib/pi-assistant-simon/apps/google stay; set true to restore.
+                enable = false;
                 title = "Google";
                 port = 3171;
                 readOnlyTools = [
@@ -525,7 +530,7 @@ in
           owner = "root";
           group = "root";
           mode = "0400";
-          restartUnits = [ "assistant-app-simon-google.service" ];
+          restartUnits = googleRestartUnits;
         };
         sops.secrets.google-oauth-client-id = {
           sopsFile = ../../secrets/hosts/rakku.yaml;
@@ -550,7 +555,7 @@ in
               redirect_uris = [ "http://localhost" ];
             };
           };
-          restartUnits = [ "assistant-app-simon-google.service" ];
+          restartUnits = googleRestartUnits;
         };
         # The wizard owns the selected account, not an unmanaged unit override.
         # Optional before the first consent; persisted with gog's private state.
