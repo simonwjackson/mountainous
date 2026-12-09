@@ -1061,18 +1061,16 @@
         "flake-utils": "flake-utils_2",
         "inputplumber-nixpkgs": "inputplumber-nixpkgs",
         "nixpkgs": "nixpkgs_6",
-        "op6-mobile-nixos": "op6-mobile-nixos",
-        "op6-nixpkgs": "op6-nixpkgs",
         "proseql": "proseql",
         "rust-overlay": "rust-overlay",
         "tabs6-nixpkgs": "tabs6-nixpkgs"
       },
       "locked": {
-        "lastModified": 1796510096,
-        "narHash": "sha256-7zDUnEhnQryV2iJ39Rd/UwDyAC+e2gzwe2pehuxM69g=",
+        "lastModified": 1796800700,
+        "narHash": "sha256-bZN0K9+YKsiTWQAr/1oI0QvcA/iTfsQVom5ivXxuJvk=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "78e44390706e8728b8e4cf5a99eaf8365065d7a5",
+        "rev": "619455d8ce5e58ec6147d252b58e42f0f689ac2f",
         "type": "github"
       },
       "original": {
@@ -1887,39 +1885,6 @@
         "owner": "nzbfast",
         "ref": "v1.7.1",
         "repo": "nzbfast",
-        "type": "github"
-      }
-    },
-    "op6-mobile-nixos": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1795193709,
-        "narHash": "sha256-HRXYVTQCtaEH40k1qB6QgNxFpII9CtWQEzqdhrxfXUQ=",
-        "owner": "mwlaboratories",
-        "repo": "mobile-nixos",
-        "rev": "a64dd6570519ddb3921654cf6b9ba41ac8ba6e88",
-        "type": "github"
-      },
-      "original": {
-        "owner": "mwlaboratories",
-        "repo": "mobile-nixos",
-        "rev": "a64dd6570519ddb3921654cf6b9ba41ac8ba6e88",
-        "type": "github"
-      }
-    },
-    "op6-nixpkgs": {
-      "locked": {
-        "lastModified": 1794890597,
-        "narHash": "sha256-lME2lHoDHAaSHP3/okgiVoJ0icVEvsQH8LeU3We7tcc=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55",
         "type": "github"
       }
     },
