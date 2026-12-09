@@ -24,7 +24,9 @@
       # A server does not move. Automatic timezones gave three servers in one
       # house three zones (Denver, New York and none, seen 2026-10-13). Logs in
       # UTC line up across machines.
-      services.automatic-timezoned.enable = false;
+      # Korri's product server module (korri 76cef0e3f) turns it on for every
+      # device; a mountainous server keeps it off.
+      services.automatic-timezoned.enable = lib.mkForce false;
       time.timeZone = lib.mkDefault "UTC";
 
       # Headless servers do not need Bluetooth.
