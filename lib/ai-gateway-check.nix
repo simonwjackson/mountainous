@@ -197,6 +197,7 @@ let
             [
               "ai-gateway-key-storia-zao"
               "ai-gateway-key-korri-zao"
+              "ai-gateway-key-korri-thor"
               "ai-gateway-key-pi-zao"
             ]
             ++ map (host: "ai-gateway-key-pi-${host}") piHosts

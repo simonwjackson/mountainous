@@ -37,7 +37,7 @@ assert all(
 a = settings["gateway_keys"][0]
 if production:
     pi_hosts = json.loads(sys.argv[4])
-    assert len(settings["gateway_keys"]) == 7 + len(pi_hosts)
+    assert len(settings["gateway_keys"]) == 8 + len(pi_hosts)
     assert a["name"] == "assistant@rakku"
     assert a["models"] == [
         "claude-opus-5-5",
@@ -117,6 +117,13 @@ if production:
         "key_file": f"{credential_dir}/korri-zao",
         "dialects": ["images"],
         "models": ["gemini-3.1-flash-image", "gemini-3-pro-image", "gpt-image-2"],
+        "requests_per_minute": 30,
+    }
+    assert keys["korri@thor"] == {
+        "name": "korri@thor",
+        "key_file": f"{credential_dir}/korri-thor",
+        "dialects": ["chat_completions", "models"],
+        "models": ["*"],
         "requests_per_minute": 30,
     }
     assert settings["prices"]["gemini-3.1-flash-image"] == {

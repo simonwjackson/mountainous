@@ -247,6 +247,18 @@ in
                   ];
                   requests_per_minute = 30;
                 }
+                {
+                  # The AYN Thor's Korri device: chat through the subscription route.
+                  name = "korri@thor";
+                  secret = "ai-gateway-key-korri-thor";
+                  credential = "korri-thor";
+                  dialects = [
+                    "chat_completions"
+                    "models"
+                  ];
+                  models = [ "*" ];
+                  requests_per_minute = 30;
+                }
               ]
               ++ map (host: {
                 name = "pi@${host}";
