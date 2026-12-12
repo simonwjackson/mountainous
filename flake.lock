@@ -1134,11 +1134,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797026812,
-        "narHash": "sha256-paU0bcMWAxP/TWrvuR8XehRLyXENhbullBrhYwo3LGo=",
+        "lastModified": 1797033482,
+        "narHash": "sha256-4bJt6Tq992x8U21iy5ZEq7G0hTVkVTISk+/E5TjNsWY=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "d2ab77e59761ca1f9f9c042e7db6bafa41bcf768",
+        "rev": "29fab31ce3f0826d2321e0150387cbe350ef1f96",
         "type": "github"
       },
       "original": {
@@ -1158,17 +1158,17 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs"
       },
       "locked": {
-        "lastModified": 1796943005,
-        "narHash": "sha256-HM5TzXWu1gx5aF+TerHSMNMbMuIOF7dgJE+eGgAJ67k=",
+        "lastModified": 1796946703,
+        "narHash": "sha256-Q+s7YMAxw8Oi6jrH7vZ+MinwU28zmVVrb12fyVZSWxg=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "5772e6f040734ac85550c12c2ec9fc32a1dfd0a4",
+        "rev": "d8aa39bd8d174dd44635f34b60c0bf25a1c9c95f",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "5772e6f040734ac85550c12c2ec9fc32a1dfd0a4",
+        "rev": "d8aa39bd8d174dd44635f34b60c0bf25a1c9c95f",
         "type": "github"
       }
     },
@@ -2294,17 +2294,17 @@
         "steam-engine-map": "steam-engine-map"
       },
       "locked": {
-        "lastModified": 1796946467,
-        "narHash": "sha256-pGzFLZAmLzEhkJHTLHg6U59b8E8lh5e3VzyzmNQ6uxE=",
+        "lastModified": 1797028988,
+        "narHash": "sha256-8YUaQd0tGMf8m3ETPlkb0/7kAPSeu2BgWskDQma/+c8=",
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "2cf28ed7103cf31f15e61728e5a90cfd462f204b",
+        "rev": "3ab3e3beec0944b16103a9bc6b9eeccca3183d64",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "2cf28ed7103cf31f15e61728e5a90cfd462f204b",
+        "rev": "3ab3e3beec0944b16103a9bc6b9eeccca3183d64",
         "type": "github"
       }
     },
