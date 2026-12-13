@@ -357,17 +357,17 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1796225721,
-        "narHash": "sha256-gTOsLE7exDHaJCLIvUX6Dan5aVwn63cMihs4l+a9z4I=",
+        "lastModified": 1797100844,
+        "narHash": "sha256-eRqD1BRmbwrvfYLI3btZBp2b/7swJkF+zHjoNl/q0ZQ=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "6789db3d7d3ad47731d2528f9e5e90b01482b373",
+        "rev": "67e33a4782aef0cfed2f205400369ac48c84d6c0",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "6789db3d7d3ad47731d2528f9e5e90b01482b373",
+        "rev": "67e33a4782aef0cfed2f205400369ac48c84d6c0",
         "type": "github"
       }
     },
@@ -439,17 +439,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1796238412,
-        "narHash": "sha256-oqIzkJbUIG1cM3RStfdJKDW465MEJfa4ItPgwFiOn64=",
+        "lastModified": 1797200815,
+        "narHash": "sha256-m8eyxG/0xaiZNK6xvJwK/m2BCS6FBt7h15EGV1VDUAs=",
         "owner": "recompithecus",
         "repo": "abnuo",
-        "rev": "86f453680922f5a4d0ab06d0543e0d6f01f3efe9",
+        "rev": "5718c5f92a4c19ff255d3bef27573c8f09afd749",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "abnuo",
-        "rev": "86f453680922f5a4d0ab06d0543e0d6f01f3efe9",
+        "rev": "5718c5f92a4c19ff255d3bef27573c8f09afd749",
         "type": "github"
       }
     },
@@ -816,20 +816,20 @@
         "type": "github"
       }
     },
-    "gpui-touch-source": {
+    "gpui-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1795815489,
-        "narHash": "sha256-e38SPsX9bEbIvCK7pAxbwTPE9qh2ypkQ2YPtCFPfGzo=",
+        "lastModified": 1796852075,
+        "narHash": "sha256-/WQPIOPBWQe4m6W+wBDNbOz5Gl9lwz4mstu4WistkC0=",
         "owner": "denialwm",
-        "repo": "gpui-touch",
-        "rev": "c43cd83e664437d70fff17aaf631e6a714e9cd3c",
+        "repo": "gpui",
+        "rev": "47e020d4be8b5e015a4564ac9ad4afd7c0ad6929",
         "type": "github"
       },
       "original": {
         "owner": "denialwm",
-        "repo": "gpui-touch",
-        "rev": "c43cd83e664437d70fff17aaf631e6a714e9cd3c",
+        "repo": "gpui",
+        "rev": "47e020d4be8b5e015a4564ac9ad4afd7c0ad6929",
         "type": "github"
       }
     },
@@ -2372,7 +2372,7 @@
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
         "gogcli-x86_64-linux-src": "gogcli-x86_64-linux-src",
         "gomod2nix-rakku": "gomod2nix-rakku",
-        "gpui-touch-source": "gpui-touch-source",
+        "gpui-source": "gpui-source",
         "groceries": "groceries",
         "hensou": "hensou",
         "herdr-bin-aarch64": "herdr-bin-aarch64",

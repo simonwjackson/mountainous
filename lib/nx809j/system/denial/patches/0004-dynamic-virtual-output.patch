@@ -1,5 +1,5 @@
 diff --git a/compositor/src/bin/deniald/flutter_event_loop.rs b/compositor/src/bin/deniald/flutter_event_loop.rs
-index 09d12a2..c6bebe2 100644
+index 671e12a2..61d912cc 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop.rs
 @@ -22,6 +22,8 @@ mod reconfiguration;
@@ -11,17 +11,17 @@ index 09d12a2..c6bebe2 100644
  
  const BACKGROUND_SERVICE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
  const BACKGROUND_MAINTENANCE_INTERVAL: Duration = Duration::from_millis(100);
-@@ -152,7 +154,8 @@ fn create_frame_schedulers(
-             )
-         })
-         .collect();
+@@ -193,7 +195,8 @@ fn create_frame_schedulers(
+         flutter,
+         events,
+     )?;
 -    let mut frame_scheduler = frame_scheduler::FrameScheduler::new(scanouts, virtual_refresh, Instant::now());
 +    let mut frame_scheduler =
 +        frame_scheduler::FrameScheduler::new(scanouts, virtual_refresh, Instant::now());
      frame_scheduler.set_clock_by_motion(flutter.reports_scene_changes());
      Ok((scheduler, frame_scheduler))
  }
-@@ -270,6 +273,7 @@ struct Session<'a, 'event_loop> {
+@@ -321,6 +324,7 @@ struct Session<'a, 'event_loop> {
      output_config: Option<PathBuf>,
      output_control: output_control::OutputControlPublisher,
      output_configuration: RuntimeOutputConfiguration,
@@ -29,7 +29,7 @@ index 09d12a2..c6bebe2 100644
      policy_journal: output_policy::OutputPolicyJournal,
      ready_output_apply: Option<(PendingOutputApply, Vec<ConnectedConnector>)>,
      pending_output_success: Option<PendingOutputApply>,
-@@ -301,7 +305,8 @@ impl Session<'_, '_> {
+@@ -360,7 +364,8 @@ impl Session<'_, '_> {
              &self.volition_events,
              self.output_configuration
                  .virtual_output
@@ -39,7 +39,7 @@ index 09d12a2..c6bebe2 100644
              self.scanouts,
              self.swapchain,
              self.flutter,
-@@ -605,6 +610,10 @@ impl Session<'_, '_> {
+@@ -716,6 +721,10 @@ impl Session<'_, '_> {
                  continue;
              }
  
@@ -50,7 +50,7 @@ index 09d12a2..c6bebe2 100644
              if self.service_flutter_reload()? {
                  continue;
              }
-@@ -1040,7 +1049,8 @@ pub(super) fn run_flutter_event_loop(
+@@ -1190,7 +1199,8 @@ pub(super) fn run_flutter_event_loop(
          &volition_events,
          output_configuration
              .virtual_output
@@ -60,7 +60,7 @@ index 09d12a2..c6bebe2 100644
          scanouts,
          swapchain,
          flutter,
-@@ -1092,6 +1102,7 @@ pub(super) fn run_flutter_event_loop(
+@@ -1248,6 +1258,7 @@ pub(super) fn run_flutter_event_loop(
          output_control,
          output_configuration,
          policy_journal,
@@ -70,10 +70,10 @@ index 09d12a2..c6bebe2 100644
          pending_output_confirmation_success: VecDeque::new(),
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs b/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
 new file mode 100644
-index 0000000..8f4c1bf
+index 00000000..8180f8f3
 --- /dev/null
 +++ b/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,104 @@
 +//! A control connection leases the software output. The compositor owns all
 +//! topology work, including the same window reconciliation as DRM hotplug.
 +
@@ -143,16 +143,19 @@ index 0000000..8f4c1bf
 +            topology: self.topology,
 +            outputs,
 +            configuration: &configuration,
-+            frame_number: self.raster_frames,
 +            event_loop: self.event_loop,
 +            events: &mut self.events,
-+            flutter: Some(&mut *self.flutter),
-+            flutter_launcher: Some(&mut *self.flutter_launcher),
++            flutter: &mut *self.flutter,
++            flutter_launcher: &mut *self.flutter_launcher,
 +        }) {
 +            if !self.flutter.is_running() {
 +                return Err(error);
 +            }
 +            warn!(%error, "virtual output topology change rolled back");
++            // As a rejected hotplug does: rebuild the schedulers for the
++            // retained topology.
++            self.events.output_control_dirty = true;
++            self.replace_frame_schedulers()?;
 +            if let Some(request) = request {
 +                let _ = request.reply.send(Err(error.to_string()));
 +            } else {
@@ -163,7 +166,7 @@ index 0000000..8f4c1bf
 +        }
 +        self.output_configuration = configuration;
 +        self.virtual_output_lease = request.as_ref().map(|request| request.lease.clone());
-+        self.replace_frame_schedulers("virtual output change left no output pools")?;
++        self.replace_frame_schedulers()?;
 +        self.events.output_control_dirty = true;
 +        self.events.scanout_rebased = false;
 +        if let Some(request) = request {
@@ -176,19 +179,19 @@ index 0000000..8f4c1bf
 +    }
 +}
 diff --git a/compositor/src/bin/deniald/output_control.rs b/compositor/src/bin/deniald/output_control.rs
-index 1926cb2..f301cd8 100644
+index e1d88062..fc54e5f9 100644
 --- a/compositor/src/bin/deniald/output_control.rs
 +++ b/compositor/src/bin/deniald/output_control.rs
-@@ -17,7 +17,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
+@@ -18,7 +18,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
  use std::os::unix::net::{UnixListener, UnixStream};
  use std::path::{Path, PathBuf};
  use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
--use std::sync::{Arc, Mutex, RwLock, mpsc};
-+use std::sync::{Arc, Mutex, RwLock, Weak, mpsc};
+-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, RwLock, mpsc};
++use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, RwLock, Weak, mpsc};
  use std::thread::{self, JoinHandle};
  use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
  
-@@ -26,7 +26,7 @@ use serde_json::{Value, json};
+@@ -27,7 +27,7 @@ use serde_json::{Value, json};
  use smithay::reexports::calloop::channel::{Channel, SyncSender, sync_channel};
  use tracing::{info, warn};
  
@@ -197,7 +200,7 @@ index 1926cb2..f301cd8 100644
  use super::ui_development::{
      CommandKind as UiDevelopmentCommandKind, UiDevelopmentCommand, UiDevelopmentState,
  };
-@@ -717,8 +717,48 @@ impl PendingSystemControlWait {
+@@ -770,8 +770,48 @@ impl PendingSystemControlWait {
      }
  }
  
@@ -246,7 +249,7 @@ index 1926cb2..f301cd8 100644
      OutputApply(PendingOutputApply),
      OutputConfirmation(PendingOutputConfirmation),
      Shell(PendingShellControl),
-@@ -1563,6 +1603,10 @@ fn handle_connection(
+@@ -1885,6 +1925,10 @@ fn handle_connection(
          return stream_settings_documents(&mut stream, request.id, publisher, stopping);
      }
  
@@ -257,7 +260,7 @@ index 1926cb2..f301cd8 100644
      let response = match request.method.as_str() {
          "outputs.get" => success_response(request.id, publisher.snapshot()),
          "wallpaper.status" => success_response(request.id, publisher.wallpaper_status()),
-@@ -2550,6 +2594,131 @@ fn queue_ui_development(
+@@ -2966,6 +3010,131 @@ fn queue_ui_development(
      }
  }
  
@@ -390,7 +393,7 @@ index 1926cb2..f301cd8 100644
      let mut reader = BufReader::new(stream);
      let mut bytes = Vec::new();
 diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
-index fd931f2..ce82a10 100644
+index badb5147..2c30d951 100644
 --- a/compositor/src/bin/deniald/output_topology.rs
 +++ b/compositor/src/bin/deniald/output_topology.rs
 @@ -41,6 +41,12 @@ pub(super) struct OutputModePreference {
@@ -415,7 +418,7 @@ index fd931f2..ce82a10 100644
      pub(super) positions: BTreeMap<String, LogicalPoint>,
      pub(super) modes: BTreeMap<String, OutputModePreference>,
      pub(super) scales_120: BTreeMap<String, u32>,
-@@ -1007,21 +1013,21 @@ fn output_specs(
+@@ -1012,21 +1018,21 @@ fn output_specs(
          ));
      }
  
@@ -443,18 +446,18 @@ index fd931f2..ce82a10 100644
              position.is_some(),
          ));
 diff --git a/compositor/src/bin/deniald/runtime_state.rs b/compositor/src/bin/deniald/runtime_state.rs
-index 3540449..8d167d7 100644
+index b8599b21..8eb0a607 100644
 --- a/compositor/src/bin/deniald/runtime_state.rs
 +++ b/compositor/src/bin/deniald/runtime_state.rs
-@@ -7,6 +7,7 @@ use std::collections::HashMap;
- #[cfg(feature = "flutter")]
+@@ -6,6 +6,7 @@ use std::collections::HashMap;
+ /// Requests from the control socket, each waiting for its stage of the loop.
  #[derive(Default)]
  pub(super) struct ControlRequests {
 +    pub(super) virtual_outputs: VecDeque<output_control::PendingVirtualOutput>,
      pub(super) output_applies: VecDeque<PendingOutputApply>,
      pub(super) output_confirmations: VecDeque<PendingOutputConfirmation>,
      pub(super) settings: VecDeque<PendingSettingsControl>,
-@@ -212,6 +213,16 @@ impl RuntimeState {
+@@ -188,6 +189,16 @@ impl RuntimeState {
      pub(super) fn receive_control(&mut self, event: ControlEvent) {
          let control = &mut self.control;
          match event {
@@ -472,10 +475,10 @@ index 3540449..8d167d7 100644
              ControlEvent::OutputConfirmation(request) => {
                  control.output_confirmations.push_back(request);
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index 1135827..05f2ed8 100644
+index 51a4d7b5..1e9fbf6a 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
-@@ -163,7 +163,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+@@ -161,7 +161,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
              if options.flutter_bundle.is_none() {
                  return Err("DENIAL_VIRTUAL_OUTPUT requires the Flutter shell".into());
              }

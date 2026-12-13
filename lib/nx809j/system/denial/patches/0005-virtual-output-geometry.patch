@@ -1,5 +1,5 @@
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
-index 840f768..3dda3d1 100644
+index 14b83d05..242a7057 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
 @@ -113,6 +113,10 @@ fn prepare_output_persistence(
@@ -13,7 +13,7 @@ index 840f768..3dda3d1 100644
              // Settings shows the effective state, which can include a transient
              // fallback or clamshell. Save the reconciled preference instead.
              enabled: !staged_configuration.disabled_outputs.contains(&output.name),
-@@ -588,7 +592,12 @@ impl Session<'_, '_> {
+@@ -587,7 +591,12 @@ impl Session<'_, '_> {
              .scanouts
              .iter()
              .all(|scanout| self.flutter.output_target_available(scanout.output.id));
@@ -28,10 +28,10 @@ index 840f768..3dda3d1 100644
              // Flutter frame which was already in flight can become ready or
              // submitted during that boundary. Keep the prepared request as a
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs b/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
-index 8f4c1bf..4533a25 100644
+index 8180f8f3..7e0e9c8d 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop/virtual_output.rs
-@@ -85,6 +85,11 @@ impl Session<'_, '_> {
+@@ -88,6 +88,11 @@ impl Session<'_, '_> {
              }
              return Ok(true);
          }
@@ -42,12 +42,12 @@ index 8f4c1bf..4533a25 100644
 +        }
          self.output_configuration = configuration;
          self.virtual_output_lease = request.as_ref().map(|request| request.lease.clone());
-         self.replace_frame_schedulers("virtual output change left no output pools")?;
+         self.replace_frame_schedulers()?;
 diff --git a/compositor/src/bin/deniald/options.rs b/compositor/src/bin/deniald/options.rs
-index 54c3766..7cab96b 100644
+index d56e97dc..2be66222 100644
 --- a/compositor/src/bin/deniald/options.rs
 +++ b/compositor/src/bin/deniald/options.rs
-@@ -253,7 +253,9 @@ impl Options {
+@@ -247,7 +247,9 @@ impl Options {
          Self::parse_from(std::env::args().skip(1))
      }
  
@@ -58,7 +58,7 @@ index 54c3766..7cab96b 100644
          let mut device = PathBuf::from(DEFAULT_DEVICE);
          let mut render_device = None;
          let mut commit_seconds = 0;
-@@ -800,16 +802,14 @@ fn parse_output_scale_entry(value: &str) -> Result<(String, u32), Box<dyn Error>
+@@ -713,16 +715,14 @@ fn parse_output_scale_entry(value: &str) -> Result<(String, u32), Box<dyn Error>
      if fields.next().is_some() {
          return Err("output scale must use scale=NAME,SCALE".into());
      }
@@ -82,7 +82,7 @@ index 54c3766..7cab96b 100644
  }
  
  fn parse_output_transform_entry(value: &str) -> Result<(String, OutputTransform), Box<dyn Error>> {
-@@ -1074,6 +1074,7 @@ fn parse_output_config(contents: &str) -> Result<OutputConfig, String> {
+@@ -987,6 +987,7 @@ fn parse_output_config(contents: &str) -> Result<OutputConfig, String> {
  
  #[derive(Clone, Debug, Eq, PartialEq)]
  pub(super) struct PersistedOutput {
@@ -90,7 +90,7 @@ index 54c3766..7cab96b 100644
      pub(super) name: String,
      pub(super) enabled: bool,
      pub(super) x: i32,
-@@ -1360,10 +1361,12 @@ fn render_persisted_output_config(
+@@ -1273,10 +1274,12 @@ fn render_persisted_output_config(
      }
      for output in sorted.into_values() {
          lines.push(format!("{}={},{}", output.name, output.x, output.y));
@@ -107,7 +107,7 @@ index 54c3766..7cab96b 100644
          lines.push(format!(
              "scale={},{}",
              output.name,
-@@ -1581,6 +1584,7 @@ mod tests {
+@@ -1503,6 +1506,7 @@ mod tests {
      fn persisted_output_config_writes_only_explicit_scrolling_axes() {
          let outputs = [
              PersistedOutput {
@@ -115,7 +115,7 @@ index 54c3766..7cab96b 100644
                  name: "DP-1".to_owned(),
                  enabled: true,
                  x: 0,
-@@ -1594,6 +1598,7 @@ mod tests {
+@@ -1516,6 +1520,7 @@ mod tests {
                  adaptive_sync: false,
              },
              PersistedOutput {
@@ -124,10 +124,10 @@ index 54c3766..7cab96b 100644
                  enabled: true,
                  x: 1920,
 diff --git a/compositor/src/bin/deniald/output_control.rs b/compositor/src/bin/deniald/output_control.rs
-index f301cd8..0b059e7 100644
+index fc54e5f9..c90094f1 100644
 --- a/compositor/src/bin/deniald/output_control.rs
 +++ b/compositor/src/bin/deniald/output_control.rs
-@@ -123,6 +123,8 @@ pub(super) enum OutputTransformName {
+@@ -124,6 +124,8 @@ pub(super) enum OutputTransformName {
  
  #[derive(Clone, Debug, PartialEq, Serialize)]
  pub(super) struct OutputControlOutput {
@@ -136,7 +136,7 @@ index f301cd8..0b059e7 100644
      pub(super) monitor_id: i64,
      pub(super) name: String,
      pub(super) description: String,
-@@ -730,6 +732,7 @@ pub(super) struct PendingVirtualOutput {
+@@ -783,6 +785,7 @@ pub(super) struct PendingVirtualOutput {
  struct VirtualOutputParams {
      name: String,
      mode: String,
@@ -144,7 +144,7 @@ index f301cd8..0b059e7 100644
  }
  
  impl TryFrom<VirtualOutputParams> for VirtualOutputSpec {
-@@ -751,6 +754,7 @@ impl TryFrom<VirtualOutputParams> for VirtualOutputSpec {
+@@ -804,6 +807,7 @@ impl TryFrom<VirtualOutputParams> for VirtualOutputSpec {
          Ok(Self {
              name: params.name,
              mode: params.mode.parse()?,
@@ -152,7 +152,7 @@ index f301cd8..0b059e7 100644
          })
      }
  }
-@@ -2711,7 +2715,8 @@ mod virtual_output_tests {
+@@ -3127,7 +3131,8 @@ mod virtual_output_tests {
              assert!(
                  VirtualOutputSpec::try_from(VirtualOutputParams {
                      name: name.into(),
@@ -163,7 +163,7 @@ index f301cd8..0b059e7 100644
                  .is_err()
              );
 diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
-index ce82a10..825c4e2 100644
+index 2c30d951..f0da1ec5 100644
 --- a/compositor/src/bin/deniald/output_topology.rs
 +++ b/compositor/src/bin/deniald/output_topology.rs
 @@ -45,6 +45,7 @@ pub(super) use denial_core::topology::VIRTUAL_OUTPUT_ID;
@@ -174,7 +174,7 @@ index ce82a10..825c4e2 100644
  }
  
  #[derive(Clone, Copy, Debug)]
-@@ -450,6 +451,7 @@ pub(super) fn output_control_state(
+@@ -461,6 +462,7 @@ pub(super) fn output_control_state(
          });
  
          outputs.push(output_control::OutputControlOutput {
@@ -182,7 +182,7 @@ index ce82a10..825c4e2 100644
              monitor_id: i64::try_from(id.0)?,
              name: name.clone(),
              description: name.clone(),
-@@ -475,6 +477,13 @@ pub(super) fn output_control_state(
+@@ -486,6 +488,13 @@ pub(super) fn output_control_state(
          persistent: persistence_available,
          ..Default::default()
      };
@@ -196,11 +196,10 @@ index ce82a10..825c4e2 100644
      Ok(output_control::OutputControlState {
          capabilities,
          primary_output: configuration.primary_output.clone(),
-@@ -483,6 +492,55 @@ pub(super) fn output_control_state(
+@@ -494,6 +503,54 @@ pub(super) fn output_control_state(
      })
  }
  
-+#[cfg(feature = "flutter")]
 +fn virtual_output_control(
 +    spec: &OutputSpec,
 +    configuration: &RuntimeOutputConfiguration,
@@ -249,10 +248,10 @@ index ce82a10..825c4e2 100644
 +    }
 +}
 +
- #[cfg(feature = "flutter")]
  fn output_control_modes(connector: &connector::Info) -> Vec<output_control::OutputControlMode> {
      let mut modes = BTreeMap::new();
-@@ -673,8 +731,6 @@ pub(super) fn configuration_from_output_request(
+     for mode in connector.modes() {
+@@ -677,8 +734,6 @@ pub(super) fn configuration_from_output_request(
      (RuntimeOutputConfiguration, BTreeMap<OutputId, bool>),
      output_control::OutputControlFailure,
  > {
@@ -261,7 +260,7 @@ index ce82a10..825c4e2 100644
      const MIN_CONFIRMATION_TIMEOUT_MILLISECONDS: u64 = 1_000;
      const MAX_CONFIRMATION_TIMEOUT_MILLISECONDS: u64 = 60_000;
  
-@@ -710,12 +766,13 @@ pub(super) fn configuration_from_output_request(
+@@ -714,12 +769,13 @@ pub(super) fn configuration_from_output_request(
              format!("invalid primary output name {primary_output:?}"),
          ));
      }
@@ -277,7 +276,7 @@ index ce82a10..825c4e2 100644
                  request.outputs.len()
              ),
          ));
-@@ -742,6 +799,12 @@ pub(super) fn configuration_from_output_request(
+@@ -746,6 +802,12 @@ pub(super) fn configuration_from_output_request(
                  connector.info.interface_id()
              )
          })
@@ -290,7 +289,7 @@ index ce82a10..825c4e2 100644
          .collect::<BTreeSet<_>>();
      let requested_names = requested_by_name
          .keys()
-@@ -759,7 +822,7 @@ pub(super) fn configuration_from_output_request(
+@@ -763,7 +825,7 @@ pub(super) fn configuration_from_output_request(
          return Err(output_control::OutputControlFailure::new(
              "invalid_configuration",
              format!(
@@ -299,7 +298,7 @@ index ce82a10..825c4e2 100644
              ),
          ));
      }
-@@ -767,12 +830,18 @@ pub(super) fn configuration_from_output_request(
+@@ -771,12 +833,18 @@ pub(super) fn configuration_from_output_request(
      let enabled_count = request
          .outputs
          .iter()
@@ -320,7 +319,7 @@ index ce82a10..825c4e2 100644
          ));
      }
      if enabled_count > max_outputs {
-@@ -787,6 +856,13 @@ pub(super) fn configuration_from_output_request(
+@@ -791,6 +859,13 @@ pub(super) fn configuration_from_output_request(
      let mut staged = current.clone();
      staged.primary_output = request.primary_output.clone();
      let mut power = BTreeMap::new();
@@ -334,7 +333,7 @@ index ce82a10..825c4e2 100644
      for connector in connectors {
          let name = format!(
              "{}-{}",
-@@ -800,12 +876,7 @@ pub(super) fn configuration_from_output_request(
+@@ -804,12 +879,7 @@ pub(super) fn configuration_from_output_request(
                  format!("disabled output {name} cannot be powered on"),
              ));
          }
@@ -348,7 +347,7 @@ index ce82a10..825c4e2 100644
          let mode = OutputModePreference {
              width: Some(output.mode.width),
              height: Some(output.mode.height),
-@@ -821,24 +892,8 @@ pub(super) fn configuration_from_output_request(
+@@ -825,24 +895,8 @@ pub(super) fn configuration_from_output_request(
              ));
          }
  
@@ -374,11 +373,10 @@ index ce82a10..825c4e2 100644
          if output.enabled {
              power.insert(
                  OutputId(u64::from(u32::from(connector.info.handle()))),
-@@ -869,6 +924,61 @@ pub(super) fn configuration_from_output_request(
+@@ -874,6 +928,59 @@ pub(super) fn configuration_from_output_request(
      Ok((staged, power))
  }
  
-+#[cfg(feature = "flutter")]
 +fn stage_virtual_output_geometry(
 +    staged: &mut RuntimeOutputConfiguration,
 +    output: &VirtualOutputSpec,
@@ -402,7 +400,6 @@ index ce82a10..825c4e2 100644
 +    stage_output_geometry(staged, requested)
 +}
 +
-+#[cfg(feature = "flutter")]
 +fn stage_output_geometry(
 +    staged: &mut RuntimeOutputConfiguration,
 +    output: &output_control::RequestedOutput,
@@ -436,7 +433,7 @@ index ce82a10..825c4e2 100644
  pub(super) fn stage_output_vrr(
      surface: &DrmSurface,
      output: &ConnectedOutput,
-@@ -1013,7 +1123,12 @@ fn output_specs(
+@@ -1018,7 +1125,12 @@ fn output_specs(
          ));
      }
  
@@ -450,7 +447,7 @@ index ce82a10..825c4e2 100644
          let position = configuration.positions.get(name).copied();
          pending.push((
              OutputSpec {
-@@ -1025,7 +1140,7 @@ fn output_specs(
+@@ -1030,7 +1142,7 @@ fn output_specs(
                      .scales_120
                      .get(name)
                      .copied()
@@ -459,11 +456,10 @@ index ce82a10..825c4e2 100644
                  refresh_millihz: mode.refresh_millihz,
                  transform: configuration.effective_transform(name),
              },
-@@ -1115,6 +1230,53 @@ impl HorizontalOutputPlacement {
+@@ -1120,6 +1232,52 @@ impl HorizontalOutputPlacement {
  mod tests {
      use super::*;
  
-+    #[cfg(feature = "flutter")]
 +    #[test]
 +    fn virtual_output_reports_lease_scale_and_reuses_saved_geometry() {
 +        let mut configuration =
@@ -514,10 +510,10 @@ index ce82a10..825c4e2 100644
      fn virtual_mode_requires_a_bounded_fixed_size_and_refresh() {
          let mode = "2960x1848@30".parse::<VirtualOutputMode>().unwrap();
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index 05f2ed8..b25d88d 100644
+index 1e9fbf6a..22b20f76 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
-@@ -166,6 +166,7 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+@@ -164,6 +164,7 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
              output_configuration.virtual_output = Some(output_topology::VirtualOutputSpec {
                  name: output_topology::VIRTUAL_OUTPUT_NAME.to_owned(),
                  mode: mode.parse()?,

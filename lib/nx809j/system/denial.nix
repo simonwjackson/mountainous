@@ -29,7 +29,7 @@ let
     taskbarSource = inputs.denial-plugins-source;
     dartSdk = inputs.denial-dart-sdk;
     denialAppsSource = if virtualOutput == null then null else inputs.denial-apps-source;
-    gpuiTouchSource = inputs.gpui-touch-source;
+    gpuiSource = inputs.gpui-source;
     archives = [
       inputs.denial-arch-denial
       inputs.denial-arch-engine

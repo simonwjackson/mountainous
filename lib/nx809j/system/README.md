@@ -169,7 +169,7 @@ The kernel and tqftpserv 1.3 read `/run/current-system/firmware`, the
 
 ## Orientation
 
-Denial 0.6.12 consumes `org.steinerd.Sensors1` on the system bus for the
+Denial (0.6.12 on, now 0.7.1) consumes `org.steinerd.Sensors1` on the system bus for the
 internal DSI panel. `scripts/build-denial.sh` tracks `Reixo0/phonewave`'s
 unpinned `main`; the flake locks the observed fork revision `2d77403`.
 The daemon and `steinerctl` build natively on aarch64 with the upstream
@@ -215,7 +215,7 @@ From the port's `device/rootfs`:
 | --- | --- |
 | `fedora/denial-nx809j/nx809j-denial.service`, `outputs.conf` | Existing tty1/login session with mobile profile and `--start-locked`. The port's output defaults are only first-use defaults; pass existing writable output state directly to the launcher to keep rotation and refresh intact. |
 | `70-nx809j-gpu-floor.rules`, `nx809j-denial.service.d/50-gpu-floor.conf` | GPU minimum frequency permissions for `video`, Denial's 578 MHz interaction floor |
-| `80-nx809j-ambient-display.rules`, `etc/denial/ambient-display.json` | Ambient switch permissions for `video`, also set by tmpfiles for the already-loaded panel; Denial's ambient policy, cut to the fields Denial 0.6.12 accepts (`output`, `switch`, `brightness`): it rejects the port's `always_on` and `pulse_ms` (pulse mode, which no released Denial has); `settle_ms` is no longer used (`denial-access.nix`) |
+| `80-nx809j-ambient-display.rules`, `etc/denial/ambient-display.json` | Ambient switch permissions for `video`, also set by tmpfiles for the already-loaded panel; Denial's ambient policy, cut to the fields Denial 0.6.12 accepts (`output`, `switch`, `brightness`; 0.7.1 adds an optional `refresh`, not set): it rejects the port's `always_on` and `pulse_ms` (pulse mode, which no released Denial has); `settle_ms` is no longer used (`denial-access.nix`) |
 | Wi-Fi `power_save_allowed` (kernel patch 0185) | PCI udev rule sets it to 0 at add/bind and keeps it root's, so Denial cannot allow power save (docs/asama.md, hardware table); NetworkManager's default remains power save off |
 | `nx809j-sleep` (+ service), `system-sleep/nx809j-wowlan` | Sleep policy, RTC maintenance and WoWLAN; skip Droidloom wakeup policy and namespace operations when Droidloom is absent. The post-resume hook is byte-identical. Panel `retain=0` is unchanged. |
 | `70-nx809j-adsp-wakeup.rules`, `70-nx809j-dma-heap.rules` | Byte-identical udev files for ADSP wake and bounded-access DMA heap |

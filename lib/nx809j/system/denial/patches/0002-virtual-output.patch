@@ -1,5 +1,5 @@
 diff --git a/compositor/core/src/topology.rs b/compositor/core/src/topology.rs
-index 09dac6b..40af4d2 100644
+index 09dac6b3..40af4d27 100644
 --- a/compositor/core/src/topology.rs
 +++ b/compositor/core/src/topology.rs
 @@ -7,6 +7,9 @@ pub const SCALE_BASE: u32 = 120;
@@ -12,11 +12,148 @@ index 09dac6b..40af4d2 100644
  /// Flutter reserves non-negative view IDs for real Dart views. Denial maps a
  /// physical output into the disjoint negative namespace without depending on
  /// connector enumeration order.
+diff --git a/compositor/kms/src/kms_state.rs b/compositor/kms/src/kms_state.rs
+index ffb1d46f..1cba6bfe 100644
+--- a/compositor/kms/src/kms_state.rs
++++ b/compositor/kms/src/kms_state.rs
+@@ -965,7 +965,7 @@ impl OverlayBuffer {
+ pub struct ScanoutBuffer {
+     // Release framebuffer ownership before its backing allocation. An active
+     // KMS plane independently pins the storage during a compositor handoff.
+-    framebuffer: ScanoutFramebuffer,
++    framebuffer: Option<ScanoutFramebuffer>,
+     pub dmabuf: Dmabuf,
+     format: Format,
+     render_target: Option<SceneRenderBuffer>,
+@@ -1000,7 +1000,7 @@ impl ScanoutBuffer {
+             framebuffer_from_scanout_bo(drm_fd, &buffer, code)?
+         };
+         Ok(Self {
+-            framebuffer,
++            framebuffer: Some(framebuffer),
+             dmabuf,
+             format,
+             render_target: None,
+@@ -1010,8 +1010,30 @@ impl ScanoutBuffer {
+         })
+     }
+ 
++    fn allocate_virtual(
++        gbm: &GbmDevice<DrmDeviceFd>,
++        size: PixelSize,
++    ) -> Result<Self, Box<dyn Error>> {
++        let bo = gbm.create_buffer_object::<()>(
++            size.width,
++            size.height,
++            Fourcc::Xrgb8888,
++            GbmBufferFlags::RENDERING,
++        )?;
++        let buffer = GbmBuffer::from_bo(bo, true);
++        Ok(Self {
++            framebuffer: None,
++            dmabuf: buffer.export()?,
++            format: smithay::backend::allocator::Buffer::format(&buffer),
++            render_target: None,
++            overlay: None,
++            _buffer: buffer,
++            scene_transfer: None,
++        })
++    }
++
+     pub fn framebuffer(&self) -> framebuffer::Handle {
+-        self.framebuffer.handle
++        self.framebuffer.as_ref().expect("buffer is not a KMS framebuffer").handle
+     }
+ 
+     pub fn format(&self) -> Format {
+@@ -1321,7 +1343,15 @@ impl OutputSwapchains {
+         render_formats: &FormatSet,
+         offscreen_blit: bool,
+     ) -> Result<Self, Box<dyn Error>> {
+-        if plans.len() != scanouts.len() || plans.is_empty() {
++        use denial_core::topology::VIRTUAL_OUTPUT_ID;
++
++        if plans
++            .iter()
++            .filter(|plan| plan.output_id != VIRTUAL_OUTPUT_ID)
++            .count()
++            != scanouts.len()
++            || scanouts.is_empty()
++        {
+             return Err("physical output pools do not match the active scanouts".into());
+         }
+ 
+@@ -1332,6 +1362,44 @@ impl OutputSwapchains {
+         let mut hdr_displays = Vec::new();
+         let mut displays = Vec::new();
+         for plan in plans {
++            if plan.output_id == VIRTUAL_OUTPUT_ID {
++                let size = plan.target_size;
++                let length = output_pool_length();
++                validate_scanout_pool_allocation(size, length)?;
++                let gbm = &allocator_guard
++                    .0
++                    .transfer
++                    .as_ref()
++                    .ok_or("virtual output has no scene GPU")?
++                    .source_gbm;
++                let mut buffers = Vec::with_capacity(length);
++                for _ in 0..length {
++                    let buffer = ScanoutBuffer::allocate_virtual(gbm, size)?;
++                    allocated_bytes = allocated_bytes
++                        .checked_add(buffer.allocation_bytes()?)
++                        .ok_or("virtual output backing byte count overflow")?;
++                    if allocated_bytes > MAX_SCANOUT_POOL_BYTES {
++                        return Err(
++                            "virtual output exceeds aggregate output pool byte budget".into()
++                        );
++                    }
++                    buffers.push(buffer);
++                }
++                outputs.push(OutputSwapchain {
++                    output_id: plan.output_id,
++                    render_view_id: plan.render_view_id,
++                    configuration_generation: plan.configuration_generation,
++                    size,
++                    buffers,
++                    current: 0,
++                    color: None,
++                    copies_for_look: None,
++                    plane_color: None,
++                    crtc: denial_color::output_color::CrtcStages::default(),
++                    overlay_plan: None,
++                });
++                continue;
++            }
+             let scanout = scanouts
+                 .iter()
+                 .find(|scanout| scanout.output.id == plan.output_id)
+@@ -1756,7 +1824,7 @@ impl OutputSwapchains {
+         self.for_output(output)?
+             .buffers
+             .get(index)
+-            .map(ScanoutBuffer::framebuffer)
++            .and_then(|buffer| buffer.framebuffer.as_ref().map(|fb| fb.handle))
+     }
+ 
+     pub fn overlay_framebuffer(
+@@ -1808,8 +1876,9 @@ impl RenderSwapchains {
+     pub fn representative_framebuffer(&self) -> framebuffer::Handle {
+         self.swapchains
+             .outputs
+-            .first()
+-            .and_then(|pool| pool.buffers.get(pool.current))
++            .iter()
++            .filter_map(|pool| pool.buffers.get(pool.current))
++            .find(|buffer| buffer.framebuffer.is_some())
+             .expect("validated physical output storage is non-empty")
+             .framebuffer()
+     }
 diff --git a/compositor/src/bin/deniald/dpms.rs b/compositor/src/bin/deniald/dpms.rs
-index 21a3272..25216fa 100644
+index eff86aef..e5c63522 100644
 --- a/compositor/src/bin/deniald/dpms.rs
 +++ b/compositor/src/bin/deniald/dpms.rs
-@@ -600,7 +600,9 @@ pub(super) fn apply_output_power_requests(
+@@ -635,7 +635,9 @@ pub(super) fn apply_output_power_requests(
          }
      }
  
@@ -28,10 +165,10 @@ index 21a3272..25216fa 100644
      Ok(power_changed)
  }
 diff --git a/compositor/src/bin/deniald/flutter_event_loop.rs b/compositor/src/bin/deniald/flutter_event_loop.rs
-index ea56f80..09d12a2 100644
+index f87da290..671e12a2 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop.rs
-@@ -119,6 +119,7 @@ fn gamma_work_pending(
+@@ -160,6 +160,7 @@ fn gamma_work_pending(
  fn create_frame_schedulers(
      drm: &DrmDevice,
      volition_events: &output_scheduler::VolitionEvents,
@@ -39,16 +176,16 @@ index ea56f80..09d12a2 100644
      scanouts: &[Scanout],
      swapchain: &RenderSwapchains,
      flutter: &mut flutter_runtime::FlutterRuntime,
-@@ -151,7 +152,7 @@ fn create_frame_schedulers(
-             )
-         })
-         .collect();
+@@ -192,7 +193,7 @@ fn create_frame_schedulers(
+         flutter,
+         events,
+     )?;
 -    let mut frame_scheduler = frame_scheduler::FrameScheduler::new(scanouts, Instant::now());
 +    let mut frame_scheduler = frame_scheduler::FrameScheduler::new(scanouts, virtual_refresh, Instant::now());
      frame_scheduler.set_clock_by_motion(flutter.reports_scene_changes());
      Ok((scheduler, frame_scheduler))
  }
-@@ -298,6 +299,9 @@ impl Session<'_, '_> {
+@@ -357,6 +358,9 @@ impl Session<'_, '_> {
          (self.scheduler, self.frame_scheduler) = create_frame_schedulers(
              self.drm,
              &self.volition_events,
@@ -58,7 +195,7 @@ index ea56f80..09d12a2 100644
              self.scanouts,
              self.swapchain,
              self.flutter,
-@@ -386,6 +390,7 @@ impl Session<'_, '_> {
+@@ -461,6 +465,7 @@ impl Session<'_, '_> {
              ..
          } = self;
          self.scheduler.cursor_pending()
@@ -66,15 +203,15 @@ index ea56f80..09d12a2 100644
              || frame_scheduler.wants_ticks()
              || runtime.wants_output_ticks()
              || events.scene_sync.pending_metadata_revision().is_some()
-@@ -543,6 +548,7 @@ impl Session<'_, '_> {
-                 // An unrelated Wayland, input, or acquire-fence wake cannot
-                 // produce a tick, and frame readiness remains latched until one.
-                 if self.frame_scheduler.output_tick_due(Instant::now()) {
+@@ -646,6 +651,7 @@ impl Session<'_, '_> {
+                 let tick_now = Instant::now();
+                 let ticked = self.frame_scheduler.output_tick_due(tick_now);
+                 if ticked {
 +                    self.present_virtual_frame_at_tick()?;
                      self.schedule_next_flutter_frame()?;
                      self.dispatch_output_ticks()?;
                  }
-@@ -1032,13 +1038,18 @@ pub(super) fn run_flutter_event_loop(
+@@ -1182,13 +1188,16 @@ pub(super) fn run_flutter_event_loop(
      let (scheduler, frame_scheduler) = create_frame_schedulers(
          drm,
          &volition_events,
@@ -85,21 +222,19 @@ index ea56f80..09d12a2 100644
          swapchain,
          flutter,
          &mut events,
-         "output scheduler has no physical output pools",
      )?;
--    flutter.set_outputs_visible(scanouts.iter().any(|scanout| scanout.powered))?;
-+    flutter.set_outputs_visible(
-+        scheduler.has_virtual_output() || scanouts.iter().any(|scanout| scanout.powered),
-+    )?;
+     let any_output_powered = scanouts.iter().any(|scanout| scanout.powered);
+-    flutter.set_outputs_visible(any_output_powered)?;
++    flutter.set_outputs_visible(scheduler.has_virtual_output() || any_output_powered)?;
      let screenshot_manager = match screenshot::ScreenshotManager::new(events.clipboard.clone()) {
          Ok(manager) => Some(manager),
          Err(error) => {
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/frames.rs b/compositor/src/bin/deniald/flutter_event_loop/frames.rs
-index d0afd81..afbe7fa 100644
+index b3a97480..27832630 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop/frames.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop/frames.rs
-@@ -309,6 +309,21 @@ impl Session<'_, '_> {
-         Ok(())
+@@ -883,6 +883,19 @@ impl Session<'_, '_> {
+         Ok(rendered)
      }
  
 +    pub(super) fn present_virtual_frame_at_tick(&mut self) -> Result<(), Box<dyn Error>> {
@@ -108,9 +243,7 @@ index d0afd81..afbe7fa 100644
 +            self.scheduler.present_virtual_frame(
 +                now,
 +                self.flutter,
-+                self.swapchain
-+                    .outputs_mut()
-+                    .ok_or("virtual output has no buffer pools")?,
++                self.swapchain.outputs_mut(),
 +                &mut self.events,
 +            )?;
 +        }
@@ -121,10 +254,10 @@ index d0afd81..afbe7fa 100644
          let Self {
              renderer,
 diff --git a/compositor/src/bin/deniald/flutter_launcher.rs b/compositor/src/bin/deniald/flutter_launcher.rs
-index 276b31a..70593e2 100644
+index d2c3dbc3..769491de 100644
 --- a/compositor/src/bin/deniald/flutter_launcher.rs
 +++ b/compositor/src/bin/deniald/flutter_launcher.rs
-@@ -215,9 +215,10 @@ impl FlutterLauncher {
+@@ -220,9 +220,10 @@ impl FlutterLauncher {
              )
              .into());
          }
@@ -137,7 +270,7 @@ index 276b31a..70593e2 100644
              .max()
              .ok_or("Flutter runtime has no output refresh")?;
          let launch = flutter_runtime::FlutterLaunch {
-@@ -241,7 +242,7 @@ impl FlutterLauncher {
+@@ -246,7 +247,7 @@ impl FlutterLauncher {
              flutter_render_target_pools(output_swapchains),
              snapshot,
              atlas,
@@ -147,7 +280,7 @@ index 276b31a..70593e2 100644
          )
      }
 diff --git a/compositor/src/bin/deniald/frame_scheduler.rs b/compositor/src/bin/deniald/frame_scheduler.rs
-index 1c809c5..4dfa97f 100644
+index 874aa048..57cbe1ee 100644
 --- a/compositor/src/bin/deniald/frame_scheduler.rs
 +++ b/compositor/src/bin/deniald/frame_scheduler.rs
 @@ -29,6 +29,7 @@ use smithay::output::Mode as OutputMode;
@@ -158,7 +291,7 @@ index 1c809c5..4dfa97f 100644
  
  const FRAME_SCHEDULER_AUDIT_INTERVAL: Duration = Duration::from_secs(1);
  const PHASE_LOCK_DEADBAND: Duration = Duration::from_micros(50);
-@@ -146,6 +147,7 @@ struct DirtyOutput {
+@@ -172,6 +173,7 @@ struct ShellHint {
  pub(super) struct FrameScheduler {
      outputs: OutputTimelines,
      configured_outputs: BTreeSet<OutputId>,
@@ -166,7 +299,7 @@ index 1c809c5..4dfa97f 100644
      dirty_outputs: BTreeMap<OutputId, DirtyOutput>,
      render_requests: Vec<OutputFrameRequest>,
      render_texture_ids: BTreeSet<i64>,
-@@ -363,10 +365,19 @@ impl FrameSchedulerAudit {
+@@ -398,10 +400,19 @@ impl FrameSchedulerAudit {
  }
  
  impl FrameScheduler {
@@ -190,7 +323,7 @@ index 1c809c5..4dfa97f 100644
              dirty_outputs: BTreeMap::new(),
              render_requests: Vec::with_capacity(scanouts.len()),
              render_texture_ids: BTreeSet::new(),
-@@ -387,7 +398,10 @@ impl FrameScheduler {
+@@ -426,7 +437,10 @@ impl FrameScheduler {
              onsets_traced: 0,
              ticks_idle: false,
              audit: super::render_audit_enabled().then(FrameSchedulerAudit::new),
@@ -202,7 +335,7 @@ index 1c809c5..4dfa97f 100644
      }
  
      /// Lets the outputs the shell moves on clock Dart. Without it the fastest
-@@ -445,12 +459,13 @@ impl FrameScheduler {
+@@ -593,12 +607,13 @@ impl FrameScheduler {
      }
  
      pub(super) fn reconfigure(&mut self, scanouts: &[Scanout], now: Instant) {
@@ -217,8 +350,8 @@ index 1c809c5..4dfa97f 100644
              .collect();
          self.reconfigure_sources(configured_outputs, powered_sources, now);
      }
-@@ -740,6 +755,12 @@ impl FrameScheduler {
-             .any(|timeline| now >= timeline.next_tick)
+@@ -969,6 +984,12 @@ impl FrameScheduler {
+         })
      }
  
 +    pub(super) fn virtual_tick_due(&self, now: Instant) -> bool {
@@ -230,7 +363,7 @@ index 1c809c5..4dfa97f 100644
      pub(super) fn render_requests(&self) -> &[OutputFrameRequest] {
          &self.render_requests
      }
-@@ -789,21 +810,6 @@ struct OutputTimelines {
+@@ -1028,21 +1049,6 @@ struct OutputTimelines {
  }
  
  impl OutputTimelines {
@@ -252,7 +385,24 @@ index 1c809c5..4dfa97f 100644
      fn reconfigure(&mut self, sources: &[TimelineSource], now: Instant) {
          let sources_match = self.timelines.len() == sources.len()
              && sources.iter().all(|source| {
-@@ -1042,7 +1048,7 @@ mod tests {
+@@ -1077,6 +1083,7 @@ impl OutputTimelines {
+         self.ticks.clear();
+     }
+ 
++    #[cfg(test)]
+     fn replace(&mut self, sources: &[TimelineSource], now: Instant) {
+         self.timelines.clear();
+         self.timelines.extend(
+@@ -1374,7 +1381,7 @@ mod tests {
+             interval,
+             nominal_interval: interval,
+         };
+-        let mut scheduler = FrameScheduler::new(&[], now);
++        let mut scheduler = FrameScheduler::new(&[], None, now);
+         scheduler.configured_outputs.insert(output);
+         scheduler.mark_app_dirty(output, [10]);
+         let start = now + Duration::from_millis(5);
+@@ -1403,7 +1410,7 @@ mod tests {
      #[test]
      fn completing_an_older_render_retires_only_its_texture_updates() {
          let output = OutputId(7);
@@ -261,7 +411,7 @@ index 1c809c5..4dfa97f 100644
          scheduler.configured_outputs.insert(output);
          scheduler.mark_app_dirty(output, [4, 10]);
          let first_serial = scheduler.dirty_outputs[&output].serial;
-@@ -1066,7 +1072,7 @@ mod tests {
+@@ -1427,7 +1434,7 @@ mod tests {
      #[test]
      fn completing_an_older_render_keeps_newer_non_texture_damage() {
          let output = OutputId(7);
@@ -270,7 +420,7 @@ index 1c809c5..4dfa97f 100644
          scheduler.configured_outputs.insert(output);
          scheduler.mark_app_dirty(output, [4]);
          let first_serial = scheduler.dirty_outputs[&output].serial;
-@@ -1084,7 +1090,7 @@ mod tests {
+@@ -1445,7 +1452,7 @@ mod tests {
      #[test]
      fn texture_retirement_handles_serial_wraparound() {
          let output = OutputId(7);
@@ -279,7 +429,7 @@ index 1c809c5..4dfa97f 100644
          scheduler.configured_outputs.insert(output);
          scheduler.next_dirty_serial = u64::MAX - 1;
          scheduler.mark_app_dirty(output, [4]);
-@@ -1137,7 +1143,7 @@ mod tests {
+@@ -1498,7 +1505,7 @@ mod tests {
      fn unrelated_wakes_do_not_duplicate_ticks_or_delay_new_client_damage() {
          let now = Instant::now();
          let output = OutputId(7);
@@ -288,7 +438,7 @@ index 1c809c5..4dfa97f 100644
          scheduler.configured_outputs.insert(output);
          scheduler.outputs.replace(
              &[TimelineSource {
-@@ -1189,7 +1195,7 @@ mod tests {
+@@ -1550,7 +1557,7 @@ mod tests {
      const SLOW: OutputId = OutputId(5);
  
      fn mixed_refresh_scheduler(now: Instant, clock_by_motion: bool) -> FrameScheduler {
@@ -297,7 +447,25 @@ index 1c809c5..4dfa97f 100644
          scheduler.configured_outputs.extend([FAST, SLOW]);
          scheduler.outputs.replace(
              &[
-@@ -1300,7 +1306,7 @@ mod tests {
+@@ -1659,7 +1666,7 @@ mod tests {
+     #[test]
+     fn mixed_240hz_and_60hz_motion_does_not_starve_240hz() {
+         let now = Instant::now();
+-        let mut scheduler = FrameScheduler::new(&[], now);
++        let mut scheduler = FrameScheduler::new(&[], None, now);
+         scheduler.configured_outputs.extend([FAST, SLOW]);
+         scheduler.outputs.replace(
+             &[
+@@ -1705,7 +1712,7 @@ mod tests {
+         let fast_60 = Duration::from_nanos(16_666_667);
+         let slow_nominal = Duration::from_nanos(11_111_111);
+         let slow_physical = Duration::from_nanos(11_108_000);
+-        let mut scheduler = FrameScheduler::new(&[], now);
++        let mut scheduler = FrameScheduler::new(&[], None, now);
+         scheduler.configured_outputs.extend([FAST, SLOW]);
+         scheduler.outputs.replace(
+             &[
+@@ -1802,7 +1809,7 @@ mod tests {
      }
  
      fn idle_scheduler(now: Instant, output: OutputId, interval: Duration) -> FrameScheduler {
@@ -307,31 +475,31 @@ index 1c809c5..4dfa97f 100644
          scheduler
              .outputs
 diff --git a/compositor/src/bin/deniald/kms_pipeline.rs b/compositor/src/bin/deniald/kms_pipeline.rs
-index 1c04b9d..6f18883 100644
+index e4a1b968..a6cac641 100644
 --- a/compositor/src/bin/deniald/kms_pipeline.rs
 +++ b/compositor/src/bin/deniald/kms_pipeline.rs
-@@ -920,6 +920,7 @@ pub(super) fn scanout_rollback_framebuffers(
-         let outputs = swapchains
-             .outputs
-             .iter()
-+            .filter(|pool| pool.output_id != output_topology::VIRTUAL_OUTPUT_ID)
-             .map(|pool| {
-                 let framebuffer = pool
-                     .buffers
+@@ -790,6 +790,7 @@ pub(super) fn scanout_rollback_framebuffers(
+         .outputs()
+         .outputs
+         .iter()
++        .filter(|pool| pool.output_id != output_topology::VIRTUAL_OUTPUT_ID)
+         .map(|pool| {
+             let framebuffer = pool
+                 .buffers
 diff --git a/compositor/src/bin/deniald/output_scheduler.rs b/compositor/src/bin/deniald/output_scheduler.rs
-index 4881094..f4fb260 100644
+index 4accb216..3f1a255c 100644
 --- a/compositor/src/bin/deniald/output_scheduler.rs
 +++ b/compositor/src/bin/deniald/output_scheduler.rs
-@@ -15,6 +15,7 @@ use super::flutter_runtime::{FlutterRuntime, ReadyOutputFrame};
+@@ -18,6 +18,7 @@ use super::flutter_runtime::{
  use super::frame_scheduler::{CaptureCursorDemand, FrameCursor, FrameTick, OutputFrameRequest};
  use super::kms_render::output_plane_state;
- use super::kms_state::{OutputSwapchains, Scanout};
+ use super::kms_state::{OutputSwapchains, Scanout, ScanoutAllocator};
 +use super::output_topology::VIRTUAL_OUTPUT_ID;
  use super::{
      DPMS_WAKE_TOPOLOGY_GRACE, PresentedOutput, RuntimeState, cpu_scheduling, render_audit_enabled,
  };
-@@ -1189,9 +1190,16 @@ impl OutputSchedulerAudit {
-     }
+@@ -1669,10 +1670,17 @@ struct CursorSyncSignature {
+     touched_demand_hash: u64,
  }
  
 +struct VirtualPresentation {
@@ -342,26 +510,29 @@ index 4881094..f4fb260 100644
 +
  pub(super) struct OutputScheduler {
      volition: Volition,
+     volition_events: VolitionEvents,
      pipelines: Vec<OutputPipeline>,
 +    virtual_output: Option<VirtualPresentation>,
      /// Outputs whose KMS commit succeeded in the current submit pass. Keeping
      /// this allocation lets the Wayland frontend route every window once and
      /// flush clients once, even when one raster batch touches several CRTCs.
-@@ -1423,7 +1431,12 @@ impl OutputScheduler {
+@@ -2006,7 +2014,14 @@ impl OutputScheduler {
          let powered_outputs = scanouts.iter().filter(|scanout| scanout.powered).count();
          runtime.select_cursor_planes(Vec::new());
          runtime.enable_kms_frame_clock();
 -        runtime.set_outputs_visible(powered_outputs > 0)?;
-+        let virtual_output = swapchains.for_output(VIRTUAL_OUTPUT_ID).map(|pool| VirtualPresentation {
-+            current: pool.current,
-+            cursor: FrameCursor::Absent,
-+            ready: None,
-+        });
++        let virtual_output = swapchains
++            .for_output(VIRTUAL_OUTPUT_ID)
++            .map(|pool| VirtualPresentation {
++                current: pool.current,
++                cursor: FrameCursor::Absent,
++                ready: None,
++            });
 +        runtime.set_outputs_visible(powered_outputs > 0 || virtual_output.is_some())?;
+         let report_events = volition_events.clone();
          let presentation = Volition::new(
              drm.as_fd(),
-             scanouts.len().max(1),
-@@ -1502,7 +1515,7 @@ impl OutputScheduler {
+@@ -2097,7 +2112,7 @@ impl OutputScheduler {
          }
          let audit = render_audit_enabled().then(|| {
              OutputSchedulerAudit::new(
@@ -370,15 +541,15 @@ index 4881094..f4fb260 100644
                  pipelines
                      .iter()
                      .map(|pipeline| pipeline.output_id)
-@@ -1516,6 +1529,7 @@ impl OutputScheduler {
-         Ok(Self {
+@@ -2126,6 +2141,7 @@ impl OutputScheduler {
              volition: presentation,
+             volition_events,
              pipelines,
 +            virtual_output,
              presented_outputs: Vec::with_capacity(scanouts.len()),
              ready_fences,
-             audit_stride,
-@@ -1554,12 +1568,7 @@ impl OutputScheduler {
+             pending_fence_watches: Vec::new(),
+@@ -2253,12 +2269,7 @@ impl OutputScheduler {
          {
              return Err("Flutter output metadata does not match its native pool".into());
          }
@@ -392,28 +563,33 @@ index 4881094..f4fb260 100644
              return Err("cannot replace an unconsumed Flutter output frame".into());
          }
  
-@@ -1627,6 +1636,18 @@ impl OutputScheduler {
-                     feedback,
+@@ -2379,6 +2390,23 @@ impl OutputScheduler {
+                     render_fence: None,
                  })
                  .expect("prevalidated output Ready slot changed during publication");
 +        } else if output_id == VIRTUAL_OUTPUT_ID
 +            && let Some(virtual_output) = self.virtual_output.as_mut()
 +        {
 +            debug_assert!(virtual_output.ready.is_none());
++            // No plane probe accepts a direct arrangement for this view, so
++            // its frame is always fully composed.
 +            virtual_output.ready = Some(OutputFrame {
 +                delivery,
 +                index,
++                owns_output_slot: true,
 +                capture_revision,
 +                request,
 +                submitted_at: Instant::now(),
 +                feedback,
++                direct: None,
++                render_fence: None,
 +            });
          } else {
              if let Some(trace) = self.delivery_trace.as_mut() {
                  trace.finish(delivery, DeliveryOutcome::UnpoweredOutput, None, None, None);
-@@ -1968,6 +1989,12 @@ impl OutputScheduler {
-     /// successor waiting for Volition. A scheduled or submitted generation does
-     /// not block raster: the third pool entry is reserved for that lookahead.
+@@ -3404,6 +3432,12 @@ impl OutputScheduler {
+     /// unconditionally; VRR outputs never do because their panel shows a late
+     /// frame as soon as it arrives, so starting early would only add latency.
      pub(super) fn render_available(&self, output: OutputId) -> bool {
 +        if output == VIRTUAL_OUTPUT_ID {
 +            return self
@@ -424,7 +600,7 @@ index 4881094..f4fb260 100644
          self.pipelines.iter().any(|pipeline| {
              pipeline.output_id == output
                  && !pipeline.powering_off
-@@ -1980,6 +2007,9 @@ impl OutputScheduler {
+@@ -3439,6 +3473,9 @@ impl OutputScheduler {
      /// output disappeared or entered power-off, so its buffer can be released.
      /// Active outputs accept it only when their unique Ready slot is empty.
      pub(super) fn ready_handoff_available(&self, output: OutputId) -> bool {
@@ -434,7 +610,7 @@ index 4881094..f4fb260 100644
          self.pipelines
              .iter()
              .find(|pipeline| pipeline.output_id == output)
-@@ -2178,6 +2208,73 @@ impl OutputScheduler {
+@@ -3672,6 +3709,75 @@ impl OutputScheduler {
          Ok(())
      }
  
@@ -491,7 +667,9 @@ index 4881094..f4fb260 100644
 +            sequence: None,
 +            timeline_target: frame.request.tick.presentation_target,
 +        };
-+        frontend.sampled_frame_presented(presentation, &frame.feedback)?;
++        if frontend.sampled_frame_presented(presentation, &frame.feedback) {
++            frontend.display_handle.flush_clients()?;
++        }
 +        frontend.outputs_presented(&[presentation])?;
 +        if let Some(trace) = self.delivery_trace.as_mut() {
 +            trace.finish(
@@ -508,7 +686,7 @@ index 4881094..f4fb260 100644
      pub(super) fn process_screencopies_at_tick(
          &self,
          tick: FrameTick,
-@@ -2219,6 +2316,9 @@ impl OutputScheduler {
+@@ -3723,6 +3829,9 @@ impl OutputScheduler {
          output: OutputId,
          scanouts: &[Scanout],
      ) -> Option<usize> {
@@ -518,7 +696,7 @@ index 4881094..f4fb260 100644
          self.pipelines
              .iter()
              .find(|pipeline| {
-@@ -2234,6 +2334,9 @@ impl OutputScheduler {
+@@ -3738,6 +3847,9 @@ impl OutputScheduler {
          output: OutputId,
          scanouts: &[Scanout],
      ) -> Option<FrameCursor> {
@@ -529,7 +707,7 @@ index 4881094..f4fb260 100644
              .iter()
              .find(|pipeline| {
 diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
-index 450b6de..fd931f2 100644
+index 2c56b194..badb5147 100644
 --- a/compositor/src/bin/deniald/output_topology.rs
 +++ b/compositor/src/bin/deniald/output_topology.rs
 @@ -38,9 +38,46 @@ pub(super) struct OutputModePreference {
@@ -579,7 +757,7 @@ index 450b6de..fd931f2 100644
      pub(super) positions: BTreeMap<String, LogicalPoint>,
      pub(super) modes: BTreeMap<String, OutputModePreference>,
      pub(super) scales_120: BTreeMap<String, u32>,
-@@ -89,6 +126,7 @@ impl RuntimeOutputConfiguration {
+@@ -92,6 +129,7 @@ impl RuntimeOutputConfiguration {
          }
          Self {
              primary_output: options.primary_output.clone(),
@@ -587,7 +765,7 @@ index 450b6de..fd931f2 100644
              positions: options.positions.clone(),
              modes,
              scales_120: options.scales_120.clone(),
-@@ -969,6 +1007,26 @@ fn output_specs(
+@@ -974,6 +1012,26 @@ fn output_specs(
          ));
      }
  
@@ -614,7 +792,7 @@ index 450b6de..fd931f2 100644
      let mut placement = HorizontalOutputPlacement::default();
      for (spec, configured) in &pending {
          if *configured {
-@@ -1051,6 +1109,29 @@ impl HorizontalOutputPlacement {
+@@ -1056,6 +1114,29 @@ impl HorizontalOutputPlacement {
  mod tests {
      use super::*;
  
@@ -644,7 +822,7 @@ index 450b6de..fd931f2 100644
      fn output(name: &str, position: LogicalPoint, mode: PixelSize, scale_120: u32) -> OutputSpec {
          OutputSpec {
              id: OutputId(name.bytes().map(u64::from).sum()),
-@@ -1080,6 +1161,7 @@ mod tests {
+@@ -1085,6 +1166,7 @@ mod tests {
      #[test]
      fn rotation_lock_offset_preserves_manual_baseline_and_reconnected_panels() {
          let mut configuration = RuntimeOutputConfiguration {
@@ -653,10 +831,10 @@ index 450b6de..fd931f2 100644
              positions: BTreeMap::new(),
              modes: BTreeMap::new(),
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index d8c2ab5..1135827 100644
+index eb264b1f..51a4d7b5 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
-@@ -158,6 +158,16 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+@@ -156,6 +156,16 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
          denial_core::environment::flag("DENIAL_NO_PREDECESSOR"),
      );
      let mut output_configuration = RuntimeOutputConfiguration::from_options(&options);
@@ -673,137 +851,3 @@ index d8c2ab5..1135827 100644
      let mut settings = options
          .wayland
          .then(settings::SettingsManager::load)
-diff --git a/compositor/kms/src/kms_state.rs b/compositor/kms/src/kms_state.rs
-index 2055e21..e27dbaa 100644
---- a/compositor/kms/src/kms_state.rs
-+++ b/compositor/kms/src/kms_state.rs
-@@ -830,7 +830,7 @@ impl SceneRenderBuffer {
- pub struct ScanoutBuffer {
-     // Release framebuffer ownership before its backing allocation. An active
-     // KMS plane independently pins the storage during a compositor handoff.
--    framebuffer: ScanoutFramebuffer,
-+    framebuffer: Option<ScanoutFramebuffer>,
-     pub dmabuf: Dmabuf,
-     format: Format,
-     render_target: Option<SceneRenderBuffer>,
-@@ -881,7 +881,7 @@ impl ScanoutBuffer {
-             framebuffer_from_scanout_bo(drm_fd, &buffer, code)?
-         };
-         Ok(Self {
--            framebuffer,
-+            framebuffer: Some(framebuffer),
-             dmabuf,
-             format,
-             render_target: None,
-@@ -891,8 +891,30 @@ impl ScanoutBuffer {
-         })
-     }
- 
-+    #[cfg(feature = "flutter")]
-+    fn allocate_virtual(
-+        gbm: &GbmDevice<DrmDeviceFd>,
-+        size: PixelSize,
-+    ) -> Result<Self, Box<dyn Error>> {
-+        let bo = gbm.create_buffer_object::<()>(
-+            size.width,
-+            size.height,
-+            Fourcc::Xrgb8888,
-+            GbmBufferFlags::RENDERING,
-+        )?;
-+        let buffer = GbmBuffer::from_bo(bo, true);
-+        Ok(Self {
-+            framebuffer: None,
-+            dmabuf: buffer.export()?,
-+            format: smithay::backend::allocator::Buffer::format(&buffer),
-+            render_target: None,
-+            _buffer: buffer,
-+            scene_transfer: None,
-+        })
-+    }
-+
-     pub fn framebuffer(&self) -> framebuffer::Handle {
--        self.framebuffer.handle
-+        self.framebuffer.as_ref().expect("buffer is not a KMS framebuffer").handle
-     }
- 
-     pub fn format(&self) -> Format {
-@@ -1112,7 +1134,15 @@ impl OutputSwapchains {
-         render_formats: &FormatSet,
-         offscreen_blit: bool,
-     ) -> Result<Self, Box<dyn Error>> {
--        if plans.len() != scanouts.len() || plans.is_empty() {
-+        use denial_core::topology::VIRTUAL_OUTPUT_ID;
-+
-+        if plans
-+            .iter()
-+            .filter(|plan| plan.output_id != VIRTUAL_OUTPUT_ID)
-+            .count()
-+            != scanouts.len()
-+            || scanouts.is_empty()
-+        {
-             return Err("physical output pools do not match the active scanouts".into());
-         }
- 
-@@ -1121,6 +1151,41 @@ impl OutputSwapchains {
-         let mut hdr_displays = Vec::new();
-         let mut displays = Vec::new();
-         for plan in plans {
-+            if plan.output_id == VIRTUAL_OUTPUT_ID {
-+                let size = plan.target_size;
-+                let length = output_pool_length();
-+                validate_scanout_pool_allocation(size, length)?;
-+                let gbm = &allocator
-+                    .transfer
-+                    .as_ref()
-+                    .ok_or("virtual output has no scene GPU")?
-+                    .source_gbm;
-+                let mut buffers = Vec::with_capacity(length);
-+                for _ in 0..length {
-+                    let buffer = ScanoutBuffer::allocate_virtual(gbm, size)?;
-+                    allocated_bytes = allocated_bytes
-+                        .checked_add(buffer.allocation_bytes()?)
-+                        .ok_or("virtual output backing byte count overflow")?;
-+                    if allocated_bytes > MAX_SCANOUT_POOL_BYTES {
-+                        return Err(
-+                            "virtual output exceeds aggregate output pool byte budget".into()
-+                        );
-+                    }
-+                    buffers.push(buffer);
-+                }
-+                outputs.push(OutputSwapchain {
-+                    output_id: plan.output_id,
-+                    render_view_id: plan.render_view_id,
-+                    configuration_generation: plan.configuration_generation,
-+                    size,
-+                    buffers,
-+                    current: 0,
-+                    color: None,
-+                    copies_for_look: None,
-+                    plane_color: None,
-+                });
-+                continue;
-+            }
-             let scanout = scanouts
-                 .iter()
-                 .find(|scanout| scanout.output.id == plan.output_id)
-@@ -1333,7 +1398,7 @@ impl OutputSwapchains {
-         self.for_output(output)?
-             .buffers
-             .get(index)
--            .map(ScanoutBuffer::framebuffer)
-+            .and_then(|buffer| buffer.framebuffer.as_ref().map(|fb| fb.handle))
-     }
- 
-     pub fn present(&mut self, output: OutputId, index: usize) -> Result<(), &'static str> {
-@@ -1419,8 +1484,9 @@ impl RenderSwapchains {
-             #[cfg(feature = "flutter")]
-             Self::Outputs { swapchains, .. } => swapchains
-                 .outputs
--                .first()
--                .and_then(|pool| pool.buffers.get(pool.current))
-+                .iter()
-+                .filter_map(|pool| pool.buffers.get(pool.current))
-+                .find(|buffer| buffer.framebuffer.is_some())
-                 .expect("validated physical output storage is non-empty")
-                 .framebuffer(),
-         }

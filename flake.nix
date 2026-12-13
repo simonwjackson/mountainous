@@ -93,23 +93,23 @@
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # v0.6.12 plus Monitor only (Settings > Monitor > Phone screen): the
-    # integration fork recompithecus/abnuo, tag integration/2026-12-02-86f453680922
-    # (local/monitor-only-dock, local/external-only-desktop on denialwm 8dc0d842).
+    # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen): the
+    # integration fork recompithecus/abnuo, tag integration/2026-12-13-5718c5f92a4c
+    # (local/external-only-desktop, local/monitor-only-dock on denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/abnuo/86f453680922f5a4d0ab06d0543e0d6f01f3efe9";
+      url = "github:recompithecus/abnuo/5718c5f92a4c19ff255d3bef27573c8f09afd749";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 6789db3d is
-    # recompithecus/nutus local/monitor-only-dock (Phone screen), in its
-    # integration tag integration/2026-12-02-0de5130190b3.
+    # commits denial-source's settings/SOURCE_LOCK.json names. 67e33a47 is
+    # recompithecus/nutus integration/2026-12-12-67e33a4782ae: denial-apps
+    # a4d55b6 (the commit v0.7.1 locks) plus local/monitor-only-dock.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/6789db3d7d3ad47731d2528f9e5e90b01482b373";
+      url = "github:recompithecus/nutus/67e33a4782aef0cfed2f205400369ac48c84d6c0";
       flake = false;
     };
-    gpui-touch-source = {
-      url = "github:denialwm/gpui-touch/c43cd83e664437d70fff17aaf631e6a714e9cd3c";
+    gpui-source = {
+      url = "github:denialwm/gpui/47e020d4be8b5e015a4564ac9ad4afd7c0ad6929";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

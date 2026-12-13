@@ -1,4 +1,4 @@
-# Denial's Settings app (GPUI, Rust) from denial-apps and gpui-touch, for
+# Denial's Settings app (GPUI, Rust) from denial-apps and gpui, for
 # aarch64. Modeled on upstream's nix/settings.nix, which builds x86_64 only;
 # this builds the settings package alone, as the Arch package's
 # lib/denial-apps/settings, which package.nix replaces with it.
@@ -17,7 +17,7 @@
   # The Denial tree whose settings/SOURCE_LOCK.json names the two commits.
   denialSource,
   denialAppsSource,
-  gpuiTouchSource,
+  gpuiSource,
 }:
 let
   sourceLock = lib.importJSON "${denialSource}/settings/SOURCE_LOCK.json";
@@ -29,11 +29,11 @@ let
       Point the ${name} flake input at that commit, or move the lock in the
       Denial source.
     '';
-  # denial-apps finds gpui-touch beside itself.
+  # denial-apps finds gpui beside itself.
   source = runCommand "denial-settings-source" { } ''
     mkdir $out
     cp -R ${denialAppsSource} $out/denial-apps
-    cp -R ${gpuiTouchSource} $out/gpui-touch
+    cp -R ${gpuiSource} $out/gpui
   '';
   # Loaded with dlopen rather than recorded as ELF dependencies. libglvnd
   # (libEGL) is not in upstream's list; the Arch copy this replaces has it
@@ -48,7 +48,7 @@ let
   runtimeLibraryPath = lib.makeLibraryPath dlopened;
 in
 assert pinned "denial-apps-source" denialAppsSource sourceLock.denial_apps;
-assert pinned "gpui-touch-source" gpuiTouchSource sourceLock.gpui_touch;
+assert pinned "gpui-source" gpuiSource sourceLock.gpui;
 rustPlatform.buildRustPackage {
   pname = "denial-settings";
   version = denialAppsSource.shortRev or "source";

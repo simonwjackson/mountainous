@@ -12,7 +12,7 @@
 #
 # With denialSource, deniald (compositor.nix) and the Flutter shell
 # (shell.nix) are built from that tree; with denialAppsSource and
-# gpuiTouchSource, so is the Settings app (settings.nix). The engine, its ICU
+# gpuiSource, so is the Settings app (settings.nix). The engine, its ICU
 # data and the plugin build kit stay the Arch release's: the shell is
 # compiled with that kit, so it matches that engine.
 {
@@ -26,7 +26,7 @@
   taskbarSource ? null,
   dartSdk ? null,
   denialAppsSource ? null,
-  gpuiTouchSource ? null,
+  gpuiSource ? null,
   stdenvNoCC,
   # The three archives: denial, denial-flutter-engine, denial-plugin-manager.
   archives,
@@ -84,7 +84,7 @@ let
     if denialAppsSource == null then
       null
     else
-      callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiTouchSource; };
+      callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiSource; };
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";

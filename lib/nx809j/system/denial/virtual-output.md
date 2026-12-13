@@ -9,8 +9,12 @@ mountainous.nx809j.tabletMonitor = {
 };
 ```
 
-This selects the rebuilt Denial 0.6.12 compositor in the existing release
-package. Denial opens the unchanged Flutter engine and shell at runtime. The
+This selects deniald, the shell and Settings built from the abnuo and nutus
+integration forks (0.7.1 base) with patches 0002–0005, in the release
+package. Denial opens the release's Flutter engine at runtime. Patch 0001
+(the VM's implicit GBM scanout) was dropped at 0.7.1: only the Venus test
+guest set `DENIAL_VM_IMPLICIT_SCANOUT`, and the phone imports its scanout
+directly. The
 option sets the defaults for Moreland's width, height and frame rate. With the
 option off, Moreland passes `--attach-output` to mirror the existing panel.
 
@@ -46,9 +50,7 @@ scale, position or rotation. Apply and keep the changes to save them by name
 for the next stream. The mode comes from Moreland's lease; the virtual display
 cannot be disabled or put into DPMS from Settings.
 
-Settings is the prebuilt 0.6.12 app. It reads only the global output
-capabilities, so it still offers mode and enable/DPMS for the virtual display;
-Denial rejects those with `unsupported`. A Settings patch that reads per-output
-capabilities (`apps/settings` in denialwm/denial-apps, about 30 lines) is
-written but not shipped: it needs a source build of Settings, which another
-session is working on.
+Settings reads only the global output capabilities, so it still offers mode
+and enable/DPMS for the virtual display; Denial rejects those with
+`unsupported`. A Settings change that reads per-output capabilities
+(`apps/settings` in denial-apps, about 30 lines) is not in nutus yet.
