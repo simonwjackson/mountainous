@@ -29,7 +29,8 @@
     # after a fresh broadcast ARP in 3 of 8 tries (20 s idle each); unicast
     # to a known MAC answered 5 of 5. With power_save_allowed=0, 5 of 5.
     # So Denial's switch only covers a lit screen; with the screen off the
-    # phone drops out of the LAN. AP: DTIM 1, 5 GHz, HE.
+    # phone drops out of the LAN. AP: DTIM 1, 5 GHz, HE. Since 2026-12-13
+    # denial-access.nix holds power_save_allowed at 0 and keeps Denial out.
     # TODO: turn power save on again once ath12k receives broadcast ARP in
     # power save (WoWLAN-style ARP offload, or a firmware fix).
     wifi.powersave = false;

@@ -7,9 +7,17 @@ let
     for rule in ${./denial/access}/*.rules; do
       sed 's|/usr/bin/ch|${pkgs.coreutils}/bin/ch|g' "$rule" > "$out/lib/udev/rules.d/$(basename "$rule")"
     done
+    # Wi-Fi power save stays off, and Denial may not turn it on. ath12k
+    # exposes power_save_allowed on its PCI device (the port's patch 0185);
+    # the kernel starts it at 1. Denial (0.6.12 on, `wifi_power_save.rs`)
+    # writes 1 whenever every output is dark. With it at 1 the phone missed
+    # broadcast ARP (network.nix), and on 2026-12-13 Wi-Fi died twice after
+    # an s2idle resume (qcom-pcie 1c00000 resume_noirq -110, ath12k "failed
+    # to wakeup from wow"). The rule sets 0 and leaves the attribute root's
+    # (0644), so deniald's write fails with EACCES. It used to give `video`
+    # write access.
     cat > $out/lib/udev/rules.d/70-nx809j-wifi-power-save.rules <<'RULE'
-    # The ath12k PCI driver exposes this attribute on the PCI device (patch 0185).
-    ACTION=="add|bind", SUBSYSTEM=="pci", TEST=="power_save_allowed", RUN+="${pkgs.coreutils}/bin/chgrp video /sys%p/power_save_allowed", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys%p/power_save_allowed"
+    ACTION=="add|bind", SUBSYSTEM=="pci", TEST=="power_save_allowed", ATTR{power_save_allowed}="0", RUN+="${pkgs.coreutils}/bin/chown root:root /sys%p/power_save_allowed", RUN+="${pkgs.coreutils}/bin/chmod 0644 /sys%p/power_save_allowed"
     RULE
   '';
 in
