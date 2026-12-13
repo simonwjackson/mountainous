@@ -166,6 +166,11 @@ stdenvNoCC.mkDerivation {
     # $out/etc/denial/{session,outputs}.conf when /etc has none.
     cp -a unpacked/etc "$out/etc"
     rm -rf "$out/lib/elogind" "$out/lib/systemd/system-sleep"
+    # 0.7.0 added denial-protect@.service, a system unit deniald starts
+    # through polkit to exempt itself from the OOM killer; Arch keeps its
+    # script under /usr/lib/denial.
+    substituteInPlace "$out"/lib/systemd/system/denial-protect@.service \
+      --replace-fail /usr/lib/denial "$out/lib/denial"
     substituteInPlace "$out"/lib/systemd/user/*.service \
       "$out"/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial.service \
       --replace-fail /usr/bin "$out/bin"
@@ -201,6 +206,11 @@ stdenvNoCC.mkDerivation {
       test -x "$out/bin/denial-settings"
       test "$(readlink -f "$out/bin/denial-settings")" = ${settings}/lib/denial-apps/settings
     ''}
+    # Every unit and D-Bus service runs from the store, not from /usr.
+    if grep -rn /usr/ "$out"/lib/systemd "$out"/share/dbus-1; then
+      echo "a unit or D-Bus service still names /usr" >&2
+      exit 1
+    fi
     status=0
     for f in "$out"/bin/* "$out"/lib/denial-apps/*; do
       [ -L "$f" ] && continue
