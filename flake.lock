@@ -374,37 +374,37 @@
     "denial-arch-denial": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-PhiMMDoUOyPAHt2pYJuHWn2SZUt1KzOSc/NPQ3LrWPk=",
+        "narHash": "sha256-eu9HmSl8XX+QhzINLn6aKCHoBSWv9qtPEf9A//4yoL8=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.1-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.1-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-engine": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-v8RjMsYc9UuPUprx6SYOSbSp7ZsND32Ub7tLTZxIp0E=",
+        "narHash": "sha256-q4/W42YbBtqZ0ce1IkYPzQAL0SES7nQIQg0LjvYj9ng=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.6.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.1-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.6.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.1-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-plugin-manager": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-IyQZIQ+Djqs7LCLv4ub0Y0ctroASMQUgJornTm2NOb8=",
+        "narHash": "sha256-2QhEWou8sRwtEAfdtc0eVFcJAha1pD8J0dH3pkmzFZI=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-dart-sdk": {

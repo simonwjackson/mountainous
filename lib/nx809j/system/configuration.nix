@@ -36,12 +36,13 @@
   ];
 
   # Simon's Galaxy Tab S11 Ultra as a wired monitor (./tablet-monitor.nix).
-  # Moreland leases HEADLESS-1 from Denial for each stream (an extended
-  # desktop with the tablet's touch and pen); it exists only while the
-  # tablet streams.
+  # It mirrors DSI-1 for now: Denial 0.7.1 runs as upstream's release
+  # binaries (owner, 2026-12-13, speed first), and the leased HEADLESS-1
+  # output (virtualOutput = "2960x1848@120") needs the compositor patches
+  # and the abnuo/nutus forks rebuilt on 0.7.1. Set it again when they are.
   mountainous.nx809j.tabletMonitor = {
     enable = true;
-    virtualOutput = "2960x1848@120";
+    virtualOutput = null;
   };
 
   i18n.defaultLocale = "en_US.UTF-8";

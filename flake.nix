@@ -82,15 +82,15 @@
     };
     # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.6.12-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.1-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.6.12-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.1-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.6.12-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # v0.6.12 plus Monitor only (Settings > Monitor > Phone screen): the
