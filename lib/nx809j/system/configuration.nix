@@ -53,9 +53,11 @@
       "flakes"
     ];
     trusted-users = [ "root" ];
-    # No builds on the phone until its heat policy exists; aarch64 work goes
-    # to fuji and yari (owner, 2026-12-01; docs/decisions/asama-heat.md).
-    max-jobs = 0;
+    # The phone builds its own packages (owner, 2026-12-13), beside fuji
+    # and yari. Two cores a job keeps eight parallel jobs near the CPU count
+    # while the dock heat test is pending (docs/decisions/asama-heat.md).
+    max-jobs = "auto";
+    cores = 2;
   };
   nix.gc = {
     automatic = true;

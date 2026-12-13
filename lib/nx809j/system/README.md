@@ -33,8 +33,8 @@ Denial assets come from the same pin; see the table below for changes.
 
 ## Build
 
-On zao, which sends the work to the builders. The phone does not build
-(`max-jobs = 0`, docs/decisions/asama-heat.md). The
+On zao, which sends the work to the builders; the phone also builds its
+own packages since 2026-12-13 (docs/decisions/asama-heat.md). The
 system needs the firmware tarball in the store first (below).
 
 ```sh
