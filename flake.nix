@@ -128,21 +128,23 @@
       flake = false;
     };
     # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen), a status
-    # bar on one centre line and org.freedesktop.ScreenSaver inhibits: the
-    # integration fork recompithecus/denial, tag
-    # integration/2026-12-14-c1ea6292fb77 (local/external-only-desktop,
+    # bar on one centre line, org.freedesktop.ScreenSaver inhibits and a
+    # Gesture hint switch (Settings > Display > Navigation): the integration
+    # fork recompithecus/denial, tag integration/2026-12-14-bfb1114b2be0
+    # (local/external-only-desktop, local/hide-gesture-hint,
     # local/monitor-only-dock, local/screensaver-inhibit, local/status-bar on
     # denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/c1ea6292fb7718b516f739d50147f9fb8740f830";
+      url = "github:recompithecus/denial/bfb1114b2be082f447f0e2a838d1c3d729d7193f";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 67e33a47 is
-    # recompithecus/nutus integration/2026-12-12-67e33a4782ae: denial-apps
-    # a4d55b6 (the commit v0.7.1 locks) plus local/monitor-only-dock.
+    # commits denial-source's settings/SOURCE_LOCK.json names. 03d06581 is
+    # recompithecus/nutus integration/2026-12-14-03d06581e9cd: denial-apps
+    # a4d55b6 (the commit v0.7.1 locks) plus local/hide-gesture-hint and
+    # local/monitor-only-dock.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/67e33a4782aef0cfed2f205400369ac48c84d6c0";
+      url = "github:recompithecus/nutus/03d06581e9cd822936b2184328ecabb2d4d94a45";
       flake = false;
     };
     gpui-source = {

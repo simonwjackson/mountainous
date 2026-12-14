@@ -86,8 +86,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/monitor-only-dock`, `local/screensaver-inhibit`, `local/status-bar` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/monitor-only-dock` |
+| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/hide-gesture-hint`, `local/monitor-only-dock`, `local/screensaver-inhibit`, `local/status-bar` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/hide-gesture-hint`, `local/monitor-only-dock` |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
 never become `pr/*`. A change reaches upstream as an issue that links the
@@ -97,11 +97,19 @@ branch:
 |---|---|
 | `local/status-bar` | denialwm/denial#409 |
 | Wi-Fi power save log spam (`could not change Wi-Fi power save`) | denialwm/denial#410 |
-| `local/screensaver-inhibit`: `org.freedesktop.ScreenSaver` Inhibit and UnInhibit hold idling off, as a Wayland idle inhibitor does (X11 and SDL games) | not filed yet |
+| `local/screensaver-inhibit`: `org.freedesktop.ScreenSaver` Inhibit and UnInhibit hold idling off, as a Wayland idle inhibitor does (X11 and SDL games) | denialwm/denial#412 |
+| Split screen (feature request; the fork's work is a mock-up only, no branch yet) | denialwm/denial#411 |
+| `local/hide-gesture-hint` (both forks): Settings, Display, Navigation, Gesture hint (`appearance.gestureHint`, on by default) hides the home pill and the keyboard's swipe pill; the swipes stay | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
 it. Denial is not a game, so its fork keeps the name `denial` (Simon,
 2026-12-14; renamed from `abnuo`, branches and tags kept).
+
+Each fork has one Settings lock: `local/monitor-only-dock` on
+`recompithecus/denial` pins `settings/SOURCE_LOCK.json` and the
+`denialApps` input to the current `recompithecus/nutus` integration tag.
+A new nutus branch moves that pin there, then both forks are rebuilt, and
+`denial-apps-source` follows (settings.nix asserts that they match).
 
 ## One session: Denial
 
