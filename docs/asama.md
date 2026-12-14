@@ -76,8 +76,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/status-bar` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/hide-gesture-hint`, `local/monitor-only-dock` |
+| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/status-bar` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/hide-gesture-hint`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation` |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
 never become `pr/*`. A change reaches upstream as an issue that links the
@@ -91,6 +91,7 @@ branch:
 | Split screen (feature request; the fork's work is a mock-up only, no branch yet) | denialwm/denial#411 |
 | `local/hide-gesture-hint` (both forks): Settings, Display, Navigation, Gesture hint (`appearance.gestureHint`, on by default) hides the home pill and the keyboard's swipe pill; the swipes stay | not filed yet |
 | `local/immersive-gesture-bar`: over a full-screen app the home pill and the keyboard's pill hide, as Android's navigation bar does in immersive mode; a swipe up from the bottom edge only reveals them for 2.25 s, and Back is off until then. With `local/hide-gesture-hint` the two meet in `meta/rerere`: a revealed pill shows with gesture hints off | not filed yet (draft `/tmp/denial-issues/immersive-gesture-bar.md`) |
+| `local/keyboard-resize` (both forks): Settings, Language and keyboard, Make room for the keyboard (`osk.resizeApps`, off by default) makes the focused phone app shorter by the keyboard's height while it shows, as Android does; full-screen and keyboard-inset apps keep their size. Upstream declined resizing in #277, so the draft answers its reasons | not filed yet (draft: `/tmp/denial-issues/keyboard-resize.md`) |
 
 The skill gives a fork a code name so a search for a game does not find
 it. Denial is not a game, so its fork keeps the name `denial` (Simon,
