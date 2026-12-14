@@ -33,6 +33,7 @@
       # Korri as one window in Denial (Korri ADR 0124, modules/korri-nested.nix).
       "korri-guest"
       "korri-nested"
+      "korri-nested-host"
     ];
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
     # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
