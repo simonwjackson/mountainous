@@ -122,6 +122,26 @@ in
       };
       seed = pkgs.writeTextDir "share/chromium/extensions/${webStore.id}.json" seedJson;
 
+      # Dark Reader, seeded the same way (Simon, 2026-12-14). The pinned CRX
+      # only matters for the first install: chromium-web-store offers its
+      # updates from the Web Store, so this pin never needs a bump. The URL
+      # is the one the Web Store's update check names for this version.
+      darkReader = rec {
+        id = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+        version = "4.9.135";
+        crx = pkgs.fetchurl {
+          name = "dark-reader-${version}.crx";
+          url = "https://clients2.googleusercontent.com/crx/blobs/AVFY1MM0PfGje1oP21iKLPlnNjs97oSf5SiBgCPQy4gBky4anfviPmGbnVTF7rzR205ZKM92JoQOgq25UmJakOSf32RaBBmdEIAJNQmWtoPOHFRqo7uML_UEBqTKpiLtA9wAxlKa5VPTh6sw9XoKdCFJFOCcq1HoubWB/EIMADPBCBFNMBKOPOOJFEKHNKHDBIEEH_4_9_135_0.crx";
+          sha256 = "0b7857ae92fd3aeab4292bb755aa0f108de6b68bc12f18d0c87fe757cdd40a9d";
+        };
+      };
+      darkReaderSeed = pkgs.writeTextDir "share/chromium/extensions/${darkReader.id}.json" (
+        builtins.toJSON {
+          external_crx = "${darkReader.crx}";
+          external_version = darkReader.version;
+        }
+      );
+
       # App windows open in the running browser, so they share its profile
       # and sign-ins.
       web-app = pkgs.writeShellApplication {
@@ -210,6 +230,7 @@ in
         environment.systemPackages = [
           browser
           seed
+          darkReaderSeed
           web-app
           browser-mcp
         ]
