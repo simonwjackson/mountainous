@@ -1,0 +1,18 @@
+{
+  "base": {
+    "sha256": "40712a6eb1bcc451c8c4bdd2ca5b2951f845d041c4746a4bb2a07b3259b49473",
+    "version": "0.1.0-49"
+  },
+  "gapps": {
+    "sha256": "6c696d176776df9f0e726da087d27869e52c6748d437dcfc26452a91eaf0d688",
+    "version": "4.9.20260513-49"
+  },
+  "image": {
+    "sha256": "96b6413450cfedc217d25b432812e83068853554ec9379d7823b8966405a3edd",
+    "version": "0.1.0-66"
+  },
+  "runtime": {
+    "sha256": "8eb01a80ada55bf50378a5eb14d0f6d8e6299116a7f46e8c4de9c3a7dfa0e811",
+    "version": "0.1.0-66"
+  }
+}

@@ -529,6 +529,54 @@
         "type": "github"
       }
     },
+    "droidloom-arch-base": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-K/pspwL5ONrrYYmKALJtlhAz6lgfnG0UNcj/RIM7Z+w=",
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-base-0.1.0-49-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-base-0.1.0-49-aarch64.pkg.tar.zst"
+      }
+    },
+    "droidloom-arch-gapps": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-JSTItdqXutZRv9ORO/5kqm/QY6+LcFlWP3oBQ+soVjQ=",
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst"
+      }
+    },
+    "droidloom-arch-image": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-yjz3kvfVpAJlYXPHYH3gNza+QTb8SagZtrloPk+pv+M=",
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-66-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-66-aarch64.pkg.tar.zst"
+      }
+    },
+    "droidloom-arch-runtime": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-DkQaKUWZ7FxNbzpWb3upAud2x+j+qeWj2flkpnnbXk8=",
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-66-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-66-aarch64.pkg.tar.zst"
+      }
+    },
     "ebay": {
       "inputs": {
         "crane": "crane",
@@ -2364,6 +2412,10 @@
         "denial-source": "denial-source",
         "deploy-rs": "deploy-rs",
         "disko": "disko",
+        "droidloom-arch-base": "droidloom-arch-base",
+        "droidloom-arch-gapps": "droidloom-arch-gapps",
+        "droidloom-arch-image": "droidloom-arch-image",
+        "droidloom-arch-runtime": "droidloom-arch-runtime",
         "ebay": "ebay",
         "edk2-pytool-extensions": "edk2-pytool-extensions",
         "edk2-pytool-library": "edk2-pytool-library",

@@ -33,7 +33,16 @@
     ./video.nix
     ./haptics.nix
     ./tablet-monitor.nix
+    ./droidloom.nix
   ];
+
+  # Android apps as Denial windows (./droidloom.nix). Google apps were on
+  # before Android first started (2026-12-14); turning them off or on now
+  # needs Android's storage moved away (docs/asama.md, "Droidloom").
+  mountainous.nx809j.droidloom = {
+    enable = true;
+    gapps = true;
+  };
 
   # Simon's Galaxy Tab S11 Ultra as a wired monitor (./tablet-monitor.nix).
   # Moreland leases HEADLESS-1 from Denial for each stream (an extended

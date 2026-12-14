@@ -93,6 +93,25 @@
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst";
       flake = false;
     };
+    # Droidloom's aarch64 Pacman packages (lib/nx809j/system/droidloom).
+    # Unsigned: release.json there holds the SHA-256 of each from the
+    # aarch64 droidloom.db, and the build checks them. Move all four together.
+    droidloom-arch-runtime = {
+      url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-66-aarch64.pkg.tar.zst";
+      flake = false;
+    };
+    droidloom-arch-image = {
+      url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-66-aarch64.pkg.tar.zst";
+      flake = false;
+    };
+    droidloom-arch-base = {
+      url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-base-0.1.0-49-aarch64.pkg.tar.zst";
+      flake = false;
+    };
+    droidloom-arch-gapps = {
+      url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
+      flake = false;
+    };
     # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen): the
     # integration fork recompithecus/abnuo, tag integration/2026-12-13-5718c5f92a4c
     # (local/external-only-desktop, local/monitor-only-dock on denialwm b71fe87a).
