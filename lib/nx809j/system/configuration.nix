@@ -61,11 +61,9 @@
       "flakes"
     ];
     trusted-users = [ "root" ];
-    # The phone builds its own packages (owner, 2026-12-13), beside fuji
-    # and yari. Two cores a job keeps eight parallel jobs near the CPU count
-    # while the dock heat test is pending (docs/decisions/asama-heat.md).
-    max-jobs = "auto";
-    cores = 2;
+    # The phone does not build (owner, 2026-12-14; docs/decisions/asama-heat.md
+    # decision 3). Every derivation goes to fuji and yari, its builders.
+    max-jobs = 0;
   };
   nix.gc = {
     automatic = true;

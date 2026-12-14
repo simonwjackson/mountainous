@@ -37,20 +37,10 @@ Never written by any tool: `abl_b`, `xbl*`, `persist`, `modemst*`, `fsg`,
 
 ## Deploy
 
-The phone builds its own packages (`max-jobs = "auto"`, two cores a job;
-Simon, 2026-12-13), with fuji and yari as its builders. The dock heat test
-is still pending (docs/decisions/asama-heat.md). Zao never builds:
-evaluate there, copy the derivation to the phone, build it there, switch:
-
-```sh
-drv=$(nix eval --raw .#nixosConfigurations.asama.config.system.build.toplevel.drvPath)
-NIX_SSHOPTS='-F /dev/null' nix copy --derivation --no-check-sigs --to ssh-ng://root@asama "$drv"
-top=$(ssh -F /dev/null root@asama "nix build --no-link --print-out-paths '$drv^*'")
-ssh -F /dev/null root@asama "nix-env -p /nix/var/nix/profiles/system --set $top && $top/bin/switch-to-configuration switch"
-```
-
-Or build the toplevel from zao, which offloads to fuji and yari, then copy
-it and switch:
+The phone does not build (`max-jobs = 0`; Simon, 2026-12-14). Its builders
+are fuji and yari; a build started on the phone goes to them. Zao never
+builds either: build the toplevel from zao, which offloads to fuji and
+yari, then copy it and switch:
 
 ```sh
 top=$(nix build --no-link --print-out-paths .#nixosConfigurations.asama.config.system.build.toplevel)
@@ -366,7 +356,7 @@ port's README.
 | Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
 | Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
-| Fan and pump | heat policy running, heat test pending (the phone builds since 2026-12-13) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
+| Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
 | USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01) |
 | Dock Ethernet firmware | fixed | rtl_nic from linux-firmware (network.nix); re-dock to see r8152 load the patch |
 | Touch, volume keys, power key | verified | self-test events |
