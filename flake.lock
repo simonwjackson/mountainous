@@ -1135,11 +1135,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797045698,
-        "narHash": "sha256-xkSob20U2/TMfSn9X+NjjfTLwYK4Bd0e4HneKhVVtqA=",
+        "lastModified": 1797287867,
+        "narHash": "sha256-TlGBkI+05A27O0EvV5tw1HzDXoeuVM37xBsWPUZspi4=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "1d963224e44d9523d665cf8494226326aa8f6d12",
+        "rev": "7e78485e76b0e362781b8db8b9e8a39514aaab32",
         "type": "github"
       },
       "original": {
