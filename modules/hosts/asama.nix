@@ -35,5 +35,10 @@
     # Delfin: a GTK4 Jellyfin client whose layout adapts to the phone
     # (Simon, 2026-12-13: "a nice jellyfin app").
     module.mountainous.flatpak.apps = [ "cafe.avery.Delfin" ];
+    # No CDP port on Chromium: Google refuses sign-in ("this browser or app
+    # may not be secure") from a browser started with --remote-debugging-port
+    # (2026-12-13). Shell navigation only serves Hyprland's Quickshell bar;
+    # Denial, the default session, does not use it.
+    module.mountainous.browser.shellNavigation.enable = false;
   };
 }
