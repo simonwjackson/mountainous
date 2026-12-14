@@ -10,12 +10,13 @@ let
     # Wi-Fi power save stays off, and Denial may not turn it on. ath12k
     # exposes power_save_allowed on its PCI device (the port's patch 0185);
     # the kernel starts it at 1. Denial (0.6.12 on, `wifi_power_save.rs`)
-    # writes 1 whenever every output is dark. With it at 1 the phone missed
-    # broadcast ARP (network.nix), and on 2026-12-13 Wi-Fi died twice after
-    # an s2idle resume (qcom-pcie 1c00000 resume_noirq -110, ath12k "failed
-    # to wakeup from wow"). The rule sets 0 and leaves the attribute root's
-    # (0644), so deniald's write fails with EACCES. It used to give `video`
-    # write access.
+    # writes 1 whenever every output is dark. The rule sets 0 and leaves the
+    # attribute root's (0644), so deniald's write fails with EACCES. It used
+    # to give `video` write access. The lock is harmless, so it stays; it is
+    # not the fix for the s2idle resume failure (qcom-pcie 1c00000
+    # resume_noirq -110, then ath12k "failed to wakeup from wow"). That
+    # failure came back with the attribute held at 0, so Denial is not its
+    # cause, and it is still open (docs/asama.md).
     cat > $out/lib/udev/rules.d/70-nx809j-wifi-power-save.rules <<'RULE'
     ACTION=="add|bind", SUBSYSTEM=="pci", TEST=="power_save_allowed", ATTR{power_save_allowed}="0", RUN+="${pkgs.coreutils}/bin/chown root:root /sys%p/power_save_allowed", RUN+="${pkgs.coreutils}/bin/chmod 0644 /sys%p/power_save_allowed"
     RULE

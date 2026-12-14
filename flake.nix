@@ -127,12 +127,14 @@
       url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen) and a
-    # status bar on one centre line: the integration fork recompithecus/denial,
-    # tag integration/2026-12-14-b828bb855939 (local/external-only-desktop,
-    # local/monitor-only-dock, local/status-bar on denialwm b71fe87a).
+    # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen), a status
+    # bar on one centre line and org.freedesktop.ScreenSaver inhibits: the
+    # integration fork recompithecus/denial, tag
+    # integration/2026-12-14-c1ea6292fb77 (local/external-only-desktop,
+    # local/monitor-only-dock, local/screensaver-inhibit, local/status-bar on
+    # denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/b828bb855939f2df2260e7c7494a52cf17269132";
+      url = "github:recompithecus/denial/c1ea6292fb7718b516f739d50147f9fb8740f830";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
