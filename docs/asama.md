@@ -95,20 +95,33 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/immersive-gesture-bar`, `local/monitor-only-dock`, `local/rotation-animation`, `local/settings-defaults`, `local/status-bar` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only-dock`, `local/rotation-animation`, `local/settings-defaults` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only-dock`, `local/settings-defaults` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only-dock`, `local/settings-defaults` |
 
-Both forks follow upstream's `main`: denial on v0.7.2 (27a90fee) and
-nutus on denial-apps 4a9576d, the commit v0.7.2 locks; asama's Arch
-packages are 0.7.2's. Branches that upstream now carries were retired on
-2026-12-14; their last commits stay in the older `integration/*` tags:
+Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
+nutus on denial-apps 4a9576d, the commit v0.7.2 and v0.7.3 lock.
+
+Asama does not run v0.7.3 yet. Upstream has not published 0.7.3's signed
+Arch packages (2026-12-14), and asama's packages must match its source.
+Until they are published, `flake.nix` stays on the older tags: denial
+integration/2026-12-14-cdde16fee02f (v0.7.2 with all nine branches,
+including `local/immersive-gesture-bar`, `local/rotation-animation` and
+`local/status-bar`) and nutus integration/2026-12-14-5eb7e1ce8021 (with
+`local/rotation-animation`). The move to 0.7.3 moves the three
+`denial-arch-*` inputs and both source pins together, and drops
+`display.rotationAnimation` from `settings-defaults.json`.
+
+Branches that upstream now carries were retired on 2026-12-14; their last
+commits stay in the older `integration/*` tags:
 
 | Retired branch | Replaced by upstream |
 |---|---|
 | `local/screensaver-inhibit` (denial) | 55bdef9d (#412): denial-portal serves `org.freedesktop.ScreenSaver` and the Inhibit portal; a cookie ends when its app leaves the bus |
 | `local/hide-gesture-hint` (both) | 0fe05765 (#418) and denial-apps 4a9576d: `appearance.hideGesturePills` (Settings, Display, Gestures, Hide gesture pills) replaces `appearance.gestureHint`; it also hides the lock screen's pill and the open keyboard's pill |
 | `local/keyboard-resize` (both) | 55655d56, f3ab73f4, dffe7723 (#420) and denial-apps 4a9576d: the same `osk.resizeApps`, one resize per show and hide, full-screen apps left alone (Settings, Language and keyboard, Resize apps above the keyboard) |
-| `local/immersive-gesture-bar` (denial), reduced | 6d5d8319 (#419) tucks the pills over full-screen apps. The branch keeps only what upstream left out: Back off while the pills are tucked, and a 2.25 s reveal (SystemUI's AUTO_HIDE_TIMEOUT_MS) instead of 3 s |
+| `local/immersive-gesture-bar` (denial; last commit 3b75c359) | Retired 2026-12-14; upstream 6d5d8319 (#419) as is. Dropped: Back off while tucked, 2.25 s reveal (upstream: Back works over tucked pills, reveal 3 s) |
+| `local/status-bar` (denial; last commit 71752fe8) | 1fe52b50 (#409, v0.7.3) as is: every item of the status row on one centre line, marks 13 tall, 8 between groups and 3.5 between a label and its mark, and new signal, Wi-Fi and battery marks. Dropped: the branch's sizes (marks 14 tall, 4 between a label and its mark) |
+| `local/rotation-animation` (denial, last commit bf82128a; nutus, last commit 18b546fa) | 11ef3eef and 6badf091 (#421, v0.7.3): Android's turn and fade (283 ms, 383 ms for a half turn) is the only rotation, with no setting. Dropped: the `display.rotationAnimation` key and its Settings choice (Display, Screen rotation, Animation), the `turn` choice (upstream's old stretching turn) and the `fade` choice (120 ms out, then 200 ms in) |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
 never become `pr/*`. A change reaches upstream as an issue that links the
@@ -116,14 +129,14 @@ branch:
 
 | Branch or problem | Upstream issue |
 |---|---|
-| `local/status-bar` | denialwm/denial#409 |
+| `local/status-bar` (retired; upstream 1fe52b50) | denialwm/denial#409 (done in 0.7.3) |
 | Wi-Fi power save log spam (`could not change Wi-Fi power save`) | denialwm/denial#410 |
 | `local/screensaver-inhibit` (retired; upstream 55bdef9d): `org.freedesktop.ScreenSaver` Inhibit and UnInhibit hold idling off, as a Wayland idle inhibitor does (X11 and SDL games) | denialwm/denial#412 (done in 0.7.2) |
 | Split screen (feature request; the fork's work is a mock-up only, no branch yet) | denialwm/denial#411 |
 | `local/hide-gesture-hint` (both forks, retired; upstream `appearance.hideGesturePills`): Settings, Display, Navigation, Gesture hint (`appearance.gestureHint`, on by default) hid the home pill and the keyboard's swipe pill; the swipes stayed | denialwm/denial#418 (done in 0.7.2) |
-| `local/immersive-gesture-bar` (reduced on 0.7.2): upstream 6d5d8319 tucks the gesture pills over a full-screen app; the branch adds Back off while they are tucked and their 2.25 s reveal | denialwm/denial#419 (tucking done in 0.7.2) |
+| `local/immersive-gesture-bar` (retired; upstream 6d5d8319 as is): upstream tucks the gesture pills over a full-screen app; the branch added Back off while they are tucked and a 2.25 s reveal | denialwm/denial#419 (done in 0.7.2) |
 | `local/keyboard-resize` (both forks, retired; upstream has the same `osk.resizeApps`): Settings, Language and keyboard, Make room for the keyboard made the focused phone app shorter by the keyboard's height while it shows, as Android does | denialwm/denial#420 (done in 0.7.2) |
-| `local/rotation-animation` (both forks): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 |
+| `local/rotation-animation` (both forks, retired; upstream 11ef3eef and 6badf091, with no setting): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 (done in 0.7.3) |
 | `local/gamepad-idle`: gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), read-only and never grabbed, with joydev's axis threshold scaled to each axis's range. Issue drafted 2026-12-14 | not filed yet |
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
