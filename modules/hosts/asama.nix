@@ -28,7 +28,12 @@
       "desktop-shared"
       "files"
       "session-restore"
+      # Flatpak with Flathub (modules/flatpak.nix).
+      "flatpak"
     ];
     module.imports = [ ../../lib/nx809j/system/hyprland-session.nix ];
+    # Delfin: a GTK4 Jellyfin client whose layout adapts to the phone
+    # (Simon, 2026-12-13: "a nice jellyfin app").
+    module.mountainous.flatpak.apps = [ "cafe.avery.Delfin" ];
   };
 }
