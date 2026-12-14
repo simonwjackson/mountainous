@@ -481,17 +481,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797262173,
-        "narHash": "sha256-FJ+M1hgq9OxBYgp9Q5yeq/SnG/3Afhi1YnW94f/CCu0=",
+        "lastModified": 1797277153,
+        "narHash": "sha256-fgs3AFCZgeYDDO03zLHR2botlQeDIwZWwcfw+g8f1Oc=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "be0d6ac70ff1af9bb68612fb81c4fc7054b7118f",
+        "rev": "c3dbc15d70e16b7cf2f8b3aef1fb3361d888ba35",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "be0d6ac70ff1af9bb68612fb81c4fc7054b7118f",
+        "rev": "c3dbc15d70e16b7cf2f8b3aef1fb3361d888ba35",
         "type": "github"
       }
     },

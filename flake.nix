@@ -131,15 +131,16 @@
     # bar on one centre line, org.freedesktop.ScreenSaver inhibits, a
     # Gesture hint switch (Settings > Display > Navigation), the home pill
     # hidden over full-screen apps, a Screen rotation animation choice and
-    # Make room for the keyboard (Settings > Language and keyboard): the
-    # integration fork recompithecus/denial, tag
-    # integration/2026-12-14-be0d6ac70ff1 (local/external-only-desktop,
+    # Make room for the keyboard (Settings > Language and keyboard), and
+    # gamepad input that keeps the display awake: the integration fork
+    # recompithecus/denial, tag integration/2026-12-14-c3dbc15d70e1
+    # (local/external-only-desktop, local/gamepad-idle,
     # local/hide-gesture-hint, local/immersive-gesture-bar,
     # local/keyboard-resize, local/monitor-only-dock,
     # local/rotation-animation, local/screensaver-inhibit, local/status-bar
     # on denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/be0d6ac70ff1af9bb68612fb81c4fc7054b7118f";
+      url = "github:recompithecus/denial/c3dbc15d70e16b7cf2f8b3aef1fb3361d888ba35";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
