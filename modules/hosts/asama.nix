@@ -28,9 +28,9 @@
       # extension, app windows; no CDP port (modules/ungoogled-chromium.nix).
       "ungoogled-chromium"
     ];
-    # Delfin: a GTK4 Jellyfin client whose layout adapts to the phone
-    # (Simon, 2026-12-13: "a nice jellyfin app").
-    module.mountainous.flatpak.apps = [ "cafe.avery.Delfin" ];
+    # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
+    # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
+    # unit never removes apps, so it was uninstalled by hand.
     # The phone's own chromeless app windows (modules/ungoogled-chromium.nix),
     # beside the shared ones in modules/web-apps.json. YouTube replaces the
     # PWA installed in Chromium, which draws Chromium's web-app title bar.
@@ -41,6 +41,13 @@
         host = "www.youtube.com";
         letter = "Y";
         tint = "#ff0000";
+      };
+      jellyfin = {
+        name = "Jellyfin";
+        url = "https://watch.hummingbird-lake.ts.net/";
+        host = "watch.hummingbird-lake.ts.net";
+        letter = "J";
+        tint = "#0089c2";
       };
       ossicle = {
         name = "Ossicle";
