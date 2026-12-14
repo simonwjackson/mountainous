@@ -16,8 +16,16 @@
     '')
   ];
 
-  # GeoClue can use Denial's agent. Do not add the port's Phonewave GNSS or
-  # select an external Wi-Fi positioning provider for the user.
+  # GeoClue can use Denial's agent. Do not add the port's Phonewave GNSS.
+  #
+  # Wi-Fi positioning through BeaconDB (nixpkgs' default geoProviderUrl) is
+  # on, so the time zone follows the network (Simon, 2026-12-13): the GPS
+  # bridge alone had never produced a fix, and automatic-timezoned never
+  # moved off the install's zone. GeoClue sends nearby access points to
+  # BeaconDB only when a client asks for location; the per-app switches
+  # (nx809j-privacy) still decide which apps may ask. The 3G source stays
+  # off: it goes through ModemManager's location API, which must not run
+  # beside the nx809j-gnss bridge on the shared modem (gnss.nix).
   #
   # automatic-timezoned (base.nix) needs one more agent. GeoClue holds every
   # GetClient until an agent for the caller's user has registered, system
@@ -36,7 +44,7 @@
       "denial-portal"
     ]
     ++ lib.optional config.services.automatic-timezoned.enable "geoclue-demo-agent";
-    enableWifi = false;
+    enableWifi = true;
     enableNmea = lib.mkDefault false;
     enableModemGPS = false;
     enable3G = false;
