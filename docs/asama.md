@@ -127,6 +127,54 @@ mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
 which needs the tailnet. Guidance needs a position from GeoClue: see the
 GNSS row below.
 
+## Droidloom
+
+[Droidloom](https://github.com/denialwm/droidloom) runs Android 17 apps as
+Denial windows (`lib/nx809j/system/droidloom.nix`, on since 2026-12-14).
+It is upstream's NixOS module and package adapted to upstream's aarch64
+Pacman packages (runtime and image 0.1.0-66, base 0.1.0-49, gapps
+4.9.20260513-49), flake inputs `droidloom-arch-*`, each checked against the
+SHA-256 in `lib/nx809j/system/droidloom/release.json` (from the unsigned
+`aarch64/droidloom.db`). To update: point the four inputs at a matching set
+from the db and copy its hashes to `release.json`.
+
+Google apps (Play Store, Play services) are on
+(`mountainous.nx809j.droidloom.gapps`). Android first started with them, so
+that storage has them. Turning them off or on later needs the storage moved
+away first (`droidloomctl stop`, move
+`/var/lib/droidloom/users/1000/data`, switch, `droidloomctl start`): Android
+starts again empty.
+
+First setup was the documented helper, as simon (the polkit prompt does
+the same):
+`sudo /usr/lib/droidloom/droidloom-package-helper setup --uid 1000 --data-home ~/.local/share --state-home ~/.local/state`,
+then `droidloomctl start`. It wrote `/etc/droidloom` (GPU: the msm render
+node `/dev/dri/renderD128`, native Mesa, no forwarding) and enabled the user
+unit, so Android now starts with Denial's session.
+
+| Use | Command (as simon) |
+|---|---|
+| Start, stop | `droidloomctl start`, `droidloomctl stop` |
+| Apps | `droidloomctl applications`, `droidloomctl launch com.android.settings` |
+| ADB | `adb -s device:nx809j shell` |
+
+Android takes the phone's identity (`Nubia/droidloom_nx809j/nx809j`), so
+upstream's ADB selector `device:droidloom` does not match here; use
+`device:nx809j` or `product:droidloom_nx809j`.
+
+Sleep: `nx809j-sleep` acts on Android only while
+`/run/droidloom/control.sock` exists (droidloomd runs). Then it forces
+Android into deep Doze at the first sleep, lets Android wakelocks and
+alarm clocks keep the phone up or wake it, wakes for Android's next wakeup
+alarm while Wi-Fi is kept, resets Android's connections before Wi-Fi goes
+away, and disables the IPA and alarmtimer wakeup sources while the screen
+is off. Without droidloomd, Linux's wakeup sources are left alone.
+
+Not ported yet (lib/nx809j/system/README.md): `nx809j-droidloom-uplink`
+(Android has only its Wi-Fi-typed link `dlh1000`; no metered mobile link),
+`71-nx809j-rt-boost.conf`, `nx809j-media-key` and
+`50-nx809j-bluetooth-music.conf`.
+
 ## Tablet monitor
 
 The Galaxy Tab S11 Ultra is a wired monitor for the phone
