@@ -265,7 +265,7 @@ index d2c3dbc3..769491de 100644
 +        let refresh_millihz = snapshot
 +            .outputs
              .iter()
--            .map(|scanout| OutputMode::from(scanout.output.mode).refresh)
+-            .map(|scanout| denial_kms::mode_refresh::output_mode(scanout.output.mode).refresh)
 +            .map(|output| output.refresh_millihz)
              .max()
              .ok_or("Flutter runtime has no output refresh")?;
