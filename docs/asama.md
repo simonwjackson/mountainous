@@ -167,6 +167,36 @@ Limits: the phone's file cannot remove a key the defaults set, only change
 it. An app started before `/etc/xdg/denial/settings.json` existed takes its
 look from it at its next start.
 
+## Caffeine (a Denial plugin)
+
+Caffeine is a quick-settings tile (coffee cup, "Caffeine", On or Off).
+While it is on, the display does not turn off, lock or suspend when idle.
+It writes no settings: a Denial restart or a shell refresh starts it off.
+
+- Source: `lib/nx809j/system/denial/plugins/caffeine`, an ordinary Denial
+  plugin package (`@Plugin()`, `@Provides(ShellQuickTile)`), so Plugin
+  Manager could also build it.
+- Composition: `shell.nix` takes `localPlugins` (set in `denial.nix`) and
+  compiles each into dart_shell: a path dependency on `plugins/<name>`, its
+  `pubspec.lock` entry, and its tiles passed to `ReferenceDesktop` in
+  `lib/main.dart`. Settings > Plugins cannot do this on asama: the shell's
+  source marker is the fork's revision, so deniald turns away compositions
+  built from the release kit (`package.nix`). A new main.dart shape in a
+  Denial bump fails the build at `substituteInPlace`; compose by hand then.
+  A local plugin may use only hosted packages that dart_shell's lock holds.
+- How it holds the screen on: `local/screensaver-inhibit` makes deniald own
+  `org.freedesktop.ScreenSaver` on the session bus. On, the tile opens its
+  own session-bus connection (pub `dbus`, as the SDK's media and tray
+  services do) and calls `Inhibit("Caffeine", "Keep the screen on")`. Off,
+  it calls `UnInhibit(cookie)`. When that fails, or the shell goes away, it
+  closes the connection, and deniald drops every cookie of a client that
+  leaves the bus.
+- Tests: `test/` runs against a private D-Bus bus (package:dbus's
+  `DBusServer`) with a recording ScreenSaver. They need Flutter 3.47.5 with
+  Denial's framework, as on aka in `~/scratch` (`flutter-denial.env`, run
+  inside `steam-run`), with a `pubspec_overrides.yaml` for the SDK pair of
+  the pinned fork and dart_shell's `pubspec.lock` as the starting lock.
+
 ## One session: Denial
 
 Denial is the phone's only desktop: tty1 logs simon in and the login shell

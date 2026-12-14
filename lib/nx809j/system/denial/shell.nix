@@ -14,6 +14,16 @@
 # records. The lock's one Git package, the denial_taskbar dev dependency,
 # becomes a path dependency on denial-plugins-source, as upstream's
 # nix/package.nix does.
+#
+# localPlugins are Denial plugins from this flake, compiled into the shell.
+# Asama cannot apply a plugin composition at run time: package.nix marks
+# this shell with the fork's source revision, and deniald turns away any
+# composition built from the release kit. So each plugin joins dart_shell
+# here instead, as Plugin Manager would: a path dependency on
+# plugins/<name>, with its pubspec.lock entry, and its contributions passed
+# to ReferenceDesktop in lib/main.dart. A plugin may use only hosted
+# packages that dart_shell/pubspec.lock already holds, since Pub runs
+# offline against that lock.
 {
   lib,
   stdenvNoCC,
@@ -25,6 +35,10 @@
   denialSource,
   # denialwm/denial-plugins at the commit the lock names for denial_taskbar.
   taskbarSource,
+  # [{ name; src; quickTiles = [ "SomeTile()" ]; }]: the package name, its
+  # source, and the const constructor calls of its ShellQuickTile providers,
+  # from package:<name>/<name>.dart.
+  localPlugins ? [ ],
 }:
 let
   root = toString denialSource;
@@ -58,6 +72,23 @@ let
       && lib.any (prefix: within prefix || (type == "directory" && leadsTo prefix)) included;
   };
   hosted = lib.filterAttrs (_: package: package.source == "hosted") packages;
+  quickTiles = lib.concatMap (plugin: plugin.quickTiles) localPlugins;
+  addLocalPlugin = plugin: ''
+    cp -R ${plugin.src} plugins/${plugin.name}
+    chmod -R u+w plugins/${plugin.name}
+    yq -i '.dependencies.${plugin.name} = {"path": "../plugins/${plugin.name}"}' \
+      dart_shell/pubspec.yaml
+    yq -i '.packages.${plugin.name} = {"dependency": "direct main",
+      "description": {"path": "../plugins/${plugin.name}", "relative": true},
+      "source": "path", "version": "0.0.0"}' \
+      dart_shell/pubspec.lock
+    sed -i "1i import 'package:${plugin.name}/${plugin.name}.dart';" \
+      dart_shell/lib/main.dart
+  '';
+  # Each plugin's library is in the snapshot.
+  checkLocalPlugin = plugin: ''
+    grep -qaF "package:${plugin.name}/${plugin.name}.dart" "$out/lib/libapp.so"
+  '';
   # An exception to AGENTS.md's "take external sources as flake inputs, do
   # not use fetchurl", agreed in review (2026-12-02): each package's version
   # and hash come from the lock file inside the Denial source, so they move
@@ -98,6 +129,8 @@ assert lib.assertMsg (
     lib.attrValues (removeAttrs packages [ "denial_taskbar" ])
   )
 ) "dart_shell/pubspec.lock has a Git package other than denial_taskbar";
+assert lib.assertMsg (lib.all (plugin: !(packages ? ${plugin.name})) localPlugins
+) "a local plugin's name is already a package in dart_shell/pubspec.lock";
 assert lib.assertMsg (
   taskbar.source == "git" && (taskbarSource.rev or taskbar.description.resolved-ref) == taskbar.description.resolved-ref
 ) "denial-plugins-source must be the commit dart_shell/pubspec.lock names for denial_taskbar";
@@ -121,6 +154,13 @@ stdenvNoCC.mkDerivation {
     yq -i '.packages.denial_taskbar.source = "path" |
       .packages.denial_taskbar.description = {"path": "../plugins/denial_taskbar", "relative": true}' \
       dart_shell/pubspec.lock
+  ''
+  + lib.concatMapStrings addLocalPlugin localPlugins
+  + lib.optionalString (quickTiles != [ ]) ''
+    # Fails when upstream's main.dart changes shape: then compose by hand.
+    substituteInPlace dart_shell/lib/main.dart --replace-fail \
+      'petShadows: ContactShadows(),' \
+      'petShadows: ContactShadows(), quickTiles: [${lib.concatStringsSep ", " quickTiles}],'
   '';
   buildPhase = ''
     runHook preBuild
@@ -169,6 +209,7 @@ stdenvNoCC.mkDerivation {
     grep -qaF "product no-asan" "$out/lib/libapp.so"
     grep -qaF " arm64 linux " "$out/lib/libapp.so"
     grep -qaF "package:denial_dart_shell/main.dart" "$out/lib/libapp.so"
+    ${lib.concatMapStrings checkLocalPlugin localPlugins}
     runHook postInstallCheck
   '';
   passthru = { inherit toolchain pubCache source; };

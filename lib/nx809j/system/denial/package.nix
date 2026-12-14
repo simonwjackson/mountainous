@@ -25,6 +25,8 @@
   pluginManagerArchive ? null,
   taskbarSource ? null,
   dartSdk ? null,
+  # Plugins compiled into the shell (shell.nix).
+  localPlugins ? [ ],
   denialAppsSource ? null,
   gpuiSource ? null,
   stdenvNoCC,
@@ -70,7 +72,7 @@ let
       null
     else
       callPackage ./shell.nix {
-        inherit denialSource taskbarSource;
+        inherit denialSource taskbarSource localPlugins;
         toolchain = callPackage ./shell-toolchain.nix {
           inherit
             pluginManagerArchive

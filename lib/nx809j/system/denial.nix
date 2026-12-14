@@ -27,6 +27,15 @@ let
     # denial/settings.nix).
     pluginManagerArchive = inputs.denial-arch-plugin-manager;
     taskbarSource = inputs.denial-plugins-source;
+    # Caffeine, a quick-settings tile that keeps the display awake
+    # (denial/plugins/caffeine, docs/asama.md).
+    localPlugins = [
+      {
+        name = "caffeine";
+        src = ./denial/plugins/caffeine;
+        quickTiles = [ "CaffeineTile()" ];
+      }
+    ];
     dartSdk = inputs.denial-dart-sdk;
     denialAppsSource = if virtualOutput == null then null else inputs.denial-apps-source;
     gpuiSource = inputs.gpui-source;

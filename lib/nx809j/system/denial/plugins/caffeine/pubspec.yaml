@@ -1,0 +1,29 @@
+name: caffeine
+description: A quick-settings tile that keeps the display awake while it is on.
+publish_to: none
+version: 0.0.0
+environment:
+  sdk: ^3.13.0
+  flutter: 3.47.5
+dependencies:
+  # Supplied by Denial: dart_shell's dependency_overrides in the shell build,
+  # pubspec_overrides.yaml for local tests (README.md).
+  denial_sdk: '0.0.0'
+  denial_flutter_sdk: '0.0.0'
+  # Both already in dart_shell/pubspec.lock at these versions, so the offline
+  # shell build needs no new hosted package.
+  dbus: ^0.7.14
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.3.2
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+denial_plugin:
+  schema: 1
+  name: Caffeine
+  provides:
+    - contract: package:denial_flutter_sdk/dashboard.dart#ShellQuickTile
+      count: 1
