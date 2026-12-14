@@ -175,14 +175,9 @@ in
           ];
         };
 
-        # The owner's personal plugin publisher, as on the Odin and the Mini V2
-        # (korri nix/devices/odin2portal/owner-publisher.nix): packages arrive
-        # signed by this key into a root-only file cache on aka; nothing is
-        # published. First case: @simonwjackson:savagewind.
-        services.korri.pluginHost.publishers."@simonwjackson" = {
-          publicKey = "simonwjackson-plugins-1:4SchQgTMNU3syZ2ZzN/cJXPMigc/PIt+EaqHAStgJs8=";
-          cacheUrl = "file:///var/lib/korri-private-cache/cache";
-        };
+        # The owner's `@simonwjackson` plugins are folders from the private
+        # plugin source on zao :8450 (korri ADR 0107); each source names its
+        # own cache key, so the device binds no publisher.
 
         # amd-pstate-epp offers only performance and powersave. powersave is
         # its load-following mode, the role schedutil has on other devices.
