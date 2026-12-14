@@ -399,54 +399,54 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797278016,
-        "narHash": "sha256-vWMVbnTjEpvvjMDvsPao4/ZpV0bbTYlW1oH0a5hDw6s=",
+        "lastModified": 1797287404,
+        "narHash": "sha256-PnA5GKtlgNBqtzKoSQt+Qw2HUc7wNMKywQnwtHwU4Kw=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "4ba8bd87f81e323806b8dfa8bd88b72cd0d704d4",
+        "rev": "5eb7e1ce802117031b3df38f4711c72d64d7a6ca",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "4ba8bd87f81e323806b8dfa8bd88b72cd0d704d4",
+        "rev": "5eb7e1ce802117031b3df38f4711c72d64d7a6ca",
         "type": "github"
       }
     },
     "denial-arch-denial": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-eu9HmSl8XX+QhzINLn6aKCHoBSWv9qtPEf9A//4yoL8=",
+        "narHash": "sha256-g2n1e/Ek7LER6lbFTWsJUOE5XQAPEkLhi2AYCpGYtGM=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.1-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.2-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.1-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.2-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-engine": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-q4/W42YbBtqZ0ce1IkYPzQAL0SES7nQIQg0LjvYj9ng=",
+        "narHash": "sha256-Ftp2zhdhsEXihr9orkplXDVNZMhLLj/98PxIAM6HEW4=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.1-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.2-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.1-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.2-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-plugin-manager": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-2QhEWou8sRwtEAfdtc0eVFcJAha1pD8J0dH3pkmzFZI=",
+        "narHash": "sha256-7QV93M3FnqPaf0Po90TMzxupjI/lmzunu66P/gp1FcY=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.2-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.2-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-dart-sdk": {
@@ -481,17 +481,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797278634,
-        "narHash": "sha256-qGNgcXtIExIcRB1sN0Apiacwv/wJA0sKLd8oK4bdChs=",
+        "lastModified": 1797287556,
+        "narHash": "sha256-voBAbYYLpJvEf4bEoUJAT6FpxA2LaHCv5DHQuOwN3Kw=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "d5c46e567b3451cf472ede96aa5b0b19fcbe8fa9",
+        "rev": "cdde16fee02f1b634ff5f1e0f3534f7963d4ee3b",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "d5c46e567b3451cf472ede96aa5b0b19fcbe8fa9",
+        "rev": "cdde16fee02f1b634ff5f1e0f3534f7963d4ee3b",
         "type": "github"
       }
     },

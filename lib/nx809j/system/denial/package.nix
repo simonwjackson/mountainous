@@ -1,10 +1,13 @@
-# Denial 0.7.1, upstream's signed aarch64 Pacman packages
+# Denial 0.7.2, upstream's signed aarch64 Pacman packages
 # (packages.denialwm.org/arch/aarch64), unpacked and patched for NixOS.
 # Upstream's flake builds x86_64 only; these archives carry the arm64
-# Flutter engine. Signatures and hashes were checked on 2026-12-13 with the
+# Flutter engine. Signatures and hashes were checked on 2026-12-14 with the
 # 0.6.12 procedure (nx809j-denial-vm spikes/denial-tsurugi fetch.sh; log and
-# archives in ~/.local/state/korri/denial-arch-0.7.1 on zao): every .sig is
-# a good signature asserted for AE4108FA5E91E26BE0EE331E0F5B3AD16E023091.
+# archives in ~/.local/state/korri/denial-arch-0.7.2 on zao): every .sig is
+# a good signature asserted for AE4108FA5E91E26BE0EE331E0F5B3AD16E023091,
+# and each flake input's narHash is that of the checked archive. 0.7.2's
+# engine and kit are 0.7.1's (flutter_generation 3.47.5.denial4, the same
+# engine SOURCE_LOCK.json, Dart 3.13.4); its kit names 27a90fee.
 #
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
@@ -60,8 +63,8 @@ let
   # with the three denial-arch-* inputs. releaseRevision is the commit those
   # packages were built from (their kit.json identity). shell-toolchain.nix
   # takes both from here and checks them against the kit.
-  version = "0.7.1";
-  releaseRevision = "b71fe87a53f8fdc8cec63164e7ea28a9a3faf182";
+  version = "0.7.2";
+  releaseRevision = "27a90fee297548c098b3d2a3be8e6657ceb25989";
   compositor =
     if denialSource == null then
       null

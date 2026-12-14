@@ -126,6 +126,9 @@ in
         "denial"
         "gtk"
       ];
+      # 0.7.2: denial-portal holds the screen on for sandboxed apps that
+      # ask through the Inhibit portal (#412).
+      "org.freedesktop.impl.portal.Inhibit" = [ "denial" ];
       "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
       "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
     };

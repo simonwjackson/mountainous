@@ -82,15 +82,15 @@
     };
     # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.1-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.2-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.1-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.2-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.2-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
@@ -127,32 +127,31 @@
       url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen), a status
-    # bar on one centre line, org.freedesktop.ScreenSaver inhibits, a
-    # Gesture hint switch (Settings > Display > Navigation), the home pill
-    # hidden over full-screen apps, a Screen rotation animation choice and
-    # Make room for the keyboard (Settings > Language and keyboard), gamepad
-    # input that keeps the display awake, extra dim on the brightness slider
-    # and system settings defaults (/etc/xdg/denial/settings.json): the
-    # integration fork recompithecus/denial, tag
-    # integration/2026-12-14-d5c46e567b34 (local/external-only-desktop,
-    # local/extra-dim, local/gamepad-idle, local/hide-gesture-hint,
-    # local/immersive-gesture-bar, local/keyboard-resize,
-    # local/monitor-only-dock, local/rotation-animation,
-    # local/screensaver-inhibit, local/settings-defaults, local/status-bar on
-    # denialwm b71fe87a).
+    # v0.7.2 plus Monitor only (Settings > Monitor > Phone screen), a status
+    # bar on one centre line, Back off and a 2.25 s reveal for the gesture
+    # pills tucked over full-screen apps, a Screen rotation animation choice,
+    # gamepad input that keeps the display awake, extra dim on the brightness
+    # slider, system settings defaults (/etc/xdg/denial/settings.json) and
+    # Stay awake while media plays and in full screen (Settings > Power):
+    # the integration fork recompithecus/denial, tag
+    # integration/2026-12-14-cdde16fee02f (local/auto-idle-inhibit,
+    # local/external-only-desktop, local/extra-dim, local/gamepad-idle,
+    # local/immersive-gesture-bar, local/monitor-only-dock,
+    # local/rotation-animation, local/settings-defaults, local/status-bar on
+    # denialwm 27a90fee, v0.7.2). 0.7.2 carries ScreenSaver inhibits, gesture
+    # pill switches and keyboard resize itself (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/d5c46e567b3451cf472ede96aa5b0b19fcbe8fa9";
+      url = "github:recompithecus/denial/cdde16fee02f1b634ff5f1e0f3534f7963d4ee3b";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 4ba8bd87 is
-    # recompithecus/nutus integration/2026-12-14-4ba8bd87f81e: denial-apps
-    # a4d55b6 (the commit v0.7.1 locks) plus local/extra-dim,
-    # local/hide-gesture-hint, local/keyboard-resize, local/monitor-only-dock,
-    # local/rotation-animation and local/settings-defaults.
+    # commits denial-source's settings/SOURCE_LOCK.json names. 5eb7e1ce is
+    # recompithecus/nutus integration/2026-12-14-5eb7e1ce8021: denial-apps
+    # 4a9576d (the commit v0.7.2 locks) plus local/auto-idle-inhibit,
+    # local/extra-dim, local/monitor-only-dock, local/rotation-animation and
+    # local/settings-defaults.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/4ba8bd87f81e323806b8dfa8bd88b72cd0d704d4";
+      url = "github:recompithecus/nutus/5eb7e1ce802117031b3df38f4711c72d64d7a6ca";
       flake = false;
     };
     gpui-source = {

@@ -95,8 +95,20 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/settings-defaults`, `local/status-bar` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/extra-dim`, `local/hide-gesture-hint`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/settings-defaults` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/immersive-gesture-bar`, `local/monitor-only-dock`, `local/rotation-animation`, `local/settings-defaults`, `local/status-bar` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only-dock`, `local/rotation-animation`, `local/settings-defaults` |
+
+Both forks follow upstream's `main`: denial on v0.7.2 (27a90fee) and
+nutus on denial-apps 4a9576d, the commit v0.7.2 locks; asama's Arch
+packages are 0.7.2's. Branches that upstream now carries were retired on
+2026-12-14; their last commits stay in the older `integration/*` tags:
+
+| Retired branch | Replaced by upstream |
+|---|---|
+| `local/screensaver-inhibit` (denial) | 55bdef9d (#412): denial-portal serves `org.freedesktop.ScreenSaver` and the Inhibit portal; a cookie ends when its app leaves the bus |
+| `local/hide-gesture-hint` (both) | 0fe05765 (#418) and denial-apps 4a9576d: `appearance.hideGesturePills` (Settings, Display, Gestures, Hide gesture pills) replaces `appearance.gestureHint`; it also hides the lock screen's pill and the open keyboard's pill |
+| `local/keyboard-resize` (both) | 55655d56, f3ab73f4, dffe7723 (#420) and denial-apps 4a9576d: the same `osk.resizeApps`, one resize per show and hide, full-screen apps left alone (Settings, Language and keyboard, Resize apps above the keyboard) |
+| `local/immersive-gesture-bar` (denial), reduced | 6d5d8319 (#419) tucks the pills over full-screen apps. The branch keeps only what upstream left out: Back off while the pills are tucked, and a 2.25 s reveal (SystemUI's AUTO_HIDE_TIMEOUT_MS) instead of 3 s |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
 never become `pr/*`. A change reaches upstream as an issue that links the
@@ -106,15 +118,16 @@ branch:
 |---|---|
 | `local/status-bar` | denialwm/denial#409 |
 | Wi-Fi power save log spam (`could not change Wi-Fi power save`) | denialwm/denial#410 |
-| `local/screensaver-inhibit`: `org.freedesktop.ScreenSaver` Inhibit and UnInhibit hold idling off, as a Wayland idle inhibitor does (X11 and SDL games) | denialwm/denial#412 |
+| `local/screensaver-inhibit` (retired; upstream 55bdef9d): `org.freedesktop.ScreenSaver` Inhibit and UnInhibit hold idling off, as a Wayland idle inhibitor does (X11 and SDL games) | denialwm/denial#412 (done in 0.7.2) |
 | Split screen (feature request; the fork's work is a mock-up only, no branch yet) | denialwm/denial#411 |
-| `local/hide-gesture-hint` (both forks): Settings, Display, Navigation, Gesture hint (`appearance.gestureHint`, on by default) hides the home pill and the keyboard's swipe pill; the swipes stay | denialwm/denial#418 |
-| `local/immersive-gesture-bar`: over a full-screen app the home pill and the keyboard's pill hide, as Android's navigation bar does in immersive mode; a swipe up from the bottom edge only reveals them for 2.25 s, and Back is off until then. With `local/hide-gesture-hint` the two meet in `meta/rerere`: a revealed pill shows with gesture hints off | denialwm/denial#419 |
-| `local/keyboard-resize` (both forks): Settings, Language and keyboard, Make room for the keyboard (`osk.resizeApps`, off by default) makes the focused phone app shorter by the keyboard's height while it shows, as Android does; full-screen and keyboard-inset apps keep their size. Upstream declined resizing in #277, so the draft answers its reasons | denialwm/denial#420 |
+| `local/hide-gesture-hint` (both forks, retired; upstream `appearance.hideGesturePills`): Settings, Display, Navigation, Gesture hint (`appearance.gestureHint`, on by default) hid the home pill and the keyboard's swipe pill; the swipes stayed | denialwm/denial#418 (done in 0.7.2) |
+| `local/immersive-gesture-bar` (reduced on 0.7.2): upstream 6d5d8319 tucks the gesture pills over a full-screen app; the branch adds Back off while they are tucked and their 2.25 s reveal | denialwm/denial#419 (tucking done in 0.7.2) |
+| `local/keyboard-resize` (both forks, retired; upstream has the same `osk.resizeApps`): Settings, Language and keyboard, Make room for the keyboard made the focused phone app shorter by the keyboard's height while it shows, as Android does | denialwm/denial#420 (done in 0.7.2) |
 | `local/rotation-animation` (both forks): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 |
 | `local/gamepad-idle`: gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), read-only and never grabbed, with joydev's axis threshold scaled to each axis's range. Issue drafted 2026-12-14 | not filed yet |
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
+| `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. Draft in `/tmp/denial-issues/auto-idle-inhibit.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
 it. Denial is not a game, so its fork keeps the name `denial` (Simon,
@@ -184,12 +197,14 @@ It writes no settings: a Denial restart or a shell refresh starts it off.
   built from the release kit (`package.nix`). A new main.dart shape in a
   Denial bump fails the build at `substituteInPlace`; compose by hand then.
   A local plugin may use only hosted packages that dart_shell's lock holds.
-- How it holds the screen on: `local/screensaver-inhibit` makes deniald own
-  `org.freedesktop.ScreenSaver` on the session bus. On, the tile opens its
+- How it holds the screen on: since 0.7.2 denial-portal owns
+  `org.freedesktop.ScreenSaver` on the session bus (upstream 55bdef9d, which
+  replaced `local/screensaver-inhibit`); deniald starts the portal with the
+  session. On, the tile opens its
   own session-bus connection (pub `dbus`, as the SDK's media and tray
   services do) and calls `Inhibit("Caffeine", "Keep the screen on")`. Off,
   it calls `UnInhibit(cookie)`. When that fails, or the shell goes away, it
-  closes the connection, and deniald drops every cookie of a client that
+  closes the connection, and the portal drops every cookie of a client that
   leaves the bus.
 - Tests: `test/` runs against a private D-Bus bus (package:dbus's
   `DBusServer`) with a recording ScreenSaver. They need Flutter 3.47.5 with

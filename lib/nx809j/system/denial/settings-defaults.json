@@ -22,7 +22,6 @@
     "focusedWindowBorderEnabled": true,
     "focusedWindowOpacity": 1.0,
     "fontFamily": "",
-    "gestureHint": false,
     "glass": {
       "appPanelOpacity": 0.4,
       "appearance": "dark",
@@ -45,6 +44,7 @@
       "tintStrength": 0.0,
       "windowOpacity": 0.5
     },
+    "hideGesturePills": true,
     "homeLabelSize": 16,
     "interfaceCornerRadiusScale": 1.2,
     "liquidAnimations": true,
