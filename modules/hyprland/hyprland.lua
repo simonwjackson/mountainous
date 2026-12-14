@@ -30,7 +30,7 @@ hl.monitor({
 require("duplicate-outputs").attach()
 
 -- A host's own screens, on hosts that install host-outputs.lua next to
--- this file (asama: lib/nx809j/system/hyprland-outputs.lua); others skip it.
+-- this file; others skip it.
 if package.searchpath("host-outputs", package.path) then
     local ok, err = pcall(function() require("host-outputs").attach() end)
     if not ok then

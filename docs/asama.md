@@ -72,48 +72,23 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 ## Layers and what is not here yet
 
 `asama` is enrolled (2026-12-01) and takes `base`, `nx809j`, `kanata`,
-`maps`, and Myoko's desktop layers (`desktop`, `desktop-shared`, `files`,
-`session-restore`; next section). `phone` and `denial` assume the Korri
-product and Denial built from source (x86_64 only); `nx809j` carries
-Denial's own aarch64 packages. Plymouth from `desktop-shared` is off until a
-cable-in reboot: it changes the initrd.
+`maps` and `flatpak`. `phone` and `denial` assume the Korri product and
+Denial built from source (x86_64 only); `nx809j` carries Denial's own
+aarch64 packages.
 
 Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
 turnip on the Adreno 840.
 
-## Myoko's desktop
+## One session: Denial
 
-Myoko's Hyprland desktop (Quickshell bars, hypridle and the Platinum lock,
-synced notifications, Hensou Files, session restore) is a second session.
-Denial stays the default: tty1 logs simon in and the login shell starts
-Denial. `lib/nx809j/system/hyprland-session.nix` reads a one-shot request
-first and starts Hyprland instead.
-
-| To | Do |
-|---|---|
-| Hyprland | "Hyprland desktop" in Denial's launcher, or `asama-session hyprland` (as simon or root). Denial closes; Hyprland starts on the next autologin |
-| Denial | Super+Shift+E, "Denial" in the launcher, or `asama-session denial`. A Hyprland crash or a reboot also returns to Denial: nothing stores the choice |
-| See which runs | `asama-session status` |
-
-Hyprland's lock (hyprlock) asks for simon's fleet password, not Denial's
-swipe. The layer's units (Quickshell, notifyd, hypridle, the pairing agent,
-Pyxamp, brightness) follow `hyprland-session.target`, not
-`graphical-session.target`, which Denial also binds;
-`checks.asama-sessions` fails when the layer adds a unit that would start in
-Denial. The layer's fixed speaker ranking is off: the phone keeps its media
-role loopback as the default. Its theme (Qt platform theme, fonts, Ghostty
-config) applies in both sessions, as `desktop-shared` intends for mobile
-sessions. Notifications sync as ntfy user `desktop-asama`
-(`secrets/notify/asama.yaml`).
-
-The power key: a short press under Hyprland locks (logind's `lock`; the
-panel blanks 30 s later); Denial holds logind's power-key inhibitor and
-keeps its own handling. A long press still powers off.
-
-Not on the phone in Hyprland: Denial's auto-rotation (steinerd); Hensou
-Files and the desktop icons (the Hensou flake publishes x86_64 packages
-only, so the `files` layer installs just its polkit rule); Plymouth
-(initrd).
+Denial is the phone's only desktop: tty1 logs simon in and the login shell
+starts Denial. Myoko's Hyprland desktop ran here as a second session from
+2026-12-02 (`0e034fcb`) until Simon removed it on 2026-12-13, with its
+layers (`desktop`, `desktop-shared`, `files`, `session-restore`) and so its
+Platinum and Memphis themes, which also restyled Qt apps and fonts inside
+Denial. `checks.asama-sessions` keeps tty1 autologin and fails if Hyprland
+comes back. Left behind on purpose: the ntfy user `desktop-asama` on Rakku
+and `secrets/notify/asama.yaml` (unused until a layer reads them again).
 
 ## Maps
 

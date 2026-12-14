@@ -359,8 +359,8 @@ in {
     # Hyprland. The new build loads with the next session.
     environment.etc."hypr/plugins/hyprbars-platinum.so".source = "${titlebarsPlugin}/lib/libhyprbars.so";
     system.build.hyprbarsPlatinum = titlebarsPlugin;
-    # For a host that starts the session without greetd (asama, from its
-    # own tty1 login: lib/nx809j/system/hyprland-session.nix).
+    # For a host that starts the session without greetd, from its own tty1
+    # login (asama did, until 2026-12-13).
     system.build.startMountainous = start-mountainous;
 
     # The bridge to graphical-session.target. start-mountainous starts this one;
