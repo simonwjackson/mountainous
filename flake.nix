@@ -93,6 +93,13 @@
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.1-1-aarch64.pkg.tar.zst";
       flake = false;
     };
+    # The one extension seeded into ungoogled-chromium's profile on first
+    # start (modules/ungoogled-chromium.nix). A seed only: the extension
+    # updates itself from then on, so this pin never needs to move.
+    chromium-web-store-crx = {
+      url = "file+https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx";
+      flake = false;
+    };
     # Droidloom's aarch64 Pacman packages (lib/nx809j/system/droidloom).
     # Unsigned: release.json there holds the SHA-256 of each from the
     # aarch64 droidloom.db, and the build checks them. Move all four together.

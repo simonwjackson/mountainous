@@ -90,7 +90,7 @@ in
     denial
     pkgs.xwayland
     pkgs.firefox
-    pkgs.chromium
+    # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.
     # The terminal myoko's Super+N opens; Denial's shortcut starts it the same
     # way (~/.config/denial/shortcuts.json, docs/decisions/kanata.md).
     pkgs.ghostty

@@ -286,6 +286,18 @@
         "url": "https://fontlibrary.org/assets/downloads/chicagoflf/a2e4a3d14e40fa7076a0a1bc06f3de43/chicagoflf.zip"
       }
     },
+    "chromium-web-store-crx": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-EjUqvG6gqL3fO2wjpXCdzdnuo7EiMnDyahopNpviVpg=",
+        "type": "file",
+        "url": "https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1793836618,
@@ -2402,6 +2414,7 @@
         "chi-nata-src": "chi-nata-src",
         "chicago95-src": "chicago95-src",
         "chicagoflf-src": "chicagoflf-src",
+        "chromium-web-store-crx": "chromium-web-store-crx",
         "denial": "denial",
         "denial-apps-source": "denial-apps-source",
         "denial-arch-denial": "denial-arch-denial",

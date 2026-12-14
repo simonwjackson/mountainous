@@ -24,6 +24,9 @@
       # restore) were removed on 2026-12-13 (Simon); docs/asama.md.
       # Flatpak with Flathub (modules/flatpak.nix).
       "flatpak"
+      # The browser: ungoogled-chromium, AI control through the Playwright
+      # extension, app windows; no CDP port (modules/ungoogled-chromium.nix).
+      "ungoogled-chromium"
     ];
     # Delfin: a GTK4 Jellyfin client whose layout adapts to the phone
     # (Simon, 2026-12-13: "a nice jellyfin app").
