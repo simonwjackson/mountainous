@@ -442,13 +442,13 @@
         "lastModified": 1797200815,
         "narHash": "sha256-m8eyxG/0xaiZNK6xvJwK/m2BCS6FBt7h15EGV1VDUAs=",
         "owner": "recompithecus",
-        "repo": "abnuo",
+        "repo": "denial",
         "rev": "5718c5f92a4c19ff255d3bef27573c8f09afd749",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
-        "repo": "abnuo",
+        "repo": "denial",
         "rev": "5718c5f92a4c19ff255d3bef27573c8f09afd749",
         "type": "github"
       }

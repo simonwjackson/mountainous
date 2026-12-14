@@ -9,7 +9,7 @@ mountainous.nx809j.tabletMonitor = {
 };
 ```
 
-This selects deniald, the shell and Settings built from the abnuo and nutus
+This selects deniald, the shell and Settings built from the denial and nutus
 integration forks (0.7.1 base) with patches 0002–0005, in the release
 package. Denial opens the release's Flutter engine at runtime. Patch 0001
 (the VM's implicit GBM scanout) was dropped at 0.7.1: only the Venus test
