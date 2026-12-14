@@ -1,0 +1,231 @@
+#!/usr/bin/env nix-shell
+#!nix-shell -i python3 -p python3 git openssh
+"""Move the Denial settings changed on the phone into the repo's defaults.
+
+    scripts/denial-settings-capture                 # show what would change
+    scripts/denial-settings-capture --commit        # write and commit it
+    scripts/denial-settings-capture --clear-phone   # empty the phone's overrides
+
+Denial layers the user's ~/.config/denial/settings.json over
+/etc/xdg/denial/settings.json, which asama takes from
+lib/nx809j/system/denial/settings-defaults.json, and writes only the values
+that differ from the defaults. This reads the phone's file over
+`ssh root@asama`, layers it over the repo's defaults (objects merge key by
+key, other values replace), leaves out the volatile fields and prints the
+change as a diff. Without a flag it writes nothing, here or on the phone.
+
+--commit writes the repo's file and commits it. The next deploy makes the
+values the phone's defaults.
+
+--clear-phone writes the phone's file down to its volatile fields. It stops
+unless the phone runs a deniald with the defaults layer, the phone's defaults
+file matches the repo's, and every override is already in the defaults, so
+it never loses a setting. Run it after the deploy that carries a capture.
+docs/asama.md, "Settings", has the flow.
+"""
+
+import argparse
+import copy
+import difflib
+import hashlib
+import json
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULTS = ROOT / "lib/nx809j/system/denial/settings-defaults.json"
+USER_FILE = "/home/simon/.config/denial/settings.json"
+SYSTEM_FILE = "/etc/xdg/denial/settings.json"
+# Set by the live session, never declared: the revision counter, the
+# orientation the rotation lock froze (captured from the screen), the
+# language the keyboard is predicting in now (switched from the keyboard)
+# and airplane mode's on/off state with what it restores.
+VOLATILE = (
+    ("revision",),
+    ("rotationLockSupported",),
+    ("rotationLock", "orientation"),
+    ("osk", "activePredictionLanguage"),
+    ("plugins", "denial.airplane_mode"),
+)
+# The schema version follows the newest document; it is not a setting.
+VERSION = "version"
+# A string only a deniald with the defaults layer carries.
+LAYER_MARKER = b"using Denial settings defaults"
+
+
+class Stop(Exception):
+    """Why the run stopped; main prints it."""
+
+
+def layer(base, user):
+    """`user` over `base`: objects merge key by key, other values replace."""
+    if not (isinstance(base, dict) and isinstance(user, dict)):
+        return copy.deepcopy(user)
+    merged = copy.deepcopy(base)
+    for key, value in user.items():
+        merged[key] = layer(merged[key], value) if key in merged else copy.deepcopy(value)
+    return merged
+
+
+def split_volatile(document):
+    """The document without its volatile fields, and those fields alone. An
+    object left empty by taking them out goes too."""
+    rest = copy.deepcopy(document)
+    volatile = {}
+    for path in VOLATILE:
+        value = take(rest, path)
+        if value is not MISSING:
+            kept = volatile
+            for key in path[:-1]:
+                kept = kept.setdefault(key, {})
+            kept[path[-1]] = value
+    return rest, volatile
+
+
+MISSING = object()
+
+
+def take(document, path):
+    """Removes and returns the value at `path`, or MISSING."""
+    if not isinstance(document, dict) or path[0] not in document:
+        return MISSING
+    if len(path) == 1:
+        return document.pop(path[0])
+    value = take(document[path[0]], path[1:])
+    if value is not MISSING and document[path[0]] == {}:
+        del document[path[0]]
+    return value
+
+
+def capture(defaults, overrides):
+    """The repo's defaults with the phone's overrides in them."""
+    settings, _ = split_volatile(overrides)
+    phone_version = settings.pop(VERSION, None)
+    captured = layer(defaults, settings)
+    if isinstance(phone_version, int) and phone_version > captured.get(VERSION, 0):
+        captured[VERSION] = phone_version
+    return captured
+
+
+def render(document):
+    """As deniald writes JSON: two spaces, sorted keys, a final newline."""
+    return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def run_phone(host, command, stdin=None):
+    result = subprocess.run(
+        ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes", host, command],
+        input=stdin,
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        raise Stop(f"{host}: {command!r} failed: {result.stderr.decode().strip()}")
+    return result.stdout
+
+
+def read_json(raw, where):
+    try:
+        document = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError as error:
+        raise Stop(f"{where} is not JSON: {error}") from error
+    if not isinstance(document, dict):
+        raise Stop(f"{where} is not a JSON object")
+    return document
+
+
+def read_phone(host):
+    raw = run_phone(host, f"cat {shlex.quote(USER_FILE)} 2>/dev/null || true")
+    return raw, read_json(raw, f"{host}:{USER_FILE}")
+
+
+def commit(text, changed_keys):
+    DEFAULTS.write_text(text)
+    subprocess.run(["git", "-C", str(ROOT), "add", str(DEFAULTS)], check=True)
+    summary = ", ".join(changed_keys) or "settings"
+    message = (
+        f"asama: Denial settings from the phone ({summary})\n\n"
+        "Captured with scripts/denial-settings-capture; the next deploy makes\n"
+        "them asama's Denial defaults (docs/asama.md, \"Settings\").\n"
+    )
+    subprocess.run(["git", "-C", str(ROOT), "commit", "-q", "-m", message, "--", str(DEFAULTS)], check=True)
+
+
+def clear_phone(host, raw, overrides, defaults):
+    """Writes the phone's file down to its volatile fields, when safe."""
+    if not raw.strip():
+        raise Stop(f"{host}:{USER_FILE} is missing or empty; nothing to clear")
+    settings, volatile = split_volatile(overrides)
+    settings.pop(VERSION, None)
+    if capture(defaults, settings) != defaults:
+        raise Stop("the phone has settings the repo's defaults lack; capture and deploy them first")
+    deployed = read_json(run_phone(host, f"cat {shlex.quote(SYSTEM_FILE)} 2>/dev/null || true"), SYSTEM_FILE)
+    if deployed != defaults:
+        raise Stop(f"{host}:{SYSTEM_FILE} differs from {DEFAULTS.relative_to(ROOT)}; deploy first")
+    marker = run_phone(
+        host,
+        "exe=/proc/$(pgrep -x -o deniald)/exe && grep -c -a -F "
+        f"{shlex.quote(LAYER_MARKER.decode())} \"$exe\" || true",
+    )
+    if marker.strip() in (b"", b"0"):
+        raise Stop("the running deniald has no settings defaults layer; deploy and restart Denial first")
+    kept = render(volatile).encode()
+    expected = hashlib.sha256(raw).hexdigest()
+    # Replace the file only if it is still what was checked, atomically and
+    # as simon, so a setting changed meanwhile is not lost.
+    script = (
+        "set -eu; f=" + shlex.quote(USER_FILE) + "; t=\"$f.capture.$$\"; "
+        "now=$(sha256sum \"$f\" 2>/dev/null | cut -d' ' -f1 || true); "
+        "[ \"${now:-none}\" = " + shlex.quote(expected) + " ] || "
+        "{ echo 'the settings changed meanwhile; run it again' >&2; exit 1; }; "
+        "cat > \"$t\"; chmod 600 \"$t\"; mv -f \"$t\" \"$f\""
+    )
+    run_phone(host, "runuser -u simon -- sh -c " + shlex.quote(script), stdin=kept)
+    return volatile
+
+
+def run(arguments):
+    defaults_text = DEFAULTS.read_text()
+    defaults = read_json(defaults_text, str(DEFAULTS))
+    raw, overrides = read_phone(arguments.host)
+    if arguments.clear_phone:
+        kept = clear_phone(arguments.host, raw, overrides, defaults)
+        print(f"cleared {arguments.host}:{USER_FILE}; kept {json.dumps(kept, sort_keys=True)}", file=sys.stderr)
+        return 0
+    captured = capture(defaults, overrides)
+    new_text = render(captured)
+    if new_text == defaults_text:
+        print("no changes: the phone's settings are all in the defaults", file=sys.stderr)
+        return 0
+    relative = str(DEFAULTS.relative_to(ROOT))
+    sys.stdout.writelines(
+        difflib.unified_diff(
+            defaults_text.splitlines(keepends=True),
+            new_text.splitlines(keepends=True),
+            f"a/{relative}",
+            f"b/{relative}",
+        )
+    )
+    if arguments.commit:
+        changed = sorted(key for key in captured if captured.get(key) != defaults.get(key))
+        commit(new_text, changed)
+        print(f"committed {relative}; deploy asama, then run --clear-phone", file=sys.stderr)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--host", default="root@asama", help="SSH target (default root@asama)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--commit", action="store_true", help="write and commit the repo's defaults")
+    mode.add_argument("--clear-phone", action="store_true", help="empty the phone's overrides, when safe")
+    try:
+        return run(parser.parse_args())
+    except Stop as stop:
+        print(f"denial-settings-capture: {stop}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

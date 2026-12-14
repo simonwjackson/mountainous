@@ -95,8 +95,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/status-bar` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/extra-dim`, `local/hide-gesture-hint`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation` |
+| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/settings-defaults`, `local/status-bar` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/extra-dim`, `local/hide-gesture-hint`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/settings-defaults` |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
 never become `pr/*`. A change reaches upstream as an issue that links the
@@ -114,6 +114,7 @@ branch:
 | `local/rotation-animation` (both forks): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 |
 | `local/gamepad-idle`: gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), read-only and never grabbed, with joydev's axis threshold scaled to each axis's range. Issue drafted 2026-12-14 | not filed yet |
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
+| `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
 it. Denial is not a game, so its fork keeps the name `denial` (Simon,
@@ -124,6 +125,47 @@ Each fork has one Settings lock: `local/monitor-only-dock` on
 `denialApps` input to the current `recompithecus/nutus` integration tag.
 A new nutus branch moves that pin there, then both forks are rebuilt, and
 `denial-apps-source` follows (settings.nix asserts that they match).
+
+## Settings
+
+Denial's settings are declared in mountainous. The phone's Settings app and
+the shell still change them at once, without a deploy.
+
+- `lib/nx809j/system/denial/settings-defaults.json` becomes
+  `/etc/xdg/denial/settings.json` (`denial-settings.nix`, option
+  `mountainous.nx809j.denial.settingsDefaults`; a copy, not a store link,
+  so deniald's watch sees a deploy change it).
+- deniald (`local/settings-defaults`) layers simon's
+  `~/.config/denial/settings.json` over it: objects merge key by key, other
+  values replace. It writes that file with only the values that differ from
+  the defaults, plus `version` and `revision`. A value set back to its
+  default is dropped. A wipe and reinstall starts from the defaults.
+- `scripts/denial-settings-capture` reads the phone's file over
+  `ssh root@asama` and prints the change it would make to the defaults file
+  (a dry run: nothing is written, here or on the phone). `--commit` writes and
+  commits it. `--clear-phone` writes the phone's file down to its volatile
+  fields, and stops unless the running deniald has the layer, the phone's
+  `/etc/xdg/denial/settings.json` equals the repo's file, and every override
+  is already in it. `scripts/test-denial-settings-capture.py` tests it.
+- Volatile fields are set by the session and never captured: `revision`,
+  `rotationLockSupported`, `rotationLock.orientation` (the orientation the
+  lock froze), `osk.activePredictionLanguage` (switched from the keyboard)
+  and `plugins."denial.airplane_mode"` (airplane mode's state and what it
+  restores).
+
+The flow: change settings on the phone; when happy, run the capture with
+`--commit`, push and deploy; then run it with `--clear-phone`.
+
+Migration, once: the defaults file is the phone's `settings.json` of
+2026-12-14 (revision 45) without the volatile fields. Until it is reduced,
+the phone's full file shadows every default, though with the same values.
+After the deploy that brings the layer and a restart of Denial, run the
+capture (dry run). If it shows changes made since, commit, push, deploy and
+run it again. When it shows none, run `--clear-phone`.
+
+Limits: the phone's file cannot remove a key the defaults set, only change
+it. An app started before `/etc/xdg/denial/settings.json` existed takes its
+look from it at its next start.
 
 ## One session: Denial
 

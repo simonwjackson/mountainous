@@ -131,27 +131,28 @@
     # bar on one centre line, org.freedesktop.ScreenSaver inhibits, a
     # Gesture hint switch (Settings > Display > Navigation), the home pill
     # hidden over full-screen apps, a Screen rotation animation choice and
-    # Make room for the keyboard (Settings > Language and keyboard),
-    # gamepad input that keeps the display awake, and extra dim on the
-    # brightness slider (Settings > Display): the integration fork
-    # recompithecus/denial, tag integration/2026-12-14-96f4903459e2
-    # (local/external-only-desktop, local/extra-dim, local/gamepad-idle,
-    # local/hide-gesture-hint, local/immersive-gesture-bar,
-    # local/keyboard-resize, local/monitor-only-dock,
-    # local/rotation-animation, local/screensaver-inhibit, local/status-bar
-    # on denialwm b71fe87a).
+    # Make room for the keyboard (Settings > Language and keyboard), gamepad
+    # input that keeps the display awake, extra dim on the brightness slider
+    # and system settings defaults (/etc/xdg/denial/settings.json): the
+    # integration fork recompithecus/denial, tag
+    # integration/2026-12-14-d5c46e567b34 (local/external-only-desktop,
+    # local/extra-dim, local/gamepad-idle, local/hide-gesture-hint,
+    # local/immersive-gesture-bar, local/keyboard-resize,
+    # local/monitor-only-dock, local/rotation-animation,
+    # local/screensaver-inhibit, local/settings-defaults, local/status-bar on
+    # denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/96f4903459e2a5ea3cb1e51d96f226e9ee3daa3a";
+      url = "github:recompithecus/denial/d5c46e567b3451cf472ede96aa5b0b19fcbe8fa9";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. e6f94065 is
-    # recompithecus/nutus integration/2026-12-14-e6f94065b550: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 4ba8bd87 is
+    # recompithecus/nutus integration/2026-12-14-4ba8bd87f81e: denial-apps
     # a4d55b6 (the commit v0.7.1 locks) plus local/extra-dim,
-    # local/hide-gesture-hint, local/keyboard-resize, local/monitor-only-dock
-    # and local/rotation-animation.
+    # local/hide-gesture-hint, local/keyboard-resize, local/monitor-only-dock,
+    # local/rotation-animation and local/settings-defaults.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/e6f94065b550d36f6140a8cc079a919d47a7ea18";
+      url = "github:recompithecus/nutus/4ba8bd87f81e323806b8dfa8bd88b72cd0d704d4";
       flake = false;
     };
     gpui-source = {

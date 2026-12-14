@@ -1,0 +1,231 @@
+{
+  "animations": {
+    "animateLockScreen": true,
+    "durationScale": 1.0,
+    "panelTravel": 32.0,
+    "shadeStyle": "sheet",
+    "windowCloseEffect": "implode"
+  },
+  "appearance": {
+    "accentSource": "custom",
+    "allowClientCursorSurfaces": true,
+    "applicationThemingEnabled": true,
+    "appsRealGlass": true,
+    "backdropBlurLevel": "good",
+    "backdropBlurPixelOpacityThreshold": 0.19,
+    "backdropBlurSigma": 6.0,
+    "cardOpacity": 0.4421052631578947,
+    "colorSchemePreference": "preferDark",
+    "cursorSize": 32,
+    "cursorThemeId": "bibata_modern_ice",
+    "customAccentColor": 4291869951,
+    "focusedWindowBorderEnabled": true,
+    "focusedWindowOpacity": 1.0,
+    "fontFamily": "",
+    "gestureHint": false,
+    "glass": {
+      "appPanelOpacity": 0.4,
+      "appearance": "dark",
+      "bevelWidthScale": 1.0,
+      "blurSigma": 15.9,
+      "brightness": 0.0,
+      "dispersion": 0.0,
+      "edgeStrength": 1.0,
+      "lightAngle": 50.0,
+      "lightIntensity": 1.0,
+      "opacity": 0.2,
+      "oppositeLightStrength": 0.8,
+      "quality": 1.0,
+      "refraction": 0.4,
+      "refractionDepthScale": 1.1,
+      "rimFalloff": 1.1,
+      "rimWidth": 1.0,
+      "saturation": 1.0,
+      "thickness": 30.0,
+      "tintStrength": 0.0,
+      "windowOpacity": 0.5
+    },
+    "homeLabelSize": 16,
+    "interfaceCornerRadiusScale": 1.2,
+    "liquidAnimations": true,
+    "panelOpacity": 0.5,
+    "shellScales": {},
+    "transparencyMode": "off",
+    "unfocusedWindowOpacity": 1.0,
+    "windowCornerRadiusScale": 0.5,
+    "windowTransparencyAccepted": false
+  },
+  "applicationEnvironment": {
+    "applications": {},
+    "default": {}
+  },
+  "apps": {
+    "scale": 1.25
+  },
+  "color": {
+    "appGrades": {},
+    "appLuts": {},
+    "correction": true,
+    "desktopGrade": null,
+    "desktopLut": null,
+    "hdr": {},
+    "icc": {}
+  },
+  "display": {
+    "automaticBrightness": false,
+    "rotationAnimation": "crossfade"
+  },
+  "inputDeck": {
+    "enabled": false,
+    "keyboardHeight": 0.5099999904632568,
+    "naturalScroll": true,
+    "outputName": "",
+    "pointerSpeed": 1.5,
+    "showCpu": false,
+    "showGpu": false,
+    "touchpadHeight": 1.0,
+    "touchpadWidth": 0.62
+  },
+  "keyboard": {
+    "layouts": [
+      {
+        "layout": "us",
+        "variant": ""
+      }
+    ],
+    "options": [],
+    "repeatDelayMs": 600,
+    "repeatRateHz": 25
+  },
+  "layout": {
+    "clipboardTrayEdge": "bottom",
+    "clipboardTrayExtent": 160.0,
+    "keyboardResizeStep": "2%",
+    "maximizePadding": 8.0,
+    "minimizedWindowPlacement": "offscreen",
+    "scrollingLayoutPreserveSwapSizes": true,
+    "scrollingLayoutWheelSpeed": 1.0,
+    "scrollingLayoutWheelUpDirection": "left",
+    "systemBarOutputs": [],
+    "systemBarSide": "top",
+    "systemBarThickness": 33.0,
+    "windowFrames": false,
+    "windowLayout": "stacking",
+    "workspaceCount": 4,
+    "workspaceSwitchingOrientation": "horizontal",
+    "workspacesEnabled": true
+  },
+  "lights": {
+    "leds": {
+      "rgb:fan-1": {
+        "color": "#a03cff",
+        "on": false
+      }
+    }
+  },
+  "localization": {
+    "locale": "system",
+    "temperatureUnit": "fahrenheit",
+    "twentyFourHourClock": false
+  },
+  "lockScreen": {
+    "alwaysOnDisplay": false,
+    "blurRadius": 8.0,
+    "callsApp": "org.denialwm.Calls",
+    "clockScale": 1.0,
+    "clockStyle": "classic",
+    "dimAmount": 0.24,
+    "fingerprintUnlock": true,
+    "showSystemStatus": true,
+    "tabletClockScale": 1.25,
+    "tabletClockX": 0.5,
+    "tabletClockY": 0.27,
+    "tabletPadSide": "right",
+    "useSystemWallpaper": true,
+    "wallpaper": ""
+  },
+  "mouse": {
+    "accelerationEnabled": true,
+    "naturalScrollEnabled": false,
+    "speed": 0.0
+  },
+  "notifications": {
+    "doNotDisturb": false,
+    "lockPreview": "full",
+    "wakeScreen": false
+  },
+  "osk": {
+    "autocorrect": true,
+    "keyPopup": true,
+    "predictionLanguages": [
+      "en"
+    ],
+    "resizeApps": true
+  },
+  "overlays": {
+    "dashboard": {
+      "anchor": "bottomLeft",
+      "height": 740.0,
+      "hoverTriggerEnabled": true,
+      "margin": 8.0,
+      "width": 420.0
+    },
+    "launcher": {
+      "anchor": "center",
+      "height": 200.0,
+      "hoverTriggerEnabled": true,
+      "margin": 8.0,
+      "width": 730.0
+    },
+    "notifications": {
+      "anchor": "bottomRight",
+      "height": 640.0,
+      "hoverTriggerEnabled": true,
+      "margin": 10.0,
+      "width": 410.0
+    },
+    "systemHud": {
+      "anchor": "bottomCenter",
+      "height": 74.0,
+      "hoverTriggerEnabled": true,
+      "margin": 10.0,
+      "width": 350.0
+    }
+  },
+  "phoneTriggers": {},
+  "power": {
+    "idleDpmsEnabled": true,
+    "idleDpmsTimeoutSeconds": 30,
+    "idleLockEnabled": true,
+    "idleLockTimeoutSeconds": 960,
+    "idleSleep": "suspend",
+    "idleSuspendEnabled": false,
+    "idleSuspendTimeoutSeconds": 1800,
+    "onBattery": {},
+    "powerButtonAction": "dpms",
+    "powerButtonLongPressAction": "powerMenu",
+    "screenOffLockDelaySeconds": 30,
+    "suspendMode": "deep"
+  },
+  "rotationLock": {
+    "enabled": false
+  },
+  "sound": {
+    "keyboardVibration": true,
+    "swipeVibration": false,
+    "vibration": true,
+    "vibrationStrength": 1.0
+  },
+  "touchpad": {
+    "naturalScrollEnabled": false,
+    "scrollSpeedFactor": 1.0,
+    "scrollingLayoutSwipeSpeedFactor": 1.0,
+    "tapToClickEnabled": true
+  },
+  "version": 30,
+  "weather": {
+    "city": "",
+    "country": "",
+    "mode": "off"
+  }
+}

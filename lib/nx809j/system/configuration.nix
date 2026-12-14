@@ -17,6 +17,7 @@
     ./lifeline.nix
     ./network.nix
     ./denial.nix
+    ./denial-settings.nix
     ./denial-access.nix
     ./denial-sleep.nix
     ./denial-sensors.nix
@@ -43,6 +44,10 @@
     enable = true;
     gapps = true;
   };
+
+  # Denial's settings as declared defaults; the phone keeps only its own
+  # changes over them (./denial-settings.nix, docs/asama.md, "Settings").
+  mountainous.nx809j.denial.settingsDefaults = ./denial/settings-defaults.json;
 
   # Simon's Galaxy Tab S11 Ultra as a wired monitor (./tablet-monitor.nix).
   # Moreland leases HEADLESS-1 from Denial for each stream (an extended
