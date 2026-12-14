@@ -97,6 +97,10 @@
             x = 0;
             y = 0;
             touch = null;
+            # Korri's wlroots follows Denial's fractional scale (2.5 on the
+            # panel) and renders at full resolution; this scale keeps Korri's
+            # logical layout at Denial's logical size (Korri ADR 0124).
+            scale = 2.5;
           }
         ];
       };

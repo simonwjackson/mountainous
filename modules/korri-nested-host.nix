@@ -55,12 +55,21 @@
           ${pkgs.util-linux}/bin/umount "${korriRuntime}/$s" 2>/dev/null || true
         done
       '';
-      # Bring Korri's window back: a closed window destroys the nested output
-      # and Korri's Sway does not reconnect by itself.
+      # Bring Korri's window to the front. Denial cannot raise another
+      # program's window, but a new Korri window opens on top, so with no game
+      # running the compositor restarts (about 2 s). With a game running it is
+      # left alone: a restart would end the game.
+      # A closed window ends Korri's Sway (exit 0, no automatic restart), so
+      # a stopped compositor starts at once.
       show = pkgs.writeShellScript "korri-show" ''
-        sock=/run/korri-compositor/sway-ipc.sock
-        outputs=$(SWAYSOCK=$sock ${pkgs.sway}/bin/swaymsg -t get_outputs -r 2>/dev/null | ${pkgs.jq}/bin/jq length || echo 0)
-        if [ "''${outputs:-0}" = 0 ]; then ${systemctl} restart korri-compositor.service; fi
+        if ! ${systemctl} is-active --quiet korri-compositor.service; then
+          ${systemctl} reset-failed korri-compositor.service 2>/dev/null || true
+          exec ${systemctl} start korri-compositor.service
+        fi
+        if { /run/current-system/sw/bin/korri status 2>/dev/null || true; } \
+          | ${pkgs.gnugrep}/bin/grep -q 'no host launch is active'; then
+          ${systemctl} restart korri-compositor.service
+        fi
       '';
       games = {
         mario-kart-world = {
@@ -93,6 +102,9 @@
             exec = "${systemctl} start --no-block korri-show.service";
             icon = "applications-games";
             categories = [ "Game" ];
+            # Korri's nested Sway names its window `korri` (Korri
+            # sway-nested-app-id.patch), so Denial can match this icon to it.
+            startupWMClass = "korri";
           })
         ];
     in
@@ -111,8 +123,16 @@
         };
       };
       # Started from simon's session, once his PipeWire runs.
-      systemd.user.services.korri-parent-wayland-access.serviceConfig.ExecStartPost =
-        "${systemctl} start --no-block korri-parent-audio.service";
+      # Also starts Korri's compositor when Denial's session (re)starts: the
+      # compositor no longer restarts itself after a clean exit.
+      systemd.user.services.korri-parent-wayland-access.serviceConfig.ExecStartPost = [
+        "${systemctl} start --no-block korri-parent-audio.service"
+        "${systemctl} start --no-block korri-compositor.service"
+      ];
+      # Closing Korri's window ends its Sway with status 0 (Korri
+      # sway-nested-close-exit.patch). Only a failure restarts it; the Korri
+      # icon or a new Denial session starts it again at once.
+      systemd.services.korri-compositor.serviceConfig.Restart = lib.mkForce "on-failure";
 
       systemd.services."korri-play@" = {
         description = "Play %I in Korri";
@@ -138,6 +158,7 @@
             var verb = action.lookup("verb") || "";
             if (verb == "start" &&
                 (unit == "korri-parent-audio.service" ||
+                 unit == "korri-compositor.service" ||
                  unit == "korri-show.service" ||
                  /^korri-play@[a-z0-9-]+\.service$/.test(unit))) {
               return polkit.Result.YES;
