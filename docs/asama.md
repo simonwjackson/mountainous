@@ -72,7 +72,7 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 ## Layers and what is not here yet
 
 `asama` is enrolled (2026-12-01) and takes `base`, `nx809j`, `kanata`,
-`maps` and `flatpak`. `phone` and `denial` assume the Korri product and
+`maps`, `flatpak` and `ungoogled-chromium`. `phone` and `denial` assume the Korri product and
 Denial built from source (x86_64 only); `nx809j` carries Denial's own
 aarch64 packages.
 
@@ -115,6 +115,97 @@ activation" off, the layer declares the socket. Pure Maps' online and
 mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
 which needs the tailnet. Guidance needs a position from GeoClue: see the
 GNSS row below.
+
+## Browser
+
+The browser is ungoogled-chromium 153 from nixpkgs (the
+`ungoogled-chromium` layer, `modules/ungoogled-chromium.nix`, since
+2026-12-14). Firefox stays. Plain Chromium is gone: nothing else on asama
+used it. The layer is for the phone only until Simon approves it; Myoko
+keeps the desktop layer's Chromium with CDP.
+
+**Profile.** ungoogled-chromium uses Chromium's directory,
+`~/.config/chromium`, so Simon's profile, sign-ins and extensions carry
+over; the version is the same (153), so nothing is migrated. Chrome sync and
+browser sign-in do not exist in ungoogled; signing in to Google on the web
+works. Extensions that came from the Chrome Web Store stay installed but no
+longer update by themselves: ungoogled removes the extension update check.
+chromium-web-store shows and installs their updates.
+
+**No CDP port.** Nothing on asama passes `--remote-debugging-port`; the
+desktop layer that did is not on asama (`checks.ungoogled-chromium`). The
+browser's own switches are:
+
+| Switch | Why |
+|---|---|
+| `--extension-mime-request-handling=always-prompt-for-install` | ungoogled's switch: a CRX link asks to install it. chromium-web-store needs it |
+| `--silent-debugger-extension-api` | no infobar while the Playwright extension uses `chrome.debugger` |
+
+Pages cannot see launch switches.
+
+**Extensions.** Nix seeds one extension, once:
+[chromium-web-store](https://github.com/NeverDecaf/chromium-web-store)
+1.5.5.4 (ID `ocaahdebbfolfmndjeplogmgcagdmblk`). The layer links an
+external extension descriptor into
+`/run/current-system/sw/share/chromium/extensions/` (nixpkgs moves
+Chromium's `/usr/share/chromium/extensions` there). It names a local CRX,
+the flake input `chromium-web-store-crx`, as the ungoogled FAQ shows
+("Installing the CRX file", option 4). An `external_update_url` would not
+work: ungoogled removes the extension update check, so it would never
+fetch. Chromium installs the seed at the next start and keeps any newer
+version. Simon installs and updates every other extension in the browser:
+open a Chrome Web Store page and use "Add to Chromium". chromium-web-store
+updates itself the same way, so the pin never needs to move. Uninstalling
+the seed in the browser is final for the profile.
+
+**Policies** (`/etc/chromium/policies/managed/extra.json`, so Chromium
+says "Your browser is managed"):
+
+| Policy | Value | Why |
+|---|---|---|
+| `DefaultCookiesSetting` | 1 (allow) | Keep site data across restarts. ungoogled 153 clears it only with its `clear-data-on-exit` flag, which is off; turning that flag on still clears everything |
+| `WebRtcIPHandling` | `default_public_interface_only` | ungoogled's default, `disable_non_proxied_udp`, leaves calls only TCP relays. This keeps UDP for Teams and Meet and hides local addresses |
+| `SpellcheckEnabled`, `SpellcheckLanguage` | on, `en-US` | The dictionary is `hunspellDictsChromium.en_US`, linked by hjem to `~/.config/chromium/Dictionaries/en-US-10-1.bdic`; nothing is fetched |
+| `SpellCheckServiceEnabled` | off | No Google spelling service |
+| `MetricsReportingEnabled` | off | |
+| `SearchSuggestEnabled` | off | |
+
+**App windows.** `web-app <url>` opens `--app=<url>` in the running browser,
+so the window has no tab strip or address bar and shares Simon's
+sign-ins. Denial's launcher lists each app in `modules/web-apps.json`
+(Reddit, YouTube Music, Forgerie); `lib/web-apps.nix` makes the entries
+and icons for this layer and for Myoko's. Add an app there.
+
+**AI control.** Agents drive Simon's real browser through Microsoft's
+[Playwright extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm)
+and Playwright MCP in extension mode. Simon installs the extension from
+its store page. `browser-mcp` on asama runs `npx @playwright/mcp@latest
+--extension` with this browser. It must run on asama: it opens the
+extension's connect page with the local browser, and the extension reaches
+the server on localhost. Agents on other hosts run it over SSH stdio, so
+no port is open and SSH keys are the access control. The MCP entry (the
+`mcpServers` format):
+
+```json
+"asama-browser": {
+  "type": "stdio",
+  "command": "ssh",
+  "args": ["-F", "/dev/null", "-o", "BatchMode=yes", "simon@asama", "browser-mcp"]
+}
+```
+
+On the first browser tool call the connect page opens on the phone; Simon
+picks the tabs or tab group the agent may use and approves. The agent can
+then reach only those tabs and the tabs it opens. To skip the approval,
+put the token from the extension's Manage clients page in
+`~simon/.config/playwright-mcp/extension-token` (mode 600) on asama;
+`browser-mcp` reads it. Anyone who can SSH in as simon can then drive the
+browser without a prompt. The token stays out of git.
+
+Google sees store traffic: installing or updating an extension from the
+Chrome Web Store, and chromium-web-store's update checks, send extension
+IDs (the Playwright extension's too) to Google's update servers. Nothing
+else in this setup tells Google that automation is in use.
 
 ## Droidloom
 
