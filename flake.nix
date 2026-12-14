@@ -133,13 +133,13 @@
     # hidden over full-screen apps, a Screen rotation animation choice and
     # Make room for the keyboard (Settings > Language and keyboard): the
     # integration fork recompithecus/denial, tag
-    # integration/2026-12-14-0c97eb869fd4 (local/external-only-desktop,
+    # integration/2026-12-14-be0d6ac70ff1 (local/external-only-desktop,
     # local/hide-gesture-hint, local/immersive-gesture-bar,
     # local/keyboard-resize, local/monitor-only-dock,
     # local/rotation-animation, local/screensaver-inhibit, local/status-bar
     # on denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/0c97eb869fd427c1ed3aa1a8d4d51f4fb2df2f7b";
+      url = "github:recompithecus/denial/be0d6ac70ff1af9bb68612fb81c4fc7054b7118f";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
