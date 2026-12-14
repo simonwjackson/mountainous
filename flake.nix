@@ -113,10 +113,10 @@
       flake = false;
     };
     # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen): the
-    # integration fork recompithecus/abnuo, tag integration/2026-12-13-5718c5f92a4c
+    # integration fork recompithecus/denial, tag integration/2026-12-13-5718c5f92a4c
     # (local/external-only-desktop, local/monitor-only-dock on denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/abnuo/5718c5f92a4c19ff255d3bef27573c8f09afd749";
+      url = "github:recompithecus/denial/5718c5f92a4c19ff255d3bef27573c8f09afd749";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the

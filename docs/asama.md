@@ -81,6 +81,20 @@ cable-in reboot: it changes the initrd.
 Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
 turnip on the Adreno 840.
 
+## Denial's forks
+
+Asama builds Denial from Simon's integration forks (the `fork-integration`
+skill); `flake.nix` pins each to the commit of an `integration/*` tag:
+
+| Fork | Upstream | Carries |
+|---|---|---|
+| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/monitor-only-dock` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/monitor-only-dock` |
+
+The skill gives a fork a code name so a search for a game does not find
+it. Denial is not a game, so its fork keeps the name `denial` (Simon,
+2026-12-14; renamed from `abnuo`, branches and tags kept).
+
 ## Myoko's desktop
 
 Myoko's Hyprland desktop (Quickshell bars, hypridle and the Platinum lock,
