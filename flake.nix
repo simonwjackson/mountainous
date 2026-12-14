@@ -131,26 +131,27 @@
     # bar on one centre line, org.freedesktop.ScreenSaver inhibits, a
     # Gesture hint switch (Settings > Display > Navigation), the home pill
     # hidden over full-screen apps, a Screen rotation animation choice and
-    # Make room for the keyboard (Settings > Language and keyboard), and
-    # gamepad input that keeps the display awake: the integration fork
-    # recompithecus/denial, tag integration/2026-12-14-c3dbc15d70e1
-    # (local/external-only-desktop, local/gamepad-idle,
+    # Make room for the keyboard (Settings > Language and keyboard),
+    # gamepad input that keeps the display awake, and extra dim on the
+    # brightness slider (Settings > Display): the integration fork
+    # recompithecus/denial, tag integration/2026-12-14-96f4903459e2
+    # (local/external-only-desktop, local/extra-dim, local/gamepad-idle,
     # local/hide-gesture-hint, local/immersive-gesture-bar,
     # local/keyboard-resize, local/monitor-only-dock,
     # local/rotation-animation, local/screensaver-inhibit, local/status-bar
     # on denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/c3dbc15d70e16b7cf2f8b3aef1fb3361d888ba35";
+      url = "github:recompithecus/denial/96f4903459e2a5ea3cb1e51d96f226e9ee3daa3a";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. a40990a2 is
-    # recompithecus/nutus integration/2026-12-14-a40990a2c147: denial-apps
-    # a4d55b6 (the commit v0.7.1 locks) plus local/hide-gesture-hint,
-    # local/keyboard-resize, local/monitor-only-dock and
-    # local/rotation-animation.
+    # commits denial-source's settings/SOURCE_LOCK.json names. e6f94065 is
+    # recompithecus/nutus integration/2026-12-14-e6f94065b550: denial-apps
+    # a4d55b6 (the commit v0.7.1 locks) plus local/extra-dim,
+    # local/hide-gesture-hint, local/keyboard-resize, local/monitor-only-dock
+    # and local/rotation-animation.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/a40990a2c147af17c2c43a8743f2fe10b1eda093";
+      url = "github:recompithecus/nutus/e6f94065b550d36f6140a8cc079a919d47a7ea18";
       flake = false;
     };
     gpui-source = {

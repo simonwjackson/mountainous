@@ -95,8 +95,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/gamepad-idle`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/status-bar` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/hide-gesture-hint`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation` |
+| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/hide-gesture-hint`, `local/immersive-gesture-bar`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation`, `local/screensaver-inhibit`, `local/status-bar` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/extra-dim`, `local/hide-gesture-hint`, `local/keyboard-resize`, `local/monitor-only-dock`, `local/rotation-animation` |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
 never become `pr/*`. A change reaches upstream as an issue that links the
@@ -113,6 +113,7 @@ branch:
 | `local/keyboard-resize` (both forks): Settings, Language and keyboard, Make room for the keyboard (`osk.resizeApps`, off by default) makes the focused phone app shorter by the keyboard's height while it shows, as Android does; full-screen and keyboard-inset apps keep their size. Upstream declined resizing in #277, so the draft answers its reasons | denialwm/denial#420 |
 | `local/rotation-animation` (both forks): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 |
 | `local/gamepad-idle`: gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), read-only and never grabbed, with joydev's axis threshold scaled to each axis's range. Issue drafted 2026-12-14 | not filed yet |
+| `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
 it. Denial is not a game, so its fork keeps the name `denial` (Simon,
