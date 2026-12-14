@@ -27,6 +27,9 @@
       # The browser: ungoogled-chromium, AI control through the Playwright
       # extension, app windows; no CDP port (modules/ungoogled-chromium.nix).
       "ungoogled-chromium"
+      # 1Password, its CLI, and its extension in that browser, connected to
+      # the app (modules/onepassword.nix).
+      "onepassword"
     ];
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
     # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps

@@ -89,7 +89,7 @@ in
             EXPECTED_VERSION = webStore.version;
           }
           ''
-            python3 ${../tests/test_chromium_web_store_seed.py}
+            python3 ${../tests/test_crx_seed.py}
             touch "$out"
           '';
     };

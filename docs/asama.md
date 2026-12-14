@@ -153,8 +153,9 @@ the flake input `chromium-web-store-crx`, as the ungoogled FAQ shows
 ("Installing the CRX file", option 4). An `external_update_url` would not
 work: ungoogled removes the extension update check, so it would never
 fetch. Chromium installs the seed at the next start and keeps any newer
-version. Simon installs and updates every other extension in the browser:
-open a Chrome Web Store page and use "Add to Chromium". chromium-web-store
+version. The `onepassword` layer seeds the 1Password extension the same way
+(see "1Password" below). Simon installs and updates every other extension
+in the browser: open a Chrome Web Store page and use "Add to Chromium". chromium-web-store
 updates itself the same way, so the pin never needs to move. Uninstalling
 the seed in the browser is final for the profile.
 
@@ -206,6 +207,63 @@ Google sees store traffic: installing or updating an extension from the
 Chrome Web Store, and chromium-web-store's update checks, send extension
 IDs (the Playwright extension's too) to Google's update servers. Nothing
 else in this setup tells Google that automation is in use.
+
+## 1Password
+
+The 1Password desktop app, the `op` CLI and the 1Password extension in
+ungoogled-chromium, connected to the app (the `onepassword` layer,
+`modules/onepassword.nix`, since 2026-12-14; Simon: "1password installed
+with chrome"). Simon signs in himself; nothing in the flake holds an
+account or secret.
+
+**App.** nixpkgs' `programs._1password-gui` (1Password 8.12.34; nixpkgs
+builds it for aarch64-linux from 1Password's arm64 tarball) with
+`polkitPolicyOwners = [ "simon" ]`, so system authentication can unlock
+it, and `programs._1password` for `op`. Both are unfree; the layer allows
+only `1password` and `1password-cli`. The app is Electron: the nixpkgs
+wrapper adds `--ozone-platform-hint=auto` when `NIXOS_OZONE_WL` is set,
+and Denial's session sets it (`lib/nx809j/system/denial.nix`), so it runs
+as a native Wayland client. Its desktop entry (`1password.desktop`) is in
+`/run/current-system/sw/share/applications`, where Denial's launcher finds
+every app.
+
+**Extension.** The layer seeds the store CRX of the 1Password extension
+(ID `aeblfdkhhhdcdjpifhhbdiojplfjncoa`, 8.12.48.25, flake input
+`onepassword-extension-crx`) through an external extension descriptor, as
+it seeds chromium-web-store. Chromium installs it at its next start;
+chromium-web-store then shows its updates. The usual managed route,
+`ExtensionInstallForcelist` with the store update URL, does not work in
+ungoogled-chromium: its `disable-webstore-urls.patch` removes the start of
+every update check (`ExtensionDownloader::DoStartAllPending`), and a
+forced install is an update check. The CRX URL is a Chrome Web Store blob
+named for the version. If Google drops it, a fresh store without the CRX
+cannot fetch the input; take a new one from
+`https://clients2.google.com/service/update2/crx?response=redirect&prodversion=153.0&acceptformat=crx3&x=id%3Daeblfdkhhhdcdjpifhhbdiojplfjncoa%26uc`
+and change `extension.version`. `checks.onepassword` reads the ID (from the
+CRX3 header) and the version from the pinned CRX.
+
+**Browser integration.** The extension talks to the app through
+`1Password-BrowserSupport`, a native messaging host. Two files make it
+work with this browser:
+
+| File | Content | Why |
+|---|---|---|
+| `/etc/chromium/native-messaging-hosts/com.1password.1password.json` | `path`: `/run/wrappers/bin/1Password-BrowserSupport`; the six extension origins that BrowserSupport 8.12.34 accepts | Chromium's system directory for native messaging hosts. The wrapper is the setgid `onepassword` copy that `programs._1password-gui` makes. The app also writes `~/.config/chromium/NativeMessagingHosts/com.1password.1password.json` when it starts; Chromium prefers that user copy |
+| `/etc/1password/custom_allowed_browsers` | `chromium` | BrowserSupport trusts a browser by its binary name. ungoogled-chromium runs as `.../libexec/chromium/chromium`. BrowserSupport ignores the file unless only root can write it (its log says so), so it is a root-owned copy (mode 0755, as on the NixOS wiki's 1Password page), not a store link |
+
+Sources: 1Password, "Connect additional browsers to the 1Password app"
+(<https://support.1password.com/additional-browsers/>, Linux: the binary
+name in `/etc/1password/custom_allowed_browsers`, then quit and reopen
+1Password); the `custom_allowed_browsers` example in 1Password's
+tarball; nixpkgs `nixos/modules/programs/_1password-gui.nix` (the
+wrapper); the strings in the 8.12.34 binaries (the six origins, the
+root-only check, the NativeMessagingHosts directories the app writes).
+
+**Simon's steps.** Open 1Password from the launcher and sign in. In its
+Settings > Browser, turn on "Integrate with 1Password browser extension"
+(on by default). Restart the browser once after the deploy, so it installs
+the seeded extension; the extension then shows the app's lock state.
+Then unlocking the app unlocks the extension.
 
 ## Droidloom
 

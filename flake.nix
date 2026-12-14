@@ -100,6 +100,14 @@
       url = "file+https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx";
       flake = false;
     };
+    # The 1Password extension's store CRX, seeded once into asama's
+    # ungoogled-chromium (modules/onepassword.nix). The Chrome Web Store
+    # serves it at this version-named blob; chromium-web-store updates the
+    # extension after the seed, so this pin never needs to move.
+    onepassword-extension-crx = {
+      url = "file+https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx";
+      flake = false;
+    };
     # Droidloom's aarch64 Pacman packages (lib/nx809j/system/droidloom).
     # Unsigned: release.json there holds the SHA-256 of each from the
     # aarch64 droidloom.db, and the build checks them. Move all four together.

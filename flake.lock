@@ -1950,6 +1950,18 @@
         "type": "github"
       }
     },
+    "onepassword-extension-crx": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-XSQHWGhe86SsnR9GLebRajdCO/ZZ5bEL3iVqczoo9fY=",
+        "type": "file",
+        "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx"
+      }
+    },
     "op6-mobile-nixos": {
       "flake": false,
       "locked": {
@@ -2470,6 +2482,7 @@
         "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-port": "nx809j-port",
         "nx809j-tqftpserv": "nx809j-tqftpserv",
+        "onepassword-extension-crx": "onepassword-extension-crx",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",
         "openclaw-node-arm64": "openclaw-node-arm64",
