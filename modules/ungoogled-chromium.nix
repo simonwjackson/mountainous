@@ -181,6 +181,23 @@ in
           default = seedJson;
           description = "The external extension descriptor, for checks.ungoogled-chromium.";
         };
+        webApps = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
+          default = { };
+          example = {
+            ossicle = {
+              name = "Ossicle";
+              url = "https://podcasts.example.ts.net/";
+              host = "podcasts.example.ts.net";
+              letter = "O";
+              tint = "#0f766e";
+            };
+          };
+          description = ''
+            This host's own app windows, added to modules/web-apps.json. Same
+            fields: name, url, host (exactly the URL's host), letter, tint.
+          '';
+        };
       };
 
       config = {
@@ -193,6 +210,7 @@ in
         ++ import ../lib/web-apps.nix {
           inherit pkgs;
           launcher = "${web-app}/bin/web-app";
+          extraApps = config.mountainous.ungoogledChromium.webApps;
         };
         environment.pathsToLink = [ "/share/chromium" ];
 

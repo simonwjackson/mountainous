@@ -7,11 +7,17 @@
 # browser, its profile and its flags stay with the layer that owns them
 # (modules/web-apps.nix on the desktop, modules/ungoogled-chromium.nix on
 # asama). Returns the packages to add to environment.systemPackages.
-{ pkgs, launcher }:
+# `extraApps` adds a host's own apps (same fields as web-apps.json) to the
+# shared list.
+{
+  pkgs,
+  launcher,
+  extraApps ? { },
+}:
 let
   # `host` must match the URL's host exactly, because Chromium builds the
   # window class from it.
-  webApps = builtins.fromJSON (builtins.readFile ../modules/web-apps.json);
+  webApps = builtins.fromJSON (builtins.readFile ../modules/web-apps.json) // extraApps;
 
   # An entry with no Icon= makes every icon lookup fail, and the dock logs
   # the failure on each frame it repaints. The site's own favicon needs a
