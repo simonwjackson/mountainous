@@ -29,6 +29,12 @@ let
     # The Playwright extension attaches with chrome.debugger. This switch
     # hides the infobar that says an extension is debugging the browser.
     "--silent-debugger-extension-api"
+    # Scrollbars stay hidden until a page scrolls, then fade out
+    # (chrome://flags/#overlay-scrollbars, "Overlay (with fade out)"; Simon,
+    # 2026-12-13). Chromium keeps only the last --enable-features, and
+    # nixpkgs' Wayland wrapper passes --enable-features=WaylandWindowDecorations
+    # before these, so that feature is repeated here.
+    "--enable-features=WaylandWindowDecorations,OverlayScrollbar:mode/overlay"
   ];
 
   policies = {
