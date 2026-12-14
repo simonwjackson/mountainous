@@ -98,9 +98,10 @@
             y = 0;
             touch = null;
             # Korri's wlroots follows Denial's fractional scale (2.5 on the
-            # panel) and renders at full resolution; 1.5 gives Korri a 1792x810 logical layout
-            # (Simon, 2026-12-14; 2.5 matched Denial and looked oversized).
-            scale = 1.5;
+            # panel) and renders at full resolution; scale 1 lays Korri out at the
+            # panel's 2688x1215 (Simon, 2026-12-14: "it matches the phone").
+            # A user setting for this comes later.
+            scale = 1;
           }
         ];
       };
