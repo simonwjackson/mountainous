@@ -86,7 +86,7 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/monitor-only-dock` |
+| `recompithecus/denial` | denialwm/denial | `local/external-only-desktop`, `local/monitor-only-dock`, `local/status-bar` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/monitor-only-dock` |
 
 The skill gives a fork a code name so a search for a game does not find
