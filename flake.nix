@@ -128,14 +128,16 @@
       flake = false;
     };
     # v0.7.1 plus Monitor only (Settings > Monitor > Phone screen), a status
-    # bar on one centre line, org.freedesktop.ScreenSaver inhibits and a
-    # Gesture hint switch (Settings > Display > Navigation): the integration
-    # fork recompithecus/denial, tag integration/2026-12-14-bfb1114b2be0
-    # (local/external-only-desktop, local/hide-gesture-hint,
-    # local/monitor-only-dock, local/screensaver-inhibit, local/status-bar on
-    # denialwm b71fe87a).
+    # bar on one centre line, org.freedesktop.ScreenSaver inhibits, a
+    # Gesture hint switch (Settings > Display > Navigation), an immersive
+    # home pill over full-screen apps and the rotation animation: the
+    # integration fork recompithecus/denial, tag
+    # integration/2026-12-14-be93dd2c354b (local/external-only-desktop,
+    # local/hide-gesture-hint, local/immersive-gesture-bar,
+    # local/monitor-only-dock, local/rotation-animation,
+    # local/screensaver-inhibit, local/status-bar on denialwm b71fe87a).
     denial-source = {
-      url = "github:recompithecus/denial/bfb1114b2be082f447f0e2a838d1c3d729d7193f";
+      url = "github:recompithecus/denial/be93dd2c354bfb800933b6bbc831fbcd2e198ce6";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
