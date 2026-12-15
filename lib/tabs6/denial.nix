@@ -11,6 +11,11 @@
 # GPU: Adreno 640 on msm/freedreno (Mesa 26.2.3). DENIAL_NO_VULKAN=1, as on
 # asama: with the Vulkan shell, Flutter's Impeller crashed in turnip's
 # tu_AllocateMemory (SIGSEGV at every start, 2026-12-15); GLES works.
+# FD_MESA_DEBUG=sysmem: freedreno's GMEM rendering of Flutter's layers
+# faulted in CCU on the A640 (TRANSLATION faults and a GPU hang recovery
+# at each wake of the locked screen; the screen flashed between the lock
+# screen and home). Korri's shell bypasses GMEM for the same reason
+# (korri nix/devices/tabs6/board.nix). It costs memory bandwidth.
 # /var/lib/denial-session/env (root-owned, optional, KEY=VALUE lines) is
 # read before Denial starts, so a trial can change the session's
 # environment without a rebuild. Move a setting that proves itself into this file.
@@ -61,7 +66,7 @@ in
       # the GPU have bound. After 30 s Denial starts anyway.
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
       export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
-      export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1
+      export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1 FD_MESA_DEBUG=sysmem
       env=/var/lib/denial-session/env
       if [ -f "$env" ] && [ ! -L "$env" ] && [ "$(stat -c %u "$env")" = 0 ]; then
         set -a
