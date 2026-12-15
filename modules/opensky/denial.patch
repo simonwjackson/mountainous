@@ -1,0 +1,168 @@
+diff --git a/app/linux.js b/app/linux.js
+index f420c06..c0c75c8 100644
+--- a/app/linux.js
++++ b/app/linux.js
+@@ -96,7 +96,62 @@ function launch(name) {
+     });
+   });
+ }
++// Denial (a Wayland compositor) offers wlr-screencopy and virtual-keyboard but
++// no virtual pointer, and has no IPC for the pointer position. Capture uses
++// grim, keys and text use wtype, and the output comes from denialctl. Pointer
++// moves and clicks are refused; scrolling sends Page Up/Page Down keys.
++function denial(exec) {
++  const refuse = () => {
++    throw Error("Denial has no virtual pointer. Opensky cannot move or click here.");
++  };
++  const key = (k) => exec("wtype", ["-k", k]);
++  return {
++    hypr: true,
++    denial: true,
++    launch,
++    typing: () => false,
++    async release() {},
++    async cursor() {
++      return { x: 0, y: 0 };
++    },
++    async monitor() {
++      const { outputs } = JSON.parse(
++        await exec("denialctl", ["--json", "outputs"]),
++      );
++      const active = (outputs || []).filter((o) => o.enabled && o.connected);
++      if (active.length !== 1)
++        throw Error("Denial control currently requires a single active output.");
++      const { name, x, y, logical_width, logical_height } = active[0];
++      return { name, x, y, width: logical_width, height: logical_height };
++    },
++    async screenshot(output) {
++      return exec("grim", ["-o", output, "-t", "png", "-l", "1", "-"]);
++    },
++    move: async () => refuse(),
++    click: async () => refuse(),
++    async scroll(dy) {
++      if (!dy) return;
++      const steps = Math.max(1, Math.round(Math.abs(dy) / 600));
++      for (let i = 0; i < steps; i++) await key(dy > 0 ? "Next" : "Prior");
++    },
++    async press(value) {
++      const { mods, key: k } = chord(value);
++      const m = mods.map((x) => (x === "super" ? "logo" : x));
++      await exec("wtype", [
++        ...m.flatMap((x) => ["-M", x]),
++        "-k",
++        k,
++        ...m.reverse().flatMap((x) => ["-m", x]),
++      ]);
++    },
++    async type(text) {
++      await exec("wtype", ["-"], text);
++    },
++  };
++}
+ function linux(env = process.env, exec = run) {
++  if (!env.HYPRLAND_INSTANCE_SIGNATURE && env.XDG_CURRENT_DESKTOP === "Denial")
++    return denial(exec);
+   const hypr = Boolean(env.HYPRLAND_INSTANCE_SIGNATURE);
+   function supported() {
+     if (!hypr && env.WAYLAND_DISPLAY)
+diff --git a/app/main.js b/app/main.js
+index e797b3d..0d4db54 100644
+--- a/app/main.js
++++ b/app/main.js
+@@ -131,7 +131,11 @@ const status = (text) => ui("status", text);
+ const primary = () => screen.getPrimaryDisplay();
+ const apiKey = () => readKey(provider(), config, safeStorage);
+ const permissionState = () =>
+-  permissions(process.platform, systemPreferences, driver.hypr);
++  permissions(
++    process.platform,
++    systemPreferences,
++    driver.denial ? "denial" : driver.hypr,
++  );
+ const updates = new Updates({
+   app,
+   dialog,
+@@ -254,7 +258,7 @@ function show() {
+ }
+ async function release() {
+   if (!bar.isFocused()) return;
+-  if (driver.hypr) {
++  if (driver.hypr && !driver.denial) {
+     await driver.release();
+     return;
+   }
+diff --git a/app/permissions.js b/app/permissions.js
+index acf4093..5d32bfc 100644
+--- a/app/permissions.js
++++ b/app/permissions.js
+@@ -42,6 +42,18 @@ function permissions(
+       mic: "test",
+       detail: "Standard apps only. Windows protects elevated windows.",
+     };
++  if (hypr === "denial") {
++    const tools = ["denialctl", "grim", "wtype"].filter((bin) => !has(bin));
++    return {
++      input: tools.length ? "help" : "ready",
++      screen: has("grim") ? "test" : "help",
++      mic: "test",
++      detail: tools.length
++        ? "Install " + tools.join(", ") + " and recheck."
++        : "Denial: keys and text only. No pointer control.",
++      screenDetail: has("grim") ? null : "Install grim to capture your display.",
++    };
++  }
+   const missing = (hypr ? ["hyprctl", "wtype", "wlrctl"] : ["xdotool"]).filter(
+     (bin) => !has(bin),
+   );
+diff --git a/test/linux.test.js b/test/linux.test.js
+index f993ca5..b66fcb4 100644
+--- a/test/linux.test.js
++++ b/test/linux.test.js
+@@ -101,3 +101,47 @@ test("meta maps to logo for wtype on Hyprland and stays super for xdotool on X11
+     ["xdotool", ["key", "--clearmodifiers", "super+d"]],
+   ]);
+ });
++test("Denial captures with grim, types with wtype and refuses the pointer", async () => {
++  const calls = [];
++  const outputs = {
++    outputs: [
++      { name: "HDMI-A-1", enabled: false, connected: false },
++      {
++        name: "DSI-1",
++        enabled: true,
++        connected: true,
++        x: 0,
++        y: 0,
++        logical_width: 1344,
++        logical_height: 608,
++      },
++    ],
++  };
++  const driver = linux(
++    { XDG_CURRENT_DESKTOP: "Denial", WAYLAND_DISPLAY: "wayland-1" },
++    async (...args) => {
++      calls.push(args);
++      return args[0] === "denialctl" ? JSON.stringify(outputs) : "";
++    },
++  );
++  assert.equal(driver.denial, true);
++  assert.deepEqual(await driver.monitor(), {
++    name: "DSI-1",
++    x: 0,
++    y: 0,
++    width: 1344,
++    height: 608,
++  });
++  await driver.screenshot("DSI-1");
++  await driver.type("--help $(id)");
++  await driver.press("meta+v");
++  await driver.scroll(-600);
++  await assert.rejects(driver.click({}, "left", 1), /no virtual pointer/);
++  await assert.rejects(driver.move({ x: 1, y: 2 }), /no virtual pointer/);
++  assert.deepEqual(calls.slice(1), [
++    ["grim", ["-o", "DSI-1", "-t", "png", "-l", "1", "-"]],
++    ["wtype", ["-"], "--help $(id)"],
++    ["wtype", ["-M", "logo", "-k", "v", "-m", "logo"]],
++    ["wtype", ["-k", "Prior"]],
++  ]);
++});

@@ -411,6 +411,13 @@
     # the `korri-guest` layer reads it, so no other Korri host moves with it.
     korri-asama.url = "github:korri-os/korri";
 
+    # Opensky (modules/opensky.nix): voice and text desktop control, an
+    # Electron app with no aarch64 release; built from source.
+    opensky = {
+      url = "github:saadkamal/opensky/4bed6b40cbf648816212bfc828b3fadd8fa1e202";
+      flake = false;
+    };
+
     # herdr is not in nixpkgs. These are the upstream release binaries, taken
     # as inputs rather than fetchurl so `nix flake update` can move them and
     # flake.lock records what shipped. file+https keeps Nix from trying to

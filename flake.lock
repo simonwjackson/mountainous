@@ -2478,6 +2478,23 @@
         "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.xz"
       }
     },
+    "opensky": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797349895,
+        "narHash": "sha256-+8eN1rSV2ZUxARMJCo7s0kSMUoRGF9E0KOkI6f31PVE=",
+        "owner": "saadkamal",
+        "repo": "opensky",
+        "rev": "4bed6b40cbf648816212bfc828b3fadd8fa1e202",
+        "type": "github"
+      },
+      "original": {
+        "owner": "saadkamal",
+        "repo": "opensky",
+        "rev": "4bed6b40cbf648816212bfc828b3fadd8fa1e202",
+        "type": "github"
+      }
+    },
     "osmscout-server-valhalla38": {
       "flake": false,
       "locked": {
@@ -3036,6 +3053,7 @@
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",
         "openclaw-node-arm64": "openclaw-node-arm64",
+        "opensky": "opensky",
         "osmscout-server-valhalla38": "osmscout-server-valhalla38",
         "ossicle": "ossicle",
         "pace": "pace",

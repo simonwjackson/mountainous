@@ -30,6 +30,9 @@
       # 1Password, its CLI, and its extension in that browser, connected to
       # the app (modules/onepassword.nix).
       "onepassword"
+      # Opensky, desktop control by typed text through the AI gateway
+      # (modules/opensky.nix).
+      "opensky"
       # Korri as one window in Denial (Korri ADR 0124, modules/korri-nested.nix).
       "korri-guest"
       "korri-nested"
