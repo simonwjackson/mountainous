@@ -1311,11 +1311,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797297982,
-        "narHash": "sha256-fdyPdaWVgIGlcLrFrX5m7JVy7uWGHwCZCx5rM6sCZ58=",
+        "lastModified": 1797309169,
+        "narHash": "sha256-icfK9L7D8+Z8IEDPsqb0x69j0iU6WrY4+JaBZ11evNo=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "f626a6fd6864c43b240cd721d54a23cd463349a7",
+        "rev": "ccbf4d6197957c8ada0133b5bffcf06958cece35",
         "type": "github"
       },
       "original": {
@@ -1337,11 +1337,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1797302543,
-        "narHash": "sha256-IIy+ZbddcQ0/D+iODdeOSggy+aEgt/MKVgf16IquFUM=",
+        "lastModified": 1797309169,
+        "narHash": "sha256-icfK9L7D8+Z8IEDPsqb0x69j0iU6WrY4+JaBZ11evNo=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "2665d5768e1b827d5662288739bb09442511d5a6",
+        "rev": "ccbf4d6197957c8ada0133b5bffcf06958cece35",
         "type": "github"
       },
       "original": {
@@ -2691,17 +2691,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797292966,
-        "narHash": "sha256-fts159WmgqVLS2iVgvg8Ee1uUekbG/kSlH6Md0VqUuc=",
+        "lastModified": 1797307556,
+        "narHash": "sha256-vJ5lqi20GikL8Mm1/wBxyIKclPbhvSyC0A7+4GVO2RE=",
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
+        "rev": "7f57b543e7a88b58f2bb8567847209ad0226aced",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
+        "rev": "7f57b543e7a88b58f2bb8567847209ad0226aced",
         "type": "github"
       }
     },
@@ -2718,17 +2718,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797292966,
-        "narHash": "sha256-fts159WmgqVLS2iVgvg8Ee1uUekbG/kSlH6Md0VqUuc=",
+        "lastModified": 1797307556,
+        "narHash": "sha256-vJ5lqi20GikL8Mm1/wBxyIKclPbhvSyC0A7+4GVO2RE=",
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
+        "rev": "7f57b543e7a88b58f2bb8567847209ad0226aced",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
+        "rev": "7f57b543e7a88b58f2bb8567847209ad0226aced",
         "type": "github"
       }
     },
