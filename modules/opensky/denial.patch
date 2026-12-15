@@ -1,20 +1,67 @@
 diff --git a/app/linux.js b/app/linux.js
-index f420c06..a3a5f7c 100644
+index f420c06..a094ddd 100644
 --- a/app/linux.js
 +++ b/app/linux.js
-@@ -96,7 +96,69 @@ function launch(name) {
+@@ -96,7 +96,143 @@ function launch(name) {
      });
    });
  }
-+// Denial (a Wayland compositor) offers wlr-screencopy and virtual-keyboard but
-+// no virtual pointer, and has no IPC for the pointer position. Capture uses
-+// grim, keys and text use wtype, and the output comes from denialctl. Pointer
-+// moves and clicks are refused; scrolling sends Page Up/Page Down keys.
-+function denial(exec) {
-+  const refuse = () => {
-+    throw Error("Denial has no virtual pointer. Opensky cannot move or click here.");
++// Denial (a Wayland compositor) offers wlr-screencopy, virtual-keyboard and
++// wlr-virtual-pointer, but no IPC for the pointer position. Capture uses
++// grim, keys and text use wtype, the pointer uses wlrctl, and the outputs
++// come from denialctl. wlrctl moves only by a distance, so a move first
++// pushes the pointer far toward a corner where the target output sits
++// alone; Denial stops it at that output's corner, a known point, and the
++// second move goes from there. A Denial without the virtual pointer is
++// refused with a clear message.
++const FAR = 1000000;
++function outputsOf(json) {
++  return (JSON.parse(json).outputs || [])
++    .filter((o) => o.enabled && o.connected)
++    .map((o) => ({
++      name: o.name,
++      x: o.x || 0,
++      y: o.y || 0,
++      width: o.logical_width,
++      height: o.logical_height,
++      lit: o.powered !== false,
++    }))
++    .filter((o) => o.width > 0 && o.height > 0);
++}
++// The corner of `target` where a far push toward (sx, sy) stops, if no other
++// output reaches as far that way. Denial keeps a pointer that leaves every
++// output on the output nearest to it, so the push ends on the output whose
++// corner lies furthest along the direction.
++function corner(outputs, target, sx, sy) {
++  const point = (o) => ({
++    x: sx > 0 ? o.x + o.width - 1 : o.x,
++    y: sy > 0 ? o.y + o.height - 1 : o.y,
++  });
++  const reach = (o) => {
++    const p = point(o);
++    return sx * p.x + sy * p.y;
 +  };
-+  const key = (k) => exec("wtype", ["-k", k]);
++  const best = reach(target);
++  if (outputs.some((o) => o !== target && reach(o) >= best)) return null;
++  return point(target);
++}
++function denial(exec) {
++  let probed = null;
++  let last = { x: 0, y: 0 };
++  async function outputs() {
++    return outputsOf(await exec("denialctl", ["--json", "outputs"]));
++  }
++  // A zero move tells whether Denial offers wlr-virtual-pointer.
++  async function pointer() {
++    probed ??= exec("wlrctl", ["pointer", "move", "0", "0"]).then(
++      () => true,
++      () => false,
++    );
++    if (!(await probed))
++      throw Error(
++        "This Denial has no virtual pointer. Opensky cannot move or click here.",
++      );
++  }
 +  return {
 +    hypr: true,
 +    denial: true,
@@ -22,34 +69,61 @@ index f420c06..a3a5f7c 100644
 +    typing: () => false,
 +    async release() {},
 +    async cursor() {
-+      return { x: 0, y: 0 };
++      return last;
 +    },
 +    async monitor() {
-+      const { outputs } = JSON.parse(
-+        await exec("denialctl", ["--json", "outputs"]),
-+      );
 +      // A docked phone keeps its own panel enabled but powered off. Use the
 +      // lit output; with several, the largest.
-+      const active = (outputs || [])
-+        .filter((o) => o.enabled && o.connected && o.powered !== false)
-+        .sort(
-+          (a, b) =>
-+            b.logical_width * b.logical_height -
-+            a.logical_width * a.logical_height,
-+        );
++      const active = (await outputs())
++        .filter((o) => o.lit)
++        .sort((a, b) => b.width * b.height - a.width * a.height);
 +      if (!active.length) throw Error("Denial shows no lit output.");
-+      const { name, x, y, logical_width, logical_height } = active[0];
-+      return { name, x, y, width: logical_width, height: logical_height };
++      const { name, x, y, width, height } = active[0];
++      return { name, x, y, width, height };
 +    },
 +    async screenshot(output) {
 +      return exec("grim", ["-o", output, "-t", "png", "-l", "1", "-"]);
 +    },
-+    move: async () => refuse(),
-+    click: async () => refuse(),
++    async move({ x, y }) {
++      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y))
++        throw Error("Invalid pointer coordinates.");
++      await pointer();
++      const all = await outputs();
++      const target = all.find(
++        (o) => x >= o.x && x < o.x + o.width && y >= o.y && y < o.y + o.height,
++      );
++      if (!target) throw Error("That point is on no Denial output.");
++      const directions = [
++        [-1, -1],
++        [1, -1],
++        [-1, 1],
++        [1, 1],
++      ];
++      for (const [sx, sy] of directions) {
++        const start = corner(all, target, sx, sy);
++        if (!start) continue;
++        await exec("wlrctl", ["pointer", "move", String(sx * FAR), String(sy * FAR)]);
++        await exec("wlrctl", [
++          "pointer",
++          "move",
++          String(x - start.x),
++          String(y - start.y),
++        ]);
++        last = { x, y };
++        return;
++      }
++      throw Error("Opensky cannot place the pointer on " + target.name + ".");
++    },
++    async click(_, button, count) {
++      await pointer();
++      for (let i = 0; i < count; i++)
++        await exec("wlrctl", ["pointer", "click", button]);
++    },
 +    async scroll(dy) {
 +      if (!dy) return;
-+      const steps = Math.max(1, Math.round(Math.abs(dy) / 600));
-+      for (let i = 0; i < steps; i++) await key(dy > 0 ? "Next" : "Prior");
++      await pointer();
++      const steps = Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100));
++      await exec("wlrctl", ["pointer", "scroll", String(steps), "0"]);
 +    },
 +    async press(value) {
 +      const { mods, key: k } = chord(value);
@@ -99,7 +173,7 @@ index e797b3d..0d4db54 100644
      return;
    }
 diff --git a/app/permissions.js b/app/permissions.js
-index acf4093..5d32bfc 100644
+index acf4093..8509e20 100644
 --- a/app/permissions.js
 +++ b/app/permissions.js
 @@ -42,6 +42,18 @@ function permissions(
@@ -107,14 +181,14 @@ index acf4093..5d32bfc 100644
        detail: "Standard apps only. Windows protects elevated windows.",
      };
 +  if (hypr === "denial") {
-+    const tools = ["denialctl", "grim", "wtype"].filter((bin) => !has(bin));
++    const tools = ["denialctl", "grim", "wtype", "wlrctl"].filter((bin) => !has(bin));
 +    return {
 +      input: tools.length ? "help" : "ready",
 +      screen: has("grim") ? "test" : "help",
 +      mic: "test",
 +      detail: tools.length
 +        ? "Install " + tools.join(", ") + " and recheck."
-+        : "Denial: keys and text only. No pointer control.",
++        : "Denial: keys, text and pointer.",
 +      screenDetail: has("grim") ? null : "Install grim to capture your display.",
 +    };
 +  }
@@ -122,14 +196,14 @@ index acf4093..5d32bfc 100644
      (bin) => !has(bin),
    );
 diff --git a/test/linux.test.js b/test/linux.test.js
-index f993ca5..b7007b3 100644
+index f993ca5..2978249 100644
 --- a/test/linux.test.js
 +++ b/test/linux.test.js
-@@ -101,3 +101,64 @@ test("meta maps to logo for wtype on Hyprland and stays super for xdotool on X11
+@@ -101,3 +101,124 @@ test("meta maps to logo for wtype on Hyprland and stays super for xdotool on X11
      ["xdotool", ["key", "--clearmodifiers", "super+d"]],
    ]);
  });
-+test("Denial captures with grim, types with wtype and refuses the pointer", async () => {
++test("Denial captures with grim, types with wtype and points with wlrctl", async () => {
 +  const calls = [];
 +  const outputs = {
 +    outputs: [
@@ -139,23 +213,17 @@ index f993ca5..b7007b3 100644
 +        enabled: true,
 +        connected: true,
 +        powered: false,
-+        logical_width: 9999,
-+        logical_height: 9999,
-+      },
-+      {
-+        name: "HDMI-A-2",
-+        enabled: true,
-+        connected: true,
-+        powered: true,
-+        logical_width: 1280,
-+        logical_height: 720,
++        x: 0,
++        y: 0,
++        logical_width: 608,
++        logical_height: 1344,
 +      },
 +      {
 +        name: "DP-1",
 +        enabled: true,
 +        connected: true,
 +        powered: true,
-+        x: 1344,
++        x: 608,
 +        y: 0,
 +        logical_width: 2880,
 +        logical_height: 1800,
@@ -172,7 +240,7 @@ index f993ca5..b7007b3 100644
 +  assert.equal(driver.denial, true);
 +  assert.deepEqual(await driver.monitor(), {
 +    name: "DP-1",
-+    x: 1344,
++    x: 608,
 +    y: 0,
 +    width: 2880,
 +    height: 1800,
@@ -180,13 +248,79 @@ index f993ca5..b7007b3 100644
 +  await driver.screenshot("DP-1");
 +  await driver.type("--help $(id)");
 +  await driver.press("meta+v");
++  // DP-1 alone reaches the top right: the pointer stops at (3487, 0).
++  await driver.move({ x: 2048, y: 900 });
++  assert.deepEqual(await driver.cursor(), { x: 2048, y: 900 });
++  await driver.click({}, "left", 2);
 +  await driver.scroll(-600);
-+  await assert.rejects(driver.click({}, "left", 1), /no virtual pointer/);
-+  await assert.rejects(driver.move({ x: 1, y: 2 }), /no virtual pointer/);
-+  assert.deepEqual(calls.slice(1), [
++  await assert.rejects(driver.move({ x: "0);", y: 20 }), /Invalid/);
++  await assert.rejects(driver.move({ x: 99999, y: 0 }), /no Denial output/);
++  const denialctl = ["denialctl", ["--json", "outputs"]];
++  assert.deepEqual(calls, [
++    denialctl,
 +    ["grim", ["-o", "DP-1", "-t", "png", "-l", "1", "-"]],
 +    ["wtype", ["-"], "--help $(id)"],
 +    ["wtype", ["-M", "logo", "-k", "v", "-m", "logo"]],
-+    ["wtype", ["-k", "Prior"]],
++    ["wlrctl", ["pointer", "move", "0", "0"]],
++    denialctl,
++    ["wlrctl", ["pointer", "move", "1000000", "-1000000"]],
++    ["wlrctl", ["pointer", "move", "-1439", "900"]],
++    ["wlrctl", ["pointer", "click", "left"]],
++    ["wlrctl", ["pointer", "click", "left"]],
++    ["wlrctl", ["pointer", "scroll", "-6", "0"]],
++    denialctl,
 +  ]);
++});
++test("Denial picks the corner where the target output is alone", async () => {
++  // A phone panel left of a monitor: the top left corner is the panel's
++  // alone, the top right the monitor's.
++  const outputs = {
++    outputs: [
++      {
++        name: "DSI-1",
++        enabled: true,
++        connected: true,
++        x: 0,
++        y: 0,
++        logical_width: 600,
++        logical_height: 1000,
++      },
++      {
++        name: "DP-1",
++        enabled: true,
++        connected: true,
++        x: 600,
++        y: 0,
++        logical_width: 2000,
++        logical_height: 1200,
++      },
++    ],
++  };
++  const calls = [];
++  const driver = linux({ XDG_CURRENT_DESKTOP: "Denial" }, async (...args) => {
++    calls.push(args);
++    return args[0] === "denialctl" ? JSON.stringify(outputs) : "";
++  });
++  await driver.move({ x: 100, y: 100 });
++  await driver.move({ x: 700, y: 50 });
++  assert.deepEqual(
++    calls.filter(([bin, args]) => bin === "wlrctl" && args[2] !== "0"),
++    [
++      // DSI-1: only it reaches the top left.
++      ["wlrctl", ["pointer", "move", "-1000000", "-1000000"]],
++      ["wlrctl", ["pointer", "move", "100", "100"]],
++      // DP-1: the top right.
++      ["wlrctl", ["pointer", "move", "1000000", "-1000000"]],
++      ["wlrctl", ["pointer", "move", "-1899", "50"]],
++    ],
++  );
++});
++test("Denial without a virtual pointer refuses moves, clicks and scrolls", async () => {
++  const driver = linux({ XDG_CURRENT_DESKTOP: "Denial" }, async (bin) => {
++    if (bin === "wlrctl") throw Error("wlrctl failed.");
++    return JSON.stringify({ outputs: [] });
++  });
++  await assert.rejects(driver.move({ x: 1, y: 2 }), /no virtual pointer/);
++  await assert.rejects(driver.click({}, "left", 1), /no virtual pointer/);
++  await assert.rejects(driver.scroll(100), /no virtual pointer/);
 +});

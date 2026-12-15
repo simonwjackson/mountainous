@@ -95,21 +95,35 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only-dock`, `local/settings-defaults` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only-dock`, `local/settings-defaults`, `local/virtual-pointer`, `local/x11-window-hints` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only-dock`, `local/settings-defaults` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
 nutus on denial-apps 4a9576d, the commit v0.7.2 and v0.7.3 lock.
 
-Asama does not run v0.7.3 yet. Upstream has not published 0.7.3's signed
-Arch packages (2026-12-14), and asama's packages must match its source.
-Until they are published, `flake.nix` stays on the older tags: denial
-integration/2026-12-14-cdde16fee02f (v0.7.2 with all nine branches,
-including `local/immersive-gesture-bar`, `local/rotation-animation` and
-`local/status-bar`) and nutus integration/2026-12-14-5eb7e1ce8021 (with
-`local/rotation-animation`). The move to 0.7.3 moves the three
-`denial-arch-*` inputs and both source pins together, and drops
-`display.rotationAnimation` from `settings-defaults.json`.
+Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
+0.7.3's signed packages, and the source pins are denial
+integration/2026-12-15-559743c6354d and nutus
+integration/2026-12-14-d9736489b241. `display.rotationAnimation` left
+`settings-defaults.json` with the move.
+
+Two denial branches follow the Linux window-management standards, so a
+frameless X11 helper such as Opensky's bar shows without app rules:
+
+- `local/x11-window-hints`: an X11 window whose Motif hint wants neither
+  border nor title bar (`_MOTIF_WM_HINTS` decorations = 0, Electron's
+  `frame: false`) gets no frame, as KWin, sway and labwc draw none; a hint
+  that drops only the title bar keeps the rest, as before. Steam asks for
+  decorations = 0, so it loses Denial's frame too. Desktop, dock and splash windows
+  are frameless like popups and notifications. A window in the ICCCM No
+  Input model (`WM_HINTS` input false, no `WM_TAKE_FOCUS`) is never
+  focused or activated. Window types other than normal already floated,
+  and `_NET_WM_STATE_ABOVE` already pinned.
+- `local/virtual-pointer`: `zwlr_virtual_pointer_manager_v1` for clients
+  on Denial's public socket, as sway, labwc and Hyprland offer, through
+  the same input routes as a mouse. Absolute motion spans the named output
+  or every output's bounding box, as wlroots does. wlrctl and Opensky's
+  Denial driver (`modules/opensky.nix`) use it.
 
 Branches that upstream now carries were retired on 2026-12-14; their last
 commits stay in the older `integration/*` tags:

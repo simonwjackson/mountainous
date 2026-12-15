@@ -73,8 +73,7 @@
     "icc": {}
   },
   "display": {
-    "automaticBrightness": false,
-    "rotationAnimation": "crossfade"
+    "automaticBrightness": false
   },
   "inputDeck": {
     "enabled": false,
