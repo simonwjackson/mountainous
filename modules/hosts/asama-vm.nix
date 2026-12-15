@@ -36,6 +36,10 @@
         ];
         # The guest has no cable network or USB device controller.
         disabledModules = [ "${inputs.korri}/nix/product/usb-gadget.nix" ];
+        # The guest's clock comes from KVM, so qemu-vm.nix turns timesyncd
+        # off. Korri's product server module (korri a7fbe31ee) turns it on
+        # for every device; the guest keeps qemu-vm's choice.
+        services.timesyncd.enable = lib.mkForce false;
         programs.denial.package = pkgs.denial.overrideAttrs (old: {
           postInstall = (old.postInstall or "") + ''
             install -Dm755 ${compositor}/bin/deniald $out/bin/deniald
