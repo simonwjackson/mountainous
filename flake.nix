@@ -409,7 +409,7 @@
     # asama runs Korri nested in Denial (Korri ADR 0124), which is not on
     # Korri's main yet: the branch is Korri main plus the nested commits. Only
     # the `korri-guest` layer reads it, so no other Korri host moves with it.
-    korri-asama.url = "github:korri-os/korri/asama-nested";
+    korri-asama.url = "github:korri-os/korri";
 
     # herdr is not in nixpkgs. These are the upstream release binaries, taken
     # as inputs rather than fetchurl so `nix flake update` can move them and
