@@ -27,7 +27,10 @@
       # Korri's product server module (korri 76cef0e3f) turns it on for every
       # device; a mountainous server keeps it off.
       services.automatic-timezoned.enable = lib.mkForce false;
-      time.timeZone = lib.mkDefault "UTC";
+      # Korri's product server module also forces the zone to null (korri
+      # main 2af1634da, `lib.mkForce null`), so a mountainous server wins one
+      # step above mkForce. checks.baseline requires UTC on every server.
+      time.timeZone = lib.mkOverride 49 "UTC";
 
       # Headless servers do not need Bluetooth.
       hardware.bluetooth.enable = lib.mkForce false;
