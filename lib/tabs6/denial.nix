@@ -1,0 +1,110 @@
+# The Galaxy Tab S6's session: Denial, as on asama
+# (lib/nx809j/system/denial.nix), with the same package
+# (lib/nx809j/system/denial/from-inputs.nix, built from the fork).
+#
+# tty1 autologins simon and the login shell runs denial-session, so Denial
+# runs in simon's own logind session. No display manager. denial-session
+# starts Xwayland, denial-session.target with the portal and the polkit
+# agent, and keeps output changes such as rotation in
+# ~/.local/state/denial/outputs.conf.
+#
+# GPU: Adreno 640 on msm/freedreno. Flutter's Vulkan path (Impeller on
+# turnip) is the default; asama needs DENIAL_NO_VULKAN=1 on its Adreno 840.
+# /var/lib/denial-session/env (root-owned, optional, KEY=VALUE lines) is
+# read before Denial starts, so a trial can switch to GLES without a
+# rebuild. Move a setting that proves itself into this file.
+#
+# Touch does not work on this kernel yet (fts1ba90a never raises an
+# interrupt). Until it does, the session starts unlocked: the lock screen
+# opens with a swipe, which needs touch.
+{
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
+let
+  denial = import ../nx809j/system/denial/from-inputs.nix {
+    inherit pkgs inputs;
+    fromSource = true;
+  };
+in
+{
+  users.users.simon = {
+    isNormalUser = true;
+    uid = 1000;
+    extraGroups = [
+      "wheel"
+      "video"
+      "render"
+      "input"
+      "audio"
+      "networkmanager"
+    ];
+  };
+  # simon has no password; root over SSH is the admin path.
+  security.sudo.wheelNeedsPassword = false;
+
+  services.getty.autologinUser = lib.mkForce "simon";
+  environment.loginShellInit = ''
+    if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = simon ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
+      # Wait for msm: its render node appears only when the display pipe and
+      # the GPU have bound. After 30 s Denial starts anyway.
+      for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
+      export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
+      export DENIAL_SHELL_PROFILE=mobile
+      env=/var/lib/denial-session/env
+      if [ -f "$env" ] && [ ! -L "$env" ] && [ "$(stat -c %u "$env")" = 0 ]; then
+        set -a
+        . "$env"
+        set +a
+      fi
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
+      if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && [ -f "$state" ] && [ ! -L "$state" ]; then
+        export DENIAL_OUTPUT_CONFIG="$state"
+      fi
+      exec ${denial}/bin/denial-session
+    fi
+  '';
+  systemd.tmpfiles.rules = [ "d /var/lib/denial-session 0755 root root -" ];
+
+  # Only a first session without user output state takes these defaults.
+  environment.etc."denial/outputs.conf".source = ./outputs.conf;
+
+  environment.systemPackages = [
+    denial
+    pkgs.xwayland
+    pkgs.foot
+    # Screenshots over SSH while touch is down (wlr-screencopy).
+    pkgs.grim
+    pkgs.wlr-randr
+  ];
+  environment.sessionVariables.NIXOS_OZONE_WL = "1";
+  services.dbus.packages = [ denial ];
+  systemd.packages = [ denial ];
+  # Portal routing from upstream's denial-portals.conf, as on asama.
+  xdg.portal = {
+    enable = lib.mkForce true;
+    extraPortals = [
+      denial
+      pkgs.xdg-desktop-portal-gtk
+      pkgs.xdg-desktop-portal-wlr
+    ];
+    config.Denial = {
+      default = [ "gtk" ];
+      "org.freedesktop.impl.portal.Settings" = [
+        "denial"
+        "gtk"
+      ];
+      "org.freedesktop.impl.portal.Access" = [
+        "denial"
+        "gtk"
+      ];
+      "org.freedesktop.impl.portal.Inhibit" = [ "denial" ];
+      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
+    };
+  };
+  security.polkit.enable = true;
+  fonts.packages = [ pkgs.dejavu_fonts ];
+}
