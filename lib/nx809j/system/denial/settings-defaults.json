@@ -204,6 +204,7 @@
     "idleSuspendEnabled": false,
     "idleSuspendTimeoutSeconds": 1800,
     "onBattery": {},
+    "phoneScreenWithMonitor": false,
     "powerButtonAction": "dpms",
     "powerButtonLongPressAction": "powerMenu",
     "screenOffLockDelaySeconds": 30,
