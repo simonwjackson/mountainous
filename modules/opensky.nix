@@ -5,7 +5,14 @@
 # a Denial driver: grim captures the output through wlr-screencopy, wtype
 # sends keys and text through virtual-keyboard, and denialctl names the
 # output. Denial has no virtual-pointer protocol, so pointer moves and clicks
-# fail with a message, and "scroll" sends Page Up or Page Down.
+# fail with a message, and "scroll" sends Page Up or Page Down. Docked, the
+# driver captures the lit output (the largest, if several).
+#
+# Start: the Opensky icon, or a Denial shortcut that runs `opensky` (Denial
+# shortcuts are phone state in ~/.config/denial/shortcuts.json; asama has
+# Super+Alt+O for `opensky` and Super+Alt+Escape for `opensky --stop`,
+# docs/decisions/kanata.md). Opensky's own Ctrl+Space works only while an
+# X11 window has focus.
 #
 # The model is the fleet's AI gateway (modules/ai-gateway.nix), as
 # Opensky's "OpenAI-compatible API" connection, with the host's own grant
@@ -108,7 +115,10 @@ in
             export OPENSKY_CUSTOM_API_KEY
           fi
           export OPENSKY_CUSTOM_BASE_URL=${gatewayUrl}
-          exec ${lib.getExe pkgs.electron_44} ${app} --password-store=basic "$@"
+          # X11 on the command line: Opensky asks for X11 only at run time,
+          # after NIXOS_OZONE_WL's Wayland hint has chosen the browser's
+          # platform, and its GPU process then crashed on the X11 one.
+          exec ${lib.getExe pkgs.electron_44} ${app} --ozone-platform=x11 --password-store=basic "$@"
         '';
       };
       desktop = pkgs.makeDesktopItem {

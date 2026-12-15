@@ -1,8 +1,8 @@
 diff --git a/app/linux.js b/app/linux.js
-index f420c06..c0c75c8 100644
+index f420c06..a3a5f7c 100644
 --- a/app/linux.js
 +++ b/app/linux.js
-@@ -96,7 +96,62 @@ function launch(name) {
+@@ -96,7 +96,69 @@ function launch(name) {
      });
    });
  }
@@ -28,9 +28,16 @@ index f420c06..c0c75c8 100644
 +      const { outputs } = JSON.parse(
 +        await exec("denialctl", ["--json", "outputs"]),
 +      );
-+      const active = (outputs || []).filter((o) => o.enabled && o.connected);
-+      if (active.length !== 1)
-+        throw Error("Denial control currently requires a single active output.");
++      // A docked phone keeps its own panel enabled but powered off. Use the
++      // lit output; with several, the largest.
++      const active = (outputs || [])
++        .filter((o) => o.enabled && o.connected && o.powered !== false)
++        .sort(
++          (a, b) =>
++            b.logical_width * b.logical_height -
++            a.logical_width * a.logical_height,
++        );
++      if (!active.length) throw Error("Denial shows no lit output.");
 +      const { name, x, y, logical_width, logical_height } = active[0];
 +      return { name, x, y, width: logical_width, height: logical_height };
 +    },
@@ -115,10 +122,10 @@ index acf4093..5d32bfc 100644
      (bin) => !has(bin),
    );
 diff --git a/test/linux.test.js b/test/linux.test.js
-index f993ca5..b66fcb4 100644
+index f993ca5..b7007b3 100644
 --- a/test/linux.test.js
 +++ b/test/linux.test.js
-@@ -101,3 +101,47 @@ test("meta maps to logo for wtype on Hyprland and stays super for xdotool on X11
+@@ -101,3 +101,64 @@ test("meta maps to logo for wtype on Hyprland and stays super for xdotool on X11
      ["xdotool", ["key", "--clearmodifiers", "super+d"]],
    ]);
  });
@@ -131,10 +138,27 @@ index f993ca5..b66fcb4 100644
 +        name: "DSI-1",
 +        enabled: true,
 +        connected: true,
-+        x: 0,
++        powered: false,
++        logical_width: 9999,
++        logical_height: 9999,
++      },
++      {
++        name: "HDMI-A-2",
++        enabled: true,
++        connected: true,
++        powered: true,
++        logical_width: 1280,
++        logical_height: 720,
++      },
++      {
++        name: "DP-1",
++        enabled: true,
++        connected: true,
++        powered: true,
++        x: 1344,
 +        y: 0,
-+        logical_width: 1344,
-+        logical_height: 608,
++        logical_width: 2880,
++        logical_height: 1800,
 +      },
 +    ],
 +  };
@@ -147,20 +171,20 @@ index f993ca5..b66fcb4 100644
 +  );
 +  assert.equal(driver.denial, true);
 +  assert.deepEqual(await driver.monitor(), {
-+    name: "DSI-1",
-+    x: 0,
++    name: "DP-1",
++    x: 1344,
 +    y: 0,
-+    width: 1344,
-+    height: 608,
++    width: 2880,
++    height: 1800,
 +  });
-+  await driver.screenshot("DSI-1");
++  await driver.screenshot("DP-1");
 +  await driver.type("--help $(id)");
 +  await driver.press("meta+v");
 +  await driver.scroll(-600);
 +  await assert.rejects(driver.click({}, "left", 1), /no virtual pointer/);
 +  await assert.rejects(driver.move({ x: 1, y: 2 }), /no virtual pointer/);
 +  assert.deepEqual(calls.slice(1), [
-+    ["grim", ["-o", "DSI-1", "-t", "png", "-l", "1", "-"]],
++    ["grim", ["-o", "DP-1", "-t", "png", "-l", "1", "-"]],
 +    ["wtype", ["-"], "--help $(id)"],
 +    ["wtype", ["-M", "logo", "-k", "v", "-m", "logo"]],
 +    ["wtype", ["-k", "Prior"]],
