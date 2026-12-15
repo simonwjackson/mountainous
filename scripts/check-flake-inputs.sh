@@ -7,6 +7,10 @@
 # `parent`, e.g. korri's ./plugins/steam/engine-host/map) resolves inside that
 # input's own source, so it is as portable as the parent and is allowed.
 set -eu
+# lefthook runs this with plain bash; bring jq along when it is missing.
+if ! command -v jq >/dev/null 2>&1; then
+  exec nix shell nixpkgs#jq --command bash "$0" "$@"
+fi
 bad=0
 if [ -f flake.nix ] && grep -nE '(^|[^A-Za-z0-9_])url[[:space:]]*=[[:space:]]*"path:' flake.nix; then
   echo 'flake.nix references a local path input.'
