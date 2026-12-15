@@ -8,15 +8,16 @@
 # agent, and keeps output changes such as rotation in
 # ~/.local/state/denial/outputs.conf.
 #
-# GPU: Adreno 640 on msm/freedreno. Flutter's Vulkan path (Impeller on
-# turnip) is the default; asama needs DENIAL_NO_VULKAN=1 on its Adreno 840.
+# GPU: Adreno 640 on msm/freedreno (Mesa 26.2.3). DENIAL_NO_VULKAN=1, as on
+# asama: with the Vulkan shell, Flutter's Impeller crashed in turnip's
+# tu_AllocateMemory (SIGSEGV at every start, 2026-12-15); GLES works.
 # /var/lib/denial-session/env (root-owned, optional, KEY=VALUE lines) is
-# read before Denial starts, so a trial can switch to GLES without a
-# rebuild. Move a setting that proves itself into this file.
+# read before Denial starts, so a trial can change the session's
+# environment without a rebuild. Move a setting that proves itself into this file.
 #
 # Touch does not work on this kernel yet (fts1ba90a never raises an
-# interrupt). Until it does, the session starts unlocked: the lock screen
-# opens with a swipe, which needs touch.
+# interrupt). Until it does, the session starts unlocked (no --start-locked)
+# and a keyboard or controller drives it.
 {
   lib,
   pkgs,
@@ -42,7 +43,15 @@ in
       "networkmanager"
     ];
   };
-  # simon has no password; root over SSH is the admin path.
+  # simon has no password until the tablet is enrolled (the fleet password
+  # comes from sops); root over SSH is the admin path. With an empty
+  # password Denial's lock screen opens without one. Unenrolled, NixOS
+  # would lock the account and the lock screen could never open.
+  users.users.simon.hashedPassword = lib.mkDefault "";
+  # deniald learns that the account has no password from AccountsService
+  # (NixOS has no /usr/bin/passwd, its other probe); without it the lock
+  # screen asks for a password.
+  services.accounts-daemon.enable = true;
   security.sudo.wheelNeedsPassword = false;
 
   services.getty.autologinUser = lib.mkForce "simon";
@@ -52,7 +61,7 @@ in
       # the GPU have bound. After 30 s Denial starts anyway.
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
       export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
-      export DENIAL_SHELL_PROFILE=mobile
+      export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1
       env=/var/lib/denial-session/env
       if [ -f "$env" ] && [ ! -L "$env" ] && [ "$(stat -c %u "$env")" = 0 ]; then
         set -a

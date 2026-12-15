@@ -1,0 +1,11 @@
+{
+  "power": {
+    "idleDpmsEnabled": true,
+    "idleDpmsTimeoutSeconds": 300,
+    "idleLockEnabled": true,
+    "idleLockTimeoutSeconds": 960,
+    "idleSuspendEnabled": false,
+    "powerButtonAction": "dpms",
+    "screenOffLockDelaySeconds": 30
+  }
+}
