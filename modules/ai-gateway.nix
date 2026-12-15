@@ -259,6 +259,28 @@ in
                   models = [ "*" ];
                   requests_per_minute = 30;
                 }
+                {
+                  # Opensky on asama (modules/opensky.nix): one screenshot and
+                  # one tool call per Chat Completions request, and its spoken
+                  # commands through whisper-1.
+                  name = "opensky@asama";
+                  secret = "ai-gateway-key-opensky-asama";
+                  credential = "opensky-asama";
+                  dialects = [
+                    "chat_completions"
+                    "models"
+                    "transcription"
+                  ];
+                  models = [
+                    "gpt-6.3-astra"
+                    "gemini-4-neon-low"
+                    "gemini-4-neon-medium"
+                    "claude-sonnet-5-5"
+                    "claude-haiku-5-5"
+                    "whisper-1"
+                  ];
+                  requests_per_minute = 60;
+                }
               ]
               ++ map (host: {
                 name = "pi@${host}";

@@ -37,7 +37,7 @@ assert all(
 a = settings["gateway_keys"][0]
 if production:
     pi_hosts = json.loads(sys.argv[4])
-    assert len(settings["gateway_keys"]) == 8 + len(pi_hosts)
+    assert len(settings["gateway_keys"]) == 9 + len(pi_hosts)
     assert a["name"] == "assistant@rakku"
     assert a["models"] == [
         "claude-opus-5-5",
@@ -119,6 +119,20 @@ if production:
         "models": ["gemini-3.1-flash-image", "gemini-3-pro-image", "gpt-image-2"],
         "requests_per_minute": 30,
     }
+    assert keys["opensky@asama"] == {
+        "name": "opensky@asama",
+        "key_file": f"{credential_dir}/opensky-asama",
+        "dialects": ["chat_completions", "models", "transcription"],
+        "models": [
+            "gpt-6.3-astra",
+            "gemini-4-neon-low",
+            "gemini-4-neon-medium",
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5",
+            "whisper-1",
+        ],
+        "requests_per_minute": 60,
+    }
     assert keys["korri@thor"] == {
         "name": "korri@thor",
         "key_file": f"{credential_dir}/korri-thor",
@@ -162,15 +176,22 @@ if production:
         },
     ]
     assert all(
-        "transcription" not in k["dialects"] and "search" not in k["dialects"]
+        "search" not in k["dialects"]
         for k in keys.values()
         if k["name"] != "openclaw@yari"
+    )
+    # Zao's local audio: Flakey speaks and listens; Opensky only listens.
+    assert all(
+        "transcription" not in k["dialects"]
+        for k in keys.values()
+        if k["name"] not in ("openclaw@yari", "opensky@asama")
     )
     assert all(
         not ({"whisper-1", "kokoro"} & set(k["models"]))
         for k in keys.values()
-        if k["name"] != "openclaw@yari"
+        if k["name"] not in ("openclaw@yari", "opensky@asama")
     )
+    assert "kokoro" not in keys["opensky@asama"]["models"]
     # The only paid speech provider is ElevenLabs; no aliases replace voice IDs.
     assert settings["providers"]["elevenlabs"] == {
         "base_url": "https://api.elevenlabs.io",
