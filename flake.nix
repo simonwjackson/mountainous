@@ -129,27 +129,29 @@
     };
     # v0.7.3 (denialwm bff99b71: Android's screen rotation, the status row on
     # one centre line) plus Monitor only (Settings > Monitor > Phone
-    # screen), gamepad input that keeps the display awake, extra dim on the
+    # screen; the panel turns off only after the monitor has shown a frame),
+    # gamepad input that keeps the display awake, extra dim on the
     # brightness slider, system settings defaults
     # (/etc/xdg/denial/settings.json), Stay awake while media plays and in
     # full screen (Settings > Power), X11 window-manager hints (no frame for
     # Motif decorations = 0, no focus for the ICCCM No Input model) and
     # wlr-virtual-pointer: the integration fork recompithecus/denial, tag
-    # integration/2026-12-15-559743c6354d (local/auto-idle-inhibit,
-    # local/external-only-desktop, local/extra-dim, local/gamepad-idle,
-    # local/monitor-only-dock, local/settings-defaults, local/virtual-pointer,
+    # integration/2026-12-15-9e1d1f5b1c8e (local/auto-idle-inhibit,
+    # local/extra-dim, local/gamepad-idle, local/monitor-only,
+    # local/settings-defaults, local/settings-lock, local/virtual-pointer,
     # local/x11-window-hints on denialwm bff99b71, v0.7.3). 0.7.2 brought
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/559743c6354d0b9ad24660d7d6c64c0f5cb9f8f3";
+      url = "github:recompithecus/denial/9e1d1f5b1c8ef6b4348a1ede704a6171d7876bbb";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
     # commits denial-source's settings/SOURCE_LOCK.json names. d9736489 is
     # recompithecus/nutus integration/2026-12-14-d9736489b241: denial-apps
     # 4a9576d (the commit v0.7.2 locks) plus local/auto-idle-inhibit,
-    # local/extra-dim, local/monitor-only-dock and local/settings-defaults.
+    # local/extra-dim, local/monitor-only (then named local/monitor-only-dock)
+    # and local/settings-defaults.
     denial-apps-source = {
       url = "github:recompithecus/nutus/d9736489b2417dbe877bc1861e7c8541db9a6c7d";
       flake = false;

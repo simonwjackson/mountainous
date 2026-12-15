@@ -95,17 +95,39 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/external-only-desktop`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only-dock`, `local/settings-defaults`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only-dock`, `local/settings-defaults` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only`, `local/settings-defaults` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
 nutus on denial-apps 4a9576d, the commit v0.7.2 and v0.7.3 lock.
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-15-559743c6354d and nutus
+integration/2026-12-15-9e1d1f5b1c8e and nutus
 integration/2026-12-14-d9736489b241. `display.rotationAnimation` left
 `settings-defaults.json` with the move.
+
+Monitor only (Settings, Monitor, Phone screen) is one denial branch,
+`local/monitor-only`, since 2026-12-15: deniald's policy and input, the
+shell's desktop on a lone monitor, then docs and the setting. It replaced
+`local/monitor-only-dock` (the compositor half and every Settings lock
+bump) and `local/external-only-desktop` (the shell half); their last
+commits, 9491c999 and 96f4457f, stay in integration/2026-12-15-559743c6354d.
+The Settings lock moved to its own branch, `local/settings-lock`. nutus's
+`local/monitor-only-dock` (the Phone screen option) is now
+`local/monitor-only`, the same commits.
+
+The branch makes the setting safe. On 2026-12-15 Phone screen was off, the
+dock's DisplayPort link failed to train (`link training of LTTPR(s)
+failed`, `DP display prepare failed`), deniald had already turned the
+panel off, and it kept committing to DP-1 through 62 DPU timeouts in 23 s
+until the phone reset. Now the panel turns off only after the monitor has
+shown a frame: a page flip with a hardware scanout time. A monitor whose
+flips stall, or complete eight times in a row without that time (as they
+did on 2026-12-15), lights the panel again and covers nothing until it is
+reconnected. The journal says `the monitor showed its first frame` or `the
+monitor is not showing frames`. `phoneScreenWithMonitor` stays `true` in
+`settings-defaults.json` until Simon tries it again.
 
 Two denial branches follow the Linux window-management standards, so a
 frameless X11 helper such as Opensky's bar shows without app rules:
@@ -154,13 +176,14 @@ branch:
 | `local/gamepad-idle`: gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), read-only and never grabbed, with joydev's axis threshold scaled to each axis's range. Issue drafted 2026-12-14 | not filed yet |
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
+| `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
 | `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. Draft in `/tmp/denial-issues/auto-idle-inhibit.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
 it. Denial is not a game, so its fork keeps the name `denial` (Simon,
 2026-12-14; renamed from `abnuo`, branches and tags kept).
 
-Each fork has one Settings lock: `local/monitor-only-dock` on
+Each fork has one Settings lock: `local/settings-lock` on
 `recompithecus/denial` pins `settings/SOURCE_LOCK.json` and the
 `denialApps` input to the current `recompithecus/nutus` integration tag.
 A new nutus branch moves that pin there, then both forks are rebuilt, and
@@ -472,6 +495,48 @@ mirrors DSI-1 today; Denial's extended output HEADLESS-1, with touch and
 pen bound to it, is `mountainous.nx809j.tabletMonitor.virtualOutput`
 (off: it is static and would make the phone act docked without the tablet).
 
+## Dock link
+
+The TB4 dock gives DisplayPort 2 lanes at HBR2 through an LTTPR retimer
+(the other 2 lanes carry USB 3): 8640 Mbit/s. The dock monitor's
+2880x1800 at 60 Hz (kernel patch 0013) needs 8107 of them, 94%, by the
+kernel's own count (`2880x1800 at 24 bpp needs 8107 of 8640 Mbit/s`). On
+2026-12-15 one dock failed link training three times (`link training of
+LTTPR(s) failed`) and the next one trained; whether the margin caused it
+is not known.
+
+`lib/nx809j/system/denial/outputs.conf` asks for `DP-1=608,0,50`: the
+monitor right of the panel, at its native resolution and the refresh
+rate nearest 50 Hz. Denial otherwise takes the fastest rate at the native
+size (`select_output_mode`). The monitor's own 50 Hz timing exists
+(deniald listed 50 among DP-1's rates on 2026-12-15); its pixel clock is
+not yet read, so its margin is not known. With the 100 Hz timing's
+blanking (3040x1852) it would need about 6760 Mbit/s, 78%. The next dock
+logs the real figure.
+
+The cost: 50 Hz instead of 60 on this monitor. Windows and the cursor
+move less smoothly; video at 24, 25 or 50 fps shows more evenly, at 30 or
+60 fps less so. Lower resolution (2560x1600 at 60 Hz) would keep 60 Hz,
+but its mode is not known to exist on this monitor and it blurs text.
+
+Why a refresh and not a mode: `outputs.conf` matches outputs by connector
+name only, never by EDID, so any monitor on DP-1 gets the preference.
+`mode=DP-1,2880,1800,50000` names a size, and a monitor without that size
+makes the topology fail (`DP-1 has no mode compatible with 2880x1800`);
+`DP-1=X,Y,50` names only a refresh, and Denial takes the rate nearest it at
+each monitor's own native size. A monitor faster than 60 Hz then runs
+nearer 50 too. The entry also fixes DP-1's place at 608,0, where Denial
+puts it anyway beside the upright panel. Settings writes the same kind of
+place (and a full `mode=`) for every output whenever it applies a layout.
+
+The file is only the first session's default: once
+`~/.local/state/denial/outputs.conf` exists, the login shell starts Denial
+with it, and asama's has existed since 2026-12-13 (`DSI-1=0,0`,
+`mode=DSI-1,1216,2688,144000`, `scale=DSI-1,2`). The new line reaches the
+phone only when that file is reset or the line is added to it before
+Denial starts. Resetting it loses nothing today: 144 Hz is the panel's
+fastest mode, which Denial picks without the line.
+
 ## Audio
 
 WirePlumber 0.5 picks the default output and input by itself, docked and
@@ -571,7 +636,7 @@ port's README.
 | Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
 | Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
-| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01) |
+| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01). That uses 8107 of the link's 8640 Mbit/s, and on 2026-12-15 the link failed to train once; the declared outputs ask for 50 Hz ("Dock link" below) |
 | Dock Ethernet firmware | fixed | rtl_nic from linux-firmware (network.nix); re-dock to see r8152 load the patch |
 | Touch, volume keys, power key | verified | self-test events |
 | Panel after the always-on clock | fix booted, not yet exercised | A wake from the always-on clock left the panel dim, slow and with a tear line until the next full start (Simon, 2026-12-01: gone with the clock off, back with it on). Patch 0014 reinitializes the panel on such a wake (`idle_exit=2`, the default). The first test after boot never entered idle mode (no "blank into idle mode" in the log); look for "wake from idle mode, reinitialized" |
