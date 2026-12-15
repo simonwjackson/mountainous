@@ -23,11 +23,22 @@ in
           ) "congestion control is not bbr"
           ++ want (builtins.elem "tcp_bbr" c.boot.kernelModules) "tcp_bbr is not loaded"
           ++ want c.zramSwap.enable "zram swap is off"
+          # simon takes 1001 where an older account kept 1000: Rakku's, or the
+          # korri account of a device that ran Korri alone before it became a
+          # host with Korri nested (korri-guest; tabs6).
           ++ want (
-            c.users.users.simon.uid == (if name == "rakku" then 1001 else 1000)
+            c.users.users.simon.uid == (
+              if name == "rakku" || (has "korri-guest" && c.services.korriProduct.runtimeAccount.uid == 1000) then
+                1001
+              else
+                1000
+            )
           ) "simon has the wrong uid"
+          # modules/korri.nix opens SSH beyond Tailscale on every Korri layer
+          # (installs reach a Korri device by its LAN address); korri-guest is
+          # one of them.
           ++ want (
-            has "korri" || has "korri-server" || !c.services.openssh.openFirewall
+            has "korri" || has "korri-server" || has "korri-guest" || !c.services.openssh.openFirewall
           ) "SSH is open outside Tailscale (only Korri devices may)"
           ++ want (builtins.elem 22 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts) "SSH is closed on Tailscale"
           ++ want (
