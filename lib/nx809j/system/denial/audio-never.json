@@ -1,0 +1,14 @@
+[
+  {
+    "what": "Built-in headphones output (the jack on the built-in card)",
+    "match": { "node.name": "alsa_output.platform-sound.HiFi__Headphones__sink" }
+  },
+  {
+    "what": "The monitor's speakers: audio over USB-C/DisplayPort on the built-in card",
+    "match": { "node.name": "alsa_output.platform-sound.HiFi__HDMI__sink" }
+  },
+  {
+    "what": "Shure X2u output (monitor jack); its microphone stays",
+    "match": { "node.name": "~alsa_output\\.usb-Shure_Incorporated_Shure_Digital-.*" }
+  }
+]

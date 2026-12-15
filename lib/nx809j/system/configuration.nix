@@ -29,6 +29,7 @@
     ./denial-tuning.nix
     ./device.nix
     ./audio.nix
+    ./audio-policy.nix
     ./modem.nix
     ./fleet-ssh.nix
     ./video.nix

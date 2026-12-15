@@ -26,6 +26,7 @@ Denial assets come from the same pin; see the table below for changes.
 | `system/network.nix` | NetworkManager, Wi-Fi MAC from persist, resolved |
 | `system/device.nix` | rmtfs from copies, tqftpserv, Bluetooth address, modem and ADSP recovery rules, deep idle, zram, GPU |
 | `system/audio.nix` | UCM, topology, hexagonrpcd audio PD, PipeWire, per-role volume, firmware |
+| `system/audio-policy.*`, `system/audio-usb-names.rules`, `system/denial/audio-never.json` | Which output and input are picked: class rules, USB names, the never-use list (docs/asama.md, "Audio") |
 | `system/denial*.nix`, `system/denial/` | Denial session, sysfs access, sleep, sensors, controls, privacy, and stage-2 tuning |
 | `audio/` | The AudioReach topology (`scripts/build-topology.sh`) |
 | `firmware/` | The phone's own firmware from a local tarball |

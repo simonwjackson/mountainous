@@ -1,0 +1,27 @@
+# A USB sound card is named by its own product string, not by the USB ID
+# database (docs/asama.md, "Audio"). PipeWire takes device.product.name, and
+# from it device.description and node.description, from
+# ID_MODEL_FROM_DATABASE. When two products share a vendor and product ID, the
+# database names the wrong one. When both names agree, this changes nothing.
+#
+# Runs after 78-sound-card.rules, which imports the database name and derives
+# SOUND_FORM_FACTOR from it. A form factor taken from a name is derived again
+# from the device's own name.
+ACTION=="remove", GOTO="nx809j_usb_names_end"
+SUBSYSTEM!="sound", GOTO="nx809j_usb_names_end"
+KERNEL!="card*", GOTO="nx809j_usb_names_end"
+
+SUBSYSTEMS=="usb", ATTRS{manufacturer}=="?*", ENV{ID_VENDOR_FROM_DATABASE}="$attr{manufacturer}"
+SUBSYSTEMS=="usb", ATTRS{product}=="?*", ENV{ID_MODEL_FROM_DATABASE}="$attr{product}", GOTO="nx809j_usb_names_form"
+GOTO="nx809j_usb_names_end"
+
+LABEL="nx809j_usb_names_form"
+ENV{SOUND_FORM_FACTOR}!="speaker|headphone|headset|handset|microphone", GOTO="nx809j_usb_names_end"
+ENV{SOUND_FORM_FACTOR}=""
+ENV{ID_MODEL_FROM_DATABASE}=="*[Ss]peaker*", ENV{SOUND_FORM_FACTOR}="speaker", GOTO="nx809j_usb_names_end"
+ENV{ID_MODEL_FROM_DATABASE}=="*[Hh]eadphone*", ENV{SOUND_FORM_FACTOR}="headphone", GOTO="nx809j_usb_names_end"
+ENV{ID_MODEL_FROM_DATABASE}=="*[Hh]eadset*", ENV{SOUND_FORM_FACTOR}="headset", GOTO="nx809j_usb_names_end"
+ENV{ID_MODEL_FROM_DATABASE}=="*[Hh]andset*", ENV{SOUND_FORM_FACTOR}="handset", GOTO="nx809j_usb_names_end"
+ENV{ID_MODEL_FROM_DATABASE}=="*[Mm]icrophone*", ENV{SOUND_FORM_FACTOR}="microphone", GOTO="nx809j_usb_names_end"
+
+LABEL="nx809j_usb_names_end"

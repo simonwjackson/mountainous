@@ -458,6 +458,82 @@ mirrors DSI-1 today; Denial's extended output HEADLESS-1, with touch and
 pen bound to it, is `mountainous.nx809j.tabletMonitor.virtualOutput`
 (off: it is static and would make the phone act docked without the tablet).
 
+## Audio
+
+WirePlumber 0.5 picks the default output and input by itself, docked and
+undocked. It runs as simon's user service. The policy has four layers
+(`lib/nx809j/system/audio-policy.nix`):
+
+1. **Simon's choice first.** WirePlumber's default-nodes state is on
+   (`node.restore-default-targets`, the 0.5 default; the task's name
+   `stream.restore-default-targets` does not exist in 0.5.17). A choice made
+   in a sound panel or with `wpctl set-default` is stored in
+   `~/.local/state/wireplumber/default-nodes` as
+   `default.configured.audio.sink`. Earlier choices stack below it as
+   `default.configured.audio.sink.0`, `.1`, and so on, newest first. When
+   a device comes or goes, the current choice wins if it is present (bonus
+   30000), else the newest present earlier choice (bonus 20000 and less).
+   Only when no stored choice is present do the class rules decide.
+2. **Class rules** set `priority.session` from what a device is, never from
+   its name. A larger value wins.
+
+   | Outputs | | Inputs | |
+   |---|---|---|---|
+   | 2000 | USB or Bluetooth, playback only | 2500 | USB |
+   | 1500 | USB or Bluetooth that also captures | 2010 | Bluetooth (WirePlumber's fixed value) |
+   | 1000 | built-in jack (WirePlumber's own value) | ~1700 | built-in mics (WirePlumber's own value) |
+   | 728 | built-in speaker (WirePlumber's own value) | 1000 | webcam microphone |
+   | 200 | display audio (HDMI, DisplayPort) | | |
+
+   USB is `alsa.driver_name = snd_usb_audio`; display audio is a
+   `device.profile.name` with HDMI or DisplayPort; a webcam is
+   `device.form-factor = webcam` (udev sets it for a USB device with a video
+   interface). "Also captures" means any profile of the device has an
+   `Audio/Source`. Rules see one node at a time, so a small Lua hook
+   (`audio-policy.lua`) checks the device and takes 500 off such outputs
+   before WirePlumber ranks them.
+3. **USB names.** `audio-usb-names.rules` (udev) names a USB sound card by
+   its own product string when the USB ID database names another product.
+   The Audioengine 2+ shares its IDs with an Mpow headset in the database.
+4. **The never-use list**, `lib/nx809j/system/denial/audio-never.json`: these
+   nodes are never created.
+
+   | Entry | Match |
+   |---|---|
+   | Built-in headphones output | `node.name = alsa_output.platform-sound.HiFi__Headphones__sink` |
+   | The monitor's speakers (USB-C/DisplayPort audio) | `node.name = alsa_output.platform-sound.HiFi__HDMI__sink` |
+   | Shure X2u output (its mic stays) | `node.name ~ alsa_output\.usb-Shure_Incorporated_Shure_Digital-.*` |
+
+What it does:
+
+- Docked: the Audioengine 2+ (USB, playback only, 2000) is the output and
+  the Shure X2u (USB, 2500) is the input. Undock and the built-in speaker
+  and mic take over; dock again and the Audioengine returns, through the
+  stored choice or through the class rules.
+- Undocked: Bluetooth or USB-C headphones win over the speaker. The
+  3.5 mm jack is on the never-use list, so wired headphones there are not
+  used.
+
+### Add a never-use entry
+
+1. Find the node's stable name: `wpctl inspect <id>` and read `node.name`
+   (not `node.description`, which is for people).
+2. Add `{ "what": "...", "match": { "node.name": "..." } }` to
+   `audio-never.json`. A value starting with `~` is a regular expression,
+   for a name with a serial or a profile in it. A Bluetooth node needs
+   `"monitor": "bluez"`. Matching on `node.description`,
+   `device.description` or `node.nick` fails evaluation.
+3. Deploy, then `systemctl --user restart wireplumber` as simon.
+
+### Reset the remembered choice
+
+`wpctl clear-default 0` as simon clears the output choice (`1` is the input,
+no number clears all). It also erases the history of earlier choices: in
+0.5.17 a cleared choice stores an empty stack. Removing
+`~/.local/state/wireplumber/default-nodes` while WirePlumber is stopped does
+the same. To set a choice for a device that is not plugged in:
+`pw-metadata 0 default.configured.audio.sink '{ "name": "<node.name>" }' Spa:String:JSON`.
+
 ## Hardware status (audit of 2026-12-01)
 
 Checked on the phone; "verified" means seen working on asama, not in the
