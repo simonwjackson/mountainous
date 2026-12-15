@@ -19,6 +19,7 @@
     "cursorSize": 32,
     "cursorThemeId": "bibata_modern_ice",
     "customAccentColor": 4291869951,
+    "extraDim": true,
     "focusedWindowBorderEnabled": true,
     "focusedWindowOpacity": 1.0,
     "fontFamily": "",
@@ -100,6 +101,7 @@
   "layout": {
     "clipboardTrayEdge": "bottom",
     "clipboardTrayExtent": 160.0,
+    "focusFollowsCursor": true,
     "keyboardResizeStep": "2%",
     "maximizePadding": 8.0,
     "minimizedWindowPlacement": "offscreen",
