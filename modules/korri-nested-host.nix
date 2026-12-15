@@ -133,6 +133,10 @@
       # sway-nested-close-exit.patch). Only a failure restarts it; the Korri
       # icon or a new Denial session starts it again at once.
       systemd.services.korri-compositor.serviceConfig.Restart = lib.mkForce "on-failure";
+      # The shell fails when its window closes and restarts after 5 s; its
+      # Requires= then started the compositor again, so Korri reopened by
+      # itself. Bound to the compositor, the shell stops with it instead.
+      systemd.services.korri-shell.bindsTo = [ "korri-compositor.service" ];
 
       systemd.services."korri-play@" = {
         description = "Play %I in Korri";
