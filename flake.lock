@@ -1311,11 +1311,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797295955,
-        "narHash": "sha256-o/EYD63DZ1TPnhcfCDO7lHRDOhLhZBnxTslqcF5W7Pc=",
+        "lastModified": 1797297982,
+        "narHash": "sha256-fdyPdaWVgIGlcLrFrX5m7JVy7uWGHwCZCx5rM6sCZ58=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "2af1634dabb831e0602b82325357892eaca2df96",
+        "rev": "f626a6fd6864c43b240cd721d54a23cd463349a7",
         "type": "github"
       },
       "original": {
@@ -1329,7 +1329,7 @@
         "crane": "crane_4",
         "flake-utils": "flake-utils_5",
         "inputplumber-nixpkgs": "inputplumber-nixpkgs_3",
-        "mesa-nixpkgs": "mesa-nixpkgs_2",
+        "mesa-nixpkgs": "mesa-nixpkgs_3",
         "nixpkgs": "nixpkgs_9",
         "plugins": "plugins_2",
         "proseql": "proseql_4",
@@ -1337,11 +1337,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1797295955,
-        "narHash": "sha256-o/EYD63DZ1TPnhcfCDO7lHRDOhLhZBnxTslqcF5W7Pc=",
+        "lastModified": 1797297982,
+        "narHash": "sha256-fdyPdaWVgIGlcLrFrX5m7JVy7uWGHwCZCx5rM6sCZ58=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "2af1634dabb831e0602b82325357892eaca2df96",
+        "rev": "f626a6fd6864c43b240cd721d54a23cd463349a7",
         "type": "github"
       },
       "original": {
@@ -1355,23 +1355,28 @@
         "crane": "crane_3",
         "flake-utils": "flake-utils_4",
         "inputplumber-nixpkgs": "inputplumber-nixpkgs_2",
+        "mesa-nixpkgs": "mesa-nixpkgs_2",
         "nixpkgs": "nixpkgs_7",
+        "plugins": [
+          "korri",
+          "plugins"
+        ],
         "proseql": "proseql",
         "rust-overlay": "rust-overlay",
         "tabs6-nixpkgs": "tabs6-nixpkgs"
       },
       "locked": {
-        "lastModified": 1796946703,
-        "narHash": "sha256-Q+s7YMAxw8Oi6jrH7vZ+MinwU28zmVVrb12fyVZSWxg=",
+        "lastModified": 1797280180,
+        "narHash": "sha256-G9vLEhTh8DvK5rxnsq8pGu5o8Z95PMo7yil4i2QOB4g=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "d8aa39bd8d174dd44635f34b60c0bf25a1c9c95f",
+        "rev": "e3c56e97a201236ef5e578c2b96d2c84e3138ef7",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "d8aa39bd8d174dd44635f34b60c0bf25a1c9c95f",
+        "rev": "e3c56e97a201236ef5e578c2b96d2c84e3138ef7",
         "type": "github"
       }
     },
@@ -1380,23 +1385,28 @@
         "crane": "crane_5",
         "flake-utils": "flake-utils_7",
         "inputplumber-nixpkgs": "inputplumber-nixpkgs_4",
+        "mesa-nixpkgs": "mesa-nixpkgs_4",
         "nixpkgs": "nixpkgs_10",
+        "plugins": [
+          "korri-asama",
+          "plugins"
+        ],
         "proseql": "proseql_3",
         "rust-overlay": "rust-overlay_3",
         "tabs6-nixpkgs": "tabs6-nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1796946703,
-        "narHash": "sha256-Q+s7YMAxw8Oi6jrH7vZ+MinwU28zmVVrb12fyVZSWxg=",
+        "lastModified": 1797280180,
+        "narHash": "sha256-G9vLEhTh8DvK5rxnsq8pGu5o8Z95PMo7yil4i2QOB4g=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "d8aa39bd8d174dd44635f34b60c0bf25a1c9c95f",
+        "rev": "e3c56e97a201236ef5e578c2b96d2c84e3138ef7",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "d8aa39bd8d174dd44635f34b60c0bf25a1c9c95f",
+        "rev": "e3c56e97a201236ef5e578c2b96d2c84e3138ef7",
         "type": "github"
       }
     },
@@ -1437,6 +1447,38 @@
       }
     },
     "mesa-nixpkgs_2": {
+      "locked": {
+        "lastModified": 1796840808,
+        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "mesa-nixpkgs_3": {
+      "locked": {
+        "lastModified": 1796840808,
+        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "mesa-nixpkgs_4": {
       "locked": {
         "lastModified": 1796840808,
         "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
@@ -2643,20 +2685,23 @@
         "nixpkgs": "nixpkgs_8",
         "nixpkgs-eden": "nixpkgs-eden",
         "nixpkgs-held": "nixpkgs-held",
-        "steam-engine-map": "steam-engine-map"
+        "steam-engine-map": [
+          "korri",
+          "plugins"
+        ]
       },
       "locked": {
-        "lastModified": 1797028988,
-        "narHash": "sha256-8YUaQd0tGMf8m3ETPlkb0/7kAPSeu2BgWskDQma/+c8=",
+        "lastModified": 1797292966,
+        "narHash": "sha256-fts159WmgqVLS2iVgvg8Ee1uUekbG/kSlH6Md0VqUuc=",
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "3ab3e3beec0944b16103a9bc6b9eeccca3183d64",
+        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "3ab3e3beec0944b16103a9bc6b9eeccca3183d64",
+        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
         "type": "github"
       }
     },
@@ -2667,20 +2712,23 @@
         "nixpkgs": "nixpkgs_11",
         "nixpkgs-eden": "nixpkgs-eden_2",
         "nixpkgs-held": "nixpkgs-held_2",
-        "steam-engine-map": "steam-engine-map_2"
+        "steam-engine-map": [
+          "korri-asama",
+          "plugins"
+        ]
       },
       "locked": {
-        "lastModified": 1797028988,
-        "narHash": "sha256-8YUaQd0tGMf8m3ETPlkb0/7kAPSeu2BgWskDQma/+c8=",
+        "lastModified": 1797292966,
+        "narHash": "sha256-fts159WmgqVLS2iVgvg8Ee1uUekbG/kSlH6Md0VqUuc=",
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "3ab3e3beec0944b16103a9bc6b9eeccca3183d64",
+        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
         "type": "github"
       },
       "original": {
         "owner": "korri-os",
         "repo": "plugins",
-        "rev": "3ab3e3beec0944b16103a9bc6b9eeccca3183d64",
+        "rev": "6d459b1cb9d7e31ef257d742e5febba903fca0c1",
         "type": "github"
       }
     },
@@ -3299,36 +3347,6 @@
         "rev": "59a812e5d7c091bbb97f18c859ca1e51d82df679",
         "type": "github"
       }
-    },
-    "steam-engine-map": {
-      "flake": false,
-      "locked": {
-        "path": "./plugins/steam/engine-host/map",
-        "type": "path"
-      },
-      "original": {
-        "path": "./plugins/steam/engine-host/map",
-        "type": "path"
-      },
-      "parent": [
-        "korri",
-        "plugins"
-      ]
-    },
-    "steam-engine-map_2": {
-      "flake": false,
-      "locked": {
-        "path": "./plugins/steam/engine-host/map",
-        "type": "path"
-      },
-      "original": {
-        "path": "./plugins/steam/engine-host/map",
-        "type": "path"
-      },
-      "parent": [
-        "korri-asama",
-        "plugins"
-      ]
     },
     "storia": {
       "inputs": {
