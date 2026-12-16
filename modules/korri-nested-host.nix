@@ -10,6 +10,10 @@
 # - /dev/udmabuf for the korri account: Turnip has no
 #   VK_EXT_external_memory_host, so Switch recompilations import dma-bufs
 #   (the Thor does the same, korri nix/devices/thor/hardware.nix).
+# - Display wake: Korri's Home tap runs inputd's `display-wake` action as the
+#   korri account, which cannot reach simon's session bus, where
+#   denial-portal serves org.freedesktop.ScreenSaver. A relay socket lends
+#   it one fixed SimulateUserActivity call there (docs/asama.md, Korri).
 # - Desktop icons: each starts korri-play@<game>.service (`korri play`), and
 #   a "Korri" icon brings Korri's window back when it was closed. polkit lets
 #   simon start exactly these units.
@@ -81,6 +85,35 @@
           icon = "wondershot.png";
         };
       };
+      # The relay never reads what the client sends, and only the action
+      # user's group can traverse its directory, so nothing else on simon's
+      # bus opens up.
+      wakeActionUser = config.services.korriLinuxInput.inputd.actionUser;
+      wakeDirectory = "/run/korri-display-wake";
+      wakeSocket = "${wakeDirectory}/wake.sock";
+      wakeRelay = pkgs.writeShellApplication {
+        name = "korri-display-wake-relay";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.systemd
+          pkgs.util-linux
+        ];
+        text = ''
+          state="$XDG_RUNTIME_DIR/korri-display-wake"
+          exec 9>"$state.lock"
+          flock --nonblock 9 || exit 0
+          # At most one call per 500 ms, so a stuck button cannot flood the
+          # bus. /proc/uptime counts hundredths of a second since boot.
+          now=$(cut -d ' ' -f 1 /proc/uptime | tr -d .)
+          last=$(cat "$state.last" 2>/dev/null || echo 0)
+          if [ "$now" -ge "$last" ] && [ $((now - last)) -lt 50 ]; then
+            exit 0
+          fi
+          echo "$now" >"$state.last"
+          timeout 3 busctl --user --timeout=2 call org.freedesktop.ScreenSaver \
+            /org/freedesktop/ScreenSaver org.freedesktop.ScreenSaver SimulateUserActivity
+        '';
+      };
       icons = "/home/simon/.local/share/icons";
       desktopItems =
         lib.mapAttrsToList (
@@ -137,6 +170,37 @@
       # Requires= then started the compositor again, so Korri reopened by
       # itself. Bound to the compositor, the shell stops with it instead.
       systemd.services.korri-shell.bindsTo = [ "korri-compositor.service" ];
+
+      systemd.tmpfiles.rules = [
+        "d ${wakeDirectory} 0710 simon ${config.users.users.${wakeActionUser}.group} -"
+      ];
+      systemd.user.sockets.korri-display-wake = {
+        description = "Let Korri's Home tap wake Denial's dark screen";
+        wantedBy = [ "sockets.target" ];
+        unitConfig.ConditionUser = "simon";
+        socketConfig = {
+          ListenStream = wakeSocket;
+          # simon cannot give the socket to group korri; the directory
+          # (0710 simon:korri) decides who may connect.
+          SocketMode = "0666";
+          Accept = true;
+          MaxConnections = 2;
+        };
+      };
+      systemd.user.services."korri-display-wake@" = {
+        description = "Wake Denial's screen for Korri's Home tap";
+        unitConfig.ConditionUser = "simon";
+        serviceConfig = {
+          ExecStart = lib.getExe wakeRelay;
+          RuntimeMaxSec = 5;
+        };
+      };
+      services.korriLinuxInput.inputd.actions.display-wake.command = [
+        "${pkgs.socat}/bin/socat"
+        "-u"
+        "OPEN:/dev/null"
+        "UNIX-CONNECT:${wakeSocket}"
+      ];
 
       systemd.services."korri-play@" = {
         description = "Play %I in Korri";

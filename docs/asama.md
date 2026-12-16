@@ -95,11 +95,30 @@ emit only while a game runs. They forward `BTN_MODE` (bit 0x0400 is in
 `SUPPORTED_BUTTON_MASK`), but Korri's InputPlumber profile
 (`korri-60-xbox_one_gamepad.yaml`) sends the Kishi's home button to D-Bus
 alone (`ui_guide`, Korri's system panel), never to the virtual pad. So the
-Kishi's home button never reaches Denial, and with Controller wakes the
-screen at Home button (the default) no controller wakes asama's dark
-screen. A remote client that sends Guide reaches a seat as `BTN_MODE` and
-does wake it. Any button wakes it through the seats during a game and
-through the shoulder triggers at any time.
+Kishi's home button never reaches Denial as a key, and a game never sees it.
+A remote client that sends Guide reaches a seat as `BTN_MODE` and wakes the
+screen. Any button wakes it through the seats during a game and through the
+shoulder triggers at any time.
+
+The Kishi's home button wakes the dark screen through Korri instead
+(2026-12-16). A Home tap toggles Korri's panel and also runs inputd's
+`display-wake` action. Denial needs no change for this: denial-portal's
+`org.freedesktop.ScreenSaver.SimulateUserActivity` (upstream since v0.7.2)
+resets the idle timers and lights a screen that idle or the power button
+turned off, the same as a touch. That call lives on simon's session bus, and
+Korri's actions run as the korri account, which cannot reach it. So
+`modules/korri-nested-host.nix` carries a relay. The action connects to
+`/run/korri-display-wake/wake.sock` (directory 0710 `simon:korri`). simon's
+socket unit `korri-display-wake.socket` then starts one
+`korri-display-wake@` instance. The instance reads nothing from the client
+and makes the one fixed `SimulateUserActivity` call, at most once per
+500 ms and with a 3 s limit. A Home chord (Home+L1 and the like) neither
+toggles the panel nor wakes the screen. The account korri, games included,
+can wake the screen this way and do nothing else on simon's bus. If Korri
+ever runs in simon's own session, remove the relay and set the action's
+command to `busctl --user call org.freedesktop.ScreenSaver
+/org/freedesktop/ScreenSaver org.freedesktop.ScreenSaver
+SimulateUserActivity`.
 
 Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
 turnip on the Adreno 840.
