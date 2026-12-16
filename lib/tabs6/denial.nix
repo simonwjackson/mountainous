@@ -121,4 +121,13 @@ in
   };
   security.polkit.enable = true;
   fonts.packages = [ pkgs.dejavu_fonts ];
+
+  # Denial's GPU interaction floor, as on asama
+  # (lib/nx809j/system/denial/access/70-nx809j-gpu-floor.rules): while the user
+  # touches the screen or a shell animation runs, deniald raises the Adreno
+  # 640's minimum frequency, so the first frames do not start at 257 MHz while
+  # simple_ondemand catches up. deniald runs as simon, in the video group.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="devfreq", KERNEL=="2c00000.gpu", RUN+="${pkgs.coreutils}/bin/chgrp video /sys%p/min_freq", RUN+="${pkgs.coreutils}/bin/chmod 0664 /sys%p/min_freq"
+  '';
 }
