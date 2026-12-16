@@ -800,7 +800,7 @@ port's README.
 | Carrier DNS | verified | T-Mobile's resolvers (fd00:976a::9, ::10) answer over UDP and TCP on qmapmux0.0, and resolved's per-link query works. An earlier failure was during the mobile-link churn at every sleep, since fixed. Their DNS64 synthesizes 2607:7700:0:27::/96 (ipv4only.arpa); the well-known 64:ff9b::/96 that clatd uses is routed too |
 | GNSS | bridge deployed, fix not yet seen | `nx809j-gnss` receives QMI LOC reports and feeds GeoClue over a local NMEA socket. ModemManager handles mobile data, not GPS; its GPS start still fails with `GeneralError` even with the LOC engine unlocked. |
 | Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
-| Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule. The modem crashes in sleep about once a day ("Radios dead after sleep" below) |
+| Modem crash recovery | broken (upstream) | restart resets the SoC (tested 2026-12-16); disabled by udev rule. The modem crashes in sleep about once a day ("Radios dead after sleep" below) |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
 | Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
 | USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01). That uses 8107 of the link's 8640 Mbit/s, and on 2026-12-15 the link failed to train twice in five hotplugs, at 60 and at 50 Hz; the cause is the dock retimer's training, not bandwidth ("Dock and DisplayPort" below) |
@@ -866,6 +866,12 @@ prevent it. The port's nx809j-sleep notes the same crash once.
 
 Modem recovery is off (80-nx809j-modem-recovery.rules: a modem restart
 resets the SoC, the port says the same), so the modem stays `crashed`.
+Tested 2026-12-16 15:31 with the modem running: `echo enabled` to its
+`recovery`, then `echo 2 > /sys/kernel/debug/remoteproc/remoteproc1/crash`
+(a fatal error). The remoteproc went to `crashed`, and about 5 s later the
+phone hard-reset; the journal ends at the crash report. Keep the rule.
+Reported on Reixo0/nx809j-mainline#9, with the QRTR stall that a crashed
+modem causes (nx809j-modem-crashed-stop works around it at shutdown).
 The port has no fix. Open: what the modem's data task waits for from a
 sleeping APSS (inferred: IPA, which Linux powers off in suspend).
 
