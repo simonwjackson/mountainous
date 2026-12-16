@@ -139,26 +139,30 @@
     # extra dim on the brightness slider, system settings defaults
     # (/etc/xdg/denial/settings.json), Stay awake while media plays and in
     # full screen (Settings > Power), X11 window-manager hints (no frame for
-    # Motif decorations = 0, no focus for the ICCCM No Input model) and
-    # wlr-virtual-pointer: the integration fork recompithecus/denial, tag
-    # integration/2026-12-16-771448bfbb1e (local/auto-idle-inhibit,
+    # Motif decorations = 0, no focus for the ICCCM No Input model),
+    # wlr-virtual-pointer and the split keyboard (two halves in a wide
+    # view, a cluster preset between them, a 36 lp key floor, the refined
+    # look; Settings > Language and keyboard > Keys between the halves):
+    # the integration fork recompithecus/denial, tag
+    # integration/2026-12-16-4289a0850534 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/rotation-direct-scanout, local/settings-defaults,
-    # local/settings-lock, local/virtual-pointer, local/x11-window-hints on
-    # denialwm bff99b71, v0.7.3). 0.7.2 brought
+    # local/settings-lock, local/split-keyboard, local/virtual-pointer,
+    # local/x11-window-hints on denialwm bff99b71, v0.7.3). 0.7.2 brought
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/771448bfbb1e6c673c50414081527ae2dc15cbf3";
+      url = "github:recompithecus/denial/4289a08505348ec31f96566720a5b1aa46015e78";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. a7af5e60 is
-    # recompithecus/nutus integration/2026-12-16-a7af5e605921: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 2cf8e273 is
+    # recompithecus/nutus integration/2026-12-16-2cf8e27358e9: denial-apps
     # 16eadef plus local/auto-idle-inhibit, local/extra-dim,
-    # local/gamepad-idle, local/monitor-only and local/settings-defaults.
+    # local/gamepad-idle, local/monitor-only, local/settings-defaults and
+    # local/split-keyboard.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/a7af5e605921f47b73cc31cf6ea1a46d52f79b82";
+      url = "github:recompithecus/nutus/2cf8e27358e93879a241c25988ecfe25d49c86e3";
       flake = false;
     };
     gpui-source = {

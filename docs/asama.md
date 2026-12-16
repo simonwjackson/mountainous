@@ -111,8 +111,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/settings-defaults`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/split-keyboard` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
 nutus on denial-apps 16eadef (UnifiedPush controls), one commit past
@@ -120,8 +120,8 @@ nutus on denial-apps 16eadef (UnifiedPush controls), one commit past
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-16-771448bfbb1e and nutus
-integration/2026-12-16-a7af5e605921. `display.rotationAnimation` left
+integration/2026-12-16-4289a0850534 and nutus
+integration/2026-12-16-2cf8e27358e9. `display.rotationAnimation` left
 `settings-defaults.json` with the move.
 
 nutus's rebuild on 16eadef left `local/extra-dim` out (a merge conflict in
@@ -205,6 +205,7 @@ branch:
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
 | `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on, is turned off and is tried again twice, 3 s apart, then stays off until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
 | `local/rotation-direct-scanout` (denial): upstream's GLES rotation (#421) copied its snapshot and live layers from `render_texture`, which is 0 when Flutter renders straight into the scanout buffers, as on asama (`offscreen_blit=false`). Both layers were black, so the screen went black for the hold and the turn and the new layout showed only as it faded in. The branch copies from the scanout texture there. Draft in `/tmp/denial-issues/rotation-black.md` (a comment for #421) | not filed yet |
+| `local/split-keyboard` (both forks), phase 1 of 2: the sheet keyboard splits into two halves at the panel's edges when a thumb cannot reach the middle (360 lp) or full-width keys would be flatter than 1.6 to 1 (on asama: landscape, not portrait). A cluster stands between the halves: D-pad, Number pad or Editing (`osk.clusterPreset`; Settings, Language and keyboard, Keys between the halves). Its top-left key switches the preset: tap for the next, hold for the list. Keys with no room go to the strip toggle's shortcut row. Each half has its own space bar; a swipe reaches deniald as on the unsplit board. The sheet grows until the bottom row is drawn at least 36 lp tall, within 65% of the view (asama landscape: 286 lp with the handle, keys 59 × 36). The sheet also takes the approved refined look (two tiers, no outlines, accent only on Shift, balloon popup, the layout's name on the space bar). Phase 2, resizing the width and height by hand, is not in it. The approved mock-up is `/tmp/split-osk-mock/`. Draft in `/tmp/denial-issues/split-keyboard.md` | not filed yet |
 | `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. Draft in `/tmp/denial-issues/auto-idle-inhibit.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
