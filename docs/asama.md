@@ -151,6 +151,11 @@ reconnected. The journal says `the monitor showed its first frame` or `the
 monitor is not showing frames`. `phoneScreenWithMonitor` stays `true` in
 `settings-defaults.json` until Simon tries it again.
 
+Since 2026-12-16 (integration/2026-12-16-1bff0022c01e, commit 55867686) such a monitor is
+also turned off, whatever the setting, so deniald stops committing to a
+dead link, and lit again after 3 s, at most twice; after that it stays off
+until it is reconnected ("Dock and DisplayPort" below).
+
 Two denial branches follow the Linux window-management standards, so a
 frameless X11 helper such as Opensky's bar shows without app rules:
 
@@ -198,7 +203,7 @@ branch:
 | `local/gamepad-idle` (both forks): gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), only reads them and never grabs them (logind opens them read-write), with joydev's axis threshold scaled to each axis's range. Gamepad input keeps a lit screen on; a screen that idling or the power button turned off lights only as Settings, Power, Controller wakes the screen says (`power.gamepadWakesDisplay`): Home button (`home`, the default, `BTN_MODE` only), Never or Any button. Other gamepad input on a dark screen changes nothing: no timer resets, so it still locks and sleeps on time. Waking from suspend is the kernel's wakeup sources, not this setting. Draft in `/tmp/denial-issues/gamepad-idle.md` | not filed yet |
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
-| `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
+| `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on, is turned off and is tried again twice, 3 s apart, then stays off until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
 | `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. Draft in `/tmp/denial-issues/auto-idle-inhibit.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
@@ -559,6 +564,90 @@ phone only when that file is reset or the line is added to it before
 Denial starts. Resetting it loses nothing today: 144 Hz is the panel's
 fastest mode, which Denial picks without the line.
 
+## Dock and DisplayPort
+
+Simon docks and undocks while the phone runs. Done means 10 dock and
+undock cycles in a row with the monitor lit every time and no reset; that
+has not been run yet (test plan below).
+
+What the journals show (boots -6 to -1 of 2026-12-15, read 2026-12-16):
+
+| Boot | Plug | Result |
+|---|---|---|
+| -6 | hotplug at 11146 s | trained |
+| -5 | at boot (35 s), then hotplug at 268 s | trained, trained |
+| -4 | hotplug at 553 s, then at 8683 s | trained; failed, reset 22 s later |
+| -3 | at boot (30 s) | trained |
+| -1 | hotplug at 502 s (50 Hz) | failed, reset 9 s later |
+
+So hotplug works three times in five; it is not "cold plug works, hotplug
+fails", and 50 Hz did not help, since 8107 of 8640 Mbit/s is not the
+cause. A failed plug looks the same each time: 2.5 s into the first
+attempt, `link training #1 (or #2) on phy 1 failed. ret=-5`, an AUX error
+on the dock retimer's own registers (phy 1 is the LTTPR), then two more
+attempts at lower rates fail the same. `Unexpected DP AUX IRQ 0x01000000
+when not busy` is bit 24, `DP_INTR_PLL_UNLOCKED`: the source PHY's PLL
+unlocking as the driver powers the PHY off between attempts. It is a
+side effect, not the cause. A good plug trains in 0.4 s. Turning the
+panel off in the same commit (Monitor only) is not the cause either: boot
+-3 did it and trained, and boot -1 failed with the panel on.
+
+The kernel's two faults, read from the driver (Reixo0/linux nx809j,
+`drivers/gpu/drm/msm/dp/`):
+
+- The LTTPR is set to non-transparent mode once, at HPD, and trained at
+  the next atomic enable. Nothing sets the mode again, so a retimer that
+  reset in between (the dock is starting its USB hub and Ethernet at the
+  same time) fails every attempt. i915 sets the mode again right before
+  each training (`intel_dp_start_link_train()`).
+- After a failed enable, `.atomic_enable()` leaves `power_on` false, and
+  the next disable (deniald's commit after the undock) runs
+  `msm_dp_ctrl_off_link()` on link registers whose clocks are off. On
+  Glymur that reset the SoC; here it is the reset on undock (inferred:
+  the journal ends before any log of it, and pstore is empty).
+
+Kernel patches (`lib/nx809j/kernel/patches`):
+
+| Patch | Source | Fixes |
+|---|---|---|
+| 0018 | drm/msm 190629f1cdcd "skip the link teardown after a failed enable" (msm-next, next-20261215) | the reset on undock after a failed plug |
+| 0019 | drm/msm 316f1496d730 "skip sink requests while the mainlink clocks are off" (msm-next, Cc stable) | an IRQ_HPD from the dock while the link is down wrote unclocked registers; the same hang class |
+| 0020 | ours, not upstream: "set up the LTTPRs again before link training" | runs the LTTPR mode sequence again right before training; when the retimer's PHY still fails, trains the monitor through it in transparent mode in the same attempt |
+
+No drm/msm or linux-next commit up to next-20261215 retries or falls back
+for LTTPRs; 0020 is the smallest change that does what i915 does.
+
+deniald (`local/monitor-only`, above) turns a monitor whose flips carry
+no scanout time off and lights it again 3 s later, at most twice. That
+stops 60+ DPU vblank timeouts on a dead link, and the retry modesets again,
+which runs 0020's training again.
+
+The kernel patches need a reboot into the new generation; the deniald
+change needs only a Denial restart. Take them together, through the
+reboot: on the old kernel, deniald turning a failed DP-1 off runs the
+unclocked teardown and resets the phone, as an undock does today.
+
+Test plan, after the reboot, each step with
+`journalctl -k -f | grep -E 'DP-1|LTTPR|link train|msm_dp'` open:
+
+1. Cold plug: boot docked. Expect `link trained`.
+2. Hotplug 3 times, waiting until the monitor shows the desktop, then
+   undock. Expect `link trained` each time and no reset.
+3. Hotplug 10 times in a row (Simon's acceptance). Count the plugs that
+   log `training the sink with the LTTPR(s) transparent`: they show 0020's
+   fallback working; any `Failed link training` is a failure.
+4. Undock during a failure: when a plug shows no picture (no `link
+   trained`), undock within 10 s. Expect deniald's `turning it off and
+   trying it again later` and no reset. Nothing forces a failure on
+   demand; this step waits for a plug that fails.
+5. Controlled retrain, to tell a retimer that was not ready from one that
+   never trains: after a failed plug, turn DP-1 off and on in Settings,
+   Monitor, at least 5 s after the plug (deniald's retry does the same 3 s
+   after the failure). A training that then succeeds says the retimer was
+   not ready at HPD time. Run this only on the new kernel: on the current
+   one, turning a failed DP-1 off is the unclocked teardown that resets
+   the phone.
+
 ## Audio
 
 WirePlumber 0.5 picks the default output and input by itself, docked and
@@ -658,7 +747,7 @@ port's README.
 | Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
 | Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
-| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01). That uses 8107 of the link's 8640 Mbit/s, and on 2026-12-15 the link failed to train once; the declared outputs ask for 50 Hz ("Dock link" below) |
+| USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01). That uses 8107 of the link's 8640 Mbit/s, and on 2026-12-15 the link failed to train twice in five hotplugs, at 60 and at 50 Hz; the cause is the dock retimer's training, not bandwidth ("Dock and DisplayPort" below) |
 | Dock Ethernet firmware | fixed | rtl_nic from linux-firmware (network.nix); re-dock to see r8152 load the patch |
 | Touch, volume keys, power key | verified | self-test events |
 | Panel after the always-on clock | fix booted, not yet exercised | A wake from the always-on clock left the panel dim, slow and with a tear line until the next full start (Simon, 2026-12-01: gone with the clock off, back with it on). Patch 0014 reinitializes the panel on such a wake (`idle_exit=2`, the default). The first test after boot never entered idle mode (no "blank into idle mode" in the log); look for "wake from idle mode, reinitialized" |

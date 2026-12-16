@@ -129,7 +129,9 @@
     };
     # v0.7.3 (denialwm bff99b71: Android's screen rotation, the status row on
     # one centre line) plus Monitor only (Settings > Monitor > Phone
-    # screen; the panel turns off only after the monitor has shown a frame),
+    # screen; the panel turns off only after the monitor has shown a frame;
+    # a monitor that shows none is turned off and tried again twice, 3 s
+    # apart),
     # gamepad input that keeps the display awake (only the home button
     # wakes a dark one: Settings > Power > Controller wakes the screen),
     # extra dim on the brightness slider, system settings defaults

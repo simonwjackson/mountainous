@@ -50,6 +50,14 @@ let
   # CCI bus hold it while they power up or down; without it the front
   # camera's probe timed out at boot, when the auxiliary camera on the same
   # bus probed at once, and CAMSS offered no camera.
+  # 0018–0020: the dock's DisplayPort hotplug (docs/asama.md, "Dock and
+  # DisplayPort"). 0018 and 0019 are drm/msm upstream (msm-next, in
+  # next-20261215): 190629f1cdcd skips the link teardown after a failed
+  # enable (with the link clocks off it reset the SoC: the reset on undock),
+  # 316f1496d730 skips sink requests while the link clocks are off. 0020 is
+  # ours, not upstream: set the dock's LTTPR (retimer) up again right before
+  # link training, and train through it in transparent mode when training
+  # its own PHY fails, as i915 does.
   asamaPatches = [
     ./patches/0001-gen4-channel-binding.patch
     ./patches/0002-adc-hardware-enums.patch
@@ -68,6 +76,9 @@ let
     ./patches/0015-iris-gen2-encoder-picture-type.patch
     ./patches/0016-iris-venc-frame-rate.patch
     ./patches/0017-nx809j-sensors-bus-lock.patch
+    ./patches/0018-msm-dp-failed-enable-teardown.patch
+    ./patches/0019-msm-dp-sink-request-clocks-off.patch
+    ./patches/0020-msm-dp-lttpr-reinit-fallback.patch
   ];
 
   # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the
