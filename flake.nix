@@ -128,7 +128,9 @@
       flake = false;
     };
     # v0.7.3 (denialwm bff99b71: Android's screen rotation, the status row on
-    # one centre line) plus Monitor only (Settings > Monitor > Phone
+    # one centre line), its GLES rotation fixed for straight-into-scanout
+    # outputs (local/rotation-direct-scanout), plus Monitor only (Settings >
+    # Monitor > Phone
     # screen; the panel turns off only after the monitor has shown a frame;
     # a monitor that shows none is turned off and tried again twice, 3 s
     # apart),
@@ -139,14 +141,15 @@
     # full screen (Settings > Power), X11 window-manager hints (no frame for
     # Motif decorations = 0, no focus for the ICCCM No Input model) and
     # wlr-virtual-pointer: the integration fork recompithecus/denial, tag
-    # integration/2026-12-16-1bff0022c01e (local/auto-idle-inhibit,
+    # integration/2026-12-16-771448bfbb1e (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
-    # local/settings-defaults, local/settings-lock, local/virtual-pointer,
-    # local/x11-window-hints on denialwm bff99b71, v0.7.3). 0.7.2 brought
+    # local/rotation-direct-scanout, local/settings-defaults,
+    # local/settings-lock, local/virtual-pointer, local/x11-window-hints on
+    # denialwm bff99b71, v0.7.3). 0.7.2 brought
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/1bff0022c01ec1ad163bb606184cbadcaa1de2b8";
+      url = "github:recompithecus/denial/771448bfbb1e6c673c50414081527ae2dc15cbf3";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the

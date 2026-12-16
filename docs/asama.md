@@ -111,7 +111,7 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/settings-defaults`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
@@ -120,7 +120,7 @@ nutus on denial-apps 16eadef (UnifiedPush controls), one commit past
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-16-1bff0022c01e and nutus
+integration/2026-12-16-771448bfbb1e and nutus
 integration/2026-12-16-a7af5e605921. `display.rotationAnimation` left
 `settings-defaults.json` with the move.
 
@@ -204,6 +204,7 @@ branch:
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
 | `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on, is turned off and is tried again twice, 3 s apart, then stays off until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
+| `local/rotation-direct-scanout` (denial): upstream's GLES rotation (#421) copied its snapshot and live layers from `render_texture`, which is 0 when Flutter renders straight into the scanout buffers, as on asama (`offscreen_blit=false`). Both layers were black, so the screen went black for the hold and the turn and the new layout showed only as it faded in. The branch copies from the scanout texture there. Draft in `/tmp/denial-issues/rotation-black.md` (a comment for #421) | not filed yet |
 | `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. Draft in `/tmp/denial-issues/auto-idle-inhibit.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find
