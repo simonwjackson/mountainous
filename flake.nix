@@ -273,6 +273,14 @@
 
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    # Bootvine, the boot and shutdown screen (modules/boot-screen.nix): a live
+    # tree of systemd jobs on the console. Only its NixOS module is used;
+    # each host builds the package from its own nixpkgs.
+    bootvine = {
+      url = "git+https://codeberg.org/wvhulle/bootvine";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Vela, the car dashboard (modules/vela.nix).
     vela = {
       url = "github:simonwjackson/vela";

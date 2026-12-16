@@ -30,6 +30,10 @@
       {
         imports = [ (modulesPath + "/virtualisation/qemu-vm.nix") ];
         boot.kernelPackages = pkgs.linuxPackages_7_2;
+        # Korri's splash and the phone's twin theme, not bootvine:
+        # korri-compositor takes a VT and DRM during the boot, and bootvine
+        # would take them back (docs/boot-screen.md).
+        mountainous.bootScreen.screen = "plymouth";
         boot.kernelParams = [
           "video=Virtual-1:1216x2688"
           "quiet"

@@ -134,6 +134,11 @@ in
           fi
         '';
 
+        # Korri's splash, not bootvine: korri-compositor takes a VT and DRM
+        # during the boot, and bootvine would take them back
+        # (docs/boot-screen.md).
+        mountainous.bootScreen.screen = "plymouth";
+
         boot.initrd.kernelModules = [ "amdgpu" ];
         # First in the list wins a name collision (hardware.firmware). The
         # initrd copies its amdgpu firmware from the same list.

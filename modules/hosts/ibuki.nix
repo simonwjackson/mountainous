@@ -16,6 +16,11 @@
     module = { pkgs, ... }: {
       mountainous.disk.device = "/dev/disk/by-id/ata-KINGSTON_SUV500M8240G_50026B7683B6CE9D";
 
+      # Korri's splash, not bootvine: korri-compositor takes a VT and DRM
+      # during the boot, and bootvine would take them back
+      # (docs/boot-screen.md).
+      mountainous.bootScreen.screen = "plymouth";
+
       # Storage and network drivers probe automatically. The shared base
       # already supplies AHCI, sd_mod, USB support, firmware and microcode.
       services.thermald.enable = true;

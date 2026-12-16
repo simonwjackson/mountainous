@@ -24,9 +24,11 @@ in
       }
     );
   };
-  nixos.modules.desktop-shared = { lib, pkgs, ... }: {
+  # Plymouth draws the boot only where a host picks it
+  # (mountainous.bootScreen.screen, modules/boot-screen.nix).
+  nixos.modules.desktop-shared = { config, lib, pkgs, ... }: {
     boot.plymouth = {
-      enable = lib.mkDefault true;
+      enable = lib.mkDefault (config.mountainous.bootScreen.screen == "plymouth");
       theme = lib.mkDefault "mountainous-platinum";
       themePackages = [ (bootThemes pkgs) ];
       showDelay = lib.mkDefault 0;
