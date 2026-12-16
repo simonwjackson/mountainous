@@ -154,8 +154,8 @@ own v0.7.3 lock still names denial-apps 4a9576d and gpui 47e020d;
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-16-ce0b97d2d3a4 and nutus
-integration/2026-12-16-2f1c15f33276 (since 2026-12-16, with
+integration/2026-12-16-35af08f67e83 and nutus
+integration/2026-12-16-f843d7d09f82 (since 2026-12-16, with
 `local/screenshot-preview` and `local/markup`; same upstream bases).
 `display.rotationAnimation` left `settings-defaults.json` with the move.
 

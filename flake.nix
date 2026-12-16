@@ -101,7 +101,7 @@
     # and the screenshot preview card (Edit and Share open denial-markup,
     # lib/nx809j/system/denial/markup.nix; Delete):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-16-ce0b97d2d3a4 (local/auto-idle-inhibit,
+    # integration/2026-12-16-35af08f67e83 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/rotation-direct-scanout, local/screenshot-preview,
     # local/settings-defaults, local/settings-lock, local/split-keyboard,
@@ -110,19 +110,19 @@
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/ce0b97d2d3a4885772788d161f46e8fc0eea7c90";
+      url = "github:recompithecus/denial/35af08f67e8369680a56a2a7471e04b9a5312175";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 2f1c15f3 is
-    # recompithecus/nutus integration/2026-12-16-2f1c15f33276: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. f843d7d0 is
+    # recompithecus/nutus integration/2026-12-16-f843d7d09f82: denial-apps
     # 364d2bf plus local/auto-idle-inhibit, local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
     # denial-markup, lib/nx809j/system/denial/markup.nix), local/monitor-only,
     # local/settings-defaults and local/split-keyboard. denial-apps 364d2bf
     # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/2f1c15f33276caf47ba834cc10c7895810fffad5";
+      url = "github:recompithecus/nutus/f843d7d09f823d3da4f94c28c4427b602b80ef8f";
       flake = false;
     };
     gpui-source = {
