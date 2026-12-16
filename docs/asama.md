@@ -47,6 +47,17 @@ autologin starts Denial. It shows the tree in TER16x32 (`fbcon=font:`),
 power-off it comes back on `tty12` until systemd hands over to
 `systemd-shutdown`.
 
+Denial starts from the tty1 autologin at about 13.4 s, before systemd's
+startup finishes (about 14.8 s, 2026-12-16). Its libseat session asks for
+tty1, and bootvine, which waits only for a `display-manager.service`, takes
+`tty12` back until the boot ends. So Denial is paused once for about a
+second and resumes when bootvine hands tty1 back. A `chvt 12; sleep 2;
+chvt 1` on the running phone (2026-12-16) showed that pause and resume:
+same deniald PID, "libseat reactivated the KMS session", and the lock
+screen drew after the panel woke. Its Flutter engine restarted and logged
+six Impeller validation errors, with no visible defect. If Denial stays
+black after a boot: `ssh root@asama chvt 1`, or restart `getty@tty1`.
+
 Why not kmscon: the initrd has no msm driver (`DRM_MSM=m`, and the initrd
 carries no modules). The only display there is simpledrm on the UEFI
 framebuffer, card0 at 1.08 s. msm binds in stage 2, at 6.3 s, and removes
