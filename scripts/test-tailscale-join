@@ -129,6 +129,24 @@ done
 echo 'PASS: ambiguous and existing identities fail closed'
 
 fresh='{"BackendState":"NeedsLogin","Self":null}'
+# Tailscale 1.102 reports a logged-out node with a placeholder Self: no ID
+# and an all-zero node key, not null (asama on 2026-12-13, tabs6 on
+# 2026-12-15). That node is as identity-free as one with no Self.
+zero='{"BackendState":"NeedsLogin","Self":{"ID":"","PublicKey":"nodekey:0000000000000000000000000000000000000000000000000000000000000000","HostName":"fuji","DNSName":""}}'
+setup "[$zero]"
+run_join
+if [ "$result" != 0 ]; then echo 'A logged-out node with a zero node key did not join' >&2; cat "$tmp/out" >&2; exit 1; fi
+grep -q 'joined as fuji' "$tmp/out"
+no_cleanup
+# A zero key with an ID, or a real key with no ID, is not that placeholder.
+for snapshot in \
+  '{"BackendState":"NeedsLogin","Self":{"ID":"n1","PublicKey":"nodekey:0000000000000000000000000000000000000000000000000000000000000000"}}' \
+  '{"BackendState":"NeedsLogin","Self":{"ID":"","PublicKey":"nodekey:old"}}'; do
+  setup "[$snapshot]"
+  fail_closed "$snapshot"
+done
+echo 'PASS: a logged-out node with a zero node key joins, other identities fail closed'
+
 for devices in \
   '{"devices":[{"name":"fuji.example.ts.net","nodeKey":"nodekey:old","id":"1686527239378143"}]}' \
   '{"devices":[{"name":"fuji-1.example.ts.net","nodeKey":"nodekey:other","id":"2"}]}' \

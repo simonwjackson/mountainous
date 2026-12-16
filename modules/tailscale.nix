@@ -68,9 +68,16 @@
               return 1
             fi
           }
+          # A logged-out node has no Self, or (Tailscale 1.102) a placeholder
+          # Self with no ID and an all-zero node key.
           fresh_login() {
             printf '%s' "$status" | jq -e '
-              .BackendState == "NeedsLogin" and .Self == null
+              .BackendState == "NeedsLogin" and (
+                .Self == null or (
+                  (.Self.ID // "") == "" and
+                  ((.Self.PublicKey // "") | test("^nodekey:0+$"))
+                )
+              )
             ' >/dev/null 2>&1
           }
 
