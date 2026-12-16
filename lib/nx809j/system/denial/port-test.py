@@ -64,5 +64,37 @@ class PortTest(unittest.TestCase):
             self.assertTrue(clients.active())
 
 
+    def test_a_frozen_korri_game_is_not_sound_but_music_beside_it_is(self):
+        sleep = runpy.run_path(str(PORT / 'sleep/nx809j-sleep'))
+        game = 'korri-game-' + '0' * 32
+        units = (f'Id={game}.service\nFreezerState=frozen\n\n'
+                 'Id=korri-game-audio-' + '0' * 32 + '.service\nFreezerState=running\n')
+
+        def run(args, timeout=5):
+            return units if args[0] == 'systemctl' else ''
+
+        sleep['korri_frozen_sinks'].__globals__['run'] = run
+        self.assertEqual(sleep['korri_frozen_sinks'](), {game})
+
+        modules = ('7\tmodule-null-sink\tsink_name=' + game + '\n'
+                   '8\tmodule-loopback\tsource=' + game + '.monitor sink=out\n')
+        inputs = [{'sink': 1, 'owner_module': None},
+                  {'sink': 2, 'owner_module': '8'}]
+
+        def pactl(*args):
+            if args[:2] == ('list', 'modules'):
+                return modules
+            return __import__('json').dumps(inputs)
+
+        playing = sleep['sink_playing']
+        running = {'1': game, '2': 'out'}
+        self.assertFalse(playing(pactl, running, {game}))
+        self.assertTrue(playing(pactl, running, set()), 'a running game plays')
+        inputs.append({'sink': 2, 'owner_module': None})
+        self.assertTrue(playing(pactl, running, {game}), 'music beside it')
+        self.assertTrue(playing(pactl, {'3': 'other'}, {game}),
+                        'a running sink with no stream counts')
+
+
 if __name__ == '__main__':
     unittest.main()

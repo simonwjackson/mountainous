@@ -17,7 +17,9 @@ It sleeps when the screen has been off for a while and nothing needs the
 phone awake:
   - a logind "sleep" block inhibitor (systemd-inhibit, or the file
     /run/nx809j-sleep/hold for debugging),
-  - sound playing on any output (music, a ringing alarm or call),
+  - sound playing on any output (music, a ringing alarm or call); a Korri
+    game frozen in its unit plays nothing, though its sink and loopback
+    stay RUNNING, so it does not count,
   - an Android app holding a partial wakelock (Droidloom's Android has no
     kernel to pass it to), each for at most WAKELOCK_MAX: a misbehaving app
     cannot keep the phone up all night,
@@ -221,12 +223,65 @@ def session_users():
         yield path.split("/")[3]
 
 
+KORRI_GAME_UNIT = re.compile(r"korri-game-([0-9a-f]{32})\.service")
+
+
+def korri_frozen_sinks():
+    """The sinks of Korri games whose unit is frozen (Home, or Korri's
+    screen-off freeze, ADR 0126). A frozen game plays nothing, but its
+    stream holds its own sink RUNNING and its loopback holds the output."""
+    out = run(["systemctl", "show", "--property=Id,FreezerState",
+               "korri-game-*.service"])
+    sinks = set()
+    for block in out.split("\n\n"):
+        fields = dict(line.split("=", 1) for line in block.splitlines()
+                      if "=" in line)
+        unit = KORRI_GAME_UNIT.fullmatch(fields.get("Id", ""))
+        if unit and fields.get("FreezerState") == "frozen":
+            sinks.add(f"korri-game-{unit.group(1)}")
+    return sinks
+
+
+def sink_playing(pactl, running, quiet):
+    """Whether a RUNNING sink plays something other than a frozen Korri
+    game: a sink counts unless it is such a game's own sink or every
+    stream into it is the loopback of one."""
+    if not quiet:
+        return bool(running)
+    loops = set()
+    for line in pactl("list", "modules", "short").splitlines():
+        index, name, argument = (line.split("\t") + ["", ""])[:3]
+        if name == "module-loopback" and any(
+                f"source={sink}.monitor" in argument.split()
+                for sink in quiet):
+            loops.add(index)
+    try:
+        inputs = json.loads(pactl("-f", "json", "list", "sink-inputs") or "[]")
+    except ValueError:
+        return bool(running)
+    for index, name in running.items():
+        if name in quiet:
+            continue
+        feeding = [i for i in inputs if str(i.get("sink")) == index]
+        if not feeding or any(str(i.get("owner_module")) not in loops
+                              for i in feeding):
+            return True
+    return False
+
+
 def sound_playing():
+    quiet = korri_frozen_sinks()
     for uid in session_users():
-        out = run(["setpriv", f"--reuid={uid}", f"--regid={uid}",
-                   "--clear-groups", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
-                   "pactl", "list", "sinks", "short"])
-        if any(line.split("\t")[-1] == "RUNNING" for line in out.splitlines()):
+        def pactl(*args, uid=uid):
+            return run(["setpriv", f"--reuid={uid}", f"--regid={uid}",
+                        "--clear-groups", "env",
+                        f"XDG_RUNTIME_DIR=/run/user/{uid}", "pactl", *args])
+        running = {}
+        for line in pactl("list", "sinks", "short").splitlines():
+            fields = line.split("\t")
+            if len(fields) > 2 and fields[-1] == "RUNNING":
+                running[fields[0]] = fields[1]
+        if running and sink_playing(pactl, running, quiet):
             return True
     return False
 
