@@ -26,7 +26,7 @@ tailscale() {
     'logout '*) printf 'logout\n' >> "$TEST_DIR/calls" ;;
     'up '*)
       printf 'up\n' >> "$TEST_DIR/calls"
-      case " $* " in *' --ssh=true '*) ;; *) echo 'lost --ssh preference' >&2; return 7 ;; esac
+      case " $* " in *' --ssh=false '*) ;; *) echo 'Tailscale SSH not kept off' >&2; return 7 ;; esac
       case " $* " in *' --netfilter-mode=nodivert '*) ;; *) echo 'lost --netfilter-mode preference' >&2; return 7 ;; esac
       case " $* " in *' --operator=simonwjackson '*) ;; *) echo 'lost --operator preference' >&2; return 7 ;; esac
       if [ "$TEST_FAIL_UP" = 1 ]; then
@@ -147,7 +147,7 @@ setup "[$fresh, {\"BackendState\":\"Starting\",\"Self\":{\"PublicKey\":\"nodekey
 fail_closed 'identity appeared during API request'
 echo 'PASS: recheck before registration preserves an appearing identity'
 
-for prefs in 'invalid-json' '{"RunSSH":"true"}' '{"OperatorUser":42}' '{"NetfilterMode":99}'; do
+for prefs in 'invalid-json' '{"OperatorUser":42}' '{"NetfilterMode":99}'; do
   setup "[$fresh]"
   printf '%s\n' "$prefs" > "$tmp/prefs"
   fail_closed 'invalid saved preferences'
@@ -159,7 +159,7 @@ if [ "$result" != 0 ]; then cat "$tmp/out" >&2; exit 1; fi
 grep -q 'joined as fuji' "$tmp/out"
 test "$(grep -c '^up$' "$tmp/calls")" = 1
 no_cleanup
-echo 'PASS: fresh OAuth join preserves SSH, netfilter, and operator preferences'
+echo 'PASS: fresh OAuth join keeps Tailscale SSH off and preserves netfilter and operator preferences'
 
 setup "[$fresh]"
 export TEST_FAIL_UP=1
