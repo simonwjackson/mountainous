@@ -58,6 +58,10 @@ let
   # ours, not upstream: set the dock's LTTPR (retimer) up again right before
   # link training, and train through it in transparent mode when training
   # its own PHY fails, as i915 does.
+  # 0021: the CDSP (the NPU) boots. The port's own patches/0326 (Reixo0,
+  # 2026-12-05), byte-identical; our port pin predates it. It is the
+  # status line only, as linux-perpetua's #116 is for its board
+  # (../system/npu.nix, docs/asama.md, "NPU").
   # 0022–0025: the port's kernel after our pin (Reixo0/linux nx809j
   # 29c3dcfb1, 5cfebec48, 095b54e10, c96958edb, 2026-12-12/13), in its
   # order. At an s2idle resume the CESTA D0 vote for the Wi-Fi PCIe link is
@@ -87,6 +91,7 @@ let
     ./patches/0018-msm-dp-failed-enable-teardown.patch
     ./patches/0019-msm-dp-sink-request-clocks-off.patch
     ./patches/0020-msm-dp-lttpr-reinit-fallback.patch
+    ./patches/0021-nx809j-cdsp.patch
     ./patches/0022-crm-late-pcie-switch.patch
     ./patches/0023-pcie-cesta-d0-settle.patch
     ./patches/0024-pcie-cesta-pc0e-release.patch
@@ -204,6 +209,9 @@ let
           compat="$(fdtget "$dtb" / compatible)"
           [ "$compat" = "nubia,nx809j qcom,kaanapali" ] || { echo "dtb: compatible is '$compat'"; exit 1; }
           source ${./check-thermal-dtb.sh}
+          # patches/0021: the CDSP boots
+          [ "$(fdtget "$dtb" /soc@0/remoteproc@26300000 status)" = okay ] \
+            || { echo "dtb: CDSP not enabled"; exit 1; }
           [ -d "$modules/lib/modules/${modDirVersion}/kernel" ] || { echo "no modules installed"; exit 1; }
           # built with clang (LLVM=1), not the cross gcc
           grep -q '^CONFIG_CC_IS_CLANG=y' ${kernelConfig} || { echo "config: not a clang build"; exit 1; }

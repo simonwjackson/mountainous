@@ -1,0 +1,30 @@
+From 266a1e0c8bc9d7d105d840639d582188dc4c434f Mon Sep 17 00:00:00 2001
+From: Reixo <125610085+Reixo0@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 13:44:41 +0100
+Subject: [PATCH] arm64: dts: qcom: kaanapali-nubia-nx809j: enable CDSP
+ remoteproc
+
+Enable the Hexagon CDSP remoteproc so /dev/fastrpc-cdsp is available for
+compute/NPU workloads.
+
+Co-Authored-By: Gemini <noreply@google.com>
+---
+ arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+index f1c6b6c5c148..467f2479fc5d 100644
+--- a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
++++ b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+@@ -2078,6 +2078,8 @@ &remoteproc_adsp {
+ &remoteproc_cdsp {
+ 	firmware-name = "qcom/kaanapali/nubia/nx809j/cdsp.mbn",
+ 			"qcom/kaanapali/nubia/nx809j/cdsp_dtb.mbn";
++
++	status = "okay";
+ };
+ 
+ &remoteproc_mpss {
+-- 
+2.56.1
+
