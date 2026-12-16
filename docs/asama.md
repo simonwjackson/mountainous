@@ -85,6 +85,22 @@ game can fail. Not yet: the switch to Korri's window when a controller
 connects (it needs a Denial control command), and InputPlumber's virtual
 keyboard and mouse still reach Denial.
 
+Controllers and Denial's dark screen (checked 2026-12-16, Korri main
+238fd42). Denial only reads gamepad nodes: no `EVIOCGRAB`, no ACL or mode
+change; logind's `TakeDevice` opens them read-write for it. It reads Korri's
+seats (Korri Seat P1–P4, `root:korri` 0660) and the RedMagic shoulder
+triggers. InputPlumber grabs the Kishi, and korri-inputd grabs InputPlumber's
+"Microsoft X-Box 360 pad", so Denial reads nothing from either. The seats
+emit only while a game runs. They forward `BTN_MODE` (bit 0x0400 is in
+`SUPPORTED_BUTTON_MASK`), but Korri's InputPlumber profile
+(`korri-60-xbox_one_gamepad.yaml`) sends the Kishi's home button to D-Bus
+alone (`ui_guide`, Korri's system panel), never to the virtual pad. So the
+Kishi's home button never reaches Denial, and with Controller wakes the
+screen at Home button (the default) no controller wakes asama's dark
+screen. A remote client that sends Guide reaches a seat as `BTN_MODE` and
+does wake it. Any button wakes it through the seats during a game and
+through the shoulder triggers at any time.
+
 Denial runs with `DENIAL_NO_VULKAN=1`: Impeller's Vulkan path crashes in
 turnip on the Adreno 840.
 
@@ -96,16 +112,22 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 | Fork | Upstream | Carries |
 |---|---|---|
 | `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/monitor-only`, `local/settings-defaults` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
-nutus on denial-apps 4a9576d, the commit v0.7.2 and v0.7.3 lock.
+nutus on denial-apps 16eadef (UnifiedPush controls), one commit past
+4a9576d, the commit v0.7.2 and v0.7.3 lock; gpui stays at 47e020d.
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-15-9e1d1f5b1c8e and nutus
-integration/2026-12-14-d9736489b241. `display.rotationAnimation` left
+integration/2026-12-16-1bff0022c01e and nutus
+integration/2026-12-16-a7af5e605921. `display.rotationAnimation` left
 `settings-defaults.json` with the move.
+
+nutus's rebuild on 16eadef left `local/extra-dim` out (a merge conflict in
+`apps/settings/src/settings.rs`, whose module list upstream sorted). The
+branch now merges 16eadef with `extra_dim` in the sorted list, and
+`meta/rerere` holds the resolution (2026-12-16).
 
 Monitor only (Settings, Monitor, Phone screen) is one denial branch,
 `local/monitor-only`, since 2026-12-15: deniald's policy and input, the
@@ -173,7 +195,7 @@ branch:
 | `local/immersive-gesture-bar` (retired; upstream 6d5d8319 as is): upstream tucks the gesture pills over a full-screen app; the branch added Back off while they are tucked and a 2.25 s reveal | denialwm/denial#419 (done in 0.7.2) |
 | `local/keyboard-resize` (both forks, retired; upstream has the same `osk.resizeApps`): Settings, Language and keyboard, Make room for the keyboard made the focused phone app shorter by the keyboard's height while it shows, as Android does | denialwm/denial#420 (done in 0.7.2) |
 | `local/rotation-animation` (both forks, retired; upstream 11ef3eef and 6badf091, with no setting): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 (done in 0.7.3) |
-| `local/gamepad-idle`: gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), read-only and never grabbed, with joydev's axis threshold scaled to each axis's range. Issue drafted 2026-12-14 | not filed yet |
+| `local/gamepad-idle` (both forks): gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), only reads them and never grabs them (logind opens them read-write), with joydev's axis threshold scaled to each axis's range. Gamepad input keeps a lit screen on; a screen that idling or the power button turned off lights only as Settings, Power, Controller wakes the screen says (`power.gamepadWakesDisplay`): Home button (`home`, the default, `BTN_MODE` only), Never or Any button. Other gamepad input on a dark screen changes nothing: no timer resets, so it still locks and sleeps on time. Waking from suspend is the kernel's wakeup sources, not this setting. Draft in `/tmp/denial-issues/gamepad-idle.md` | not filed yet |
 | `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. Draft in `/tmp/denial-issues/extra-dim.md` | not filed yet |
 | `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. Draft in `/tmp/denial-issues/settings-defaults.md` | not filed yet |
 | `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
