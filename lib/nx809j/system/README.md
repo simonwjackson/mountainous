@@ -28,6 +28,7 @@ Denial assets come from the same pin; see the table below for changes.
 | `system/audio.nix` | UCM, topology, hexagonrpcd audio PD, PipeWire, per-role volume, firmware |
 | `system/audio-policy.*`, `system/audio-usb-names.rules`, `system/denial/audio-never.json` | Which output and input are picked: class rules, USB names, the never-use list (docs/asama.md, "Audio") |
 | `system/denial*.nix`, `system/denial/` | Denial session, sysfs access, sleep, sensors, controls, privacy, and stage-2 tuning |
+| `system/npu.nix`, `system/npu/fastrpc.nix` | The CDSP (the NPU's processor): Qualcomm's fastrpc, cdsprpcd, the stock FastRPC shells, the test programs (docs/asama.md, "NPU") |
 | `audio/` | The AudioReach topology (`scripts/build-topology.sh`) |
 | `firmware/` | The phone's own firmware from a local tarball |
 | `module-check.nix` | Evaluation assertions (`checks.<system>.nx809j`) |
@@ -190,6 +191,25 @@ ADSP requests the registry too early, resolving that race needs a change at
 the kernel/firmware boundary. Check `steinerctl list accel` and
 `steinerctl watch orientation` on a cold boot before relying on auto-rotate.
 Do not restart the ADSP to recover a failed probe.
+
+## CDSP and FastRPC
+
+Kernel patch 0021 enables the CDSP; remoteproc boots it from
+`qcom/kaanapali/nubia/nx809j/cdsp.mbn` and `cdsp_dtb.mbn` when
+`qcom_q6v5_pas` loads, as it boots the ADSP. As with the ADSP, the kernel
+creates `/dev/fastrpc-cdsp` and `/dev/fastrpc-cdsp-secure` only after the
+CDSP is up and its FastRPC GLINK channel opens. `npu.nix` starts
+`cdsprpcd` from that device event (udev `SYSTEMD_WANTS`) and binds it to
+`dev-fastrpc\x2dcdsp.device`, as upstream's rule does; nothing waits for
+it at boot. Only the CDSP's nodes get a rule: hexagonrpcd keeps the ADSP's
+node, and upstream's `60-fastrpc.rules` (which would start adsprpcd there)
+is not installed.
+
+The user processes run in the stock shells `fastrpc_shell_3` and
+`fastrpc_shell_unsigned_3` from the stock dsp partition (`dsp/cdsp` in the
+firmware tarball). The package searches `/run/current-system/sw/lib/rfsa/adsp`
+and `/run/current-system/sw/lib/dsp` instead of upstream's `/usr/lib/...`;
+`npu.nix` links the first to the firmware's `NX809J-npu/dsp/cdsp`.
 
 ## Ported, dropped and left out
 

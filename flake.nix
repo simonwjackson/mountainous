@@ -52,6 +52,12 @@
       url = "github:denialwm/gpui-touch/442f7f6ef8e3813aac8e5f66afedb330600df063";
       flake = false;
     };
+    # Qualcomm's FastRPC userspace for the CDSP (lib/nx809j/system/npu.nix),
+    # tag v1.0.10.
+    nx809j-fastrpc = {
+      url = "github:qualcomm/fastrpc/84e3eff90ab902b39ec07eb1b4a87d796b507fcc";
+      flake = false;
+    };
     nx809j-tqftpserv = {
       url = "github:linux-msm/tqftpserv/b31de6db4f31d09119293203d39636b827f16321";
       flake = false;

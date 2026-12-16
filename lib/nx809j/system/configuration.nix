@@ -36,6 +36,7 @@
     ./haptics.nix
     ./tablet-monitor.nix
     ./droidloom.nix
+    ./npu.nix
   ];
 
   # Android apps as Denial windows (./droidloom.nix). Google apps were on

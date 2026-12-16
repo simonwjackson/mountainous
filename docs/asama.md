@@ -757,6 +757,29 @@ no number clears all). It also erases the history of earlier choices: in
 the same. To set a choice for a device that is not plugged in:
 `pw-metadata 0 default.configured.audio.sink '{ "name": "<node.name>" }' Spa:String:JSON`.
 
+## NPU
+
+The NPU is the CDSP, a Hexagon DSP with its tensor unit. Kernel patch 0021
+boots it with the phone's own `cdsp.mbn` and `cdsp_dtb.mbn`;
+`lib/nx809j/system/npu.nix` runs Qualcomm's open FastRPC userspace
+(`fastrpc` 1.0.10, flake input `nx809j-fastrpc`) with `cdsprpcd` and the
+stock FastRPC shells (`lib/nx809j/system/README.md`, "CDSP and FastRPC").
+
+Check it, as root:
+
+```sh
+cat /sys/class/remoteproc/*/name /sys/class/remoteproc/*/state
+ls -l /dev/fastrpc-cdsp*
+systemctl status cdsprpcd
+fastrpc_test -d 3 -U 1 -t linux -a v75
+```
+
+`fastrpc_test` runs upstream's calculator, hap_example and multithreading
+examples on an unsigned process (`-U 1`). Upstream ships their DSP side
+for v68 and v75 only; the v75 build runs on this v81 CDSP.
+
+Not here yet: Qualcomm's QNN/QAIRT runtime and npud (steps 3 and 4).
+
 ## Hardware status (audit of 2026-12-01)
 
 Checked on the phone; "verified" means seen working on asama, not in the

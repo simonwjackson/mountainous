@@ -2274,6 +2274,23 @@
         "type": "github"
       }
     },
+    "nx809j-fastrpc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795964355,
+        "narHash": "sha256-jW8AwGBOcBpFfNKdDCoQG54sJUVGhL1j41xtklP8xj8=",
+        "owner": "qualcomm",
+        "repo": "fastrpc",
+        "rev": "84e3eff90ab902b39ec07eb1b4a87d796b507fcc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "qualcomm",
+        "repo": "fastrpc",
+        "rev": "84e3eff90ab902b39ec07eb1b4a87d796b507fcc",
+        "type": "github"
+      }
+    },
     "nx809j-gpui-touch": {
       "flake": false,
       "locked": {
@@ -3041,6 +3058,7 @@
         "nx809j-audioreach": "nx809j-audioreach",
         "nx809j-canoe": "nx809j-canoe",
         "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
+        "nx809j-fastrpc": "nx809j-fastrpc",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-iris-vaapi": "nx809j-iris-vaapi",
