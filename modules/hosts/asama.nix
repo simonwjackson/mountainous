@@ -95,6 +95,18 @@
         ];
         services.korriProduct.kernel.overrideReason = "The NX809J port (Reixo0/nx809j-mainline) is linux-next 7.3; SM8850 support is not in 7.2.";
 
+        # Korri games with their own Denial icon (modules/korri-nested-host.nix).
+        mountainous.korriNested.games = {
+          mario-kart-world = {
+            name = "Mario Kart World";
+            icon = "mario-kart-world.png";
+          };
+          super-mario-bros-wonder = {
+            name = "Super Mario Bros. Wonder";
+            icon = "wondershot.png";
+          };
+        };
+
         mountainous.ungoogledChromium.webApps = {
           youtube = {
             name = "YouTube";
