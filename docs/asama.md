@@ -112,17 +112,32 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 | Fork | Upstream | Carries |
 |---|---|---|
 | `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/split-keyboard` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/split-keyboard` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
-nutus on denial-apps 16eadef (UnifiedPush controls), one commit past
-4a9576d, the commit v0.7.2 and v0.7.3 lock; gpui stays at 47e020d.
+nutus on denial-apps 364d2bf (2026-12-16), with gpui f81e0d23. Upstream's
+own v0.7.3 lock still names denial-apps 4a9576d and gpui 47e020d;
+364d2bf does not build with that gpui (it calls `Window::system_insets`).
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-16-fb217746f389 and nutus
-integration/2026-12-16-2cf8e27358e9. `display.rotationAnimation` left
+integration/2026-12-16-0e8ec88b2968 and nutus
+integration/2026-12-16-f0aa1396961b. `display.rotationAnimation` left
 `settings-defaults.json` with the move.
+
+Settings moved from denial-apps 16eadef and gpui 47e020d to 364d2bf and
+f81e0d23 on 2026-12-16, with `local/droidloom-unit-path`. Of the 34
+upstream commits, these reach Settings: dialogs as sheets on the bottom
+edge on a modal island and layer, which take the touches around them
+(0c31f53, 752b4ec, 767c7c7); the status bar layout from gpui's system
+insets (`under_status_bar`, 7428724) and dark glass under bars (7ccdb11);
+islands as lit panes in the dark appearance (6a06da5), 10 between
+islands and 12 from the edges (35c6857, 422d1e0); and `island_list`, a
+virtual list (a5e084a). The rest change Camera, Messages, Calls,
+Sensors, Polkit and Packages, which asama does not build from nutus.
+gpui's other three commits copy the unchanged start of a frame,
+downsample a blur's backdrop with neighbouring threads, and replay a
+nested scroll view as its own segment.
 
 nutus's rebuild on 16eadef left `local/extra-dim` out (a merge conflict in
 `apps/settings/src/settings.rs`, whose module list upstream sorted). The
@@ -206,6 +221,7 @@ branch:
 | `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on, is turned off and is tried again twice, 3 s apart, then stays off until it is reconnected. Draft in `/tmp/denial-issues/monitor-only.md` | not filed yet |
 | `local/rotation-direct-scanout` (denial): upstream's GLES rotation (#421) copied its snapshot and live layers from `render_texture`, which is 0 when Flutter renders straight into the scanout buffers, as on asama (`offscreen_blit=false`). Both layers were black, so the screen went black for the hold and the turn and the new layout showed only as it faded in. The branch copies from the scanout texture there. Draft in `/tmp/denial-issues/rotation-black.md` (a comment for #421) | not filed yet |
 | `local/split-keyboard` (both forks), phase 1 of 2: the sheet keyboard splits into two halves at the panel's edges when a thumb cannot reach the middle (360 lp) or full-width keys would be flatter than 1.6 to 1 (on asama: landscape, not portrait). A cluster stands between the halves: D-pad, Number pad or Editing (`osk.clusterPreset`; Settings, Language and keyboard, Keys between the halves). Its top-left key switches the preset: tap for the next, hold for the list. Keys with no room go to the strip toggle's shortcut row. Each half has its own space bar; a swipe reaches deniald as on the unsplit board. Each half stands 32 lp in from the screen's edge (`OskSplitRules.edgeInset`; the thumb reach counts from there), so its outer key centres are about 11 mm in; the gap and the cluster give way first, then the inset, then the keys. In asama landscape that leaves the cluster three columns, so some preset keys (D-pad: Page, Super, Language; Number pad: the number pad) move to the shortcut row. The sheet grows until the bottom row is drawn at least 36 lp tall, within 65% of the view (asama landscape: 286 lp with the handle, keys 59 × 36). The sheet also takes the approved refined look (two tiers, no outlines, accent only on Shift, balloon popup, the layout's name on the space bar). Phase 2, resizing the width and height by hand, is not in it. The approved mock-up is `/tmp/split-osk-mock/`. Draft in `/tmp/denial-issues/split-keyboard.md` | not filed yet |
+| `local/droidloom-unit-path` (nutus): Settings found Droidloom's user unit only at `/usr/lib/systemd/user/droidloom.service`; NixOS installs it in `/etc/systemd/user`, so Settings said Droidloom was not installed and its switch would link the session to a missing file. The branch looks in `/usr/lib` first (Droidloom's updater expects that link), then in the user manager's other unit folders in systemd's order, and links to the unit it finds. Draft in `/tmp/denial-issues/droidloom-unit-path.md` | not filed yet |
 | `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. Draft in `/tmp/denial-issues/auto-idle-inhibit.md` | not filed yet |
 
 The skill gives a fork a code name so a search for a game does not find

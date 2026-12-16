@@ -144,7 +144,7 @@
     # view, a cluster preset between them, a 36 lp key floor, the refined
     # look; Settings > Language and keyboard > Keys between the halves):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-16-fb217746f389 (local/auto-idle-inhibit,
+    # integration/2026-12-16-0e8ec88b2968 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/rotation-direct-scanout, local/settings-defaults,
     # local/settings-lock, local/split-keyboard, local/virtual-pointer,
@@ -152,21 +152,22 @@
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/fb217746f389b9aaae5a71aaeefd22bdd4acafdc";
+      url = "github:recompithecus/denial/0e8ec88b2968886101acc59c15a8e3b273a4f9e1";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 2cf8e273 is
-    # recompithecus/nutus integration/2026-12-16-2cf8e27358e9: denial-apps
-    # 16eadef plus local/auto-idle-inhibit, local/extra-dim,
-    # local/gamepad-idle, local/monitor-only, local/settings-defaults and
-    # local/split-keyboard.
+    # commits denial-source's settings/SOURCE_LOCK.json names. f0aa1396 is
+    # recompithecus/nutus integration/2026-12-16-f0aa1396961b: denial-apps
+    # 364d2bf plus local/auto-idle-inhibit, local/droidloom-unit-path,
+    # local/extra-dim, local/gamepad-idle, local/monitor-only,
+    # local/settings-defaults and local/split-keyboard. denial-apps 364d2bf
+    # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/2cf8e27358e93879a241c25988ecfe25d49c86e3";
+      url = "github:recompithecus/nutus/f0aa1396961baa58f81b2d6214d594248f082989";
       flake = false;
     };
     gpui-source = {
-      url = "github:denialwm/gpui/47e020d4be8b5e015a4564ac9ad4afd7c0ad6929";
+      url = "github:denialwm/gpui/f81e0d23052e3ed1448949299afc8da5ac9549f0";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
