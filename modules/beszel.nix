@@ -100,7 +100,8 @@ let
         # the network and the modem stopped only after it (journal,
         # 2026-12-15 and -16). The agent keeps no state to save; its own
         # stop takes milliseconds once the loop sees the signal.
-        # TODO: drop this once upstream cancels the dial on shutdown.
+        # Upstream fixed it in 0.21.1 (henrygd/beszel#2464: the dial follows
+        # the signal context). TODO: drop this once nixpkgs ships >= 0.21.1.
         systemd.services.beszel-agent.serviceConfig.TimeoutStopSec = "5s";
       };
     };
