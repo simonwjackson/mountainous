@@ -767,7 +767,7 @@ port's README.
 | GPU, speakers, mic, Bluetooth | verified | Simon uses them daily |
 | Wi-Fi 5 GHz | verified | HE 80 MHz, 1200 Mbit/s link, -37 dBm |
 | Wi-Fi 6 GHz, regulatory domain | verified (US) | Booted 2026-12-01: phy#0 reports `country US: DFS-FCC` (kernel/asama.config options, network.nix sets US, owner decision). Abroad, change the country |
-| Wi-Fi power save | off, Denial locked out | broadcast ARP lost in power save (network.nix); NetworkManager sets `wifi.powersave=2` and `iw` reports power save off. Denial sets `power_save_allowed` to 1 whenever every screen is dark. A udev rule keeps it 0 and root's (denial-access.nix); deniald then logs `could not change Wi-Fi power save error=Permission denied` (log spam reported as denialwm/denial#410). The lock is harmless and stays. It does not fix the s2idle resume failure, and Denial is not its cause: boot -3 logged `qcom-pcie 1c00000.pcie: PM: failed to resume noirq: error -110` at 17:59, 18:01 and 18:05 MST with the attribute held at 0 and deniald's write refused (EACCES), and boot -4 failed on 0.6.12. With power save already off, Denial's write was probably a no-op. The failure (resume_noirq -110, then ath12k `failed to wakeup from wow: -110` and WMI timeouts) is still open; its cause is not known. A dead ath12k comes back without a reboot: `modprobe -r ath12k_wifi7; echo 1 > /sys/bus/pci/devices/0000:01:00.0/remove; echo 1 > /sys/bus/pci/rescan`; a module reload alone does not |
+| Wi-Fi power save | off, Denial locked out | broadcast ARP lost in power save (network.nix); NetworkManager sets `wifi.powersave=2` and `iw` reports power save off. Denial sets `power_save_allowed` to 1 whenever every screen is dark. A udev rule keeps it 0 and root's (denial-access.nix); deniald then logs `could not change Wi-Fi power save error=Permission denied` (log spam reported as denialwm/denial#410). The lock is harmless and stays. It does not fix the s2idle resume failure, and Denial is not its cause: boot -3 logged `qcom-pcie 1c00000.pcie: PM: failed to resume noirq: error -110` at 17:59, 18:01 and 18:05 MST with the attribute held at 0 and deniald's write refused (EACCES), and boot -4 failed on 0.6.12. With power save already off, Denial's write was probably a no-op. The failure (resume_noirq -110, then ath12k `failed to wakeup from wow: -110` and WMI timeouts) is the CESTA D0 vote that is not served at resume; kernel patches 0022-0025 ("Radios dead after sleep" below). A dead ath12k comes back without a reboot: `modprobe -r ath12k_wifi7; echo 1 > /sys/bus/pci/devices/0000:01:00.0/remove; echo 1 > /sys/bus/pci/rescan`; a module reload alone does not |
 | s2idle sleep, wake on Wi-Fi | verified | nx809j-sleep slept 28 times in 3 min off the dock; ping and SSH woke it; power key woke the panel at once (retain=0) |
 | Sleep failures | fix deployed, sleep test pending | dw9785 (camera OIS, i2c 8-0024) failed suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off) because WirePlumber's libcamera monitor held its subdev open from boot. That monitor is off (denial-camera.nix) and dw9785 loads again (the cameras need it); a sleep while a camera streams is untested |
 | Sleep while docked | blocked on purpose | A forced s2idle on the TB4 dock woke after 4 s, the dock's hub failed (error -108), deniald crashed and the phone reset (2026-12-01). A sleep lock holds while a USB-C partner is attached (denial-sleep.nix) |
@@ -777,7 +777,7 @@ port's README.
 | Carrier DNS | verified | T-Mobile's resolvers (fd00:976a::9, ::10) answer over UDP and TCP on qmapmux0.0, and resolved's per-link query works. An earlier failure was during the mobile-link churn at every sleep, since fixed. Their DNS64 synthesizes 2607:7700:0:27::/96 (ipv4only.arpa); the well-known 64:ff9b::/96 that clatd uses is routed too |
 | GNSS | bridge deployed, fix not yet seen | `nx809j-gnss` receives QMI LOC reports and feeds GeoClue over a local NMEA socket. ModemManager handles mobile data, not GPS; its GPS start still fails with `GeneralError` even with the LOC engine unlocked. |
 | Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
-| Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule |
+| Modem crash recovery | broken (upstream) | restart freezes the SoC; disabled by udev rule. The modem crashes in sleep about once a day ("Radios dead after sleep" below) |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
 | Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
 | USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01). That uses 8107 of the link's 8640 Mbit/s, and on 2026-12-15 the link failed to train twice in five hotplugs, at 60 and at 50 Hz; the cause is the dock retimer's training, not bandwidth ("Dock and DisplayPort" below) |
@@ -797,6 +797,54 @@ port's README.
 | pm8010, pmd802x | broken (upstream) | SPMI transaction failed at probe |
 | IR, Hall | not present | no device |
 | Headset jack buttons | untested | no headset at hand |
+
+## Radios dead after sleep (2026-12-16)
+
+Two separate faults. Both start in an s2idle sleep of nx809j-sleep, and
+both last until a reboot. Evidence: the journal of boots -22 to -1 on
+2026-12-16 (2026-12-13 to 2026-12-16).
+
+### Wi-Fi dead after sleep
+
+Cause: at resume, the CESTA D0 vote for the Wi-Fi PCIe link is not
+served. The kernel logs `CESTA vote 1 failed: -110`, then `CESTA D0 vote
+did not complete: ... 1088 80000020 ... switch pending` (state machine at
+pc 0x20) and `qcom-pcie 1c00000.pcie: PM: failed to resume noirq: error
+-110`. ath12k then times out on every WMI command. nx809j-sleep reloads
+the driver every 300 s; the firmware boots again (QMI and calibration
+work), but WMI still times out. The phone stays awake with "Wi-Fi fault"
+until the reboot.
+
+This happened once in 9 of 20 boots. In 7 of the 9, Wi-Fi never came
+back, and the boot ended (a reboot) 7 to 106 minutes later; the
+overnight one (boot -19) lasted 7 hours. The other ath12k fault, `failed
+to wakeup from wow: -110` without a CESTA failure, recovers by itself in
+about 30 s (patch 0316 of the port, already in our pin).
+
+Fix: kernel patches 0022-0025, from the port's kernel after our pin.
+0025 (c96958edb) describes this exact failure: on a D0 vote timeout it
+restarts the CESTA state machine and votes again. Look for `CESTA: D0
+served ... after SM restart` (worked) or `D0 still not served after SM
+restart` (did not).
+
+The ath12k patches of the port (0309, 0313-0320) are already in our pin
+8ad4fba.
+
+### Modem crash in sleep
+
+The modem firmware asserts: `lte_rrc_llc.c:8588:Assert 0 failed:
+DS_3GPP_BEARER_SWITCH_COMPLETE_IND not rcvd from DS in 2600ms`. Seen in 10
+of the 17 boots from 2026-12-14 to 2026-12-16 (boots -17 to -1), once per
+boot. Each time the phone was in an s2idle sleep of 21 to 389 s, and the
+crash woke it (`4080000.remoteproc` in the wakeup sources). The phone
+sleeps only 2 to 4 % of a boot, so sleep is the trigger. IPA wakeups were
+on for 3 crashes and off for 7: nx809j-sleep's IPA wakeup does not
+prevent it. The port's nx809j-sleep notes the same crash once.
+
+Modem recovery is off (80-nx809j-modem-recovery.rules: a modem restart
+resets the SoC, the port says the same), so the modem stays `crashed`.
+The port has no fix. Open: what the modem's data task waits for from a
+sleeping APSS (inferred: IPA, which Linux powers off in suspend).
 
 ## Design guest
 

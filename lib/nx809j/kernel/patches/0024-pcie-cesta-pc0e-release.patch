@@ -1,0 +1,206 @@
+From 095b54e1041b92491ab9731edcadf7d373dbb23c Mon Sep 17 00:00:00 2001
+From: Reixo <125610085+Reixo0@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 14:13:06 +0100
+Subject: [PATCH 3/4] PCI: qcom: release GDSC and clocks if CESTA resume
+ catches SM at pc 0x0e
+
+When s2idle resumes during the ~3.5 ms window while the CESTA state
+machine is ramping down (pc 0x0e, 4->1) after an endpoint wake,
+genpd_resume_noirq re-enables gcc_pcie_0_gdsc and stalls the CRM VCD0
+sequencer. Even with crm_resume_noirq waiting earlier, the endpoint can
+enter pc 0x0e in the few ms between crm_resume_noirq and
+qcom_pcie_cesta_resume.
+
+Export crm_hw_drv_wait_settled() from qcom-crm and, if
+qcom_pcie_cesta_resume() sees sm+0x1088 == 0x0e before re-enabling PHY
+refclk, briefly drop clocks and gcc_pcie_0_gdsc, wait for VCD0 to
+settle, and re-enable them.
+
+Co-Authored-By: Antigravity <noreply@google.com>
+---
+ drivers/pci/controller/dwc/pcie-qcom.c | 27 ++++++++
+ drivers/soc/qcom/crm.c                 | 85 ++++++++++++++------------
+ include/soc/qcom/crm.h                 |  7 +++
+ 3 files changed, 80 insertions(+), 39 deletions(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index a66e1b314..9fd095950 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -26,6 +26,7 @@
+ #include <linux/pci.h>
+ #include <linux/pci-ecam.h>
+ #include <linux/pci-pwrctrl.h>
++#include <linux/pm_domain.h>
+ #include <linux/pm_opp.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/platform_device.h>
+@@ -1816,6 +1817,32 @@ static int qcom_pcie_cesta_resume(struct qcom_pcie *pcie)
+ 		dev_err(dev, "CESTA: cannot enable clocks: %d\n", ret);
+ 		return ret;
+ 	}
++
++	/*
++	 * If the host resumed during the ~3.5 ms window while the CESTA SM
++	 * was ramping down (pc 0x0e, 4->1), genpd_resume_noirq just re-enabled
++	 * gcc_pcie_0_gdsc and stalled the CRM VCD sequencer. Release clocks
++	 * and GDSC briefly (before turning PHY refclk back on) so the
++	 * sequencer finishes 4->1 cleanly, then re-enable them.
++	 */
++	if ((readl(c->sm + 0x1088) & 0xff) == 0x0e) {
++		struct generic_pm_domain *genpd = dev->pm_domain ?
++			pd_to_genpd(dev->pm_domain) : NULL;
++
++		dev_warn(dev, "CESTA: resume caught SM at pc 0x0e, releasing GDSC/clks to settle\n");
++		clk_bulk_disable_unprepare(res->num_clks, res->clks);
++		if (genpd && genpd->power_off)
++			genpd->power_off(genpd);
++		crm_hw_drv_wait_settled(c->crm, c->drv, 30000);
++		if (genpd && genpd->power_on)
++			genpd->power_on(genpd);
++		ret = clk_bulk_prepare_enable(res->num_clks, res->clks);
++		if (ret) {
++			dev_err(dev, "CESTA: cannot re-enable clocks after settle: %d\n", ret);
++			return ret;
++		}
++	}
++
+ 	list_for_each_entry(port, &pcie->ports, list) {
+ 		ret = phy_notify_state(port->phy, exit);
+ 		if (ret)
+diff --git a/drivers/soc/qcom/crm.c b/drivers/soc/qcom/crm.c
+index a6cfa921f..ecb29304f 100644
+--- a/drivers/soc/qcom/crm.c
++++ b/drivers/soc/qcom/crm.c
+@@ -1322,57 +1322,64 @@ static const struct of_device_id crm_drv_match[] = {
+ };
+ MODULE_DEVICE_TABLE(of, crm_drv_match);
+ 
+-static int crm_resume_noirq(struct device *dev)
++int crm_hw_drv_wait_settled(const struct device *dev, u32 drv_id, u32 timeout_us)
+ {
+ 	struct crm_drv_top *crm = dev_get_drvdata(dev);
+-	const struct crm_desc *desc = crm->desc;
+-	u32 i;
++	const struct crm_desc *desc;
++	struct crm_hw_drv *hw;
++	void __iomem *pwr_reg, *st_reg;
++	ktime_t start;
++	u32 off, pwr, st, want;
+ 
+-	if (!crm || !desc->hw_drv_ctrl_regs[HW_PWR_STATE])
++	if (!crm || !crm->desc->hw_drv_ctrl_regs[HW_PWR_STATE])
+ 		return 0;
+ 
+-	/*
+-	 * Wait for any in-flight HW DRV VCD0 transition (such as pc 0e
+-	 * ramping down 4->1 after an endpoint beacon wake) to finish BEFORE
+-	 * the PCIe consumer's genpd_resume_noirq re-enables gcc_pcie_0_gdsc
+-	 * and refclk, which would otherwise stall the CRM VCD sequencer.
+-	 */
+-	for (i = 0; i < crm->num_hw_drvs; i++) {
+-		struct crm_hw_drv *hw = &crm->hw_drvs[i];
+-		u32 off = hw->drv_id * desc->hw_drv_ctrl_regs[HW_CTRL_DISTANCE];
+-		void __iomem *pwr_reg = crm->base + off + desc->hw_drv_ctrl_regs[HW_PWR_STATE];
+-		void __iomem *st_reg = crm->base + off + 0x28;
+-		ktime_t start;
+-		u32 pwr, st, want;
++	desc = crm->desc;
++	hw = crm_find_hw_drv(dev, drv_id);
++	if (!hw || !hw->num_perf_ol || hw->perf_ol[0][0] == hw->perf_ol[0][1])
++		return 0;
+ 
+-		if (!hw->num_perf_ol || hw->perf_ol[0][0] == hw->perf_ol[0][1])
+-			continue;
++	off = hw->drv_id * desc->hw_drv_ctrl_regs[HW_CTRL_DISTANCE];
++	pwr_reg = crm->base + off + desc->hw_drv_ctrl_regs[HW_PWR_STATE];
++	st_reg = crm->base + off + 0x28;
+ 
++	pwr = readl_relaxed(pwr_reg) & 0x1;
++	st = readl_relaxed(st_reg);
++	want = hw->perf_ol[0][pwr];
++	if (!(st & BIT(31)) && (st & 0x7) == want)
++		return 0;
++
++	start = ktime_get();
++	for (;;) {
++		if (ktime_us_delta(ktime_get(), start) >= timeout_us) {
++			dev_warn(dev, "HW DRV %u: VCD0 did not settle in %u us (pwr %u, st %#x, want %u)\n",
++				 hw->drv_id, timeout_us, pwr, st, want);
++			return -ETIMEDOUT;
++		}
++		udelay(100);
+ 		pwr = readl_relaxed(pwr_reg) & 0x1;
+ 		st = readl_relaxed(st_reg);
+ 		want = hw->perf_ol[0][pwr];
+-		if (!(st & BIT(31)) && (st & 0x7) == want)
+-			continue;
+-
+-		start = ktime_get();
+-		for (;;) {
+-			if (ktime_us_delta(ktime_get(), start) >= 30000) {
+-				dev_warn(dev, "HW DRV %u: VCD0 did not settle before resume (pwr %u, st %#x, want %u)\n",
+-					 hw->drv_id, pwr, st, want);
+-				break;
+-			}
+-			udelay(100);
+-			pwr = readl_relaxed(pwr_reg) & 0x1;
+-			st = readl_relaxed(st_reg);
+-			want = hw->perf_ol[0][pwr];
+-			if (!(st & BIT(31)) && (st & 0x7) == want) {
+-				dev_info(dev, "HW DRV %u: VCD0 settled before resume in %lld us (pwr %u, st %#x)\n",
+-					 hw->drv_id, ktime_us_delta(ktime_get(), start),
+-					 pwr, st);
+-				break;
+-			}
++		if (!(st & BIT(31)) && (st & 0x7) == want) {
++			dev_info(dev, "HW DRV %u: VCD0 settled in %lld us (pwr %u, st %#x)\n",
++				 hw->drv_id, ktime_us_delta(ktime_get(), start),
++				 pwr, st);
++			return 0;
+ 		}
+ 	}
++}
++EXPORT_SYMBOL_GPL(crm_hw_drv_wait_settled);
++
++static int crm_resume_noirq(struct device *dev)
++{
++	struct crm_drv_top *crm = dev_get_drvdata(dev);
++	u32 i;
++
++	if (!crm)
++		return 0;
++
++	for (i = 0; i < crm->num_hw_drvs; i++)
++		crm_hw_drv_wait_settled(dev, crm->hw_drvs[i].drv_id, 30000);
+ 
+ 	return 0;
+ }
+diff --git a/include/soc/qcom/crm.h b/include/soc/qcom/crm.h
+index ebab15b42..96e556e0c 100644
+--- a/include/soc/qcom/crm.h
++++ b/include/soc/qcom/crm.h
+@@ -52,6 +52,7 @@ int crm_write_hw_perf_ol(const struct device *dev, u32 drv_id, u32 pwr_state,
+ 			 u32 resource_idx, u32 level);
+ int crm_write_hw_pwr_states(const struct device *dev, u32 drv_id);
+ int crm_hw_drv_switch_pending(const struct device *dev, u32 drv_id);
++int crm_hw_drv_wait_settled(const struct device *dev, u32 drv_id, u32 timeout_us);
+ #else
+ 
+ static inline int crm_write_perf_ol(const struct device *dev,
+@@ -83,6 +84,12 @@ static inline int crm_hw_drv_switch_pending(const struct device *dev, u32 drv_id
+ 	return 0;
+ }
+ 
++static inline int crm_hw_drv_wait_settled(const struct device *dev, u32 drv_id,
++					  u32 timeout_us)
++{
++	return 0;
++}
++
+ #endif /* CONFIG_QCOM_CRM */
+ 
+ #endif /* __SOC_QCOM_CRM_H__ */
+-- 
+2.53.0
+

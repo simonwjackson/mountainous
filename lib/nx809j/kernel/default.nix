@@ -58,6 +58,14 @@ let
   # ours, not upstream: set the dock's LTTPR (retimer) up again right before
   # link training, and train through it in transparent mode when training
   # its own PHY fails, as i915 does.
+  # 0022–0025: the port's kernel after our pin (Reixo0/linux nx809j
+  # 29c3dcfb1, 5cfebec48, 095b54e10, c96958edb, 2026-12-12/13), in its
+  # order. At an s2idle resume the CESTA D0 vote for the Wi-Fi PCIe link is
+  # sometimes never served (SM at pc 0x20, CRM switch pending): genpd
+  # resume fails with -110 and ath12k stays dead, a driver reload included,
+  # until a reboot. 0025 restarts the SM and votes again; 0022–0024 give the
+  # CRM switch more time and wait for it to settle around resume
+  # (docs/asama.md, "Wi-Fi dead after sleep").
   asamaPatches = [
     ./patches/0001-gen4-channel-binding.patch
     ./patches/0002-adc-hardware-enums.patch
@@ -79,6 +87,10 @@ let
     ./patches/0018-msm-dp-failed-enable-teardown.patch
     ./patches/0019-msm-dp-sink-request-clocks-off.patch
     ./patches/0020-msm-dp-lttpr-reinit-fallback.patch
+    ./patches/0022-crm-late-pcie-switch.patch
+    ./patches/0023-pcie-cesta-d0-settle.patch
+    ./patches/0024-pcie-cesta-pc0e-release.patch
+    ./patches/0025-pcie-cesta-unstick-d0.patch
   ];
 
   # scripts/build.sh runs `make ARCH=arm64 LLVM=1`: clang, ld.lld and the

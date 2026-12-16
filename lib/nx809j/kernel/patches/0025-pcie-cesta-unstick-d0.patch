@@ -1,0 +1,89 @@
+From c96958edb73d1eb40b5329fca5c1e22b56b2e256 Mon Sep 17 00:00:00 2001
+From: Reixo <125610085+Reixo0@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:08:44 +0100
+Subject: [PATCH 4/4] PCI: qcom: restart the CESTA SM when the resume D0 vote
+ is not served
+
+Once in a few hundred s2idle wakes the D0 switch voted at resume is
+never served: the SM stops at pc 0x20 with the CRM channel pending.
+genpd resume then fails with -ETIMEDOUT, the ath12k firmware never
+answers again, and the Link Down recovery that follows minutes later
+hangs the SoC.
+
+On a D0 vote timeout, restart the SM from its program, as after a
+D3cold vote, and wait up to 20 ms for the pending switch to be served;
+if it still is not, vote D0 once more.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/pci/controller/dwc/pcie-qcom.c | 45 ++++++++++++++++++++++++--
+ 1 file changed, 43 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index 9fd095950..94074536c 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -1794,6 +1794,47 @@ static int qcom_pcie_cesta_suspend(struct qcom_pcie *pcie)
+ 	return 0;
+ }
+ 
++/*
++ * Once in a few hundred wakes the D0 switch is never served: the SM stops at
++ * pc 0x20 (0x1080 = 0x9b) with the CRM channel pending. genpd resume then
++ * fails, the Wi-Fi firmware never answers again, and the Link Down recovery
++ * that follows minutes later hangs the SoC. Restart the SM from its program,
++ * as after a D3cold vote, and let it serve the pending switch; if it still
++ * does not, vote D0 once more. Only a CRM with nothing pending counts.
++ */
++static int qcom_pcie_cesta_unstick_d0(struct qcom_pcie *pcie)
++{
++	struct qcom_pcie_cesta *c = &pcie->cesta;
++	struct device *dev = pcie->pci->dev;
++	ktime_t start = ktime_get();
++	int pending, ret;
++
++	qcom_pcie_cesta_dump(pcie, "D0 vote did not complete");
++
++	c->sm_d3cold = true;
++	qcom_pcie_cesta_load_sm(pcie);
++
++	ret = read_poll_timeout_atomic(crm_hw_drv_switch_pending, pending,
++				       !pending, 100, 20000, false,
++				       c->crm, c->drv);
++	if (ret) {
++		dev_warn(dev, "CESTA: D0 switch still pending after SM restart, voting again\n");
++		ret = qcom_pcie_cesta_vote(pcie, QCOM_PCIE_CESTA_D0);
++		if (!ret && crm_hw_drv_switch_pending(c->crm, c->drv))
++			ret = -ETIMEDOUT;
++	}
++
++	if (ret) {
++		qcom_pcie_cesta_dump(pcie, "D0 still not served after SM restart");
++		return ret;
++	}
++
++	dev_warn(dev, "CESTA: D0 served %lld us after SM restart\n",
++		 ktime_us_delta(ktime_get(), start));
++	qcom_pcie_cesta_dump(pcie, "D0 after SM restart");
++	return 0;
++}
++
+ static int qcom_pcie_cesta_resume(struct qcom_pcie *pcie)
+ {
+ 	union phy_notify exit = { .pcie_state = PHY_PCIE_CESTA_EXIT };
+@@ -1860,10 +1901,10 @@ static int qcom_pcie_cesta_resume(struct qcom_pcie *pcie)
+ 				      100, 20000))
+ 		dev_err(dev, "CESTA: link did not leave L1, LTSSM %#x\n", val);
+ 	ret = qcom_pcie_cesta_vote(pcie, QCOM_PCIE_CESTA_D0);
++	if (ret == -ETIMEDOUT)
++		ret = qcom_pcie_cesta_unstick_d0(pcie);
+ 	writel(readl(pcie->parf + PARF_PM_CTRL) & ~REQ_NOT_ENTR_L1,
+ 	       pcie->parf + PARF_PM_CTRL);
+-	if (ret)
+-		qcom_pcie_cesta_dump(pcie, "D0 vote did not complete");
+ 
+ 	writel(0, pcie->parf + PARF_CESTA_L1SS_SLEEP);
+ 	msm_gpio_wakeup_set(c->clkreq_pin, false);
+-- 
+2.53.0
+
