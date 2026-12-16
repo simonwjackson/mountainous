@@ -11,7 +11,8 @@
 # The persist image defaults to ~/nx809j-edl/backup/pass1/persist.img.
 # The archive keeps the firmware source paths. It holds exactly the sources that the
 # port's scripts/firmware-files.sh maps (Reixo0/nx809j-mainline 6a674f0),
-# plus dsp/adsp for the audio PD (firmware-files.sh share):
+# plus dsp/adsp for the audio PD (firmware-files.sh share) and dsp/cdsp for
+# the CDSP's FastRPC shells (../system/npu.nix):
 #
 #   vendor/firmware    gen80200_zap.mbn vpu40_2v.mbn aw882xx_acf.bin aw9620x_reg_{0,1}.bin
 #   modem/image        {adsp,adsp_dtb,cdsp,cdsp_dtb,modem,modem_dtb,ipa_fws}.mdt + .bNN,
@@ -21,6 +22,7 @@
 #   bluetooth/image    brhbtfw20.mbn brhbtnv20.*
 #   soccp/image        soccp.mbn soccp_dtb.mbn
 #   dsp/adsp           every file
+#   dsp/cdsp           every file (fastrpc_shell_3, fastrpc_shell_unsigned_3, ...)
 #   sensors/           vendor config and this phone's persist registry
 #
 # The archive is reproducible (sorted names, zero times, owner 0, gzip -n),
@@ -69,6 +71,9 @@ need soccp/image/soccp.mbn
 need soccp/image/soccp_dtb.mbn
 
 (cd "$src" && find dsp/adsp -maxdepth 1 -type f) >>"$list"
+need dsp/cdsp/fastrpc_shell_3
+need dsp/cdsp/fastrpc_shell_unsigned_3
+(cd "$src" && find dsp/cdsp -maxdepth 1 -type f ! -name fastrpc_shell_3 ! -name fastrpc_shell_unsigned_3) >>"$list"
 
 vendor_sensors=$src/vendor/etc/sensors
 [ -d "$vendor_sensors/config" ] && [ -s "$vendor_sensors/sns_reg_config" ] || {

@@ -15,6 +15,8 @@
 #   lib/firmware/qca/brhbtfw20.mbn brhbtnv20.*             bluetooth/image
 #   share/qcom/kaanapali/Nubia/NX809J-audio/dsp/adsp/*     dsp/adsp
 #                                    (firmware-files.sh share; audio.nix)
+#   share/qcom/kaanapali/Nubia/NX809J-npu/dsp/cdsp/*       dsp/cdsp
+#                                    (the CDSP's FastRPC shells; npu.nix)
 #   share/qcom/kaanapali/Nubia/NX809J/sensors/           vendor and persist
 #                                    (denial-sensors.nix)
 #
@@ -37,14 +39,14 @@
 let
   tarball = requireFile {
     name = "nx809j-firmware.tar.gz";
-    sha256 = "b8724d1fce5dbc141f37635ea5399b0fd62c8d1c12ab10e1e0d483fdb2bbed31";
+    sha256 = "36bee5596a6ab26f32ef440d47368c982325544d9882314a0bc03ee7a2b1a544";
     message = ''
       nx809j-firmware.tar.gz holds the NX809J's own firmware, taken from its
       EDL dumps. It is proprietary and is not in the repository. Make it and
       add it to the store with:
 
-        nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware ~/.local/state/korri/nx809j-firmware-sensors ~/nx809j-edl/backup/pass1/persist.img
-        nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-sensors/nx809j-firmware.tar.gz
+        nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware ~/.local/state/korri/nx809j-firmware-cdsp ~/nx809j-edl/backup/pass1/persist.img
+        nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-cdsp/nx809j-firmware.tar.gz
     '';
   };
   dev = "qcom/kaanapali/nubia/nx809j";
@@ -96,6 +98,10 @@ stdenvNoCC.mkDerivation {
     mkdir -p $out/share/qcom/kaanapali/Nubia/NX809J-audio/dsp
     cp -r dsp/adsp $out/share/qcom/kaanapali/Nubia/NX809J-audio/dsp/
 
+    # The CDSP's FastRPC shells and stock skeletons (../system/npu.nix).
+    mkdir -p $out/share/qcom/kaanapali/Nubia/NX809J-npu/dsp
+    cp -r dsp/cdsp $out/share/qcom/kaanapali/Nubia/NX809J-npu/dsp/
+
     # Read-only FastRPC filesystem for the sensors PD (port firmware/nx809j-firmware.sh).
     sensorRoot=$out/share/qcom/kaanapali/Nubia/NX809J
     mkdir -p "$sensorRoot"
@@ -123,6 +129,9 @@ stdenvNoCC.mkDerivation {
     test -d $fw/${dev}/modem_pr
     test -d $fw/${dev}/modem_oem
     test -s $out/share/qcom/kaanapali/Nubia/NX809J-audio/dsp/adsp/fastrpc_shell_0
+    for f in fastrpc_shell_3 fastrpc_shell_unsigned_3; do
+      test -s $out/share/qcom/kaanapali/Nubia/NX809J-npu/dsp/cdsp/$f
+    done
     sensorRoot=$out/share/qcom/kaanapali/Nubia/NX809J/sensors
     test -s "$sensorRoot/sns_reg.conf"
     test -n "$(find "$sensorRoot/config" -type f -size +0c -print -quit)"

@@ -127,6 +127,7 @@ as its `scripts/pack-firmware.py` does:
 | `lib/firmware/ath12k/PEACH/hw2.0/{amss,m3,aux_ucode,board,regdb}.bin`, `qdss_trace_config.cfg` | `modem/image/peach/{amss20.bin,phy_ucode20.elf,aux_ucode20.elf,bdwlan.elf,regdb.bin,qdss_trace_config_v2.cfg}` |
 | `lib/firmware/qca/brhbtfw20.mbn`, `brhbtnv20.*` | `bluetooth/image` |
 | `share/qcom/kaanapali/Nubia/NX809J-audio/dsp/adsp/*` | `dsp/adsp` |
+| `share/qcom/kaanapali/Nubia/NX809J-npu/dsp/cdsp/*` | `dsp/cdsp` (the CDSP's FastRPC shells, `npu.nix`) |
 | `share/qcom/kaanapali/Nubia/NX809J/sensors/{config,sns_reg.conf,registry}` | `vendor/etc/sensors/{config,sns_reg_config}` and `/sensors/registry/registry` from `~/nx809j-edl/backup/pass1/persist.img` (read-only `debugfs`) |
 
 The voice call profile (`voice.bin`) is not included: the port generates it
@@ -137,13 +138,13 @@ from the ACDB on a PC (`device/README.md`, "Voice call profile").
 The derivation's one input is `nx809j-firmware.tar.gz`, pinned by its
 SHA-256 in `firmware/default.nix` (`requireFile`). Make it from the EDL dumps
 (reads only; the archive is reproducible) and add it to the store as a fixed
-output. The sensors-enabled archive has SHA-256
-`b8724d1fce5dbc141f37635ea5399b0fd62c8d1c12ab10e1e0d483fdb2bbed31`.
+output. The archive with the sensors and the CDSP shells has SHA-256
+`36bee5596a6ab26f32ef440d47368c982325544d9882314a0bc03ee7a2b1a544`.
 
 ```sh
 nix run .#nx809j-firmware-tarball -- ~/nx809j-edl/firmware \
-  ~/.local/state/korri/nx809j-firmware-sensors ~/nx809j-edl/backup/pass1/persist.img
-nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-sensors/nx809j-firmware.tar.gz
+  ~/.local/state/korri/nx809j-firmware-cdsp ~/nx809j-edl/backup/pass1/persist.img
+nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-cdsp/nx809j-firmware.tar.gz
 nix build .#packages.x86_64-linux.nx809j-firmware
 ```
 
@@ -151,7 +152,7 @@ To keep the tarball through garbage collection, register a root outside the
 checkout:
 
 ```sh
-p=$(nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-sensors/nx809j-firmware.tar.gz)
+p=$(nix-store --add-fixed sha256 ~/.local/state/korri/nx809j-firmware-cdsp/nx809j-firmware.tar.gz)
 nix-store --realise --indirect \
   --add-root ~/.local/state/korri/gcroots/nx809j-firmware/nx809j-firmware.tar.gz "$p"
 ```
