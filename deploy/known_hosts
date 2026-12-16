@@ -11,3 +11,4 @@ myoko ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKNXE3yEAhRfKk06eEUmH8VjaHN6MOuXzRTgG2
 asama ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm root@asama
 # aka, matched against zao's ~/.ssh/known_hosts and a live scan, 2026-12-01.
 aka ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII39/0ibgjRrTpAHgDu2oBDUPwEC/7mBwey3Km7ZNR5z
+tabs6 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T root@tabs6

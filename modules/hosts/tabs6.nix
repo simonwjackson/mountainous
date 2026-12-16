@@ -4,14 +4,16 @@
   # device built from korri nix/devices/tabs6. Denial is the desktop and
   # Korri runs as one window in it (Korri ADR 0124), as on asama.
   #
-  # Not enrolled yet: the tablet holds no fleet secrets and is no build
-  # client. Enrol it (its host key in .sops.yaml and fleet.hostKeys) once
-  # Denial and nested Korri have proven themselves.
+  # Enrolled 2026-12-15: its own SSH host key (keystore tabs6/, the key the
+  # tablet already had) reads the fleet secrets, and it is a build client of
+  # the federation (fuji, yari), like asama.
   #
   # Rollback: `tabs6-esp rollback` on the tablet, or volume-down at power-on
   # and LAST KNOWN GOOD, boots the dedicated Korri system again.
+  # Its build-client identity, so it can send work to fuji and yari.
+  fleet.hostKeys.tabs6 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T";
+
   nixos.hosts.tabs6 = {
-    enrolled = false;
     system = "aarch64-linux";
     # Korri's nixpkgs: the pin the board and the product were proven on.
     nixpkgs = inputs.korri-asama.inputs.nixpkgs;
@@ -52,10 +54,12 @@
           "korrid.service"
         ];
 
-        # Never a build client until enrolled; the tablet itself never builds.
-        mountainous.federation.client = lib.mkForce false;
-        # Beszel reads its token from the host's own secrets (enrolment).
-        mountainous.beszel.enable = false;
+        # A build client of the federation with no local jobs, as asama: the
+        # tablet never builds. Korri's device policy turns the federation off
+        # and forces empty builders (mkForce, priority 50); the host wins.
+        mountainous.federation.client = lib.mkForce true;
+        nix.distributedBuilds = lib.mkOverride 40 true;
+        nix.settings.builders = lib.mkOverride 40 "@/etc/nix/machines";
         nix.settings.max-jobs = lib.mkForce 0;
         i18n.supportedLocales = lib.mkForce [
           "C.UTF-8/UTF-8"

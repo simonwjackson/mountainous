@@ -48,15 +48,8 @@ in
       "networkmanager"
     ];
   };
-  # simon has no password until the tablet is enrolled (the fleet password
-  # comes from sops); root over SSH is the admin path. With an empty
-  # password Denial's lock screen opens without one. Unenrolled, NixOS
-  # would lock the account and the lock screen could never open.
-  users.users.simon.hashedPassword = lib.mkDefault "";
-  # deniald learns that the account has no password from AccountsService
-  # (NixOS has no /usr/bin/passwd, its other probe); without it the lock
-  # screen asks for a password.
-  services.accounts-daemon.enable = true;
+  # simon's password is the fleet password (sops, modules/users.nix), so
+  # Denial's lock screen asks for it; root over SSH is the admin path.
   security.sudo.wheelNeedsPassword = false;
 
   services.getty.autologinUser = lib.mkForce "simon";
