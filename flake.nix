@@ -144,7 +144,7 @@
     # view, a cluster preset between them, a 36 lp key floor, the refined
     # look; Settings > Language and keyboard > Keys between the halves):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-16-4289a0850534 (local/auto-idle-inhibit,
+    # integration/2026-12-16-fb217746f389 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/rotation-direct-scanout, local/settings-defaults,
     # local/settings-lock, local/split-keyboard, local/virtual-pointer,
@@ -152,7 +152,7 @@
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/4289a08505348ec31f96566720a5b1aa46015e78";
+      url = "github:recompithecus/denial/fb217746f389b9aaae5a71aaeefd22bdd4acafdc";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
