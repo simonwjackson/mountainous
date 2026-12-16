@@ -142,28 +142,32 @@
     # Motif decorations = 0, no focus for the ICCCM No Input model),
     # wlr-virtual-pointer and the split keyboard (two halves in a wide
     # view, a cluster preset between them, a 36 lp key floor, the refined
-    # look; Settings > Language and keyboard > Keys between the halves):
+    # look; Settings > Language and keyboard > Keys between the halves)
+    # and the screenshot preview card (Edit and Share open denial-markup,
+    # lib/nx809j/system/denial/markup.nix; Delete):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-16-0e8ec88b2968 (local/auto-idle-inhibit,
+    # integration/2026-12-16-ce0b97d2d3a4 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
-    # local/rotation-direct-scanout, local/settings-defaults,
-    # local/settings-lock, local/split-keyboard, local/virtual-pointer,
-    # local/x11-window-hints on denialwm bff99b71, v0.7.3). 0.7.2 brought
+    # local/rotation-direct-scanout, local/screenshot-preview,
+    # local/settings-defaults, local/settings-lock, local/split-keyboard,
+    # local/virtual-pointer, local/x11-window-hints on denialwm bff99b71,
+    # v0.7.3). 0.7.2 brought
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/0e8ec88b2968886101acc59c15a8e3b273a4f9e1";
+      url = "github:recompithecus/denial/ce0b97d2d3a4885772788d161f46e8fc0eea7c90";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. f0aa1396 is
-    # recompithecus/nutus integration/2026-12-16-f0aa1396961b: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 2f1c15f3 is
+    # recompithecus/nutus integration/2026-12-16-2f1c15f33276: denial-apps
     # 364d2bf plus local/auto-idle-inhibit, local/droidloom-unit-path,
-    # local/extra-dim, local/gamepad-idle, local/monitor-only,
+    # local/extra-dim, local/gamepad-idle, local/markup (Markup,
+    # denial-markup, lib/nx809j/system/denial/markup.nix), local/monitor-only,
     # local/settings-defaults and local/split-keyboard. denial-apps 364d2bf
     # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/f0aa1396961baa58f81b2d6214d594248f082989";
+      url = "github:recompithecus/nutus/2f1c15f33276caf47ba834cc10c7895810fffad5";
       flake = false;
     };
     gpui-source = {

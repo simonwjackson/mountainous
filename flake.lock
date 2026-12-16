@@ -414,17 +414,17 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797444627,
-        "narHash": "sha256-k0ogrk7gsHLMgFwEiGpRChl0b1zlELbTyDyIPYCCqGg=",
+        "lastModified": 1797451588,
+        "narHash": "sha256-sbf58B9ft1y9+SZE8kyfxiVIjkyyrbz4CXmieiTszCI=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "f0aa1396961baa58f81b2d6214d594248f082989",
+        "rev": "2f1c15f33276caf47ba834cc10c7895810fffad5",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "f0aa1396961baa58f81b2d6214d594248f082989",
+        "rev": "2f1c15f33276caf47ba834cc10c7895810fffad5",
         "type": "github"
       }
     },
@@ -496,17 +496,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797444768,
-        "narHash": "sha256-Do1+i//Csc1bzuOWBx9nY+xwD/J6eyvOR8X2Z/ZyiWY=",
+        "lastModified": 1797451673,
+        "narHash": "sha256-2PokKrZTtHct2xDYp8J19/kV0jYelJXtlw4fblJsMa4=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "0e8ec88b2968886101acc59c15a8e3b273a4f9e1",
+        "rev": "ce0b97d2d3a4885772788d161f46e8fc0eea7c90",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "0e8ec88b2968886101acc59c15a8e3b273a4f9e1",
+        "rev": "ce0b97d2d3a4885772788d161f46e8fc0eea7c90",
         "type": "github"
       }
     },

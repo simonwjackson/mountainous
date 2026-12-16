@@ -26,6 +26,16 @@ let
     inherit pkgs inputs;
     fromSource = virtualOutput != null;
   };
+  # Markup, the screenshot editor the preview card opens (Edit, Share).
+  # The card looks for denial-markup on deniald's PATH, which the tty1
+  # login shell gives it: /run/current-system/sw/bin, so a switch adds it
+  # without a restart. Its .desktop and icon reach the launcher through
+  # /run/current-system/sw/share.
+  markup = pkgs.callPackage ./denial/markup.nix {
+    denialAppsSource = inputs.denial-apps-source;
+    gpuiSource = inputs.gpui-source;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
 in
 {
   imports = [ ./denial-virtual-output.nix ];
@@ -78,6 +88,7 @@ in
 
   environment.systemPackages = [
     denial
+    markup
     pkgs.xwayland
     pkgs.firefox
     # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.

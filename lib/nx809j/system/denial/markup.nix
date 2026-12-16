@@ -1,0 +1,119 @@
+# Markup (GPUI, Rust), the screenshot editor of nutus's local/markup:
+# `denial-markup`. Denial's screenshot preview card (denial's
+# local/screenshot-preview) runs it from deniald's PATH for Edit and Share;
+# the launcher lists it as any app. Built from the same denial-apps and gpui
+# commits as Settings (settings.nix), for aarch64.
+{
+  lib,
+  rustPlatform,
+  runCommand,
+  makeWrapper,
+  pkg-config,
+  fontconfig,
+  freetype,
+  libglvnd,
+  libxkbcommon,
+  vulkan-loader,
+  wayland,
+  wl-clipboard,
+  denialAppsSource,
+  gpuiSource,
+  # Camera's braun crate: the root workspace names it by path, so Cargo
+  # needs it to resolve, though Markup does not use it.
+  phonewaveSource,
+}:
+let
+  # denial-apps finds gpui and phonewave beside itself.
+  source = runCommand "denial-markup-source" { } ''
+    mkdir $out
+    cp -R ${denialAppsSource} $out/denial-apps
+    cp -R ${gpuiSource} $out/gpui
+    cp -R ${phonewaveSource} $out/phonewave
+  '';
+  # Loaded with dlopen rather than recorded as ELF dependencies, as for
+  # Settings.
+  dlopened = [
+    fontconfig
+    libglvnd
+    libxkbcommon
+    vulkan-loader
+    wayland
+  ];
+in
+rustPlatform.buildRustPackage {
+  pname = "denial-markup";
+  version = "0.1.0-${denialAppsSource.shortRev or "source"}";
+  src = source;
+  # Markup is a member of denial-apps' root workspace and its lock.
+  sourceRoot = "denial-markup-source/denial-apps";
+  cargoBuildFlags = [
+    "-p"
+    "markup"
+  ];
+  # The tests run where the denial-apps work happens (cargo test on the
+  # build host); building them again for aarch64 here would double the build.
+  doCheck = false;
+  # Crates are fetched by Nixpkgs at the versions and hashes in denial-apps'
+  # Cargo.lock, as settings.nix does: they move with denial-apps-source.
+  cargoLock = {
+    lockFile = "${denialAppsSource}/Cargo.lock";
+    # GPUI's git dependencies, each at the commit the lock names.
+    allowBuiltinFetchGit = true;
+  };
+  nativeBuildInputs = [
+    pkg-config
+    makeWrapper
+  ];
+  buildInputs = [
+    fontconfig
+    freetype
+    libxkbcommon
+    wayland
+  ];
+  postInstall = ''
+    assets=apps/markup
+    install -Dm644 "$assets/org.denialwm.Markup.desktop" "$out/share/applications/org.denialwm.Markup.desktop"
+    substituteInPlace "$out/share/applications/org.denialwm.Markup.desktop" \
+      --replace-fail 'Exec=denial-markup %f' "Exec=$out/bin/denial-markup %f"
+    install -Dm644 "$assets/org.denialwm.Markup.png" "$out/share/icons/hicolor/512x512/apps/org.denialwm.Markup.png"
+    install -Dm644 LICENSE.md "$out/share/licenses/denial-markup/LICENSE.md"
+  '';
+  # GPUI opens these libraries dynamically. Copy goes to the clipboard
+  # through wl-copy, which Markup looks up on PATH.
+  postFixup = ''
+    patchelf --add-rpath ${lib.makeLibraryPath dlopened} "$out/bin/denial-markup"
+    wrapProgram "$out/bin/denial-markup" --prefix PATH : ${lib.makeBinPath [ wl-clipboard ]}
+  '';
+  # Every library the program names for dlopen is on its RUNPATH; the
+  # wrapper finds wl-copy; a bad option stops before any window opens.
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    program=$out/bin/.denial-markup-wrapped
+    rpath=$(patchelf --print-rpath "$program")
+    for library in libwayland-client.so.0 libwayland-egl.so.1 libEGL.so.1 libvulkan.so.1 libxkbcommon.so.0; do
+      grep -qaF "$library" "$program" || continue
+      found=
+      for dir in ''${rpath//:/ }; do
+        [ -e "$dir/$library" ] && found=1 && break
+      done
+      [ -n "$found" ] || { echo "$program opens $library, not on its RUNPATH" >&2; exit 1; }
+    done
+    grep -qF ${wl-clipboard}/bin "$out/bin/denial-markup"
+    test -x ${wl-clipboard}/bin/wl-copy
+    grep -qxF "Exec=$out/bin/denial-markup %f" "$out/share/applications/org.denialwm.Markup.desktop"
+    status=0
+    "$out/bin/denial-markup" --no-such-option 2>usage || status=$?
+    test "$status" = 2
+    grep -qF 'usage: denial-markup' usage
+    runHook postInstallCheck
+  '';
+  passthru = { inherit wl-clipboard; };
+  meta = {
+    description = "Denial's screenshot markup editor";
+    homepage = "https://github.com/denialwm/denial-apps";
+    license = lib.licenses.gpl3Plus;
+    mainProgram = "denial-markup";
+    platforms = [ "aarch64-linux" ];
+  };
+}

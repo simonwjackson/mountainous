@@ -111,8 +111,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/settings-defaults`, `local/split-keyboard` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/settings-defaults`, `local/split-keyboard` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
 nutus on denial-apps 364d2bf (2026-12-16), with gpui f81e0d23. Upstream's
@@ -121,9 +121,22 @@ own v0.7.3 lock still names denial-apps 4a9576d and gpui 47e020d;
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-16-0e8ec88b2968 and nutus
-integration/2026-12-16-f0aa1396961b. `display.rotationAnimation` left
-`settings-defaults.json` with the move.
+integration/2026-12-16-ce0b97d2d3a4 and nutus
+integration/2026-12-16-2f1c15f33276 (since 2026-12-16, with
+`local/screenshot-preview` and `local/markup`; same upstream bases).
+`display.rotationAnimation` left `settings-defaults.json` with the move.
+
+Screenshot preview card and Markup (2026-12-16): after a capture the
+shell shows a card with Edit, Share and Delete. Edit and Share run
+`denial-markup [--share] --fresh --scale S --from X,Y,W,H PATH` through
+`/bin/sh`; without `denial-markup` on deniald's PATH the card offers
+Delete only. deniald inherits the tty1 login shell's PATH, which holds
+`/run/current-system/sw/bin`, so `lib/nx809j/system/denial/markup.nix`
+in `environment.systemPackages` is enough; its `.desktop` and icon reach
+the launcher through `/run/current-system/sw/share`. The program is
+wrapped with wl-clipboard on PATH (Copy pipes the PNG to `wl-copy`).
+`checks.asama-denial-markup` keeps these. Markup opens from the launcher
+after a switch; the card needs the new deniald, so a Denial restart.
 
 Settings moved from denial-apps 16eadef and gpui 47e020d to 364d2bf and
 f81e0d23 on 2026-12-16, with `local/droidloom-unit-path`. Of the 34
