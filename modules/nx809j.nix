@@ -1,9 +1,11 @@
-# The Nubia RedMagic 11 Pro (NX809J, SM8850): the `nx809j` layer and the
-# boot chain's build outputs. Host asama (modules/hosts/asama.nix).
+# The Nubia RedMagic 11 Pro (NX809J, SM8850): the `nx809j` layer. Host
+# asama (modules/hosts/asama.nix).
 #
-# The NixOS system is lib/nx809j/system; the boot chain (kernel, Canoe,
-# Mu-Silicium, ESP and root images, the LUN 0 GPT tool) is
-# lib/nx809j/boot.nix. docs/asama.md describes the phone and its recovery.
+# The hardware support is the public flake nixos-nx809j
+# (github:simonwjackson/nixos-nx809j): kernel, firmware import, the Canoe and
+# Mu-Silicium boot chain, audio, modem, sensors, sleep. This layer enables it
+# with this phone's own files and adds Simon's system (lib/nx809j/system).
+# docs/asama.md describes the phone and its recovery.
 #
 # The phone's own files (firmware, uefi_a, ABL, vbmeta, gpt.txt) enter the
 # store by hash (requireFile) on the build host. They are unfree, and the
@@ -17,60 +19,61 @@
   ...
 }:
 let
-  nixpkgs = inputs.korri.inputs.nixpkgs;
   hostSystem = "x86_64-linux";
-
-  # The firmware tarball is local to the build host; its derivation is unfree.
-  firmwarePkgs = import nixpkgs {
-    system = hostSystem;
-    config.allowUnfreePredicate =
-      pkg:
-      builtins.elem (pkg.name or "") [
-        "nx809j-device-firmware"
-        "nx809j-firmware.tar.gz"
-      ];
-  };
-  firmware = firmwarePkgs.callPackage ../lib/nx809j/firmware { };
-
-  boot =
-    consoleConfiguration:
-    import ../lib/nx809j/boot.nix {
-      inherit nixpkgs consoleConfiguration;
-      flakeInputs = inputs;
-    };
-  # The system only reads the kernel and the ESP helpers; the images read
-  # the system.
-  systemBoot = boot null;
-  imageBoot = boot config.flake.nixosConfigurations.asama;
+  chain = config.flake.nixosConfigurations.asama.config.system.build.nx809j;
 in
 {
   nixos.modules.nx809j = {
-    _module.args = {
-      nx809jBoot = systemBoot;
-      nx809jFirmware = firmware;
+    imports = [
+      inputs.nixos-nx809j.nixosModules.default
+      ../lib/nx809j/system/configuration.nix
+    ];
+
+    hardware.nx809j = {
+      enable = true;
+      # nx809j-firmware.tar.gz with the sensors registry and the CDSP shells
+      # (its docs/firmware.md).
+      firmware.tarballHash = "36bee5596a6ab26f32ef440d47368c982325544d9882314a0bc03ee7a2b1a544";
+      # Recorded 2026-11-30 from ~/nx809j-edl on zao.
+      bootChain.phoneFiles = {
+        uefi_a = {
+          name = "uefi_a.img";
+          sha256 = "7feb6d76100b3bd3afdd869e6631fd2a2013bdfcc3b1ea67b696d4b5780e918e";
+        };
+        abl = {
+          name = "abl_B18MR1.img";
+          sha256 = "c54776b0aa94026981f7b32759fc6e6c9e3204678c26e53e77aeb64e8b6dfb30";
+        };
+        vbmeta_a = {
+          name = "vbmeta_a.img";
+          sha256 = "41650a27ee1d690ef6ae84226d3f6227fe222897b0aa48181e6b95932388d85c";
+        };
+        gpt_txt = {
+          name = "gpt.txt";
+          sha256 = "1f5179b4eb030174c4d902867e4ddc89e3b8a4ec007ec366e704031f79ffa5e3";
+        };
+      };
     };
-    imports = [ ../lib/nx809j/system/configuration.nix ];
   };
 
   perSystem =
     { system, ... }:
     lib.optionalAttrs (system == hostSystem) {
-      packages = imageBoot.packages // {
-        # The phone's own firmware (requireFile; lib/nx809j/system/README.md).
-        nx809j-firmware = firmware;
-        nx809j-firmware-tarball = firmwarePkgs.writeShellApplication {
-          name = "nx809j-firmware-tarball";
-          runtimeInputs = with firmwarePkgs; [
-            gnutar
-            gzip
-            coreutils
-            findutils
-            e2fsprogs
-            gawk
-          ];
-          text = builtins.readFile ../lib/nx809j/firmware/make-tarball.sh;
-        };
+      # The boot chain of asama's system, under the names they had here.
+      packages = {
+        nx809j-kernel = config.flake.nixosConfigurations.asama.config.hardware.nx809j.kernel.package;
+        nx809j-firmware = config.flake.nixosConfigurations.asama.config.hardware.nx809j.firmware.package;
+        nx809j-canoe-bds = chain.canoeBds;
+        nx809j-efisp = chain.efisp;
+        nx809j-canoe-abl = chain.canoeAbl;
+        nx809j-mu-silicium = chain.muSilicium;
+        nx809j-esp-dispatch = chain.espDispatch;
+        nx809j-esp-image = chain.espImage;
+        nx809j-rootfs-image = chain.rootfsImage;
+        nx809j-gpt = chain.gptTool;
+        nx809j-firmware-tarball = inputs.nixos-nx809j.packages.${system}.firmware-tarball;
+        nx809j-stage-phone-files = inputs.nixos-nx809j.packages.${system}.stage-phone-files;
       };
-      checks = imageBoot.checks;
+      checks.nx809j-gpt = chain.gptCheck;
     };
 }

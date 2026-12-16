@@ -29,16 +29,17 @@ let
   never = builtins.fromJSON (builtins.readFile ./denial/audio-never.json);
   neverRule =
     entry:
-    assert lib.assertMsg (
-      entry ? match
-      && entry.match != { }
-      && !(entry.match ? "node.description")
-      && !(entry.match ? "device.description")
-      && !(entry.match ? "node.nick")
-    ) "audio-never.json: \"${entry.what or "?"}\" must match on stable properties, not on names shown to people";
+    assert lib.assertMsg
+      (
+        entry ? match
+        && entry.match != { }
+        && !(entry.match ? "node.description")
+        && !(entry.match ? "device.description")
+        && !(entry.match ? "node.nick")
+      )
+      "audio-never.json: \"${entry.what or "?"}\" must match on stable properties, not on names shown to people";
     rule [ entry.match ] { "node.disabled" = true; };
-  neverFor =
-    monitor: map neverRule (builtins.filter (e: (e.monitor or "alsa") == monitor) never);
+  neverFor = monitor: map neverRule (builtins.filter (e: (e.monitor or "alsa") == monitor) never);
 in
 {
   services.pipewire.wireplumber.extraConfig."60-nx809j-audio-policy" = {

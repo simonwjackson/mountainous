@@ -9,33 +9,10 @@
   inputs = {
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
-    # asama, the NX809J (lib/nx809j/sources.nix): the pins its boot chain
-    # was proven on, 2026-11-30.
-    # Reixo0/nx809j-mainline: device files, kernel config fragment, uefi/.
-    nx809j-port = {
-      url = "github:Reixo0/nx809j-mainline/6a674f02bc544e5d988c70c6d348151899d85f1b";
-      flake = false;
-    };
-    # Reixo0/linux branch nx809j: linux-next 20261022 + the port's patches/.
-    nx809j-linux = {
-      url = "github:Reixo0/linux/8ad4fba4d52e822e997eee1aad66dc51bd5ac7fe";
-      flake = false;
-    };
-    nx809j-canoe = {
-      url = "github:1vivy/gbl_root_canoe/ae950bb4fb296e60f12db75d872cd20c796d7f99";
-      flake = false;
-    };
-    nx809j-mu-silicium = {
-      url = "github:Reixo0/mu-silicium-nx809j/1379a965ebc223f6dfd953465a3fb81b6fd917f6";
-      flake = false;
-    };
-    nx809j-audioreach = {
-      url = "github:infiniti-mainline/audioreach-topology/15fd4b67df44e413e03b10226ca2d7c0c1fed0c2";
-      flake = false;
-    };
-    nx809j-hexagonrpc = {
-      url = "github:linux-msm/hexagonrpc/da7a3742ab8d5273a281b70ee11f16fb2cb6a690";
-      flake = false;
+    # asama, the NX809J: its hardware support (modules/nx809j.nix).
+    nixos-nx809j = {
+      url = "github:simonwjackson/nixos-nx809j";
+      inputs.nixpkgs.follows = "korri/nixpkgs";
     };
     # The port builds the Reixo0 fork's unpinned main; lock that branch
     # here to the observed revision so a rebuild uses the same sensor API.
@@ -50,34 +27,6 @@
     # Denial Apps 8a1c4be uses this revision's app zoom API and Cargo graph.
     nx809j-gpui-touch = {
       url = "github:denialwm/gpui-touch/442f7f6ef8e3813aac8e5f66afedb330600df063";
-      flake = false;
-    };
-    # Qualcomm's FastRPC userspace for the CDSP (lib/nx809j/system/npu.nix),
-    # tag v1.0.10.
-    nx809j-fastrpc = {
-      url = "github:qualcomm/fastrpc/84e3eff90ab902b39ec07eb1b4a87d796b507fcc";
-      flake = false;
-    };
-    nx809j-tqftpserv = {
-      url = "github:linux-msm/tqftpserv/b31de6db4f31d09119293203d39636b827f16321";
-      flake = false;
-    };
-    # The Iris VA-API driver at the commit the port packages
-    # (fedora/rpm/iris-vaapi.spec).
-    nx809j-iris-vaapi = {
-      url = "github:CFM880/iris-vaapi/9852479288b088699ae0c0b4c848dbda58bf7391";
-      flake = false;
-    };
-    edk2-pytool-library = {
-      url = "file+https://files.pythonhosted.org/packages/py3/e/edk2_pytool_library/edk2_pytool_library-0.23.18-py3-none-any.whl";
-      flake = false;
-    };
-    edk2-pytool-extensions = {
-      url = "file+https://files.pythonhosted.org/packages/py3/e/edk2_pytool_extensions/edk2_pytool_extensions-0.31.4-py3-none-any.whl";
-      flake = false;
-    };
-    mu-onecrypto = {
-      url = "file+https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.2-OneCrypto/OneCrypto-Accelerated.zip";
       flake = false;
     };
     # Moreland: a Wayland output streamed to an Android tablet over ADB

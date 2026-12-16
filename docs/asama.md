@@ -4,7 +4,8 @@
 (SM8850, Kaanapali), 24 GB RAM, 1 TB UFS, a 1216×2688 panel. It runs NixOS with
 the Denial shell, dual-booted with Android. Brought up 2026-11-30 as `tsurugi`
 from korri; moved here 2026-12-01. The config is `modules/hosts/asama.nix`,
-`modules/nx809j.nix` and `lib/nx809j/` (its READMEs hold the details).
+`modules/nx809j.nix` and `lib/nx809j/`; the hardware support is the flake
+[nixos-nx809j](https://github.com/simonwjackson/nixos-nx809j).
 
 **Never use the fleet installer.** It delegates partitioning to disko, and the
 UFS holds modem state, calibration and boot firmware. The installer refuses
@@ -86,7 +87,7 @@ changes. The USB lifeline (RNDIS) answers at 172.16.42.1.
 ## Private files
 
 The phone's own firmware, its `uefi_a`, ABL, vbmeta and GPT listing enter the
-store by hash (`requireFile`) on the build host; `lib/nx809j/README.md` says
+store by hash (`requireFile`) on the build host; nixos-nx809j's `docs/firmware.md` and `docs/install.md` say
 how to stage them. They are unfree. The system closure carries the firmware,
 so no asama closure and no `nx809j-*` package may go to a binary cache.
 Mountainous pushes to none; the nix-extras CI builds only its own list.
@@ -671,7 +672,7 @@ The kernel's two faults, read from the driver (Reixo0/linux nx809j,
   Glymur that reset the SoC; here it is the reset on undock (inferred:
   the journal ends before any log of it, and pstore is empty).
 
-Kernel patches (`lib/nx809j/kernel/patches`):
+Kernel patches (nixos-nx809j `pkgs/kernel/patches`; in `lib/nx809j/kernel/patches` until 2026-12-16):
 
 | Patch | Source | Fixes |
 |---|---|---|

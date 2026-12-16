@@ -41,9 +41,7 @@ in
         # deniald finds the file through XDG_CONFIG_DIRS.
         assertion = lib.elem "/etc/xdg" (
           lib.splitString ":" (
-            lib.concatStringsSep ":" (
-              lib.toList (config.environment.sessionVariables.XDG_CONFIG_DIRS or [ ])
-            )
+            lib.concatStringsSep ":" (lib.toList (config.environment.sessionVariables.XDG_CONFIG_DIRS or [ ]))
           )
         );
         message = "Denial's settings defaults need /etc/xdg in XDG_CONFIG_DIRS.";

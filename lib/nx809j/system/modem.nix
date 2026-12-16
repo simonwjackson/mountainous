@@ -1,7 +1,6 @@
-# Mobile network: ModemManager over QRTR/QMI, data through IPA
-# (rmnet_ipa0 -> qmapmux0.0), as the port's README describes for a
-# ModemManager system. Calls and SMS in Denial need Phonewave's dmail and
-# callaudio instead, which conflict with ModemManager; not here (README).
+# asama's carrier: T-Mobile US. The modem itself (ModemManager and
+# NetworkManager with their fixes, SIM provisioning, quick suspend) comes
+# from nixos-nx809j (hardware.nx809j.modem).
 #
 # Verified 2026-12-01 with a T-Mobile US SIM: registered on LTE + 5G NR,
 # IPv6 data on qmapmux0.0.
@@ -12,68 +11,6 @@
   ...
 }:
 {
-  networking.modemmanager.enable = true;
-  # ModemManager 1.24.2 aborts in its cleanup (mm_iface_modem_count_bearers:
-  # assertion max >= ctx.count) whenever it stops or the phone suspends with
-  # mobile data up: on IPA every bearer is multiplexed, and the cleanup
-  # compared active bearers with the non-multiplexed maximum, 0. Seen
-  # 2026-12-01 at every switch-to-configuration and at every s2idle entry;
-  # after a few restarts ModemManager lost the modem and mobile data stayed
-  # down. The upstream fix (0edcb916, main, 2025-10-03) is not in a release.
-  # TODO: drop the patch once nixpkgs ships a ModemManager that has it.
-  networking.modemmanager.package = pkgs.modemmanager.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      ./modemmanager/base-manager-fix-cleanup-of-multiplexed-bearers.patch
-    ];
-  });
-  # NetworkManager takes every hardware device down before suspend unless it
-  # has wake-on-LAN, so mobile data dropped and reconnected at each s2idle
-  # entry (26 times in 3 min, a new qmapmux link and IPv6 address each time;
-  # 2026-12-01), although ModemManager keeps the modem up in quick mode. The
-  # patch leaves modem devices to ModemManager's own suspend handling.
-  # TODO: send it upstream, or drop it if NetworkManager gains a setting.
-  networking.networkmanager.package = pkgs.networkmanager.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      ./networkmanager/keep-modems-through-suspend.patch
-    ];
-  });
-  systemd.services.ModemManager = {
-    # The modem stays up through s2idle and wakes the phone for calls and
-    # data (nx809j-sleep). The default hooks tear every modem down before
-    # each sleep and probe it again after it, and the sleep policy sleeps
-    # for seconds at a time; quick mode only re-syncs state on resume.
-    serviceConfig.ExecStart = [
-      ""
-      "${config.networking.modemmanager.package}/sbin/ModemManager --test-quick-suspend-resume"
-    ];
-    wantedBy = [ "multi-user.target" ];
-    after = [ "nx809j-sim-provision.service" ];
-    wants = [ "nx809j-sim-provision.service" ];
-  };
-
-  # ./device/nx809j-sim-provision: the modem opens no SIM provisioning
-  # session by itself (Android's RIL asks for it).
-  systemd.services.nx809j-sim-provision = {
-    description = "Open the SIM's provisioning session on the modem";
-    after = [
-      "rmtfs.service"
-      "tqftpserv.service"
-    ];
-    wants = [ "rmtfs.service" ];
-    before = [ "ModemManager.service" ];
-    path = [
-      pkgs.libqmi
-      pkgs.gawk
-      pkgs.gnugrep
-      pkgs.coreutils
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = "${pkgs.bash}/bin/bash ${./device/nx809j-sim-provision}";
-    };
-  };
-
   # IPv4 over the IPv6-only mobile data: 464XLAT through clatd (TAYGA).
   # NetworkManager's own CLAT (ipv4.clat) cannot do it: it takes the NAT64
   # prefix only from a router advertisement, and T-Mobile's RA on

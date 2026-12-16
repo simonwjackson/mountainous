@@ -1722,6 +1722,40 @@
         "type": "github"
       }
     },
+    "nixos-nx809j": {
+      "inputs": {
+        "edk2-pytool-extensions": "edk2-pytool-extensions",
+        "edk2-pytool-library": "edk2-pytool-library",
+        "mu-onecrypto": "mu-onecrypto",
+        "nixpkgs": [
+          "korri",
+          "nixpkgs"
+        ],
+        "nx809j-audioreach": "nx809j-audioreach",
+        "nx809j-canoe": "nx809j-canoe",
+        "nx809j-fastrpc": "nx809j-fastrpc",
+        "nx809j-hexagonrpc": "nx809j-hexagonrpc",
+        "nx809j-iris-vaapi": "nx809j-iris-vaapi",
+        "nx809j-linux": "nx809j-linux",
+        "nx809j-mu-silicium": "nx809j-mu-silicium",
+        "nx809j-phonewave": "nx809j-phonewave",
+        "nx809j-port": "nx809j-port",
+        "nx809j-tqftpserv": "nx809j-tqftpserv"
+      },
+      "locked": {
+        "lastModified": 1797464361,
+        "narHash": "sha256-QzNzSkFUFOJQRnGsF5CtLVX1LKciTWYnNbNOkRDZdb0=",
+        "owner": "simonwjackson",
+        "repo": "nixos-nx809j",
+        "rev": "fd816dadbdd3c9c05160aac887f3e9c59400453a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "simonwjackson",
+        "repo": "nixos-nx809j",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1789542786,
@@ -2446,8 +2480,8 @@
       },
       "original": {
         "owner": "Reixo0",
+        "ref": "nx809j",
         "repo": "linux",
-        "rev": "8ad4fba4d52e822e997eee1aad66dc51bd5ac7fe",
         "type": "github"
       }
     },
@@ -2485,6 +2519,23 @@
         "type": "github"
       }
     },
+    "nx809j-phonewave_2": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794693088,
+        "narHash": "sha256-mPCYFqlGFin73jaf8V9WIAfYi2cJZ/sj1QFM28pTOW0=",
+        "owner": "Reixo0",
+        "repo": "phonewave",
+        "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Reixo0",
+        "repo": "phonewave",
+        "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "type": "github"
+      }
+    },
     "nx809j-port": {
       "flake": false,
       "locked": {
@@ -2498,7 +2549,6 @@
       "original": {
         "owner": "Reixo0",
         "repo": "nx809j-mainline",
-        "rev": "6a674f02bc544e5d988c70c6d348151899d85f1b",
         "type": "github"
       }
     },
@@ -3118,8 +3168,6 @@
         "droidloom-arch-image": "droidloom-arch-image",
         "droidloom-arch-runtime": "droidloom-arch-runtime",
         "ebay": "ebay",
-        "edk2-pytool-extensions": "edk2-pytool-extensions",
-        "edk2-pytool-library": "edk2-pytool-library",
         "fixedsys-src": "fixedsys-src",
         "flake-parts": "flake-parts_2",
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
@@ -3139,27 +3187,18 @@
         "korri-asama": "korri-asama",
         "meetings": "meetings",
         "moreland": "moreland",
-        "mu-onecrypto": "mu-onecrypto",
         "nix-extras": "nix-extras",
         "nix-openclaw": "nix-openclaw",
         "nixos-anywhere-src": "nixos-anywhere-src",
         "nixos-images-src": "nixos-images-src",
+        "nixos-nx809j": "nixos-nx809j",
         "nixpkgs": "nixpkgs_15",
         "nixpkgs-media": "nixpkgs-media",
         "nixpkgs-rakku": "nixpkgs-rakku",
         "nixpkgs-sunshine": "nixpkgs-sunshine",
-        "nx809j-audioreach": "nx809j-audioreach",
-        "nx809j-canoe": "nx809j-canoe",
         "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
-        "nx809j-fastrpc": "nx809j-fastrpc",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
-        "nx809j-hexagonrpc": "nx809j-hexagonrpc",
-        "nx809j-iris-vaapi": "nx809j-iris-vaapi",
-        "nx809j-linux": "nx809j-linux",
-        "nx809j-mu-silicium": "nx809j-mu-silicium",
-        "nx809j-phonewave": "nx809j-phonewave",
-        "nx809j-port": "nx809j-port",
-        "nx809j-tqftpserv": "nx809j-tqftpserv",
+        "nx809j-phonewave": "nx809j-phonewave_2",
         "onepassword-extension-crx": "onepassword-extension-crx",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",

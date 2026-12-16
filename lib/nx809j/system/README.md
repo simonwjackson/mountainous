@@ -1,5 +1,11 @@
 # tsurugi console (Nubia RedMagic 11 Pro, NX809J, SM8850 Kaanapali)
 
+> Since 2026-12-16 the device parts of this system (boot, device, audio
+> hardware, sensors, haptics, GNSS, video, the NPU, tuning, the USB gadget) come from
+> [nixos-nx809j](https://github.com/simonwjackson/nixos-nx809j); the
+> tables below describe them as they were ported. What remains here is
+> Simon's (../README.md).
+
 > Moved from korri `nix/devices/nx809j` (last there at 03b7365c2) on
 > 2026-12-01. The host is now `asama` in mountainous (modules/hosts/asama.nix,
 > modules/nx809j.nix, docs/asama.md); "tsurugi" below is its bring-up name.

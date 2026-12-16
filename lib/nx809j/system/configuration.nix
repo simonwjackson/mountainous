@@ -4,39 +4,30 @@
 # there after 03b7365c2); moved here 2026-12-01. The hostname comes from
 # modules/nixos.nix.
 #
-# The panel runs Denial (./denial.nix); the RNDIS + ACM USB lifeline with
-# key-only SSH (./lifeline.nix); NetworkManager Wi-Fi and Tailscale
-# (./network.nix); BlueZ and PipeWire. The phone's services come from the
-# port's device/rootfs (Reixo0/nx809j-mainline 6a674f0): device.nix,
-# audio.nix. The kernel and the boot chain are ../boot.nix; ./boot.nix here
-# meets the rules its images check.
-{ lib, ... }:
+# The phone's hardware support is nixos-nx809j (github:simonwjackson/nixos-nx809j,
+# hardware.nx809j, enabled in modules/nx809j.nix): kernel, boot chain,
+# firmware, audio, modem, sensors, sleep. Here is what is Simon's: Denial
+# (./denial.nix), the lifeline's SSH (./lifeline.nix), Tailscale and the
+# carrier (./network.nix, ./modem.nix), Droidloom, the tablet monitor.
+{ lib, pkgs, ... }:
 {
   imports = [
-    ./boot.nix
     ./lifeline.nix
     ./network.nix
     ./denial.nix
     ./denial-settings.nix
     ./denial-access.nix
     ./denial-sleep.nix
-    ./denial-sensors.nix
     ./denial-camera.nix
     ./denial-controls.nix
     ./keyboard.nix
     ./denial-privacy.nix
-    ./gnss.nix
-    ./denial-tuning.nix
-    ./device.nix
     ./audio.nix
     ./audio-policy.nix
     ./modem.nix
     ./fleet-ssh.nix
-    ./video.nix
-    ./haptics.nix
     ./tablet-monitor.nix
     ./droidloom.nix
-    ./npu.nix
   ];
 
   # Android apps as Denial windows (./droidloom.nix). Google apps were on
@@ -59,6 +50,20 @@
     enable = true;
     virtualOutput = "2960x1848@120";
   };
+
+  environment.systemPackages = with pkgs; [
+    usbutils
+    pciutils
+    htop
+    git
+    e2fsprogs
+    rsync
+  ];
+
+  # The port's entry prints at loglevel 4 (nixos-nx809j sets it as a
+  # default); bootvine's default of 3 (modules/boot-screen.nix) does not
+  # apply to the phone, as before the move.
+  boot.consoleLogLevel = 4;
 
   i18n.defaultLocale = "en_US.UTF-8";
 
