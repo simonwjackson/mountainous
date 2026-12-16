@@ -778,6 +778,19 @@ fastrpc_test -d 3 -U 1 -t linux -a v75
 examples on an unsigned process (`-U 1`). Upstream ships their DSP side
 for v68 and v75 only; the v75 build runs on this v81 CDSP.
 
+Result on 2026-12-16 (boot `pi8nmxha`): calculator and multithreading
+pass (`Sum = 499500`, `Max value = 999`). hap_example passes its FARF and
+HAP_perf parts and fails its HAP_mem part with `0x4e` from
+`hap_example_mem_dmahandle` (dmesg: `compute-cb@2: unmmap ... ERROR`).
+Phonewave's fastrpc README says the same: that part needs a DSP-side
+DMA-handle map that the mainline fastrpc driver does not offer.
+linux-perpetua's fastrpc adds one (`FASTRPC_DMA_HANDLE_REVERSE_RPC_CAP`);
+our kernel does not have it.
+
+The CDSP is up 0.14 s after its firmware load and then sleeps: its
+`qcom_stats` sleep time grew 30.0 s in 30.0 s at idle, and the `nsp`
+power domain is off.
+
 Not here yet: Qualcomm's QNN/QAIRT runtime and npud (steps 3 and 4).
 
 ## Hardware status (audit of 2026-12-01)
@@ -816,7 +829,7 @@ port's README.
 | Cameras | verified (photos), sleep and video pending | All four sensors probe at boot (kernel patch 0017: the front and aux sensors share cci1 and timed out when probing at once) and stream raw at 30 fps. braun (Phonewave) owns CAMSS and does AE/AWB/focus on the CPU; `braunctl shot` made photos from all four (2026-12-02); Denial's Camera app (upstream denial-apps, GPL) opens them. Apps get the back and front cameras as PipeWire sources from braun-loopback (/dev/video40, /dev/video41, MJPEG, upright portrait); WirePlumber's libcamera monitor is off and CAMSS's raw nodes are hidden. All cameras are untuned (no colour matrix or lens shading) |
 | Fingerprint | blocked | KeyMint app is not set up when booting through Mu |
 | NFC (ST54L) | untested | driver binds, nfc0; no neard |
-| CDSP | missing | no remoteproc node; cdsp.mbn is in the firmware |
+| CDSP (NPU) | verified (FastRPC) | Boots since 2026-12-16 (kernel patch 0021); calculator and multithreading pass on an unsigned process, hap_example's HAP_mem part fails ("NPU" above) |
 | pm8010, pmd802x | broken (upstream) | SPMI transaction failed at probe |
 | IR, Hall | not present | no device |
 | Headset jack buttons | untested | no headset at hand |
