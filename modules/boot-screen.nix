@@ -18,9 +18,7 @@
 { inputs, ... }:
 let
   font = "JetBrainsMono Nerd Font Mono";
-in
-{
-  nixos.modules.base =
+  bootScreen =
     {
       config,
       lib,
@@ -81,6 +79,19 @@ in
             services.kmscon.config.font-name = font;
           })
         ]
+      );
+    };
+in
+{
+  nixos.modules.base = bootScreen;
+
+  # A real QEMU boot of a host like myoko: systemd initrd, bootvine in
+  # kmscon, a greetd login, then the shutdown (tests/boot-screen.nix).
+  perSystem =
+    { pkgs, ... }:
+    {
+      checks.boot-screen = pkgs.testers.runNixOSTest (
+        import ../tests/boot-screen.nix { inherit bootScreen; }
       );
     };
 

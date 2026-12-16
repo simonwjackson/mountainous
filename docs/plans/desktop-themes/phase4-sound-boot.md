@@ -1,5 +1,9 @@
 # Phase 4, part 2: sounds and boot
 
+Since 2026-12-16 bootvine is the default boot screen (docs/boot-screen.md).
+The Plymouth themes below show only on a host that sets
+`mountainous.bootScreen.screen = "plymouth"`.
+
 Both themes have original UI sounds, an Interface sounds option, and original
 Plymouth startup/shutdown packages. The installed boot screen is always
 Platinum. The parent lands and deploys; this branch does neither.

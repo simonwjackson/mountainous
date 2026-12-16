@@ -35,6 +35,27 @@ zao (`~/code/sandbox/nx809j-denial-vm`, `edl-write-guarded.sh`).
 Never written by any tool: `abl_b`, `xbl*`, `persist`, `modemst*`, `fsg`,
 `fsc`, `fs_bkup`, `ztecfg`, `devinfo`; slot b is never made active.
 
+### Boot screen
+
+Bootvine draws the boot and the shutdown (docs/boot-screen.md), on the plain
+kernel console, not in kmscon. It starts in the systemd initrd, about a
+second after the kernel, and stays in front on `tty12` until the default
+target is reached. Then it hands the console back to tty1, where the
+autologin starts Denial. It shows the tree in TER16x32 (`fbcon=font:`),
+76×84 cells in portrait, with the code-page glyph set: square tree lines and
+`[ ]` marks. A failed unit stays on screen with its last journal lines. At
+power-off it comes back on `tty12` until systemd hands over to
+`systemd-shutdown`.
+
+Why not kmscon: the initrd has no msm driver (`DRM_MSM=m`, and the initrd
+carries no modules). The only display there is simpledrm on the UEFI
+framebuffer, card0 at 1.08 s. msm binds in stage 2, at 6.3 s, and removes
+simpledrm; the panel is then card1 (journal of 2026-12-16). kmscon starts on
+card0 in the initrd and stays one process through stage 2, so it would lose
+its device mid-boot. fbcon moves to msm by itself. Set
+`mountainous.bootScreen.kmscon = true` only once msm is in the initrd, or
+after a test on the phone shows that kmscon follows the new card.
+
 ## Deploy
 
 The phone does not build (`max-jobs = 0`; Simon, 2026-12-14). Its builders
