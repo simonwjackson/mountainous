@@ -93,6 +93,15 @@ let
             EXTRA_FILESYSTEMS = lib.concatStringsSep "," cfg.extraFilesystems;
           };
         };
+        # Beszel 0.20.0 dials the hub from its event loop with no dial
+        # timeout (agent/connection_manager.go), so SIGTERM waits for the
+        # kernel's TCP connect timeout, about 135 s, while the hub is
+        # unreachable. On asama that held every shutdown for 26-90 s, and
+        # the network and the modem stopped only after it (journal,
+        # 2026-12-15 and -16). The agent keeps no state to save; its own
+        # stop takes milliseconds once the loop sees the signal.
+        # TODO: drop this once upstream cancels the dial on shutdown.
+        systemd.services.beszel-agent.serviceConfig.TimeoutStopSec = "5s";
       };
     };
 
