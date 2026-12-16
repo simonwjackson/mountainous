@@ -1311,11 +1311,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797395293,
-        "narHash": "sha256-bNHmU2R6t1xarPszbOoEwK/haFwbuhtBw7rhIrpVQ1E=",
+        "lastModified": 1797398535,
+        "narHash": "sha256-oq3/FqEcmtMS80RS3CKM4ufBczp4XrY19ZPdLW2R5NU=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "915962f1e53d526e08b4c122064d7dccffb556e7",
+        "rev": "9c1afbb108fe49e89bfb6dd9b8157d1b5fc24431",
         "type": "github"
       },
       "original": {
@@ -1337,11 +1337,11 @@
         "tabs6-nixpkgs": "tabs6-nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1797395293,
-        "narHash": "sha256-bNHmU2R6t1xarPszbOoEwK/haFwbuhtBw7rhIrpVQ1E=",
+        "lastModified": 1797398535,
+        "narHash": "sha256-oq3/FqEcmtMS80RS3CKM4ufBczp4XrY19ZPdLW2R5NU=",
         "owner": "korri-os",
         "repo": "korri",
-        "rev": "915962f1e53d526e08b4c122064d7dccffb556e7",
+        "rev": "9c1afbb108fe49e89bfb6dd9b8157d1b5fc24431",
         "type": "github"
       },
       "original": {
