@@ -454,17 +454,17 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797474519,
-        "narHash": "sha256-OicBJ9D4KQzRVAbmaSnd8VW3kP32Ywe1zHqU7DUBaVk=",
+        "lastModified": 1797480751,
+        "narHash": "sha256-uLghVZfwtse8lES0N9R9RJrGTmBUzufhBsVpNrs9TPc=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "47aefc0a16ad2bb3067ac7002088bee137fec77a",
+        "rev": "af4c0bc572f869769b311fb6b7dc56f14f8d14ef",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "47aefc0a16ad2bb3067ac7002088bee137fec77a",
+        "rev": "af4c0bc572f869769b311fb6b7dc56f14f8d14ef",
         "type": "github"
       }
     },
@@ -536,17 +536,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797474963,
-        "narHash": "sha256-IEfda7sKUHdHR56B/Dgf6msCsYCD1dgV69//A72EuxI=",
+        "lastModified": 1797480798,
+        "narHash": "sha256-QnL/HHjKBKUI/rWId9grPHmv3IDircF95OtmUlJWGfo=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "565553c09ef2c5a18b7fe20387cd51b55bf7191f",
+        "rev": "dea9ac1ef83c17e25ea3b3497a845544131d11ae",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "565553c09ef2c5a18b7fe20387cd51b55bf7191f",
+        "rev": "dea9ac1ef83c17e25ea3b3497a845544131d11ae",
         "type": "github"
       }
     },
@@ -1069,6 +1069,23 @@
         "owner": "nix-community",
         "repo": "gomod2nix",
         "rev": "02e63a239d6eabd595db56852535992c898eba72",
+        "type": "github"
+      }
+    },
+    "gpui-markup-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797479787,
+        "narHash": "sha256-Jm7MZ726GRbEDoLtYsqWO8oYf4mFf92vTAP313HQaMQ=",
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "a0868024aa826dae12184ad095c70ffcfd2b6a37",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "a0868024aa826dae12184ad095c70ffcfd2b6a37",
         "type": "github"
       }
     },
@@ -3191,6 +3208,7 @@
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
         "gogcli-x86_64-linux-src": "gogcli-x86_64-linux-src",
         "gomod2nix-rakku": "gomod2nix-rakku",
+        "gpui-markup-source": "gpui-markup-source",
         "gpui-source": "gpui-source",
         "groceries": "groceries",
         "hensou": "hensou",

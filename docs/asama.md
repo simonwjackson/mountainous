@@ -144,8 +144,9 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/settings-defaults`, `local/split-keyboard` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/rotation-direct-scanout`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/window-info`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/settings-defaults`, `local/split-keyboard`, `local/task-manager` |
+| `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
 Both forks follow upstream's `main`: denial is on v0.7.3 (bff99b71) and
 nutus on denial-apps 364d2bf (2026-12-16), with gpui f81e0d23. Upstream's
@@ -154,10 +155,31 @@ own v0.7.3 lock still names denial-apps 4a9576d and gpui 47e020d;
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-17-565553c09ef2 and nutus
-integration/2026-12-17-47aefc0a16ad (since 2026-12-17, adding
-`local/window-info` to denial and `local/process-data` and
-`local/task-manager` to nutus; same upstream bases).
+integration/2026-12-17-dea9ac1ef83c and nutus
+integration/2026-12-17-af4c0bc572f8 (since 2026-12-17: Markup's two-finger
+pan and pinch, below; same upstream bases). Markup alone takes GPUI from
+fenestra integration/2026-12-17-a0868024aa82 (flake input
+`gpui-markup-source`).
+
+Two-finger pan and pinch in Markup (2026-12-17). The GPUI Denial pins
+recognises one touch at a time, and while a finger draws it drops every
+other touch. `recompithecus/fenestra`, the integration fork of
+denialwm/gpui, carries `local/touch-pinch` (commit f9bcf033 on f81e0d23):
+a second finger makes the first touch a two-finger gesture, whose
+midpoint pans (scroll events) and whose spread pinches (`PinchEvent`s);
+a claimed touch drag younger than the slop or 100 ms is cancelled when
+the second finger lands, so Markup takes back the stroke it began. Only
+`lib/nx809j/system/denial/markup.nix` builds with it, through the flake
+input `gpui-markup-source`; Settings and Tasks keep
+`gpui-source`, the revision Denial's `settings/SOURCE_LOCK.json` names
+(settings.nix asserts it). `checks.asama-denial-markup` keeps the split.
+nutus's `local/markup` (8bc8597, 007d04c) makes the view follow the
+fingers past the canvas's hold, even at the fit, and settle when they
+lift, and shows the zoom chip only for a zoom. Upstream's `main` was
+still f81e0d23 when the fork was made, so its integration tag is that
+commit plus the branch; when upstream moves, the nightly rebuild merges
+the branch onto the new `main`, and the pin moves only by hand: an
+upstream GPUI change reaches Markup only when `gpui-markup-source` moves.
 
 Tasks (2026-12-17): the task manager proposed upstream in
 denialwm/denial-apps#11, `lib/nx809j/system/denial/tasks.nix`. It lists

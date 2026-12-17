@@ -30,10 +30,11 @@ let
   # The card looks for denial-markup on deniald's PATH, which the tty1
   # login shell gives it: /run/current-system/sw/bin, so a switch adds it
   # without a restart. Its .desktop and icon reach the launcher through
-  # /run/current-system/sw/share.
+  # /run/current-system/sw/share. Its GPUI is gpui-markup-source, which
+  # adds two-finger pan and pinch; Settings and Tasks keep gpui-source.
   markup = pkgs.callPackage ./denial/markup.nix {
     denialAppsSource = inputs.denial-apps-source;
-    gpuiSource = inputs.gpui-source;
+    gpuiSource = inputs.gpui-markup-source;
     phonewaveSource = inputs.nx809j-phonewave;
   };
   # Tasks, the task manager (lib/nx809j/system/denial/tasks.nix): launcher
