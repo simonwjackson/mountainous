@@ -941,6 +941,33 @@ FSR 4 in Windows DX12 games under Wine or Proton (its DLL shims and its
 Vulkan layer), with FEX for x86 games; asama has no Wine, Proton, Steam
 or FEX, so the layer would have nothing to serve.
 
+## Modem: dmail
+
+Since 2026-12-17 Phonewave's dmail owns the modem in place of
+ModemManager (nixos-nx809j `hardware.nx809j.modem.stack = "dmail"`, its
+default; nixos-nx809j docs/modem.md). It runs mobile data on
+`rmnet_data0` (IPv4 and IPv6, with nixos-nx809j's IPv6 patch,
+denialwm/phonewave#66), SMS, VoLTE registration and the modem's GNSS.
+GeoClue reads its NMEA socket `/run/dmail/nmea.sock`. Droidloom's Android
+apps read `org.dmail.Location1`, the only location source Droidloom has.
+The port's `nx809j-gnss` bridge and clatd no longer run.
+`lib/nx809j/system/modem.nix` holds the carrier's part: the APN
+`fast.t-mobile.com`, and simon in group `dmail`, which Denial's status bar,
+Droidloom and Messages need to call dmail.
+
+```sh
+journalctl -u dmail -b
+busctl get-property org.dmail /org/dmail org.dmail.Modem1 State Technology Signal Operator Ims
+busctl get-property org.dmail /org/dmail org.dmail.Data1 State Address Dns Drops
+busctl get-property org.dmail /org/dmail org.dmail.Location1 State Position SatellitesUsed
+```
+
+Back to ModemManager: set `hardware.nx809j.modem.stack = "modemmanager"`
+in `lib/nx809j/system/modem.nix` (that file then brings back the
+NetworkManager profile and clatd), and reboot, or delete `rmnet_data0`
+after the switch. dmail reports the operator as the network's name
+("BSTM" here), where ModemManager showed "T-Mobile".
+
 ## Hardware status (audit of 2026-12-01)
 
 Checked on the phone; "verified" means seen working on asama, not in the
@@ -955,12 +982,13 @@ port's README.
 | s2idle sleep, wake on Wi-Fi | verified | nx809j-sleep slept 28 times in 3 min off the dock; ping and SSH woke it; power key woke the panel at once (retain=0) |
 | Sleep failures | fix deployed, sleep test pending | dw9785 (camera OIS, i2c 8-0024) failed suspend with -16 (`cam_cc_cam_top_ahb_clk` stuck off) because WirePlumber's libcamera monitor held its subdev open from boot. That monitor is off (denial-camera.nix) and dw9785 loads again (the cameras need it); a sleep while a camera streams is untested |
 | Sleep while docked | blocked on purpose | A forced s2idle on the TB4 dock woke after 4 s, the dock's hub failed (error -108), deniald crashed and the phone reset (2026-12-01). A sleep lock holds while a USB-C partner is attached (denial-sleep.nix) |
-| Mobile data IPv6, SMS receive | verified | ModemManager, one SMS listed; sending not tried |
-| Mobile data through sleep | fix deployed, sleep test pending | ModemManager no longer crashes at sleep; NetworkManager disconnected the WWAN link at every s2idle entry (26 times in 3 min) and is now patched to leave modems to ModemManager (modem.nix) |
-| IPv4 over mobile (464XLAT) | verified | clatd (modem.nix): with Wi-Fi off, ping 8.8.8.8 and an IPv4-only name (github.com) worked |
-| Carrier DNS | verified | T-Mobile's resolvers (fd00:976a::9, ::10) answer over UDP and TCP on qmapmux0.0, and resolved's per-link query works. An earlier failure was during the mobile-link churn at every sleep, since fixed. Their DNS64 synthesizes 2607:7700:0:27::/96 (ipv4only.arpa); the well-known 64:ff9b::/96 that clatd uses is routed too |
-| GNSS | bridge deployed, fix not yet seen | `nx809j-gnss` receives QMI LOC reports and feeds GeoClue over a local NMEA socket. ModemManager handles mobile data, not GPS; its GPS start still fails with `GeneralError` even with the LOC engine unlocked. |
-| Calls | not here | need Phonewave dmail/callaudio and the ACDB voice profile |
+| Mobile data (dmail), IPv4 and IPv6 | verified 2026-12-17 | dmail on `rmnet_data0`: `192.0.0.2/27` (native IPv4) and an IPv6 /64 on `fast.t-mobile.com`. With Wi-Fi off: ping 1.1.1.1 and 2606:4700:4700::1111, ifconfig.co over both families, names resolved, Tailscale SSH held. No 464XLAT needed; clatd runs only with ModemManager |
+| Mobile data through sleep | verified (dmail) | three forced s2idle cycles (`rtcwake -m freeze -s 20`): modem `running`, Data1 `connected`, 0 drops |
+| Carrier DNS | verified | dmail gives resolved `192.0.0.30`, `fd00:976a::9`, `fd00:976a::10` on `rmnet_data0`, and marks the link as the DNS default only while its route is the best one (logged "cellular DNS: every lookup" with Wi-Fi off) |
+| SMS receive | not checked with dmail | dmail's store is empty (no SMS came in since the switch); nothing was sent |
+| GNSS, Linux | verified 2026-12-17 | dmail: GeoClue `where-am-i` as simon got a GNSS fix 18 s after start, indoors: ±6.5 m (Location1, 68%), 13 satellites used, 16 tracked. dmail injected the time and the XTRA file (46 KiB, 168 h). GeoClue first reports Wi-Fi/IP (±25 km) |
+| GNSS, Android (Droidloom) | after the next reboot | Droidloom reads `org.dmail.Location1`; its user service needs simon's new group `dmail`, which a running session does not get |
+| VoLTE (IMS) registration | verified | dmail registered IMS on T-Mobile 2 s after start. Calls need callaudio and the ACDB voice profile, not here |
 | Modem crash recovery | broken (upstream) | restart resets the SoC (tested 2026-12-16); disabled by udev rule. The modem crashes in sleep about once a day ("Radios dead after sleep" below) |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
 | Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |

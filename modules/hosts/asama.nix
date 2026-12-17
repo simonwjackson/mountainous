@@ -83,7 +83,7 @@
         # The time zone follows the network through GeoClue's Wi-Fi source
         # (lib/nx809j/system/denial-privacy.nix); Korri's base turns it off.
         services.geoclue2.enableWifi = lib.mkForce true;
-        # The phone's GNSS feeds GeoClue over NMEA (lib/nx809j/system/gnss.nix).
+        # The modem's GNSS feeds GeoClue over NMEA from dmail (nixos-nx809j gnss.nix).
         services.geoclue2.enableNmea = lib.mkForce true;
         nix.distributedBuilds = lib.mkOverride 40 true;
         nix.settings.builders = lib.mkOverride 40 "@/etc/nix/machines";

@@ -24,8 +24,8 @@
   # moved off the install's zone. GeoClue sends nearby access points to
   # BeaconDB only when a client asks for location; the per-app switches
   # (nx809j-privacy) still decide which apps may ask. The 3G source stays
-  # off: it goes through ModemManager's location API, which must not run
-  # beside the nx809j-gnss bridge on the shared modem (gnss.nix).
+  # off: it goes through ModemManager's location API, and dmail owns the
+  # modem (nixos-nx809j modem.nix); the GNSS comes from dmail's NMEA socket.
   #
   # automatic-timezoned (base.nix) needs one more agent. GeoClue holds every
   # GetClient until an agent for the caller's user has registered, system
