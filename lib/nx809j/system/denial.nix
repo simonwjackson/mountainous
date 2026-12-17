@@ -42,7 +42,7 @@ let
   # through /run/current-system/sw/share/polkit-1. Window facts need the
   # fork's deniald (local/window-info), so a Denial restart.
   tasks = pkgs.callPackage ./denial/tasks.nix {
-    denialAppsSource = inputs.denial-apps-source;
+    denialAppsSource = inputs.tasks-source;
     gpuiSource = inputs.gpui-source;
     phonewaveSource = inputs.nx809j-phonewave;
   };

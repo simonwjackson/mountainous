@@ -149,6 +149,17 @@
       url = "github:recompithecus/fenestra/a0868024aa826dae12184ad095c70ffcfd2b6a37";
       flake = false;
     };
+    # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
+    # integration/2026-12-17-ad4861da40ad, newer than denial-apps-source
+    # (Tasks' row naming, "This app", open Android apps, plain Polkit
+    # errors). Settings stays on denial-apps-source, the commit
+    # denial-source's settings lock names: denialwm/denial main moved on
+    # 2026-12-17 (#448) and the denial fork's rebuild on it left seven
+    # local/* branches out, so denial-source keeps its bff99b71-based tag.
+    tasks-source = {
+      url = "github:recompithecus/nutus/ad4861da40ad3c60f1924824a74a8aa8dde4a830";
+      flake = false;
+    };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
     # plugin collection that dart_shell/pubspec.lock pins (a dev dependency),
     # and the Dart SDK the plugin build kit's kit.json names.

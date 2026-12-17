@@ -3295,6 +3295,7 @@
         "sparkyfitness": "sparkyfitness",
         "storia": "storia",
         "synth": "synth",
+        "tasks-source": "tasks-source",
         "vela": "vela",
         "w95fa-src": "w95fa-src_2",
         "youtube": "youtube",
@@ -4024,6 +4025,23 @@
         "owner": "NixOS",
         "repo": "nixpkgs",
         "rev": "d5cc6833999746cffdfe0598f7bc801a57b887a9",
+        "type": "github"
+      }
+    },
+    "tasks-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797522710,
+        "narHash": "sha256-NJtfR6+yrxiodr09fZynSvRXRGEfLRRqLFIFExBE5ps=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "ad4861da40ad3c60f1924824a74a8aa8dde4a830",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "ad4861da40ad3c60f1924824a74a8aa8dde4a830",
         "type": "github"
       }
     },
