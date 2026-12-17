@@ -99,24 +99,29 @@
     # wlr-virtual-pointer and the split keyboard (two halves in a wide
     # view, a cluster preset between them, a 36 lp key floor, the refined
     # look; Settings > Language and keyboard > Keys between the halves)
-    # and the screenshot preview card (Edit and Share open denial-markup,
-    # lib/nx809j/system/denial/markup.nix; Delete):
+    # the screenshot preview card (Edit and Share open denial-markup,
+    # lib/nx809j/system/denial/markup.nix; Delete) and screen recording
+    # (Record screen, Power plus Volume Up; needs screen-record and ffmpeg
+    # on the session PATH, lib/nx809j/system/denial/screen-record.nix; the
+    # card opens denial-clip, lib/nx809j/system/denial/clip.nix):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-17-bd84d74bb7b7 (local/auto-idle-inhibit,
+    # integration/2026-12-17-68535af2267a (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/recents-stats-action (the recents load panel opens Tasks),
-    # local/screenshot-preview, local/settings-defaults,
+    # local/screen-record, local/screenshot-preview, local/settings-defaults,
     # local/settings-lock, local/split-keyboard, local/virtual-pointer,
     # local/window-info (windows.get for Tasks) and local/x11-window-hints
     # on denialwm d9b16ff7, v0.7.4; docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/bd84d74bb7b70951185d5d9e92198d85b90743ae";
+      url = "github:recompithecus/denial/68535af2267ab78064b40cd4f6a56508f1fc8171";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. ad4861da is
-    # recompithecus/nutus integration/2026-12-17-ad4861da40ad: denial-apps
-    # 6eb5c86 plus local/auto-idle-inhibit, local/droidloom-unit-path,
+    # commits denial-source's settings/SOURCE_LOCK.json names. e433699e is
+    # recompithecus/nutus integration/2026-12-17-e433699e152a: denial-apps
+    # 6eb5c86 plus local/auto-idle-inhibit, local/clip (Clip, denial-clip,
+    # lib/nx809j/system/denial/clip.nix, built with gpui-markup-source),
+    # local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
     # denial-markup, lib/nx809j/system/denial/markup.nix, built with
     # gpui-markup-source), local/monitor-only,
@@ -126,7 +131,7 @@
     # local/split-keyboard. denial-apps 6eb5c86
     # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/ad4861da40ad3c60f1924824a74a8aa8dde4a830";
+      url = "github:recompithecus/nutus/e433699e152a38c32a98a3f919920ae3d9a9acf9";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -136,21 +141,23 @@
       url = "github:denialwm/gpui/f81e0d23052e3ed1448949299afc8da5ac9549f0";
       flake = false;
     };
-    # GPUI for Markup alone (lib/nx809j/system/denial/markup.nix): the
+    # GPUI for Markup and Clip (lib/nx809j/system/denial/markup.nix,
+    # clip.nix): the
     # integration fork recompithecus/fenestra, tag
     # integration/2026-12-17-a0868024aa82, is denialwm/gpui f81e0d23 (the
     # same as gpui-source) plus local/touch-pinch: two fingers on a
     # touchscreen pan and pinch, and a second finger just after a touch
     # drag began cancels the drag (docs/asama.md).
-    # checks.asama-denial-markup keeps it Markup's only.
+    # checks.asama-denial-markup and checks.asama-denial-clip keep it theirs
+    # only.
     gpui-markup-source = {
       url = "github:recompithecus/fenestra/a0868024aa826dae12184ad095c70ffcfd2b6a37";
       flake = false;
     };
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
-    # integration/2026-12-17-bc38114f8f6c: denial-apps-source (ad4861da,
-    # the commit Denial 0.7.4's settings lock names) plus Tasks' motion,
-    # tabs on the gesture zone and Tree on Processes only.
+    # integration/2026-12-17-bc38114f8f6c: the earlier tag ad4861da plus
+    # Tasks' motion, tabs on the gesture zone and Tree on Processes only.
+    # denial-apps-source (e433699e) holds the same Tasks commits.
     tasks-source = {
       url = "github:recompithecus/nutus/bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358";
       flake = false;
