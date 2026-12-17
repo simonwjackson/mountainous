@@ -1750,6 +1750,7 @@
         ],
         "nx809j-audioreach": "nx809j-audioreach",
         "nx809j-canoe": "nx809j-canoe",
+        "nx809j-denial-gaming": "nx809j-denial-gaming",
         "nx809j-fastrpc": "nx809j-fastrpc",
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-iris-vaapi": "nx809j-iris-vaapi",
@@ -1758,14 +1759,15 @@
         "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-phonewave-npud": "nx809j-phonewave-npud",
         "nx809j-port": "nx809j-port",
+        "nx809j-practical-rife": "nx809j-practical-rife",
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797466902,
-        "narHash": "sha256-g+/2H0EVYO3hWnddD3yZZgESncGxEfalB8+2rZt8Uy0=",
+        "lastModified": 1797477279,
+        "narHash": "sha256-b1Otk+rjilM9d9ZNXVJyh78ttv/jSgxnk2hHlH2Yzr8=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "adffa11f13ed8ee7a904d89264af2127e0d0d3b8",
+        "rev": "a8c66026ec88b57013c5391e2b44bfe356a3ded4",
         "type": "github"
       },
       "original": {
@@ -2418,6 +2420,23 @@
         "type": "github"
       }
     },
+    "nx809j-denial-gaming": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796848542,
+        "narHash": "sha256-Rc1/ZGsu4oAZWcku4nsxiQRNGOYNujgAuP4d1Kb1Ddc=",
+        "owner": "denialwm",
+        "repo": "denial-gaming",
+        "rev": "0e53d3e92265606780ae21e83dfde11f93b99c5d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "denial-gaming",
+        "rev": "0e53d3e92265606780ae21e83dfde11f93b99c5d",
+        "type": "github"
+      }
+    },
     "nx809j-fastrpc": {
       "flake": false,
       "locked": {
@@ -2584,6 +2603,23 @@
       "original": {
         "owner": "Reixo0",
         "repo": "nx809j-mainline",
+        "type": "github"
+      }
+    },
+    "nx809j-practical-rife": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1787818422,
+        "narHash": "sha256-jWhsJ+VT6co5j6yHQRJxt1nTEeQYlu5b7GO/foDFZfg=",
+        "owner": "hzwer",
+        "repo": "Practical-RIFE",
+        "rev": "bbfd2ea90910789a860ea3e2b32a240cd577b75e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "hzwer",
+        "repo": "Practical-RIFE",
+        "rev": "bbfd2ea90910789a860ea3e2b32a240cd577b75e",
         "type": "github"
       }
     },

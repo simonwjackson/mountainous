@@ -37,6 +37,11 @@ in
       # games, which run as user korri.
       npu = {
         qnn.enable = true;
+        # npud's RIFE frame generation, for Gamescope's --npu-interpolate
+        # (korri-os/plugins patch 0010, per game through the Korri setting
+        # video.npu-interpolate). The weights are free and built with
+        # PyTorch on the build host (nixos-nx809j docs/npu.md).
+        npud.frameGeneration.enable = true;
         users = [
           "simon"
           "korri"
