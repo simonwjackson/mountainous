@@ -1763,11 +1763,11 @@
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797477279,
-        "narHash": "sha256-b1Otk+rjilM9d9ZNXVJyh78ttv/jSgxnk2hHlH2Yzr8=",
+        "lastModified": 1797485921,
+        "narHash": "sha256-9tpfRRY5lE7TvCTgPwtKXEqlITWZJ2uep2WL4pSGB8k=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "a8c66026ec88b57013c5391e2b44bfe356a3ded4",
+        "rev": "210d0330f769dc994c0abaddeac807491ea8a6d3",
         "type": "github"
       },
       "original": {
@@ -2559,17 +2559,17 @@
     "nx809j-phonewave-npud": {
       "flake": false,
       "locked": {
-        "lastModified": 1797440742,
-        "narHash": "sha256-QMLMAj/54Ex8Nqr9QySd5qkU789tfQcu+CMpLhblTgg=",
-        "owner": "denialwm",
+        "lastModified": 1797485725,
+        "narHash": "sha256-7m2oyAYifaxxuVQr4b12z1uQd96nl8+2L3j6re2ytAM=",
+        "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "b24b025fe929eaddbe7804666b8ef3cd4721c905",
+        "rev": "d8a8773f2a2c611c38f05ed30f992f919f6b458c",
         "type": "github"
       },
       "original": {
-        "owner": "denialwm",
+        "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "b24b025fe929eaddbe7804666b8ef3cd4721c905",
+        "rev": "d8a8773f2a2c611c38f05ed30f992f919f6b458c",
         "type": "github"
       }
     },
