@@ -842,8 +842,12 @@ with `qnn.enable` and `users = [ "simon" "korri" ]`.
   v81 skeleton on `ADSP_LIBRARY_PATH` in every session and service.
   Unfree (Qualcomm's licence): never in a cache, like the rest of asama.
 - `python3` has ONNX Runtime 1.27.1 and its QNN execution provider.
-- Phonewave's npud serves `@denial-npud` (FSR 4 upscaling; RIFE frame
-  generation is off, no weights file: nixos-nx809j's docs/npu.md).
+- Phonewave's npud (from `recompithecus/phonewave`, `local/npud-socket-path`,
+  until denialwm/phonewave#63) serves `@denial-npud` and
+  `/run/npud/socket` (0660, group `fastrpc`). Korri's nested sandbox
+  blocks abstract sockets (EPERM), so games reach npud only by the path.
+  It does FSR 4 upscaling and RIFE 4.22-lite frame generation
+  (`npud.frameGeneration.enable`, weights built by Nix, MIT and CC-BY).
 - simon and korri are in group `fastrpc`, which opens `/dev/fastrpc-cdsp`
   (from the next login; a running session keeps its old groups and
   environment). `/dev/fastrpc-cdsp-secure` stays root's.
@@ -871,6 +875,32 @@ part needs a DSP-side DMA-handle map (linux-perpetua's
 `FASTRPC_DMA_HANDLE_REVERSE_RPC_CAP`) that the mainline driver lacks. The
 QNN HTP does not need it: ONNX Runtime and npud's zero-copy dma-bufs run
 on our kernel.
+
+### Frame generation in Korri's Gamescope
+
+Korri's Gamescope (korri-os/plugins patch 0010, f760c8e) shows a 30 fps
+game at 60 Hz with RIFE frames from npud. It is off by default and
+turns on per game:
+
+```sh
+korri launch-settings set '@korri:gamescope/default.enabled=true' --game super-mario-64 --release usa-ghostship-74828c5
+korri launch-settings set '@korri:gamescope/default.plugin.video.npu-interpolate=true' --game super-mario-64 --release usa-ghostship-74828c5
+```
+
+It engages only while the game commits at about 30 fps and shows frames
+plain when npud, the weights or a run in time is missing. The first
+launch waits about 9 s for npud's graph compile. Gamescope reaches
+asama as a plugin folder, not through the `korri-asama` pin:
+`korri-plugin-dev plugins/gamescope --install @korri --host asama`
+(installed 2026-12-16, program `3rzhm166`). Both settings above are set.
+
+Measured 2026-12-16 (Ghostship, 1216x2688, outside a Korri launch):
+300 of 300 game frames per 10 s interpolated, one vblank (16.7 ms)
+added latency, NPU 3.0 ms per frame, NPU zone 62 °C after 10 min
+(44–46 °C plain), 4 late runs in 7 min; about 9% of paints stay two
+vblanks (cause unknown). Battery power not measured (charging). From
+inside `korri-nested-sandbox`, as korri, `/run/npud/socket` connects and
+`@denial-npud` gives EPERM (system `yycl9vkp`).
 
 Not here: denial-gaming's `denial-ffx`, the client of npud. It bridges
 FSR 4 in Windows DX12 games under Wine or Proton (its DLL shims and its
