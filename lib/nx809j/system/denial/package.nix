@@ -1,13 +1,16 @@
-# Denial 0.7.3, upstream's signed aarch64 Pacman packages
+# Denial 0.7.4, upstream's signed aarch64 Pacman packages
 # (packages.denialwm.org/arch/aarch64), unpacked and patched for NixOS.
 # Upstream's flake builds x86_64 only; these archives carry the arm64
-# Flutter engine. Signatures and hashes were checked on 2026-12-15 with the
-# 0.6.12 procedure (nx809j-denial-vm spikes/denial-tsurugi fetch.sh; log and
-# archives in ~/.local/state/korri/denial-arch-0.7.3 on zao): every .sig is
-# a good signature asserted for AE4108FA5E91E26BE0EE331E0F5B3AD16E023091,
-# and each flake input's narHash is that of the checked archive. 0.7.3's
-# engine and kit are 0.7.2's (flutter_generation 3.47.5.denial4, the same
-# engine SOURCE_LOCK.json, Dart 3.13.4); its kit names bff99b71.
+# Flutter engine. Signatures and hashes were checked on 2026-12-17 with the
+# 0.6.12 procedure (~/.local/state/korri/denial-arch-0.7.3/fetch-0.7.3.sh on
+# zao, with 0.7.4): every .sig is a good signature asserted for
+# AE4108FA5E91E26BE0EE331E0F5B3AD16E023091, and each flake input's file is
+# the checked archive (SHA-256):
+#   denial                4dc16e8a764ba9da2ac5b2d04704772a0efd4432d738baebc3bd4e95ba1af6bc
+#   denial-flutter-engine 32c1d5379403121b6f91d2621056ed8ac2b8332dcd4386350596f1d455ae13b4
+#   denial-plugin-manager 0cd95cbf27771d1afd3afb0dbe242b9a2bd12ad4f45c42cdd09ee723a08ec84a
+# 0.7.4 moves the engine and kit to Flutter 3.50.3 (flutter_generation
+# 3.50.3.denial1, Dart 3.14.3); its kit names d9b16ff7.
 #
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
@@ -63,8 +66,8 @@ let
   # with the three denial-arch-* inputs. releaseRevision is the commit those
   # packages were built from (their kit.json identity). shell-toolchain.nix
   # takes both from here and checks them against the kit.
-  version = "0.7.3";
-  releaseRevision = "bff99b71668d78f6d4c0665a8b4d825640a3cf39";
+  version = "0.7.4";
+  releaseRevision = "d9b16ff7d48626874cf4a66d84a64c3b83925598";
   compositor =
     if denialSource == null then
       null

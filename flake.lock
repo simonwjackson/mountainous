@@ -454,66 +454,66 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797483335,
-        "narHash": "sha256-zwAP64rRRo9PpDNL1xKF6707G4ePwnQ3aLbyAOqLSNU=",
+        "lastModified": 1797522710,
+        "narHash": "sha256-NJtfR6+yrxiodr09fZynSvRXRGEfLRRqLFIFExBE5ps=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "e20ea5caedc52046389b55e50ef3c19bafc83290",
+        "rev": "ad4861da40ad3c60f1924824a74a8aa8dde4a830",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "e20ea5caedc52046389b55e50ef3c19bafc83290",
+        "rev": "ad4861da40ad3c60f1924824a74a8aa8dde4a830",
         "type": "github"
       }
     },
     "denial-arch-denial": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-BqZq6MzoMnWHQbRtu5/uNze8ylpoUQEqMld3Kfnhb/A=",
+        "narHash": "sha256-QB0TYmgocYCGSrXD9RyyPD/9xnjS6TECBGoS0pLaTFI=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.3-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.4-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.3-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.4-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-engine": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-LKSj8M2jRToGn9YURxXAf3SEyvpy/1lXv//FR6vRzBQ=",
+        "narHash": "sha256-l+ZdG7oxp46ZVogmj+MjSJhkTtqlqeuP5u/NngckZuU=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.3-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.4-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.3-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.4-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-plugin-manager": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-2VXdmxes73DjY6Lbrky2bxLJnrF/MAGw0yll99U63/c=",
+        "narHash": "sha256-e9ljgIVjULtudb0lpM0IFCQQ5J6xS8JDW//cRBpOt5s=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.3-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.4-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.3-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.4-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-dart-sdk": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-TS6T5SV6QGSY28rvTGTE5EHgUIhWXp/jg9v7y8WNJM0=",
+        "narHash": "sha256-tcDCXChp+AVdzQeoDnIQLZcelYKA1IB8LFzdhAlqYxw=",
         "type": "file",
-        "url": "https://storage.googleapis.com/dart-archive/channels/stable/release/3.13.4/sdk/dartsdk-linux-arm64-release.zip"
+        "url": "https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip"
       },
       "original": {
         "type": "file",
-        "url": "https://storage.googleapis.com/dart-archive/channels/stable/release/3.13.4/sdk/dartsdk-linux-arm64-release.zip"
+        "url": "https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip"
       }
     },
     "denial-plugins-source": {
@@ -536,17 +536,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797483677,
-        "narHash": "sha256-X31lXFCB7puHodeVCHAeE2HNlqvQiNjwN5leNnrwwMw=",
+        "lastModified": 1797530480,
+        "narHash": "sha256-0PLGHtBkr8DQHsBZbh52jHhDtZLoYHU57e9FCKho07w=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "99e66cdac35aa9405d0c5b2a2e28c90613630056",
+        "rev": "bd84d74bb7b70951185d5d9e92198d85b90743ae",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "99e66cdac35aa9405d0c5b2a2e28c90613630056",
+        "rev": "bd84d74bb7b70951185d5d9e92198d85b90743ae",
         "type": "github"
       }
     },
@@ -1757,17 +1757,18 @@
         "nx809j-linux": "nx809j-linux",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
         "nx809j-phonewave": "nx809j-phonewave",
+        "nx809j-phonewave-camera": "nx809j-phonewave-camera",
         "nx809j-phonewave-npud": "nx809j-phonewave-npud",
         "nx809j-port": "nx809j-port",
         "nx809j-practical-rife": "nx809j-practical-rife",
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797485921,
-        "narHash": "sha256-9tpfRRY5lE7TvCTgPwtKXEqlITWZJ2uep2WL4pSGB8k=",
+        "lastModified": 1797530414,
+        "narHash": "sha256-Qu+EOcCrUHmLMN51uynjHbutLL4VB3TLXYUlQNZHaRE=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "210d0330f769dc994c0abaddeac807491ea8a6d3",
+        "rev": "343be9ee2dcbb7d6d245b0abe56cbb93029a8156",
         "type": "github"
       },
       "original": {
@@ -2542,6 +2543,23 @@
     "nx809j-phonewave": {
       "flake": false,
       "locked": {
+        "lastModified": 1797511435,
+        "narHash": "sha256-kirUqyP5XKA1igDyxGg91HA5b7OIZb7+z45sP+hsbZU=",
+        "owner": "denialwm",
+        "repo": "phonewave",
+        "rev": "452024ed422953b833951d270f3c09f329430c6e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "phonewave",
+        "rev": "452024ed422953b833951d270f3c09f329430c6e",
+        "type": "github"
+      }
+    },
+    "nx809j-phonewave-camera": {
+      "flake": false,
+      "locked": {
         "lastModified": 1794693088,
         "narHash": "sha256-mPCYFqlGFin73jaf8V9WIAfYi2cJZ/sj1QFM28pTOW0=",
         "owner": "Reixo0",
@@ -2559,34 +2577,17 @@
     "nx809j-phonewave-npud": {
       "flake": false,
       "locked": {
-        "lastModified": 1797485725,
-        "narHash": "sha256-7m2oyAYifaxxuVQr4b12z1uQd96nl8+2L3j6re2ytAM=",
+        "lastModified": 1797529913,
+        "narHash": "sha256-/UUuTi+IMyRvv4BCvRErxda2rP3JmovvDKw0j2JrQeQ=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "d8a8773f2a2c611c38f05ed30f992f919f6b458c",
+        "rev": "371ab7c7470550ae587459924dbfbe9b1e48bdb5",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "d8a8773f2a2c611c38f05ed30f992f919f6b458c",
-        "type": "github"
-      }
-    },
-    "nx809j-phonewave_2": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1794693088,
-        "narHash": "sha256-mPCYFqlGFin73jaf8V9WIAfYi2cJZ/sj1QFM28pTOW0=",
-        "owner": "Reixo0",
-        "repo": "phonewave",
-        "rev": "2d774032405b97f9294e21b15882702bd32362cc",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Reixo0",
-        "repo": "phonewave",
-        "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "rev": "371ab7c7470550ae587459924dbfbe9b1e48bdb5",
         "type": "github"
       }
     },
@@ -3270,7 +3271,14 @@
         "nixpkgs-sunshine": "nixpkgs-sunshine",
         "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
-        "nx809j-phonewave": "nx809j-phonewave_2",
+        "nx809j-phonewave": [
+          "nixos-nx809j",
+          "nx809j-phonewave"
+        ],
+        "nx809j-phonewave-camera": [
+          "nixos-nx809j",
+          "nx809j-phonewave-camera"
+        ],
         "onepassword-extension-crx": "onepassword-extension-crx",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",

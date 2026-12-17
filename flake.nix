@@ -14,12 +14,12 @@
       url = "github:simonwjackson/nixos-nx809j";
       inputs.nixpkgs.follows = "korri/nixpkgs";
     };
-    # The port builds the Reixo0 fork's unpinned main; lock that branch
-    # here to the observed revision so a rebuild uses the same sensor API.
-    nx809j-phonewave = {
-      url = "github:Reixo0/phonewave/2d774032405b97f9294e21b15882702bd32362cc";
-      flake = false;
-    };
+    # Phonewave main, as nixos-nx809j pins it: Markup and Tasks find it
+    # beside denial-apps (lib/nx809j/system/denial.nix).
+    nx809j-phonewave.follows = "nixos-nx809j/nx809j-phonewave";
+    # The Camera app's braun client matches the braun daemon nixos-nx809j
+    # runs: the Reixo0 fork, which alone has braun-loopback.
+    nx809j-phonewave-camera.follows = "nixos-nx809j/nx809j-phonewave-camera";
     nx809j-denial-apps-upstream = {
       url = "github:denialwm/denial-apps/8a1c4bef5354effdbcd8de344e75aca5fc839c1a";
       flake = false;
@@ -37,15 +37,15 @@
     };
     # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.3-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.4-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.3-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.4-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.3-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.4-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
@@ -82,16 +82,17 @@
       url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # v0.7.3 (denialwm bff99b71: Android's screen rotation, the status row on
-    # one centre line), its GLES rotation fixed for straight-into-scanout
-    # outputs (local/rotation-direct-scanout), plus Monitor only (Settings >
-    # Monitor > Phone
+    # v0.7.4 (denialwm d9b16ff7, 2026-12-17: direct scanout of full-screen
+    # clients, Flutter 3.50.3, gamepads keep the session awake through
+    # their evdev nodes (#437), GLES rotation from the texture Flutter drew
+    # into (#438), settings keep saving after an outside edit (#428)),
+    # plus Monitor only (Settings > Monitor > Phone
     # screen; the panel turns off only after the monitor has shown a frame;
     # a monitor that shows none is turned off and tried again twice, 3 s
     # apart),
-    # gamepad input that keeps the display awake (only the home button
-    # wakes a dark one: Settings > Power > Controller wakes the screen),
-    # extra dim on the brightness slider, system settings defaults
+    # only the home button wakes a dark screen on gamepad input
+    # (power.gamepadWakesDisplay: Settings > Power > Controller wakes the
+    # screen), extra dim on the brightness slider, system settings defaults
     # (/etc/xdg/denial/settings.json), Stay awake while media plays and in
     # full screen (Settings > Power), X11 window-manager hints (no frame for
     # Motif decorations = 0, no focus for the ICCCM No Input model),
@@ -101,34 +102,31 @@
     # and the screenshot preview card (Edit and Share open denial-markup,
     # lib/nx809j/system/denial/markup.nix; Delete):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-17-99e66cdac35a (local/auto-idle-inhibit,
+    # integration/2026-12-17-bd84d74bb7b7 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
-    # local/rotation-direct-scanout, local/screenshot-preview,
-    # local/settings-defaults, local/settings-lock, local/split-keyboard,
     # local/recents-stats-action (the recents load panel opens Tasks),
-    # local/virtual-pointer, local/window-info (windows.get for Tasks),
-    # local/x11-window-hints on denialwm bff99b71,
-    # v0.7.3). 0.7.2 brought
-    # ScreenSaver inhibits, gesture pill switches and keyboard resize
-    # (docs/asama.md).
+    # local/screenshot-preview, local/settings-defaults,
+    # local/settings-lock, local/split-keyboard, local/virtual-pointer,
+    # local/window-info (windows.get for Tasks) and local/x11-window-hints
+    # on denialwm d9b16ff7, v0.7.4; docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/99e66cdac35aa9405d0c5b2a2e28c90613630056";
+      url = "github:recompithecus/denial/bd84d74bb7b70951185d5d9e92198d85b90743ae";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. e20ea5ca is
-    # recompithecus/nutus integration/2026-12-17-e20ea5caedc5: denial-apps
-    # 364d2bf plus local/auto-idle-inhibit, local/droidloom-unit-path,
+    # commits denial-source's settings/SOURCE_LOCK.json names. ad4861da is
+    # recompithecus/nutus integration/2026-12-17-ad4861da40ad: denial-apps
+    # 6eb5c86 plus local/auto-idle-inhibit, local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
     # denial-markup, lib/nx809j/system/denial/markup.nix, built with
     # gpui-markup-source), local/monitor-only,
     # local/process-data, local/recents-stats-action (Settings > Display >
     # Recents) and local/task-manager (Tasks, denial-tasks,
     # lib/nx809j/system/denial/tasks.nix), local/settings-defaults and
-    # local/split-keyboard. denial-apps 364d2bf
+    # local/split-keyboard. denial-apps 6eb5c86
     # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/e20ea5caedc52046389b55e50ef3c19bafc83290";
+      url = "github:recompithecus/nutus/ad4861da40ad3c60f1924824a74a8aa8dde4a830";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -150,12 +148,8 @@
       flake = false;
     };
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
-    # integration/2026-12-17-ad4861da40ad, newer than denial-apps-source
-    # (Tasks' row naming, "This app", open Android apps, plain Polkit
-    # errors). Settings stays on denial-apps-source, the commit
-    # denial-source's settings lock names: denialwm/denial main moved on
-    # 2026-12-17 (#448) and the denial fork's rebuild on it left seven
-    # local/* branches out, so denial-source keeps its bff99b71-based tag.
+    # integration/2026-12-17-ad4861da40ad, the same commit as
+    # denial-apps-source since Denial 0.7.4 (2026-12-17).
     tasks-source = {
       url = "github:recompithecus/nutus/ad4861da40ad3c60f1924824a74a8aa8dde4a830";
       flake = false;
@@ -168,7 +162,7 @@
       flake = false;
     };
     denial-dart-sdk = {
-      url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.13.4/sdk/dartsdk-linux-arm64-release.zip";
+      url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
     };
     denial.url = "github:denialwm/denial/01b588ec50831bce9e57aed623901f49846ec791";
