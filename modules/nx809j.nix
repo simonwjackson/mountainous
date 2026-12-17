@@ -31,6 +31,17 @@ in
 
     hardware.nx809j = {
       enable = true;
+      # The NPU as a native part of the phone (docs/asama.md, "NPU"): the
+      # QNN runtime system-wide (Qualcomm's licence accepted; unfree, never
+      # in a cache), npud for games, and the NPU for Simon and for Korri's
+      # games, which run as user korri.
+      npu = {
+        qnn.enable = true;
+        users = [
+          "simon"
+          "korri"
+        ];
+      };
       # nx809j-firmware.tar.gz with the sensors registry and the CDSP shells
       # (its docs/firmware.md).
       firmware.tarballHash = "36bee5596a6ab26f32ef440d47368c982325544d9882314a0bc03ee7a2b1a544";

@@ -1739,15 +1739,16 @@
         "nx809j-linux": "nx809j-linux",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
         "nx809j-phonewave": "nx809j-phonewave",
+        "nx809j-phonewave-npud": "nx809j-phonewave-npud",
         "nx809j-port": "nx809j-port",
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797464361,
-        "narHash": "sha256-QzNzSkFUFOJQRnGsF5CtLVX1LKciTWYnNbNOkRDZdb0=",
+        "lastModified": 1797466902,
+        "narHash": "sha256-g+/2H0EVYO3hWnddD3yZZgESncGxEfalB8+2rZt8Uy0=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "fd816dadbdd3c9c05160aac887f3e9c59400453a",
+        "rev": "adffa11f13ed8ee7a904d89264af2127e0d0d3b8",
         "type": "github"
       },
       "original": {
@@ -2516,6 +2517,23 @@
         "owner": "Reixo0",
         "repo": "phonewave",
         "rev": "2d774032405b97f9294e21b15882702bd32362cc",
+        "type": "github"
+      }
+    },
+    "nx809j-phonewave-npud": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797440742,
+        "narHash": "sha256-QMLMAj/54Ex8Nqr9QySd5qkU789tfQcu+CMpLhblTgg=",
+        "owner": "denialwm",
+        "repo": "phonewave",
+        "rev": "b24b025fe929eaddbe7804666b8ef3cd4721c905",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "phonewave",
+        "rev": "b24b025fe929eaddbe7804666b8ef3cd4721c905",
         "type": "github"
       }
     },

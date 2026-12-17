@@ -792,39 +792,52 @@ the same. To set a choice for a device that is not plugged in:
 
 ## NPU
 
-The NPU is the CDSP, a Hexagon DSP with its tensor unit. Kernel patch 0021
-boots it with the phone's own `cdsp.mbn` and `cdsp_dtb.mbn`;
-`lib/nx809j/system/npu.nix` runs Qualcomm's open FastRPC userspace
-(`fastrpc` 1.0.10, flake input `nx809j-fastrpc`) with `cdsprpcd` and the
-stock FastRPC shells (`lib/nx809j/system/README.md`, "CDSP and FastRPC").
+The NPU is the CDSP, a Hexagon v81 DSP with its tensor unit (HTP). It is
+a native part of the phone since 2026-12-16: nixos-nx809j's
+`hardware.nx809j.npu` (its docs/npu.md), enabled in `modules/nx809j.nix`
+with `qnn.enable` and `users = [ "simon" "korri" ]`.
 
-Check it, as root:
+- Kernel patch 0021 boots the CDSP with the phone's own `cdsp.mbn`;
+  Qualcomm's fastrpc 1.0.10 runs `cdsprpcd` and the stock FastRPC shells.
+- Qualcomm's QNN runtime (QAIRT 2.53, from the `onnxruntime-qnn` 2.9.0
+  wheel) is in `/run/current-system/sw/lib/qnn` (and `/usr/lib/qnn`), the
+  v81 skeleton on `ADSP_LIBRARY_PATH` in every session and service.
+  Unfree (Qualcomm's licence): never in a cache, like the rest of asama.
+- `python3` has ONNX Runtime 1.27.1 and its QNN execution provider.
+- Phonewave's npud serves `@denial-npud` (FSR 4 upscaling; RIFE frame
+  generation is off, no weights file: nixos-nx809j's docs/npu.md).
+- simon and korri are in group `fastrpc`, which opens `/dev/fastrpc-cdsp`
+  (from the next login; a running session keeps its old groups and
+  environment). `/dev/fastrpc-cdsp-secure` stays root's.
+
+Check it, as simon:
 
 ```sh
-cat /sys/class/remoteproc/*/name /sys/class/remoteproc/*/state
-ls -l /dev/fastrpc-cdsp*
-systemctl status cdsprpcd
-fastrpc_test -d 3 -U 1 -t linux -a v75
+nx809j-npu-status            # all checks, npud PING; exit 1 on a failure
+nx809j-npu-onnx-demo         # a conv network on the HTP and the CPU
+npud-test WEIGHTS.bin - - 960 540 20   # any 131072-byte file as weights
 ```
 
-`fastrpc_test` runs upstream's calculator, hap_example and multithreading
-examples on an unsigned process (`-U 1`). Upstream ships their DSP side
-for v68 and v75 only; the v75 build runs on this v81 CDSP.
+Result on 2026-12-16 (system `az5mhzyf`), as simon in a new SSH login:
+`nx809j-npu-onnx-demo` ran on `QNNExecutionProvider` with CPU fallback
+off, 3.37 ms per run against 37.96 ms on the CPU (11.3x); QNN's profile
+counted 51 HTP executions, accelerator median 2476 us, 8 HVX threads;
+outputs differ by at most 0.011 (the HTP runs FP16). `npud-test` with
+random weights: PING ok (protocol v2), FSR 4 960x540 session made in
+2985 ms, 2.54 ms per run. `nx809j-npu-status`: every check ok, frame
+generation off.
 
-Result on 2026-12-16 (boot `pi8nmxha`): calculator and multithreading
-pass (`Sum = 499500`, `Max value = 999`). hap_example passes its FARF and
-HAP_perf parts and fails its HAP_mem part with `0x4e` from
-`hap_example_mem_dmahandle` (dmesg: `compute-cb@2: unmmap ... ERROR`).
-Phonewave's fastrpc README says the same: that part needs a DSP-side
-DMA-handle map that the mainline fastrpc driver does not offer.
-linux-perpetua's fastrpc adds one (`FASTRPC_DMA_HANDLE_REVERSE_RPC_CAP`);
-our kernel does not have it.
+`fastrpc_test -d 3 -U 1 -t linux -a v75` (as root): calculator and
+multithreading pass; hap_example's HAP_mem part fails with `0x4e`. That
+part needs a DSP-side DMA-handle map (linux-perpetua's
+`FASTRPC_DMA_HANDLE_REVERSE_RPC_CAP`) that the mainline driver lacks. The
+QNN HTP does not need it: ONNX Runtime and npud's zero-copy dma-bufs run
+on our kernel.
 
-The CDSP is up 0.14 s after its firmware load and then sleeps: its
-`qcom_stats` sleep time grew 30.0 s in 30.0 s at idle, and the `nsp`
-power domain is off.
-
-Not here yet: Qualcomm's QNN/QAIRT runtime and npud (steps 3 and 4).
+Not here: denial-gaming's `denial-ffx`, the client of npud. It bridges
+FSR 4 in Windows DX12 games under Wine or Proton (its DLL shims and its
+Vulkan layer), with FEX for x86 games; asama has no Wine, Proton, Steam
+or FEX, so the layer would have nothing to serve.
 
 ## Hardware status (audit of 2026-12-01)
 
