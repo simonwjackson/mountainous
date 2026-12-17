@@ -4039,17 +4039,17 @@
     "tasks-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797522710,
-        "narHash": "sha256-NJtfR6+yrxiodr09fZynSvRXRGEfLRRqLFIFExBE5ps=",
+        "lastModified": 1797534230,
+        "narHash": "sha256-2jaDy6pzpwffGDNl3OQoQ3SO55tS7KxkOYOOicjbDjc=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "ad4861da40ad3c60f1924824a74a8aa8dde4a830",
+        "rev": "bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "ad4861da40ad3c60f1924824a74a8aa8dde4a830",
+        "rev": "bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358",
         "type": "github"
       }
     },

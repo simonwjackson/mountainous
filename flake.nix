@@ -148,10 +148,11 @@
       flake = false;
     };
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
-    # integration/2026-12-17-ad4861da40ad, the same commit as
-    # denial-apps-source since Denial 0.7.4 (2026-12-17).
+    # integration/2026-12-17-bc38114f8f6c: denial-apps-source (ad4861da,
+    # the commit Denial 0.7.4's settings lock names) plus Tasks' motion,
+    # tabs on the gesture zone and Tree on Processes only.
     tasks-source = {
-      url = "github:recompithecus/nutus/ad4861da40ad3c60f1924824a74a8aa8dde4a830";
+      url = "github:recompithecus/nutus/bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
