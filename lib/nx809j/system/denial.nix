@@ -46,6 +46,21 @@ let
     gpuiSource = inputs.gpui-source;
     phonewaveSource = inputs.nx809j-phonewave;
   };
+  # One ffmpeg for the session, the recorder and Clip: nixpkgs' ffmpeg has
+  # libx264, AAC, the pulse input and output and the MP4 muxer's
+  # hybrid_fragmented, all of which a screen recording uses; ffmpeg-headless
+  # has no pulse. The shell also runs it by name for a recording's first
+  # frame and length, so it is in the system profile.
+  ffmpeg = pkgs.ffmpeg;
+  # Screen recording (denial's local/screen-record): the shell shows
+  # Record screen when screen-record is on deniald's PATH, and the card
+  # after a recording opens denial-clip for Edit and Share. The sound is
+  # the default sink's monitor through pipewire-pulse
+  # ($XDG_RUNTIME_DIR/pulse/native, nixos-nx809j's audio).
+  screenRecord = pkgs.callPackage ./denial/screen-record.nix {
+    inherit ffmpeg;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
 in
 {
   imports = [ ./denial-virtual-output.nix ];
@@ -100,6 +115,8 @@ in
     denial
     markup
     tasks
+    screenRecord
+    ffmpeg
     pkgs.xwayland
     pkgs.firefox
     # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.
