@@ -33,8 +33,51 @@ ESP always has a bootable default. A kernel or initrd that does not boot is
 recovered from Canoe's menu (Android) and an ESP image written over EDL from
 zao (`~/code/sandbox/nx809j-denial-vm`, `edl-write-guarded.sh`).
 
-Never written by any tool: `abl_b`, `xbl*`, `persist`, `modemst*`, `fsg`,
+Never written by any tool: `abl_b`, `xbl*`, `modemst*`, `fsg`,
 `fsc`, `fs_bkup`, `ztecfg`, `devinfo`; slot b is never made active.
+`persist` is written only under `data/`, by the fingerprint's secure
+storage (below).
+
+### The ABL boot (fingerprint)
+
+On 2026-12-17 asama ran `bootChain.via = "abl"` for tests; it is off
+again (see "Hard reset at s2idle entry"), but `recovery_a` and the ESP
+keep its parts (nixos-nx809j docs/boot-chain.md, "The ABL boot").
+Canoe's `linux-abl` entry starts
+`boot.efi` on the ESP (Canoe mode 2), a copy of `boot_a.efi` that loads `recovery_a`, which
+holds Mu-Silicium without TzDxe; then the dispatcher and systemd-boot as
+above. ABL then sets KeyMint up, which the fingerprint needs. The `linux`
+(Mu) entry stays in Canoe's menu as **Linux (Mu)**.
+
+With `via = "abl"`:
+
+- Every reboot arms `canoe-once:linux-abl` in `misc`
+  (`nx809j-canoe-once.service`); a power on takes `canoe.cfg`'s default
+  (`nx809j-boot-default` prints it).
+- If an ABL boot fails: hold power to restart; with the default on `linux`
+  the phone comes back on Mu. Or Volume Up at power-on, **Linux (Mu)**.
+- Android once: `nx809j-reboot-android`.
+- `switch-to-configuration` rewrites `recovery_a` when Mu-Silicium changes
+  (`nx809j-abl-install`, read back and compared).
+
+Backups taken before the first write (zao, `~/nx809j-edl/before-fingerprint/`,
+with `SHA256SUMS`): `recovery_a`, `misc`, `persist`, `efisp`, and the ESP's
+files as `esp-files.tar`. The phone also keeps the old `recovery_a` in
+`/var/lib/nx809j-abl/recovery_a.before.img`. Undo: nixos-nx809j
+docs/boot-chain.md, "Undo" (dd the backup back to `recovery_a` from Linux,
+or over EDL).
+
+### Fingerprint
+
+Phonewave's Goodix stack (nixos-nx809j docs/fingerprint.md):
+`hardware.nx809j.fingerprint` with the trusted app from the modem
+partition's `goodixfp64.*` (`nx809j-goodixfp64.tar.gz`, by hash, made from
+`~/nx809j-edl/firmware/modem/image` on zao). Denial's Settings enrols
+through `sudo deniald --fingerprint-settings` behind the lock PIN, which
+lives in the Goodix PIN provider (`/run/gatekeeper/worker.sock`; simon is
+in the `gatekeeper` group). Secure storage writes persist's `data/` and
+RPMB counters, which cannot be rolled back (accepted; persist backed up
+first).
 
 ### Boot screen
 
@@ -1003,7 +1046,7 @@ port's README.
 | Light, proximity, orientation | verified | steinerd: 1-52 lux, Near true/false when covered |
 | Iris video decode | verified (V4L2 and VA-API) | H.264 and HEVC 1080p bit-exact with software through V4L2 and through VA-API (video.nix, `vainfo`: H.264, HEVC Main/Main10, VP9 0/2). Firefox 156's own probe (`gfxtest vaapi`) reports VA-API supported; its V4L2 probe also lists AV1, which the VA-API driver does not offer. Playback in a browser on screen not yet seen (headless Firefox never tries hardware decode) |
 | Cameras | verified (photos), sleep and video pending | All four sensors probe at boot (kernel patch 0017: the front and aux sensors share cci1 and timed out when probing at once) and stream raw at 30 fps. braun (Phonewave) owns CAMSS and does AE/AWB/focus on the CPU; `braunctl shot` made photos from all four (2026-12-02); Denial's Camera app (upstream denial-apps, GPL) opens them. Apps get the back and front cameras as PipeWire sources from braun-loopback (/dev/video40, /dev/video41, MJPEG, upright portrait); WirePlumber's libcamera monitor is off and CAMSS's raw nodes are hidden. All cameras are untuned (no colour matrix or lens shading) |
-| Fingerprint | blocked | KeyMint app is not set up when booting through Mu |
+| Fingerprint | blocked | Works only on the ABL boot (TA loads, calibration=1 in Canoe mode 2, 2026-12-17), which resets in s2idle while secure storage runs; off for now |
 | NFC (ST54L) | untested | driver binds, nfc0; no neard |
 | CDSP (NPU) | verified (FastRPC) | Boots since 2026-12-16 (kernel patch 0021); calculator and multithreading pass on an unsigned process, hap_example's HAP_mem part fails ("NPU" above) |
 | pm8010, pmd802x | broken (upstream) | SPMI transaction failed at probe |
@@ -1063,6 +1106,39 @@ Reported on Reixo0/nx809j-mainline#9, with the QRTR stall that a crashed
 modem causes (nx809j-modem-crashed-stop works around it at shutdown).
 The port has no fix. Open: what the modem's data task waits for from a
 sleeping APSS (inferred: IPA, which Linux powers off in suspend).
+
+### Hard reset at s2idle entry (open)
+
+The phone resets while it enters s2idle: the journal ends at `PM: suspend
+entry (s2idle)`, with no pstore record and no modem crash before it. Two
+samples:
+
+| Boot | Path | Kernel | When | s2idle entries before |
+|---|---|---|---|---|
+| -14 of 2026-12-17 | Mu (ESP dispatcher) | pin 8ad4fba + 0001-0025 | 2026-12-15 23:15:51 | 235 |
+| ABL test boot | ABL (recovery_a Mu, Canoe mode 0) | + 0026-0029 (fingerprint, qcomtee) | 2026-12-17 13:13:34 | 17 |
+| ABL boot, mode 2 | ABL (Canoe mode 2) | same | 2026-12-17 13:25:02 | 45 |
+| ABL experiment | ABL (Canoe mode 2) | same | 2026-12-17 14:21:45 | 262 (see below) |
+
+Experiment, 2026-12-17 13:55-14:23, one ABL boot: with
+`goodix-secure-storage` and fprintd stopped (runtime drop-ins with an
+unmet condition), 208 s2idle cycles in 21 minutes and no reset. Then
+`goodix-secure-storage` alone was started (fprintd stayed off): the phone
+reset about 3.5 minutes and ~55 cycles later, at a resume. Inferred: on the
+ABL boot, Linux holding the QTEE listeners (0x7000 GPFS, 0x2000 RPMB) in
+s2idle resets the SoC; on Mu, TzDxe holds 0x2000 and Linux's secure
+storage cannot start. One run per half: suggestive, not proven. The Mu
+sample of 2026-12-15 has no listener, so a second cause may exist.
+
+No crash record: ramoops (DT `ramoops@e2000000`) logs "uncorrectable
+error in header" on every boot and `/sys/fs/pstore` stays empty; 0xE2000000
+is also the "RamConsole" region of Mu-Silicium's memory map (inferred:
+Mu or the reset overwrites it).
+
+Since 14:23 asama runs `bootChain.via = "mu"` and the fingerprint off, so
+no reboot lands on the ABL boot. To try again: the port patches we lack
+(0336 smp2p_sleepstate, 0344/0345 DDR bandwidth), or stop the listeners
+around each sleep.
 
 ## Design guest
 

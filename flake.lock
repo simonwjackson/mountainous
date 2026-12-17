@@ -1755,20 +1755,23 @@
         "nx809j-hexagonrpc": "nx809j-hexagonrpc",
         "nx809j-iris-vaapi": "nx809j-iris-vaapi",
         "nx809j-linux": "nx809j-linux",
+        "nx809j-minkipc": "nx809j-minkipc",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
         "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-phonewave-camera": "nx809j-phonewave-camera",
         "nx809j-phonewave-npud": "nx809j-phonewave-npud",
         "nx809j-port": "nx809j-port",
         "nx809j-practical-rife": "nx809j-practical-rife",
+        "nx809j-qcbor": "nx809j-qcbor",
+        "nx809j-quic-teec": "nx809j-quic-teec",
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797534594,
-        "narHash": "sha256-sgsjObJIDu/MG9HsqTsHxBw107MbiUe4YV9kFpcQE50=",
+        "lastModified": 1797542824,
+        "narHash": "sha256-/e58hsSK+N76AGN6t7ZqUufSdNhHVBbBghL20PpLfNQ=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "1fbbc4656a1a20827661e8cc55216b35884133d5",
+        "rev": "3186eacbed2c9759f32a192916a4d140590cbe44",
         "type": "github"
       },
       "original": {
@@ -2523,20 +2526,37 @@
         "type": "github"
       }
     },
+    "nx809j-minkipc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792045746,
+        "narHash": "sha256-LjKJXbsjfaKnUJ4uYsIgf0dvppkLUy2F3dYmz1Pygu4=",
+        "owner": "qualcomm",
+        "repo": "minkipc",
+        "rev": "6ab4aedfbbacd366f0e064c1c72b09ad54b31761",
+        "type": "github"
+      },
+      "original": {
+        "owner": "qualcomm",
+        "repo": "minkipc",
+        "rev": "6ab4aedfbbacd366f0e064c1c72b09ad54b31761",
+        "type": "github"
+      }
+    },
     "nx809j-mu-silicium": {
       "flake": false,
       "locked": {
-        "lastModified": 1793065297,
-        "narHash": "sha256-VF3znuwvLxW3Z91TdUqR1YcMcuFw1IBIU/fJNafVcBU=",
+        "lastModified": 1797350300,
+        "narHash": "sha256-0afy9YgJLSOp05epJpH0mHAoJzmaV0nJrXdDuNLrheI=",
         "owner": "Reixo0",
         "repo": "mu-silicium-nx809j",
-        "rev": "1379a965ebc223f6dfd953465a3fb81b6fd917f6",
+        "rev": "a8138562ef4b4b8e9655b9e945ff708c1ab468d0",
         "type": "github"
       },
       "original": {
         "owner": "Reixo0",
         "repo": "mu-silicium-nx809j",
-        "rev": "1379a965ebc223f6dfd953465a3fb81b6fd917f6",
+        "rev": "a8138562ef4b4b8e9655b9e945ff708c1ab468d0",
         "type": "github"
       }
     },
@@ -2621,6 +2641,40 @@
         "owner": "hzwer",
         "repo": "Practical-RIFE",
         "rev": "bbfd2ea90910789a860ea3e2b32a240cd577b75e",
+        "type": "github"
+      }
+    },
+    "nx809j-qcbor": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792175187,
+        "narHash": "sha256-TyUSlpPoShpEdyfoWZbQKN6o26Yoj9Ca0ESGhSSzsDA=",
+        "owner": "laurencelundblade",
+        "repo": "QCBOR",
+        "rev": "a3fce5f34d7b30f12d7b9161185171c6fe137737",
+        "type": "github"
+      },
+      "original": {
+        "owner": "laurencelundblade",
+        "repo": "QCBOR",
+        "rev": "a3fce5f34d7b30f12d7b9161185171c6fe137737",
+        "type": "github"
+      }
+    },
+    "nx809j-quic-teec": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1784969455,
+        "narHash": "sha256-HVtw2RT3LxwcRifzX9XT7nNsWPCJesVbuAhjPSgscus=",
+        "owner": "qualcomm",
+        "repo": "quic-teec",
+        "rev": "736419e25a2036aac3292a10a93e394a90750ca3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "qualcomm",
+        "repo": "quic-teec",
+        "rev": "736419e25a2036aac3292a10a93e394a90750ca3",
         "type": "github"
       }
     },

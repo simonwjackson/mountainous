@@ -50,6 +50,23 @@ in
       # nx809j-firmware.tar.gz with the sensors registry and the CDSP shells
       # (its docs/firmware.md).
       firmware.tarballHash = "36bee5596a6ab26f32ef440d47368c982325544d9882314a0bc03ee7a2b1a544";
+      # Linux starts through ABL (Canoe entry linux-abl, Mu-Silicium without
+      # TzDxe in recovery_a), which the fingerprint needs; the Mu entry
+      # stays in Canoe's menu (docs/asama.md, "Boot").
+      # Off since 2026-12-17 14:23: with goodix-secure-storage running, the
+      # ABL boot hard-resets in s2idle within minutes (3 of 3; docs/asama.md,
+      # "Hard reset at s2idle entry"). recovery_a keeps the ABL Mu and
+      # canoe.cfg keeps the linux-abl entry; nothing arms it.
+      bootChain.via = "mu";
+      # The under-display fingerprint: Phonewave's Goodix stack, enrolled
+      # and checked by Denial. The trusted app comes from the phone's modem
+      # partition (nixos-nx809j docs/fingerprint.md), recorded 2026-12-17.
+      # Needs bootChain.via = "abl".
+      fingerprint = {
+        enable = false;
+        firmwareHash = "0a31924769bf1103663edb0792fdd7af6aecb07bb4da62501b8f3dcab68967cd";
+        users = [ "simon" ];
+      };
       # Recorded 2026-11-30 from ~/nx809j-edl on zao.
       bootChain.phoneFiles = {
         uefi_a = {
