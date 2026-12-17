@@ -61,6 +61,14 @@ let
     inherit ffmpeg;
     phonewaveSource = inputs.nx809j-phonewave;
   };
+  # Clip, the screen recording editor (lib/nx809j/system/denial/clip.nix),
+  # with Markup's GPUI.
+  clip = pkgs.callPackage ./denial/clip.nix {
+    inherit ffmpeg;
+    denialAppsSource = inputs.denial-apps-source;
+    gpuiSource = inputs.gpui-markup-source;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
 in
 {
   imports = [ ./denial-virtual-output.nix ];
@@ -115,6 +123,7 @@ in
     denial
     markup
     tasks
+    clip
     screenRecord
     ffmpeg
     pkgs.xwayland

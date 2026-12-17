@@ -187,8 +187,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/recents-stats-action`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/window-info`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-defaults`, `local/split-keyboard`, `local/task-manager` |
+| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/window-info`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-defaults`, `local/split-keyboard`, `local/task-manager` |
 | `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
 Both forks follow upstream's `main`: denial is on v0.7.4 (d9b16ff7) and
@@ -200,10 +200,38 @@ own v0.7.4 lock still names denial-apps 4a9576d and gpui 47e020d, as
 Asama runs v0.7.4 since 2026-12-17: the three `denial-arch-*` inputs are
 0.7.4's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3), and the source
-pins are denial integration/2026-12-17-bd84d74bb7b7 and nutus
-integration/2026-12-17-ad4861da40ad, which Tasks also uses. Markup alone
-takes GPUI from fenestra integration/2026-12-17-a0868024aa82 (flake input
-`gpui-markup-source`).
+pins are denial integration/2026-12-17-68535af2267a and nutus
+integration/2026-12-17-e433699e152a (Tasks keeps its own nutus pin,
+`tasks-source`, an earlier tag with the same Tasks commits). Markup and
+Clip take GPUI from fenestra integration/2026-12-17-a0868024aa82 (flake
+input `gpui-markup-source`).
+
+Screen recording and Clip (2026-12-17): denial's `local/screen-record`
+records the screen from the shade's Record screen tile or Power plus
+Volume Up, shows a red pill in the status strip, and ends with the
+preview card (Edit, Share, Delete); denial's `docs/SCREEN_CAPTURE.md` has
+the contract. It needs three programs on deniald's PATH, all in
+`environment.systemPackages` (`lib/nx809j/system/denial.nix`):
+
+| Program | From | For |
+|---|---|---|
+| `screen-record` | Phonewave `services/screen/screen-record` at the commit nixos-nx809j pins (`lib/nx809j/system/denial/screen-record.nix`) | The capture: without it the shell has no tile and the chord does nothing. It opens `/dev/dri/renderD128` (simon is in `render`) |
+| `ffmpeg` | nixpkgs' `ffmpeg` | The recorder's encoder (libx264, AAC, `-movflags +hybrid_fragmented`), the sound (`-f pulse -i @DEFAULT_MONITOR@`, pipewire-pulse's socket `$XDG_RUNTIME_DIR/pulse/native`, which the phone already had: `services.pipewire.pulse.enable`), and the card's first frame |
+| `denial-clip` | nutus `local/clip`, its own `apps/clip/package.nix` (`lib/nx809j/system/denial/clip.nix`) | Edit and Share on the card; the launcher lists it for `video/mp4` |
+
+One ffmpeg serves all three: `ffmpeg-headless`, the Clip package's
+default, has no pulse, so Clip would play without sound.
+`checks.asama-denial-clip` keeps the three installed on that one ffmpeg,
+Clip on `gpui-markup-source`, and runs the ffmpeg for its encoders, the
+pulse device and `hybrid_fragmented`. Clip opens from the launcher after
+a switch; the tile, the chord, the pill and the card need the new
+deniald and shell, so a Denial restart. The hub first left
+`local/screen-record` out: it and `local/gamepad-idle` both add tests at
+the end of `compositor/system-controls/src/idle_policy/tests.rs`. The
+branch now merges `local/gamepad-idle` (b6c8b42e, both kept), so it
+carries that branch's commit; a rewrite of `local/gamepad-idle` needs the
+merge again, or a `meta/rerere` entry in its place. Not measured on the
+phone: the cost of x264 at 1216x2688 and 60 frames a second.
 
 The move to 0.7.4 (2026-12-17). The hub's first rebuild on d9b16ff7 left
 seven denial branches out with conflicts; each now sits on d9b16ff7:
