@@ -101,28 +101,31 @@
     # and the screenshot preview card (Edit and Share open denial-markup,
     # lib/nx809j/system/denial/markup.nix; Delete):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-17-803545524996 (local/auto-idle-inhibit,
+    # integration/2026-12-17-565553c09ef2 (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/rotation-direct-scanout, local/screenshot-preview,
     # local/settings-defaults, local/settings-lock, local/split-keyboard,
-    # local/virtual-pointer, local/x11-window-hints on denialwm bff99b71,
+    # local/virtual-pointer, local/window-info (windows.get for Tasks),
+    # local/x11-window-hints on denialwm bff99b71,
     # v0.7.3). 0.7.2 brought
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/803545524996bf38fe4de514e8d2a3aa23b6c723";
+      url = "github:recompithecus/denial/565553c09ef2c5a18b7fe20387cd51b55bf7191f";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. e527f2ee is
-    # recompithecus/nutus integration/2026-12-17-e527f2eea116: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 47aefc0a is
+    # recompithecus/nutus integration/2026-12-17-47aefc0a16ad: denial-apps
     # 364d2bf plus local/auto-idle-inhibit, local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
     # denial-markup, lib/nx809j/system/denial/markup.nix), local/monitor-only,
-    # local/settings-defaults and local/split-keyboard. denial-apps 364d2bf
+    # local/process-data and local/task-manager (Tasks, denial-tasks,
+    # lib/nx809j/system/denial/tasks.nix), local/settings-defaults and
+    # local/split-keyboard. denial-apps 364d2bf
     # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/e527f2eea116d7a46204382091d354479f384cc2";
+      url = "github:recompithecus/nutus/47aefc0a16ad2bb3067ac7002088bee137fec77a";
       flake = false;
     };
     gpui-source = {

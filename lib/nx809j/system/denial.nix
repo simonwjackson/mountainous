@@ -36,6 +36,15 @@ let
     gpuiSource = inputs.gpui-source;
     phonewaveSource = inputs.nx809j-phonewave;
   };
+  # Tasks, the task manager (lib/nx809j/system/denial/tasks.nix): launcher
+  # entry and icon through /run/current-system/sw/share, its Polkit actions
+  # through /run/current-system/sw/share/polkit-1. Window facts need the
+  # fork's deniald (local/window-info), so a Denial restart.
+  tasks = pkgs.callPackage ./denial/tasks.nix {
+    denialAppsSource = inputs.denial-apps-source;
+    gpuiSource = inputs.gpui-source;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
 in
 {
   imports = [ ./denial-virtual-output.nix ];
@@ -89,6 +98,7 @@ in
   environment.systemPackages = [
     denial
     markup
+    tasks
     pkgs.xwayland
     pkgs.firefox
     # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.

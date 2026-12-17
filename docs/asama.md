@@ -154,9 +154,18 @@ own v0.7.3 lock still names denial-apps 4a9576d and gpui 47e020d;
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-17-803545524996 and nutus
-integration/2026-12-17-e527f2eea116 (since 2026-12-16, with
-`local/screenshot-preview` and `local/markup`; same upstream bases).
+integration/2026-12-17-565553c09ef2 and nutus
+integration/2026-12-17-47aefc0a16ad (since 2026-12-17, adding
+`local/window-info` to denial and `local/process-data` and
+`local/task-manager` to nutus; same upstream bases).
+
+Tasks (2026-12-17): the task manager proposed upstream in
+denialwm/denial-apps#11, `lib/nx809j/system/denial/tasks.nix`. It lists
+open apps by window, the Android container, services and the system, and
+closes them. Window facts (paused, keeps the screen on, the game's CPU
+floors) come from deniald's `windows.get` (`denialctl windows`), so they
+need a Denial restart after the switch. Other users' processes go through
+`denial-procs-helper` under pkexec and the `org.denialwm.tasks.*` actions.
 `display.rotationAnimation` left `settings-defaults.json` with the move.
 
 Screenshot preview card and Markup (2026-12-16): after a capture the
