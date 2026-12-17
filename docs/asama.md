@@ -155,9 +155,10 @@ own v0.7.3 lock still names denial-apps 4a9576d and gpui 47e020d;
 
 Asama runs v0.7.3 since 2026-12-15: the three `denial-arch-*` inputs are
 0.7.3's signed packages, and the source pins are denial
-integration/2026-12-17-dea9ac1ef83c and nutus
-integration/2026-12-17-af4c0bc572f8 (since 2026-12-17: Markup's two-finger
-pan and pinch, below; same upstream bases). Markup alone takes GPUI from
+integration/2026-12-17-99e66cdac35a and nutus
+integration/2026-12-17-e20ea5caedc5 (since 2026-12-17: Markup's two-finger
+pan and pinch, below; Tasks' UI fixes and the recents load panel action;
+same upstream bases). Markup alone takes GPUI from
 fenestra integration/2026-12-17-a0868024aa82 (flake input
 `gpui-markup-source`).
 
@@ -188,6 +189,12 @@ closes them. Window facts (paused, keeps the screen on, the game's CPU
 floors) come from deniald's `windows.get` (`denialctl windows`), so they
 need a Denial restart after the switch. Other users' processes go through
 `denial-procs-helper` under pkexec and the `org.denialwm.tasks.*` actions.
+Tasks finds the setuid pkexec through /run/wrappers/bin first on its
+PATH. Tapping the load panel under the recents cards opens Tasks
+(denial's local/recents-stats-action; the plugin setting
+`denial_desktop.recents_stats_action`, Settings > Display > Recents >
+Tapping the load panel: Tasks, another app or nothing); the shell part
+needs a Denial restart.
 `display.rotationAnimation` left `settings-defaults.json` with the move.
 
 Screenshot preview card and Markup (2026-12-16): after a capture the

@@ -101,32 +101,34 @@
     # and the screenshot preview card (Edit and Share open denial-markup,
     # lib/nx809j/system/denial/markup.nix; Delete):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-17-dea9ac1ef83c (local/auto-idle-inhibit,
+    # integration/2026-12-17-99e66cdac35a (local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/rotation-direct-scanout, local/screenshot-preview,
     # local/settings-defaults, local/settings-lock, local/split-keyboard,
+    # local/recents-stats-action (the recents load panel opens Tasks),
     # local/virtual-pointer, local/window-info (windows.get for Tasks),
     # local/x11-window-hints on denialwm bff99b71,
     # v0.7.3). 0.7.2 brought
     # ScreenSaver inhibits, gesture pill switches and keyboard resize
     # (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/dea9ac1ef83c17e25ea3b3497a845544131d11ae";
+      url = "github:recompithecus/denial/99e66cdac35aa9405d0c5b2a2e28c90613630056";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. af4c0bc5 is
-    # recompithecus/nutus integration/2026-12-17-af4c0bc572f8: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. e20ea5ca is
+    # recompithecus/nutus integration/2026-12-17-e20ea5caedc5: denial-apps
     # 364d2bf plus local/auto-idle-inhibit, local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
     # denial-markup, lib/nx809j/system/denial/markup.nix, built with
     # gpui-markup-source), local/monitor-only,
-    # local/process-data and local/task-manager (Tasks, denial-tasks,
+    # local/process-data, local/recents-stats-action (Settings > Display >
+    # Recents) and local/task-manager (Tasks, denial-tasks,
     # lib/nx809j/system/denial/tasks.nix), local/settings-defaults and
     # local/split-keyboard. denial-apps 364d2bf
     # needs gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/af4c0bc572f869769b311fb6b7dc56f14f8d14ef";
+      url = "github:recompithecus/nutus/e20ea5caedc52046389b55e50ef3c19bafc83290";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision

@@ -96,7 +96,7 @@ rustPlatform.buildRustPackage {
   # pkexec is a setuid wrapper in /run/wrappers/bin; systemctl stops units.
   postFixup = ''
     patchelf --add-rpath ${lib.makeLibraryPath dlopened} "$out/bin/denial-tasks"
-    wrapProgram "$out/bin/denial-tasks" --suffix PATH : /run/wrappers/bin:/run/current-system/sw/bin
+    wrapProgram "$out/bin/denial-tasks" --prefix PATH : /run/wrappers/bin --suffix PATH : /run/current-system/sw/bin
   '';
   doInstallCheck = true;
   installCheckPhase = ''
