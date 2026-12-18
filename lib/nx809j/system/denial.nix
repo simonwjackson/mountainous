@@ -90,6 +90,7 @@ in
   security.sudo.wheelNeedsPassword = false;
 
   services.getty.autologinUser = "simon";
+  mountainous.bootScreen.handOverUsers = [ "simon" ];
   environment.loginShellInit = ''
     if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = simon ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
       # Wait for msm: its render node appears only when the display pipe and
@@ -112,6 +113,9 @@ in
         fi
         export DENIAL_OUTPUT_CONFIG="$state"
       fi
+      # Take tty1 from bootvine's boot view, or logind never activates this
+      # session and deniald aborts after 5 s (modules/boot-screen.nix).
+      ${config.mountainous.bootScreen.handOverCommand}
       exec ${denial}/bin/denial-session --start-locked
     fi
   '';

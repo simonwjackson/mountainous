@@ -35,6 +35,30 @@ its own nixpkgs.
 - In bootvine mode, `boot.consoleLogLevel` defaults to 3, so the kernel prints
   only errors before bootvine starts. A host that sets its own level keeps it.
 
+### A compositor from a tty login
+
+| Option | Values | Default |
+|---|---|---|
+| `mountainous.bootScreen.handOverUsers` | user names | `[ ]` |
+| `mountainous.bootScreen.handOverCommand` | read-only store path | — |
+
+Bootvine gives the console back only at the default target, or earlier to a
+`display-manager.service` that switches terminals. asama and tabs6 have no
+display manager: the tty1 autologin starts Denial. Its logind session stays
+inactive while bootvine holds `tty12`, and deniald aborts with a core dump
+after 5 s ("logind did not activate the session"). On asama this also held
+the boot for about 30 s: `korri-compositor` (wanted by `multi-user.target`)
+waits for Denial's socket, and bootvine waited for `multi-user.target`.
+
+The login therefore runs `handOverCommand` just before it starts the
+compositor. The command stops `bootvine.service` (a polkit rule lets the
+`handOverUsers` do that one thing), and bootvine switches back to the earlier
+terminal, tty1. It does nothing when bootvine is not running or a password
+prompt is pending. `bootvine-shutdown.service` is a separate unit, so the
+shutdown view stays. `checks.boot-screen-tty-login` boots a VM with a slow
+unit under the default target and checks that the tty1 session is active
+before the default target is reached.
+
 ## Hosts
 
 | Host | Screen | Console | Initrd | Why |

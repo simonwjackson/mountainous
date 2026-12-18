@@ -24,6 +24,7 @@
 # interrupt). Until it does, the session starts unlocked (no --start-locked)
 # and a keyboard or controller drives it.
 {
+  config,
   lib,
   pkgs,
   inputs,
@@ -53,6 +54,7 @@ in
   security.sudo.wheelNeedsPassword = false;
 
   services.getty.autologinUser = lib.mkForce "simon";
+  mountainous.bootScreen.handOverUsers = [ "simon" ];
   environment.loginShellInit = ''
     if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = simon ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
       # Wait for msm: its render node appears only when the display pipe and
@@ -70,6 +72,9 @@ in
       if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && [ -f "$state" ] && [ ! -L "$state" ]; then
         export DENIAL_OUTPUT_CONFIG="$state"
       fi
+      # Take tty1 from bootvine's boot view, or logind never activates this
+      # session and deniald aborts after 5 s (modules/boot-screen.nix).
+      ${config.mountainous.bootScreen.handOverCommand}
       exec ${denial}/bin/denial-session
     fi
   '';

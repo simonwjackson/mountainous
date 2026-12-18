@@ -83,19 +83,26 @@ first).
 
 Bootvine draws the boot and the shutdown (docs/boot-screen.md), on the plain
 kernel console, not in kmscon. It starts in the systemd initrd, about a
-second after the kernel, and stays in front on `tty12` until the default
-target is reached. Then it hands the console back to tty1, where the
-autologin starts Denial. It shows the tree in TER16x32 (`fbcon=font:`),
+second after the kernel, and stays in front on `tty12` until the tty1
+autologin is about to start Denial. Then the login stops bootvine and it
+switches back to tty1. It shows the tree in TER16x32 (`fbcon=font:`),
 76×84 cells in portrait, with the code-page glyph set: square tree lines and
 `[ ]` marks. A failed unit stays on screen with its last journal lines. At
 power-off it comes back on `tty12` until systemd hands over to
 `systemd-shutdown`.
 
-Denial starts from the tty1 autologin at about 13.4 s, before systemd's
-startup finishes (about 14.8 s, 2026-12-16). Its libseat session asks for
-tty1, and bootvine, which waits only for a `display-manager.service`, takes
-`tty12` back until the boot ends. So Denial is paused once for about a
-second and resumes when bootvine hands tty1 back. A `chvt 12; sleep 2;
+Denial starts from the tty1 autologin at about 11.7 s, before systemd's
+startup finishes. Bootvine hands over by itself only to a
+`display-manager.service` or at the default target, and the logind session
+on tty1 stays inactive while `tty12` is in front. From 2026-12-16 to
+2026-12-17 every boot therefore aborted deniald two to five times ("logind
+did not activate the session", 5 s each, a core dump each) and reached
+`multi-user.target` only at about 39 s: `korri-compositor` waited 30 s for
+Denial's socket, and bootvine waited for `multi-user.target`. The login now
+runs `mountainous.bootScreen.handOverCommand` just before `denial-session`
+(docs/boot-screen.md, "A compositor from a tty login").
+
+An earlier test of a VT switch while Denial runs: a `chvt 12; sleep 2;
 chvt 1` on the running phone (2026-12-16) showed that pause and resume:
 same deniald PID, "libseat reactivated the KMS session", and the lock
 screen drew after the panel woke. Its Flutter engine restarted and logged

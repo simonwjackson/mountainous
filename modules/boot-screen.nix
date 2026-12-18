@@ -28,6 +28,23 @@ let
     let
       cfg = config.mountainous.bootScreen;
       bootvine = cfg.screen == "bootvine";
+      systemctl = "${config.systemd.package}/bin/systemctl";
+      # bootvine hands the console over only to display-manager.service or at
+      # the default target. A compositor that a tty login starts (Denial on
+      # asama and tabs6) has neither: its logind session stays inactive while
+      # bootvine holds tty12, and deniald gives up after 5 s. Stopping
+      # bootvine switches back to the earlier terminal, the login's tty1, so
+      # logind activates the session at once. bootvine-shutdown.service is a
+      # separate unit, so the shutdown view stays. A tty login exists only in
+      # stage 2, after the initrd; a pending password prompt keeps bootvine.
+      handOver = pkgs.writeShellScript "boot-screen-hand-over" ''
+        ${systemctl} is-active --quiet bootvine.service || exit 0
+        for ask in /run/systemd/ask-password/ask.*; do
+          [ -e "$ask" ] && exit 0
+        done
+        ${pkgs.coreutils}/bin/timeout 10 ${systemctl} stop bootvine.service \
+          || echo "boot-screen-hand-over: bootvine.service did not stop" >&2
+      '';
     in
     {
       imports = [ inputs.bootvine.nixosModules.default ];
@@ -40,6 +57,25 @@ let
           ];
           default = "bootvine";
           description = "What the console shows while the host boots and shuts down.";
+        };
+        handOverUsers = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = ''
+            Users whose tty login starts a compositor without a display
+            manager. Polkit lets them stop bootvine.service, and their login
+            runs `handOverCommand` just before the compositor starts.
+          '';
+        };
+        handOverCommand = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = if bootvine then "${handOver}" else ":";
+          description = ''
+            Run by a tty login before its compositor starts: ends bootvine's
+            boot view so the login's terminal comes to the front. A no-op
+            when bootvine is off or the boot has ended.
+          '';
         };
         kmscon = lib.mkOption {
           type = lib.types.bool;
@@ -62,6 +98,19 @@ let
               package = pkgs.callPackage "${inputs.bootvine}/nix/package.nix" { };
               kmscon.enable = cfg.kmscon;
             };
+            # The hand-over below is a polkit rule; without polkit, systemctl stop fails.
+            security.polkit.enable = lib.mkIf (cfg.handOverUsers != [ ]) true;
+            security.polkit.extraConfig = lib.mkIf (cfg.handOverUsers != [ ]) ''
+              // modules/boot-screen.nix: a tty login takes the console from bootvine.
+              polkit.addRule(function(action, subject) {
+                if (action.id == "org.freedesktop.systemd1.manage-units" &&
+                    action.lookup("unit") == "bootvine.service" &&
+                    action.lookup("verb") == "stop" &&
+                    ${builtins.toJSON cfg.handOverUsers}.indexOf(subject.user) >= 0) {
+                  return polkit.Result.YES;
+                }
+              });
+            '';
             # Kernel lines from before bootvine starts: errors only.
             boot.consoleLogLevel = lib.mkDefault 3;
             assertions = [
@@ -92,6 +141,10 @@ in
     {
       checks.boot-screen = pkgs.testers.runNixOSTest (
         import ../tests/boot-screen.nix { inherit bootScreen; }
+      );
+      # A tty1 autologin takes the console before the default target (asama).
+      checks.boot-screen-tty-login = pkgs.testers.runNixOSTest (
+        import ../tests/boot-screen-tty-login.nix { inherit bootScreen; }
       );
     };
 
