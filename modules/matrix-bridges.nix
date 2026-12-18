@@ -7,6 +7,9 @@
 # - On every host, each mautrix-<name> unit has its router entry
 #   (mountainous.features.matrix.bridges.<name>) and its registration
 #   (sops template mautrix-<name>-registration.yaml) loaded by Synapse.
+# - On every host, each router entry has its mautrix-<name> unit, so the
+#   well-known never lists a bridge that does not run, and no two bridges
+#   share a loopback port.
 { self, ... }:
 let
   # Split, so this file does not match itself.
@@ -57,7 +60,34 @@ in
               tpl == null || !(lib.elem tpl.path c.services.matrix-synapse.settings.app_service_config_files)
             ) "${host}: Synapse does not load ${unit}-registration.yaml; use lib/matrix-bridge.nix";
         in
-        lib.concatMap one units;
+        lib.concatMap one units ++ orphans c ++ sharedPorts c;
+
+      # Router entries with no bridge unit behind them.
+      orphans =
+        c:
+        lib.concatMap (
+          name:
+          lib.optional (
+            !(c.systemd.services ? "mautrix-${name}")
+          ) "${c.networking.hostName}: the router lists ${name}, but no mautrix-${name} unit runs"
+        ) (lib.attrNames (c.mountainous.features.matrix.bridges or { }));
+
+      # Two bridges on one provisioning address.
+      sharedPorts =
+        c:
+        let
+          byUrl = lib.groupBy (b: b.provisioning) (
+            lib.mapAttrsToList (name: b: b // { inherit name; }) (c.mountainous.features.matrix.bridges or { })
+          );
+        in
+        lib.concatLists (
+          lib.mapAttrsToList (
+            url: bs:
+            lib.optional (
+              lib.length bs > 1
+            ) "${c.networking.hostName}: ${toString (map (b: b.name) bs)} share ${url}"
+          ) byUrl
+        );
 
       problems =
         map (

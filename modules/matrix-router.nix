@@ -78,12 +78,29 @@ in
             got=$(curl -fsS '${router}${path}')
             [ "$got" = '${want}' ] || { echo "${host}: ${path} reached '$got', want '${want}'"; exit 1; }
           '';
-          bridgeCases = lib.concatStrings (
-            lib.mapAttrsToList (name: _: ''
-              ${expect "${prefix name}/v3/whoami?user_id=%40simon%3Ax" "${name} /_matrix/provision/v3/whoami?user_id=%40simon%3Ax"}
-              ${expect "${prefix name}/v3/login/flows" "${name} /_matrix/provision/v3/login/flows"}
-            '') cfg.bridges
-          );
+          # Sennit starts from the client well-known, as evaluated for the
+          # host: each listed URL, on this router, reaches that bridge.
+          base = "https://${cfg.tailnetName}.${tailnet}";
+          wellKnown =
+            c.services.matrix-synapse.settings.extra_well_known_client_content.${wellKnownKey} or { };
+          listed = lib.attrNames wellKnown;
+          routed = lib.attrNames cfg.bridges;
+          path =
+            name: url:
+            if lib.hasPrefix base url then
+              lib.removePrefix base url
+            else
+              throw "matrix-router: ${host} lists ${name} in the well-known at ${url}, not under ${base}";
+          bridgeCases =
+            if listed != routed then
+              throw "matrix-router: ${host}'s well-known lists [${toString listed}] but the router serves [${toString routed}]"
+            else
+              lib.concatStrings (
+                lib.mapAttrsToList (name: url: ''
+                  ${expect "${path name url}/v3/whoami?user_id=%40simon%3Ax" "${name} /_matrix/provision/v3/whoami?user_id=%40simon%3Ax"}
+                  ${expect "${path name url}/v3/login/flows" "${name} /_matrix/provision/v3/login/flows"}
+                '') wellKnown
+              );
           backends = lib.concatStrings (
             lib.mapAttrsToList (name: bridge: ''
               python3 ${echo} ${name} ${toString (port bridge.provisioning)} &
