@@ -403,6 +403,14 @@
       url = "github:mautrix/whatsapp/v0.2612.0";
       flake = false;
     };
+    # The Microsoft Teams bridge on Yari (modules/matrix-teams.nix): a
+    # community mautrix-go (bridgev2) bridge, not in nixpkgs.
+    # packages/mautrix-teams builds this release tag. Move the tag, the
+    # version and the vendorHash there together.
+    mautrix-teams-src = {
+      url = "github:YourSandwich/mautrix-teams/v34.1";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;

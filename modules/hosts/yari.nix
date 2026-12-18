@@ -33,6 +33,8 @@
       "matrix-signal"
       # WhatsApp in Matrix (@whatsappbot), a linked device of Simon's account.
       "matrix-whatsapp"
+      # Microsoft Teams in Matrix (@teamsbot), for Simon only.
+      "matrix-teams"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the

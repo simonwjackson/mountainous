@@ -1570,6 +1570,23 @@
         "type": "github"
       }
     },
+    "mautrix-teams-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797611005,
+        "narHash": "sha256-szi5ysX+BBx9nlFW1CyrO8ax/pq9PhsV9/kowEBE3U4=",
+        "owner": "YourSandwich",
+        "repo": "mautrix-teams",
+        "rev": "341213d1b69fb426c6e147416487ed5cf89266a8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "YourSandwich",
+        "ref": "v34.1",
+        "repo": "mautrix-teams",
+        "type": "github"
+      }
+    },
     "mautrix-telegram-src": {
       "flake": false,
       "locked": {
@@ -3436,6 +3453,7 @@
         "libsignal-src": "libsignal-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
         "mautrix-signal-src": "mautrix-signal-src",
+        "mautrix-teams-src": "mautrix-teams-src",
         "mautrix-telegram-src": "mautrix-telegram-src",
         "mautrix-whatsapp-src": "mautrix-whatsapp-src",
         "meetings": "meetings",
