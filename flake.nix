@@ -396,6 +396,13 @@
       url = "github:signalapp/libsignal/v0.109.3";
       flake = false;
     };
+    # The WhatsApp bridge on Yari (modules/matrix-whatsapp.nix). nixpkgs has
+    # 26.09; packages/mautrix-whatsapp builds this tag. Move the tag and the
+    # vendorHash together.
+    mautrix-whatsapp-src = {
+      url = "github:mautrix/whatsapp/v0.2612.0";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;
