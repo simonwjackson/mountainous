@@ -65,6 +65,12 @@ in
           ++ want (
             !(c.systemd.services.sshd.serviceConfig ? OOMScoreAdjust)
           ) "sshd has an OOMScoreAdjust, which every SSH login would inherit"
+          # A module that names the wrong persistence root (Rakku's
+          # /tundra/permafrost on a permafrost-layer host) writes its state to
+          # the tmpfs root, and the state is gone at the next boot.
+          ++ lib.concatMap (
+            root: want (c.fileSystems ? ${root}) "persists state under ${root}, which is not a mounted volume"
+          ) (lib.attrNames (c.environment.persistence or { }))
         ) hosts
       );
     in

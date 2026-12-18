@@ -115,7 +115,8 @@
       state = name: "${directory name}/tailnet";
       tailscale = config.mountainous.tailscale;
       # Rakku's root is tmpfs, so the identities live on its persistent
-      # volume. A host with a persistent root (Unzen) keeps them in /var/lib.
+      # volume. A permafrost-layer host (Yari) persists them under /permafrost.
+      # A host with a persistent root (Unzen) keeps them in /var/lib.
       #
       # The fixed ids belong to that case too: on a tmpfs root NixOS forgets
       # the ids it handed out, and the persisted state must keep its owner.
@@ -128,12 +129,15 @@
           config = lib.optionalAttrs (options.environment ? persistence) {
             users.users.tsnet-proxy.uid = 991;
             users.groups.tsnet-proxy.gid = 989;
-            environment.persistence."/tundra/permafrost".directories = lib.mapAttrsToList (name: _: {
-              directory = directory name;
-              user = "tsnet-proxy";
-              group = "tsnet-proxy";
-              mode = "0700";
-            }) names;
+            environment.persistence."${
+              if config.mountainous ? permafrost then "/permafrost" else "/tundra/permafrost"
+            }".directories =
+              lib.mapAttrsToList (name: _: {
+                directory = directory name;
+                user = "tsnet-proxy";
+                group = "tsnet-proxy";
+                mode = "0700";
+              }) names;
           };
         };
     in
