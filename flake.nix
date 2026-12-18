@@ -108,16 +108,18 @@
     # Uninstall for Flatpak and Droidloom apps, Remove from folder) and
     # right-click in the desk launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-18-6a735b297fa9 (local/app-long-press-menu,
+    # integration/2026-12-18-0d989ce54078 (local/app-long-press-menu,
     # local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
+    # local/phone-fullscreen-survives-desktop (a window keeps its own
+    # full-screen request across the desktop presentation: Korri),
     # local/recents-stats-action (the recents load panel opens Tasks),
     # local/screen-record, local/screenshot-preview, local/settings-defaults,
     # local/settings-lock, local/split-keyboard, local/virtual-pointer,
     # local/window-info (windows.get for Tasks) and local/x11-window-hints
     # on denialwm d9b16ff7, v0.7.4; docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/6a735b297fa9f21445cf58e250560dd5a6526ee2";
+      url = "github:recompithecus/denial/0d989ce5407806ff5f508bc9da04d83e2e60ac5c";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the

@@ -172,6 +172,14 @@ gives the group `korri-parent-wayland` traverse on `/run/user/1000` and
 read/write on that socket; only `korri-compositor.service` holds the group.
 When Denial restarts, the compositor reconnects within 30 s.
 
+Korri's window is full screen (no status bar) because its wlroots asks
+Denial for full screen once, when the output window maps
+(`WLR_WL_FULLSCREEN=1`, Korri's `wlroots-wayland-fullscreen.patch`).
+Denial's switch to the desktop presentation used to drop that request, so
+after a mobile → desktop → mobile round trip Korri stayed below the status
+bar until its compositor restarted (2026-12-18). denial's
+`local/phone-fullscreen-survives-desktop` keeps the request.
+
 Korri is a guest here (`modules/hosts/asama.nix`): the host keeps its own
 boot and session. No Korri splash, stock systemd in stage 1 and stage 2,
 dbus-broker, tty1 autologin for simon, the USB lifeline instead of Korri's
@@ -220,7 +228,7 @@ own v0.7.4 lock still names denial-apps 4a9576d and gpui 47e020d, as
 Asama runs v0.7.4 since 2026-12-17: the three `denial-arch-*` inputs are
 0.7.4's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3), and the source
-pins are denial integration/2026-12-18-6a735b297fa9 and nutus
+pins are denial integration/2026-12-18-0d989ce54078 and nutus
 integration/2026-12-18-534c539d3973 (Tasks keeps its own nutus pin,
 `tasks-source`, an earlier tag with the same Tasks commits). Markup and
 Clip take GPUI from fenestra integration/2026-12-17-a0868024aa82 (flake
