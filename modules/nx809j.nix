@@ -51,17 +51,14 @@ in
       # the WCN7860 (gng) Bluetooth files Perpetua asks for (its
       # docs/firmware.md); made again 2026-12-17.
       firmware.tarballHash = "59ac0538e097900c781bc4db540f746afaad7afcab4b802dd7ac4f2c4a9b47c9";
-      # linux-perpetua, Denial's phone kernel, is the default since
-      # 2026-12-17: Canoe's linux-abl entry starts the phone's ABL, which
-      # boots Perpetua from recovery_a (nixos-nx809j docs/perpetua.md).
-      # Canoe's `linux` entry (Mu-Silicium, systemd-boot, the last system of
-      # the mainline port on the ESP) stays in its menu as the manual
-      # fallback: Volume Up at power-on, then "Linux (Mu)" (docs/asama.md,
-      # "Boot"). Every power-on and reboot takes linux-abl, so nothing arms
-      # it per reboot.
-      bootChain.via = "perpetua-abl";
-      bootChain.defaultEntry = "linux-abl";
-      kernel.source = "perpetua";
+      # linux-perpetua, Denial's phone kernel, through Canoe's linux-abl
+      # entry: the flake's defaults (kernel.source = "perpetua",
+      # bootChain.via = "perpetua-abl", bootChain.defaultEntry =
+      # "linux-abl"), asama's since 2026-12-17. The phone's ABL boots
+      # Perpetua from recovery_a (nixos-nx809j docs/perpetua.md). Canoe's
+      # `linux` entry (Mu-Silicium, systemd-boot, the last system of the
+      # mainline port on the ESP) stays in its menu as the manual fallback:
+      # Volume Up at power-on, then "Linux (Mu)" (docs/asama.md, "Boot").
       # The stock ACDB (vendor_a, etc/acdbdata/canoe_mtp_wsa884x, build
       # BQ2A.250705.001-BP2A.250605.031.A3), for the voice call profile;
       # zao ~/nx809j-edl/firmware/acdb, recorded 2026-12-17.
