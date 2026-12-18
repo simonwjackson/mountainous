@@ -376,6 +376,14 @@
       url = "github:mautrix/gvoice/v0.2612.0";
       flake = false;
     };
+    # The Telegram bridge on Yari (modules/matrix-telegram.nix): the Go
+    # (bridgev2) rewrite. nixpkgs' mautrix-telegram is the old Python 0.15;
+    # packages/mautrix-telegram builds this release tag. Move the tag and the
+    # vendorHash there together.
+    mautrix-telegram-src = {
+      url = "github:mautrix/telegram/v0.2612.0";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;

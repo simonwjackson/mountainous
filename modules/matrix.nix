@@ -22,7 +22,7 @@
 # account that exists. Change it in a client, then in sops.
 #
 # mautrix bridges are appservices (app_service_config_files), each in its own
-# layer: matrix-gvoice.
+# layer: matrix-gvoice, matrix-telegram.
 { self, ... }:
 let
   tailnet = "hummingbird-lake.ts.net";

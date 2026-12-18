@@ -1536,6 +1536,23 @@
         "type": "github"
       }
     },
+    "mautrix-telegram-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797427407,
+        "narHash": "sha256-sFx20KfkkdqBo2zVXr0Mpv/7d/xTjUeAFcGHsdvdY9M=",
+        "owner": "mautrix",
+        "repo": "telegram",
+        "rev": "64b10ca5f114910548f1c3e6e9501ffe463945be",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.2612.0",
+        "repo": "telegram",
+        "type": "github"
+      }
+    },
     "meetings": {
       "inputs": {
         "nixpkgs": "nixpkgs_12",
@@ -3366,6 +3383,7 @@
         "korri": "korri",
         "korri-asama": "korri-asama",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
+        "mautrix-telegram-src": "mautrix-telegram-src",
         "meetings": "meetings",
         "moreland": "moreland",
         "nix-extras": "nix-extras",

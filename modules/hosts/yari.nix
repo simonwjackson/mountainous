@@ -27,6 +27,8 @@
       "matrix"
       # Google Voice texts in Matrix (@gvoicebot), for Simon only.
       "matrix-gvoice"
+      # Telegram in Matrix (@telegrambot), for Simon only.
+      "matrix-telegram"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the
