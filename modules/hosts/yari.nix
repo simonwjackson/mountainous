@@ -35,6 +35,10 @@
       "matrix-whatsapp"
       # Microsoft Teams in Matrix (@teamsbot), for Simon only.
       "matrix-teams"
+      # Discord in Matrix (@discordbot), signed in through the bot only.
+      "matrix-discord"
+      # LinkedIn messages in Matrix (@linkedinbot), for Simon only.
+      "matrix-linkedin"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the

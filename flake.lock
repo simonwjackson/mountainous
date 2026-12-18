@@ -1536,6 +1536,23 @@
         "type": "github"
       }
     },
+    "mautrix-discord-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1786882790,
+        "narHash": "sha256-Cz62UyWlIXGDmf0oki9opTbSl8H96g9kDzspNLzPcmc=",
+        "owner": "mautrix",
+        "repo": "discord",
+        "rev": "c62165a46109d7c824bc0b4bb067ba02ea6528f1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.7.7",
+        "repo": "discord",
+        "type": "github"
+      }
+    },
     "mautrix-gvoice-src": {
       "flake": false,
       "locked": {
@@ -1550,6 +1567,23 @@
         "owner": "mautrix",
         "ref": "v0.2612.0",
         "repo": "gvoice",
+        "type": "github"
+      }
+    },
+    "mautrix-linkedin-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794857826,
+        "narHash": "sha256-If4IipwjrFEfAy84Ea2QWnynlbAHalX2vf3CszQaPYg=",
+        "owner": "mautrix",
+        "repo": "linkedin",
+        "rev": "c79135a23c50358d3b4547c2ae4712099ea0158a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.2611.0",
+        "repo": "linkedin",
         "type": "github"
       }
     },
@@ -3451,7 +3485,9 @@
         "korri": "korri",
         "korri-asama": "korri-asama",
         "libsignal-src": "libsignal-src",
+        "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
+        "mautrix-linkedin-src": "mautrix-linkedin-src",
         "mautrix-signal-src": "mautrix-signal-src",
         "mautrix-teams-src": "mautrix-teams-src",
         "mautrix-telegram-src": "mautrix-telegram-src",

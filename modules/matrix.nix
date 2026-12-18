@@ -23,7 +23,7 @@
 #
 # mautrix bridges are appservices (app_service_config_files), each in its own
 # layer built with lib/matrix-bridge.nix: matrix-gvoice, matrix-telegram,
-# matrix-signal, matrix-whatsapp.
+# matrix-signal, matrix-whatsapp, matrix-teams, matrix-discord, matrix-linkedin.
 { self, ... }:
 let
   tailnet = "hummingbird-lake.ts.net";

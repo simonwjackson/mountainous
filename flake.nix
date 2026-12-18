@@ -411,6 +411,20 @@
       url = "github:YourSandwich/mautrix-teams/v34.1";
       flake = false;
     };
+    # The Discord bridge on Yari (modules/matrix-discord.nix): the legacy
+    # (pre-bridgev2) mautrix-go bridge, its latest release. Move the tag and
+    # the vendorHash in packages/mautrix-discord together.
+    mautrix-discord-src = {
+      url = "github:mautrix/discord/v0.7.7";
+      flake = false;
+    };
+    # The LinkedIn bridge on Yari (modules/matrix-linkedin.nix). Not in
+    # nixpkgs; packages/mautrix-linkedin builds this release tag. Move the
+    # tag and the vendorHash there together.
+    mautrix-linkedin-src = {
+      url = "github:mautrix/linkedin/v0.2611.0";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;
