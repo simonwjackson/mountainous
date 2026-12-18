@@ -103,9 +103,13 @@
     # lib/nx809j/system/denial/markup.nix; Delete) and screen recording
     # (Record screen, Power plus Volume Up; needs screen-record and ffmpeg
     # on the session PATH, lib/nx809j/system/denial/screen-record.nix; the
-    # card opens denial-clip, lib/nx809j/system/denial/clip.nix):
+    # card opens denial-clip, lib/nx809j/system/denial/clip.nix) and the
+    # long-press app menu on home (shortcuts, App info, Hide with Undo,
+    # Uninstall for Flatpak and Droidloom apps, Remove from folder) and
+    # right-click in the desk launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-17-68535af2267a (local/auto-idle-inhibit,
+    # integration/2026-12-18-6a735b297fa9 (local/app-long-press-menu,
+    # local/auto-idle-inhibit,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/recents-stats-action (the recents load panel opens Tasks),
     # local/screen-record, local/screenshot-preview, local/settings-defaults,
@@ -113,13 +117,15 @@
     # local/window-info (windows.get for Tasks) and local/x11-window-hints
     # on denialwm d9b16ff7, v0.7.4; docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/68535af2267ab78064b40cd4f6a56508f1fc8171";
+      url = "github:recompithecus/denial/6a735b297fa9f21445cf58e250560dd5a6526ee2";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. e433699e is
-    # recompithecus/nutus integration/2026-12-17-e433699e152a: denial-apps
-    # 6eb5c86 plus local/auto-idle-inhibit, local/clip (Clip, denial-clip,
+    # commits denial-source's settings/SOURCE_LOCK.json names. 534c539d is
+    # recompithecus/nutus integration/2026-12-18-534c539d3973: the fork's main
+    # (7bc75ed) plus local/app-info-page (`settings android-app:<package>`,
+    # the app menu's App info for an Android app), local/auto-idle-inhibit,
+    # local/clip (Clip, denial-clip,
     # lib/nx809j/system/denial/clip.nix, built with gpui-markup-source),
     # local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
@@ -127,11 +133,11 @@
     # gpui-markup-source), local/monitor-only,
     # local/process-data, local/recents-stats-action (Settings > Display >
     # Recents) and local/task-manager (Tasks, denial-tasks,
-    # lib/nx809j/system/denial/tasks.nix), local/settings-defaults and
-    # local/split-keyboard. denial-apps 6eb5c86
-    # needs gpui f81e0d23 (Window::system_insets).
+    # lib/nx809j/system/denial/tasks.nix), local/settings-defaults,
+    # local/split-keyboard and local/system-plugins. denial-apps 6eb5c86
+    # and later need gpui f81e0d23 (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/e433699e152a38c32a98a3f919920ae3d9a9acf9";
+      url = "github:recompithecus/nutus/534c539d397329c0dc424a42aa0221a4eca1a95d";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -157,7 +163,7 @@
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
     # integration/2026-12-17-bc38114f8f6c: the earlier tag ad4861da plus
     # Tasks' motion, tabs on the gesture zone and Tree on Processes only.
-    # denial-apps-source (e433699e) holds the same Tasks commits.
+    # denial-apps-source (534c539d) holds the same Tasks commits.
     tasks-source = {
       url = "github:recompithecus/nutus/bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358";
       flake = false;

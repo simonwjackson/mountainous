@@ -194,8 +194,8 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/window-info`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/auto-idle-inhibit`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-defaults`, `local/split-keyboard`, `local/task-manager` |
+| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/window-info`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/app-info-page`, `local/auto-idle-inhibit`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-defaults`, `local/split-keyboard`, `local/system-plugins`, `local/task-manager` |
 | `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
 Both forks follow upstream's `main`: denial is on v0.7.4 (d9b16ff7) and
@@ -207,11 +207,31 @@ own v0.7.4 lock still names denial-apps 4a9576d and gpui 47e020d, as
 Asama runs v0.7.4 since 2026-12-17: the three `denial-arch-*` inputs are
 0.7.4's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3), and the source
-pins are denial integration/2026-12-17-68535af2267a and nutus
-integration/2026-12-17-e433699e152a (Tasks keeps its own nutus pin,
+pins are denial integration/2026-12-18-6a735b297fa9 and nutus
+integration/2026-12-18-534c539d3973 (Tasks keeps its own nutus pin,
 `tasks-source`, an earlier tag with the same Tasks commits). Markup and
 Clip take GPUI from fenestra integration/2026-12-17-a0868024aa82 (flake
 input `gpui-markup-source`).
+
+The app menu (2026-12-18): denial's `local/app-long-press-menu` gives
+apps on home Android's long-press menu, and the desk launcher the same
+menu on a right click. It uses only what Denial and the phone already
+have:
+
+| Option | Shown for | Done with |
+|---|---|---|
+| The app's shortcuts | Apps whose desktop entry lists `[Desktop Action]` groups (Firefox, Chromium, Ghostty) | `AppLauncher.launchAction`: the group's `Exec`, field codes as the main `Exec` |
+| App info | Every app | `denial-settings --page=apps`; an Android app opens its own screen, `--page=android-app:<package>` (nutus `local/app-info-page`) |
+| Remove from folder | Apps in a folder | `HomeGridController.moveOutOfFolder` (`layout.json`) |
+| Hide from home | Apps with a desktop entry | A copy of the entry in `~/.local/share/applications` with `NoDisplay=true` and `X-Denial-Hidden=true`; the user's folder comes first, so the copy wins. Droidloom's entries already live there and are changed in place. Undo (4 s) deletes the copy or writes back the old text. To show an app again later, delete that file |
+| Uninstall | Flatpak apps (`X-Flatpak`) and Droidloom apps (`X-Droidloom-Package`), two taps | `flatpak uninstall --noninteractive` (`--system` or `--user`), or droidloomd's control socket, `application_action` `uninstall`. Nix apps have no Uninstall |
+
+The hold stays 380 ms; past 24 lp the menu hands the icon to the drag.
+The numbers the shell theme has no token for (row 72 lp, label 20 lp,
+dim 28 %, slop, the armed red) are in
+`plugins/denial_desktop/lib/src/launcher/app_menu_style.dart`. Droidloom
+may write its exported entries again when Android's apps change, which
+would show a hidden Android app again.
 
 Screen recording and Clip (2026-12-17): denial's `local/screen-record`
 records the screen from the shade's Record screen tile or Power plus
