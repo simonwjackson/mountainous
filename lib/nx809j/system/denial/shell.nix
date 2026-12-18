@@ -30,6 +30,7 @@
   fetchurl,
   runCommand,
   yq-go,
+  jq,
   which,
   toolchain,
   denialSource,
@@ -119,6 +120,58 @@ let
       '') hosted
     )
   );
+  # The shell's source with its plugins: the taskbar as the dev dependency
+  # the lock names, and localPlugins composed into main.dart.
+  patchSource =
+    ''
+      cp -R ${taskbarSource}/${taskbar.description.path} plugins/denial_taskbar
+      chmod -R u+w plugins/denial_taskbar
+      yq -i '.dev_dependencies.denial_taskbar = {"path": "../plugins/denial_taskbar"}' \
+        dart_shell/pubspec.yaml
+      yq -i '.packages.denial_taskbar.source = "path" |
+        .packages.denial_taskbar.description = {"path": "../plugins/denial_taskbar", "relative": true}' \
+        dart_shell/pubspec.lock
+    ''
+    + lib.concatMapStrings addLocalPlugin localPlugins
+    + lib.optionalString (quickTiles != [ ]) ''
+      # Fails when upstream's main.dart changes shape: then compose by hand.
+      substituteInPlace dart_shell/lib/main.dart --replace-fail \
+        'petShadows: ContactShadows(),' \
+        'petShadows: ContactShadows(), quickTiles: [${lib.concatStringsSep ", " quickTiles}],'
+    '';
+  # The plugins the shell composes, as [{name, description}] from their
+  # pubspecs: each package in plugins/ that main.dart imports. package.nix
+  # declares them to Settings (the installation metadata's `system`). It
+  # reads the patched source alone, so the shell does not compile again.
+  composition = stdenvNoCC.mkDerivation {
+    name = "denial-shell-plugins";
+    src = source;
+    nativeBuildInputs = [
+      yq-go
+      jq
+    ];
+    dontConfigure = true;
+    dontBuild = true;
+    postPatch = patchSource;
+    installPhase = ''
+      runHook preInstall
+      for pubspec in plugins/*/pubspec.yaml; do
+        name=$(yq -r .name "$pubspec")
+        grep -qF "import 'package:$name/" dart_shell/lib/main.dart || continue
+        yq -o=json -I=0 '{"name": .name, "description": .description}' "$pubspec"
+      done | jq -s . >plugins.json
+      install -Dm644 plugins.json "$out/plugins.json"
+      runHook postInstall
+    '';
+    doInstallCheck = true;
+    installCheckPhase = ''
+      runHook preInstallCheck
+      for name in denial_desktop ${lib.concatMapStringsSep " " (plugin: plugin.name) localPlugins}; do
+        jq -e --arg name "$name" 'any(.[]; .name == $name)' "$out/plugins.json" >/dev/null
+      done
+      runHook postInstallCheck
+    '';
+  };
 in
 assert lib.assertMsg (pubspecLock.source_sha256 == builtins.hashFile "sha256" "${root}/dart_shell/pubspec.lock") ''
   dart_shell/pubspec.lock changed without nix/dart_shell-pubspec-lock.json;
@@ -146,22 +199,7 @@ stdenvNoCC.mkDerivation {
   dontConfigure = true;
   dontStrip = true;
   dontPatchELF = true;
-  postPatch = ''
-    cp -R ${taskbarSource}/${taskbar.description.path} plugins/denial_taskbar
-    chmod -R u+w plugins/denial_taskbar
-    yq -i '.dev_dependencies.denial_taskbar = {"path": "../plugins/denial_taskbar"}' \
-      dart_shell/pubspec.yaml
-    yq -i '.packages.denial_taskbar.source = "path" |
-      .packages.denial_taskbar.description = {"path": "../plugins/denial_taskbar", "relative": true}' \
-      dart_shell/pubspec.lock
-  ''
-  + lib.concatMapStrings addLocalPlugin localPlugins
-  + lib.optionalString (quickTiles != [ ]) ''
-    # Fails when upstream's main.dart changes shape: then compose by hand.
-    substituteInPlace dart_shell/lib/main.dart --replace-fail \
-      'petShadows: ContactShadows(),' \
-      'petShadows: ContactShadows(), quickTiles: [${lib.concatStringsSep ", " quickTiles}],'
-  '';
+  postPatch = patchSource;
   buildPhase = ''
     runHook preBuild
     export HOME="$TMPDIR/home"
@@ -212,7 +250,14 @@ stdenvNoCC.mkDerivation {
     ${lib.concatMapStrings checkLocalPlugin localPlugins}
     runHook postInstallCheck
   '';
-  passthru = { inherit toolchain pubCache source; };
+  passthru = {
+    inherit
+      toolchain
+      pubCache
+      source
+      composition
+      ;
+  };
   meta = {
     description = "Denial's Flutter shell, AOT-compiled for aarch64 with the release plugin build kit";
     homepage = "https://github.com/denialwm/denial";

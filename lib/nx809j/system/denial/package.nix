@@ -152,6 +152,17 @@ stdenvNoCC.mkDerivation {
       install -m755 ${shell}/lib/libapp.so "$out/lib/denial/flutter/lib/libapp.so"
       rm -r "$out/lib/denial/flutter/data/flutter_assets"
       cp -R ${shell}/data/flutter_assets "$out/lib/denial/flutter/data/flutter_assets"
+      # NixOS composes this shell's plugins (shell.nix), and the plugin
+      # manager cannot change them here: its build kit no longer passes its
+      # own check (autoPatchelf rewrote the kit's programs), apply would
+      # compile on the phone, and deniald turns away its compositions (the
+      # marker below). The installation metadata says so under `system`,
+      # with the plugins built in; Settings (the nutus fork's
+      # local/system-plugins) then lists them without switches.
+      jq --slurpfile plugins ${shell.composition}/plugins.json \
+        '.system = {by: "NixOS", plugins: $plugins[0]}' \
+        "$out/bin/denial-plugins.installation.json" >installation.json
+      install -m644 installation.json "$out/bin/denial-plugins.installation.json"
       ${lib.optionalString ((denialSource.rev or null) != releaseRevision) ''
         # The shell's source identity. deniald loads a plugin composition
         # only when its sealed identity equals this marker, and the plugin
@@ -210,6 +221,8 @@ stdenvNoCC.mkDerivation {
       test -n "$snapshot"
       grep -qaF "$snapshot" "$out/lib/denial/flutter/lib/libflutter_engine.so"
       test -f "$out/lib/denial/flutter/.denial-ui-source.json"
+      jq -e '.system.by == "NixOS" and (.system.plugins | length > 0)' \
+        "$out/bin/denial-plugins.installation.json"
     ''}${lib.optionalString (settings != null) ''
       test -x "$out/bin/denial-settings"
       test "$(readlink -f "$out/bin/denial-settings")" = ${settings}/lib/denial-apps/settings
