@@ -158,8 +158,8 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 ## Layers and what is not here yet
 
 `asama` is enrolled (2026-12-01) and takes `base`, `nx809j`, `kanata`,
-`maps`, `flatpak`, `ungoogled-chromium`, `onepassword`, `korri` and
-`korri-nested`. `phone` and `denial` assume Denial built from source
+`maps`, `flatpak`, `ungoogled-chromium`, `onepassword`, `korri`,
+`korri-nested` and `artcraft`. `phone` and `denial` assume Denial built from source
 (x86_64 only); `nx809j` carries Denial's own aarch64 packages.
 
 ## Korri
@@ -592,6 +592,22 @@ activation" off, the layer declares the socket. Pure Maps' online and
 mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
 which needs the tailnet. Guidance needs a position from GeoClue: see the
 GNSS row below.
+
+## ArtCraft apps
+
+The `artcraft` layer (`modules/artcraft.nix`, 2026-12-18) keeps ArtCraft
+Launcher, PhotoCraft, FigCraft, CADCraft, Craft Anything and ArtCraft
+Studio installed as release AppImages in `~/Applications`. Nix declares the
+list, never the versions. The `artcraft-apps` user unit (a timer: after boot
+and daily) installs a missing app's latest release, checked against the
+release's `SHA256SUMS.txt`, and writes its menu entry with the launcher's
+`X-ArtCraft-Launcher` mark. The launcher updates the apps in its catalog.
+ArtCraft Studio is not in that catalog, and the launcher's flake cannot
+build in the Nix sandbox (its build fetches the signed catalog), so the
+unit moves those two to each newer release itself. It never replaces a file
+and never installs an older version. To remove an app for good, take it out
+of `mountainous.artcraft.apps` first; the unit puts back what is missing.
+`journalctl --user -u artcraft-apps` shows each run.
 
 ## Browser
 

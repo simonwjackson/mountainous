@@ -37,6 +37,8 @@
       "korri-guest"
       "korri-nested"
       "korri-nested-host"
+      # ArtCraft apps as AppImages; the launcher updates them (modules/artcraft.nix).
+      "artcraft"
     ];
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
     # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
@@ -98,6 +100,14 @@
         i18n.supportedLocales = lib.mkForce [
           "C.UTF-8/UTF-8"
           "en_US.UTF-8/UTF-8"
+        ];
+        mountainous.artcraft.apps = [
+          "artcraft-launcher"
+          "photocraft"
+          "figcraft"
+          "cadcraft"
+          "craft-anything"
+          "artcraft"
         ];
         services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.3 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
 
