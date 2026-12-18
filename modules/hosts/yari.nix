@@ -21,6 +21,10 @@
       "oracle-vm"
       "builder"
       "openclaw"
+      "tailnet-names"
+      # Synapse on the tailnet only (https://matrix.<tailnet>), for Sennit
+      # and mautrix bridges later.
+      "matrix"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the

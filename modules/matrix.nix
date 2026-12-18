@@ -68,7 +68,9 @@ in
             ) "public_baseurl is not the tailnet URL"
             ++ want (
               !tmpfsRoot
-              || (lib.elem c.services.matrix-synapse.dataDir persisted && lib.elem "/var/lib/postgresql" persisted)
+              || (
+                lib.elem c.services.matrix-synapse.dataDir persisted && lib.elem "/var/lib/postgresql" persisted
+              )
             ) "Synapse or PostgreSQL state is not persisted on the tmpfs root"
           )
         ) self.nixosConfigurations
