@@ -2,7 +2,9 @@
 #
 #   https://matrix.<tailnet>   the client API (the URL a client asks for)
 #
-# Synapse listens on loopback; its tailnet name is the only way in. No port
+# Synapse listens on loopback; its tailnet name is the only way in. The name
+# points at the Matrix router (modules/matrix-router.nix), which also serves
+# the bridges' provisioning APIs under the same URL. No port
 # opens on the host firewall, and federation is off: no federation listener,
 # an empty federation allow-list and no trusted key servers. The server name
 # is the tailnet name, so a user ID is @simon:matrix.<tailnet> and a client
@@ -19,7 +21,8 @@
 # The unit uses --exists-ok: a changed password secret does not change an
 # account that exists. Change it in a client, then in sops.
 #
-# mautrix bridges come later as appservices (app_service_config_files).
+# mautrix bridges are appservices (app_service_config_files), each in its own
+# layer: matrix-gvoice.
 { self, ... }:
 let
   tailnet = "hummingbird-lake.ts.net";
@@ -60,8 +63,8 @@ in
               !(lib.elem cfg.port firewallPorts) && !(lib.elem 8448 firewallPorts)
             ) "the host firewall opens a Matrix port"
             ++ want (
-              (names.${cfg.tailnetName}.backend or "") == "http://127.0.0.1:${toString cfg.port}"
-            ) "no tailnet name for the client API"
+              (names.${cfg.tailnetName}.backend or "") == "http://127.0.0.1:${toString cfg.routerPort}"
+            ) "the client API's tailnet name does not point at the Matrix router"
             ++ want (s.server_name == "${cfg.tailnetName}.${tailnet}") "the server name is not the tailnet name"
             ++ want (
               s.public_baseurl == "https://${cfg.tailnetName}.${tailnet}/"
@@ -229,12 +232,6 @@ in
               ProtectHome = true;
               PrivateTmp = true;
             };
-          };
-
-          mountainous.tailnetNames.${cfg.tailnetName} = {
-            description = "Matrix client API tailnet proxy";
-            backend = url;
-            after = [ "matrix-synapse.service" ];
           };
         }
 

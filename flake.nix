@@ -369,6 +369,13 @@
       url = "github:maxbth/beszel-mcp/v1.0.0";
       flake = false;
     };
+    # The Google Voice bridge on Yari (modules/matrix-gvoice.nix). Not in
+    # nixpkgs; packages/mautrix-gvoice builds the release tag. Move the tag
+    # and the vendorHash there together.
+    mautrix-gvoice-src = {
+      url = "github:mautrix/gvoice/v0.2612.0";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;

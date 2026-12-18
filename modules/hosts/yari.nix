@@ -25,6 +25,8 @@
       # Synapse on the tailnet only (https://matrix.<tailnet>), for Sennit
       # and mautrix bridges later.
       "matrix"
+      # Google Voice texts in Matrix (@gvoicebot), for Simon only.
+      "matrix-gvoice"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the

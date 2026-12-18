@@ -1519,6 +1519,23 @@
         "type": "github"
       }
     },
+    "mautrix-gvoice-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797428910,
+        "narHash": "sha256-ebPtplw438zx+KLCrg7WvU3BDYBoP7YjhJcDRgL8Fwc=",
+        "owner": "mautrix",
+        "repo": "gvoice",
+        "rev": "5280997a89e8a84464c7d112e17ddf6b62ce8660",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.2612.0",
+        "repo": "gvoice",
+        "type": "github"
+      }
+    },
     "meetings": {
       "inputs": {
         "nixpkgs": "nixpkgs_12",
@@ -3348,6 +3365,7 @@
         "knowledge": "knowledge",
         "korri": "korri",
         "korri-asama": "korri-asama",
+        "mautrix-gvoice-src": "mautrix-gvoice-src",
         "meetings": "meetings",
         "moreland": "moreland",
         "nix-extras": "nix-extras",
