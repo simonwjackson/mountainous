@@ -12,11 +12,21 @@
 # The key is the bridge's network id as Sennit reads it (gvoice, telegram,
 # whatsapp...); Sennit adds /v3/... to the URL and sends the user's Matrix
 # token, which the bridge checks with Synapse (provisioning.allow_matrix_auth).
+#
+# A bridge whose provisioning is null (a legacy, pre-bridgev2 bridge such as
+# mautrix-discord: its API is /v1 and takes no Matrix token) has neither: the
+# router sends its path to Synapse, and Sennit signs in through its bot.
 { self, ... }:
 let
   tailnet = "hummingbird-lake.ts.net";
   wellKnownKey = "com.bostrot.sennit.bridges";
   prefix = name: "/_sennit/bridges/${name}";
+  # The bridges with a provisioning API to publish.
+  published =
+    bridges:
+    builtins.removeAttrs bridges (
+      builtins.filter (name: bridges.${name}.provisioning == null) (builtins.attrNames bridges)
+    );
 
   # The Caddyfile, from the Synapse URL, the router port and the bridges.
   caddyfile =
@@ -68,9 +78,9 @@ in
           c = system.config;
           cfg = c.mountainous.features.matrix;
           synapse = "http://127.0.0.1:${toString cfg.port}";
+          bridges = published cfg.bridges;
           file = pkgs.writeText "${host}-Caddyfile" (caddyfile {
-            inherit lib synapse;
-            inherit (cfg) bridges;
+            inherit lib synapse bridges;
             port = cfg.routerPort;
           });
           router = "http://127.0.0.1:${toString cfg.routerPort}";
@@ -84,7 +94,7 @@ in
           wellKnown =
             c.services.matrix-synapse.settings.extra_well_known_client_content.${wellKnownKey} or { };
           listed = lib.attrNames wellKnown;
-          routed = lib.attrNames cfg.bridges;
+          routed = lib.attrNames bridges;
           path =
             name: url:
             if lib.hasPrefix base url then
@@ -100,11 +110,15 @@ in
                   ${expect "${path name url}/v3/whoami?user_id=%40simon%3Ax" "${name} /_matrix/provision/v3/whoami?user_id=%40simon%3Ax"}
                   ${expect "${path name url}/v3/login/flows" "${name} /_matrix/provision/v3/login/flows"}
                 '') wellKnown
-              );
+              )
+              # A bridge with no provisioning to publish is not routed.
+              + lib.concatMapStrings (name: ''
+                ${expect "${prefix name}/v1/ping" "synapse ${prefix name}/v1/ping"}
+              '') (lib.attrNames (removeAttrs cfg.bridges routed));
           backends = lib.concatStrings (
             lib.mapAttrsToList (name: bridge: ''
               python3 ${echo} ${name} ${toString (port bridge.provisioning)} &
-            '') cfg.bridges
+            '') bridges
           );
         in
         ''
@@ -171,9 +185,9 @@ in
       cfg = config.mountainous.features.matrix;
       base = "https://${cfg.tailnetName}.${tailnet}";
       router = "http://127.0.0.1:${toString cfg.routerPort}";
+      bridges = published cfg.bridges;
       file = pkgs.writeText "matrix-router-Caddyfile" (caddyfile {
-        inherit lib;
-        inherit (cfg) bridges;
+        inherit lib bridges;
         synapse = "http://127.0.0.1:${toString cfg.port}";
         port = cfg.routerPort;
       });
@@ -192,13 +206,14 @@ in
             https://<matrix>/_sennit/bridges/<name>/ and the client
             well-known lists under com.bostrot.sennit.bridges. The name is
             the network id Sennit reads (gvoice, telegram, whatsapp...).
+            A bridge with provisioning = null is in neither.
           '';
           type = lib.types.attrsOf (
             lib.types.submodule {
               options.provisioning = lib.mkOption {
-                type = lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+";
+                type = lib.types.nullOr (lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+");
                 example = "http://127.0.0.1:29338";
-                description = "Loopback address of the bridge's HTTP listener, which serves /_matrix/provision.";
+                description = "Loopback address of the bridge's HTTP listener, which serves /_matrix/provision; null for a bridge Sennit reaches only through its bot.";
               };
             }
           );
@@ -206,8 +221,8 @@ in
       };
 
       config = {
-        services.matrix-synapse.settings.extra_well_known_client_content = lib.mkIf (cfg.bridges != { }) {
-          ${wellKnownKey} = lib.mapAttrs (name: _: "${base}${prefix name}") cfg.bridges;
+        services.matrix-synapse.settings.extra_well_known_client_content = lib.mkIf (bridges != { }) {
+          ${wellKnownKey} = lib.mapAttrs (name: _: "${base}${prefix name}") bridges;
         };
 
         systemd.services.matrix-router = {

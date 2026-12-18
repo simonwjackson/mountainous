@@ -1,4 +1,4 @@
-# One mautrix bridge (bridgev2) as an appservice of the host's Synapse
+# One mautrix bridge as an appservice of the host's Synapse
 # (modules/matrix.nix). Each bridge layer (modules/matrix-<name>.nix) calls
 # this with its spec and gets its NixOS module and the evaluated wiring
 # problems for its check; only what differs per network lives in the layer.
@@ -27,6 +27,19 @@
 #   matrix-<name>-provisioning-secret                the provisioning API's own secret (unused by clients)
 # Never change the pickle key: the bot's encryption state is lost with it.
 # The bridge runs with -n and never writes its config back.
+#
+# Two config layouts:
+#   bridgev2  mautrix-go's bridgev2 bridges (gvoice, telegram, signal...).
+#             The spec's network section is the config's `network`; Sennit
+#             signs in through the provisioning API (/v3, Matrix tokens).
+#   legacy    the older mautrix-go bridges that never moved to bridgev2
+#             (mautrix-discord). There is no network section: the spec's
+#             `network` keys merge into the config's `bridge` section. The
+#             provisioning API (/v1) takes only its shared secret, so the
+#             router does not publish it and the well-known does not list
+#             it: Sennit finds the bot (@<name>bot) and signs in through its
+#             chat. The bridge builds its pickle key in, so there is no
+#             matrix-<name>-pickle-key.
 { self }:
 {
   # Network id, as above.
@@ -37,8 +50,11 @@
   port,
   # Prefix of the bot's commands in a portal room.
   commandPrefix,
-  # The config's `network` section: { config, ph } -> attrs.
+  # The config's `network` section (legacy: more of its `bridge` section):
+  # { config, ph } -> attrs.
   network,
+  # "bridgev2" or "legacy", as above.
+  layout ? "bridgev2",
   # More sops secrets: { secret, unit } -> attrs. `secret` is the host file
   # and mode 0400; `unit` is mautrix-<name>.
   extraSecrets ? _: { },
@@ -49,7 +65,12 @@
   # More serviceConfig, such as an ExecCondition: { config, pkgs } -> attrs.
   serviceConfig ? _: { },
 }:
+assert builtins.elem layout [
+  "bridgev2"
+  "legacy"
+];
 let
+  legacy = layout == "legacy";
   unit = "mautrix-${name}";
   bot = "${name}bot";
   url = "http://127.0.0.1:${toString port}";
@@ -66,6 +87,23 @@ let
         unquoted ph
       )) raw
     );
+  # Where each wired value sits in a rendered config of this layout.
+  view =
+    settings:
+    if legacy then
+      {
+        inherit (settings) appservice;
+        inherit (settings.bridge) permissions provisioning encryption;
+        databaseUri = settings.appservice.database.uri;
+        doublePuppetSecrets = settings.bridge.login_shared_secret_map;
+      }
+    else
+      {
+        inherit (settings) appservice provisioning encryption;
+        inherit (settings.bridge) permissions;
+        databaseUri = settings.database.uri;
+        doublePuppetSecrets = settings.double_puppet.secrets;
+      };
 in
 {
   inherit
@@ -85,7 +123,7 @@ in
       matrix = c.mountainous.features.matrix;
       tpl = c.sops.templates;
       ph = c.sops.placeholder;
-      settings = parse ph tpl.${configFile}.content;
+      settings = view (parse ph tpl.${configFile}.content);
       reg = builtins.fromJSON tpl.${registrationFile}.content;
       svc = c.systemd.services.${unit};
       admin = "@${matrix.admin}:${synapse.server_name}";
@@ -120,26 +158,40 @@ in
         && lib.any (n: n.regex == "^@${name}_.*:${server}$" && n.exclusive) reg.namespaces.users
       ) "the registration does not claim the bot (@${bot}, as Sennit probes) and the ghosts"
       ++ want (
-        settings.bridge.permissions == { ${admin} = "admin"; }
+        settings.permissions == { ${admin} = "admin"; }
       ) "someone besides ${admin} may use the bridge"
-      ++ want settings.provisioning.allow_matrix_auth "the provisioning API refuses Matrix tokens (Sennit)"
       ++ want (
         settings.provisioning.shared_secret == token "provisioning-secret"
       ) "the provisioning secret is not from sops"
-      ++ want (settings.encryption.pickle_key == token "pickle-key") "the pickle key is not from sops"
       ++ want (settings.encryption.allow && settings.encryption.default) "new portals are not encrypted"
       ++ want (
-        settings.double_puppet.secrets.${synapse.server_name} or "" == matrix.doublePuppetSecret
+        settings.doublePuppetSecrets.${synapse.server_name} or "" == matrix.doublePuppetSecret
       ) "no double puppeting"
-      ++ want (lib.hasPrefix "postgres:///${unit}?host=/run/postgresql" settings.database.uri) "the bridge does not use the local PostgreSQL"
+      ++ want (lib.hasPrefix "postgres:///${unit}?host=/run/postgresql" settings.databaseUri) "the bridge does not use the local PostgreSQL"
       ++ want (lib.elem unit c.services.postgresql.ensureDatabases) "PostgreSQL does not make the ${unit} database"
-      ++ want (
-        (matrix.bridges.${name}.provisioning or "") == url
-      ) "the router does not send /_sennit/bridges/${name} to the bridge"
-      ++ want (
-        (wellKnown.${name} or "")
-        == "https://${matrix.tailnetName}.hummingbird-lake.ts.net/_sennit/bridges/${name}"
-      ) "the client well-known does not list ${name} for Sennit"
+      ++ want (matrix.bridges ? ${name}) "the bridge has no entry in mountainous.features.matrix.bridges"
+      ++ (
+        if legacy then
+          # Sennit speaks only provisioning /v3: a listed legacy bridge would
+          # send it to an API the bridge does not have, past the bot chat
+          # that works.
+          want (
+            (matrix.bridges.${name}.provisioning or "") == null
+          ) "the router publishes the legacy provisioning API of ${name}, which takes only its shared secret"
+          ++
+            want (!(wellKnown ? ${name}))
+              "the client well-known lists the legacy bridge ${name}; Sennit would skip its bot chat for a /v3 API it does not have"
+        else
+          want settings.provisioning.allow_matrix_auth "the provisioning API refuses Matrix tokens (Sennit)"
+          ++ want (settings.encryption.pickle_key == token "pickle-key") "the pickle key is not from sops"
+          ++ want (
+            (matrix.bridges.${name}.provisioning or "") == url
+          ) "the router does not send /_sennit/bridges/${name} to the bridge"
+          ++ want (
+            (wellKnown.${name} or "")
+            == "https://${matrix.tailnetName}.hummingbird-lake.ts.net/_sennit/bridges/${name}"
+          ) "the client well-known does not list ${name} for Sennit"
+      )
       ++ want (lib.hasInfix " -n" svc.serviceConfig.ExecStart) "the bridge may rewrite its rendered config"
     );
 
@@ -161,39 +213,69 @@ in
         mode = "0400";
       };
 
+      # What both layouts share.
+      homeserver = {
+        address = "http://127.0.0.1:${toString matrix.port}";
+        domain = server;
+        software = "standard";
+      };
+      appservice = {
+        address = url;
+        hostname = "127.0.0.1";
+        inherit port;
+        id = name;
+        bot = {
+          username = bot;
+          displayname = "${title} bridge bot";
+        };
+        ephemeral_events = true;
+        as_token = ph.${secretName "as-token"};
+        hs_token = ph.${secretName "hs-token"};
+      };
+      database = {
+        type = "postgres";
+        uri = "postgres:///${unit}?host=/run/postgresql&sslmode=disable";
+        max_open_conns = 5;
+        max_idle_conns = 1;
+      };
+      permissions.${"@${matrix.admin}:${server}"} = "admin";
+      provisioning = {
+        shared_secret = ph.${secretName "provisioning-secret"};
+        debug_endpoints = false;
+      };
+      # Sennit encrypts; new portals start encrypted, and a client that
+      # does not can still talk to the bridge (require = false).
+      encryption = {
+        allow = true;
+        default = true;
+        require = false;
+        appservice = false;
+      };
+      logging = {
+        min_level = "info";
+        writers = [
+          {
+            type = "stdout";
+            format = "pretty";
+            time_format = " ";
+          }
+        ];
+      };
+
       # Partial config: the bridge fills every other key from its built-in
       # example at start, in memory (-n: it never writes the file back).
-      settings = {
+      settings = if legacy then legacySettings else bridgev2Settings;
+
+      bridgev2Settings = {
         network = network { inherit config ph; };
         bridge = {
           command_prefix = commandPrefix;
-          permissions.${"@${matrix.admin}:${server}"} = "admin";
+          inherit permissions;
           relay.enabled = false;
         };
-        database = {
-          type = "postgres";
-          uri = "postgres:///${unit}?host=/run/postgresql&sslmode=disable";
-          max_open_conns = 5;
-          max_idle_conns = 1;
-        };
-        homeserver = {
-          address = "http://127.0.0.1:${toString matrix.port}";
-          domain = server;
-          software = "standard";
-        };
-        appservice = {
-          address = url;
+        inherit database homeserver logging;
+        appservice = appservice // {
           public_address = "https://${matrix.tailnetName}.hummingbird-lake.ts.net";
-          hostname = "127.0.0.1";
-          inherit port;
-          id = name;
-          bot = {
-            username = bot;
-            displayname = "${title} bridge bot";
-          };
-          ephemeral_events = true;
-          as_token = ph.${secretName "as-token"};
-          hs_token = ph.${secretName "hs-token"};
           username_template = "${name}_{{.}}";
         };
         matrix = {
@@ -201,10 +283,8 @@ in
           # Federation is off on this server.
           federate_rooms = false;
         };
-        provisioning = {
-          shared_secret = ph.${secretName "provisioning-secret"};
+        provisioning = provisioning // {
           allow_matrix_auth = true;
-          debug_endpoints = false;
         };
         backfill = {
           enabled = true;
@@ -216,25 +296,37 @@ in
           allow_discovery = false;
           secrets.${server} = matrix.doublePuppetSecret;
         };
-        # Sennit encrypts; new portals start encrypted, and a client that
-        # does not can still talk to the bridge (require = false).
-        encryption = {
-          allow = true;
-          default = true;
-          require = false;
-          appservice = false;
+        encryption = encryption // {
           pickle_key = ph.${secretName "pickle-key"};
         };
-        logging = {
-          min_level = "info";
-          writers = [
-            {
-              type = "stdout";
-              format = "pretty";
-              time_format = " ";
-            }
-          ];
+      };
+
+      # The pre-bridgev2 layout: the database under appservice, all the rest
+      # (and the spec's network keys) under bridge. Its pickle key is built in.
+      legacySettings = {
+        inherit homeserver logging;
+        appservice = appservice // {
+          inherit database;
         };
+        bridge =
+          lib.recursiveUpdate
+            {
+              username_template = "${name}_{{.}}";
+              command_prefix = commandPrefix;
+              inherit permissions encryption;
+              message_status_events = true;
+              # Federation is off on this server.
+              federate_rooms = false;
+              double_puppet_server_map = { };
+              double_puppet_allow_discovery = false;
+              login_shared_secret_map.${server} = matrix.doublePuppetSecret;
+              provisioning = provisioning // {
+                prefix = "/_matrix/provision";
+              };
+            }
+            (network {
+              inherit config ph;
+            });
       };
 
       registration = {
@@ -266,8 +358,10 @@ in
       sops.secrets = {
         ${secretName "as-token"} = secret;
         ${secretName "hs-token"} = secret;
-        ${secretName "pickle-key"} = secret;
         ${secretName "provisioning-secret"} = secret;
+      }
+      // lib.optionalAttrs (!legacy) {
+        ${secretName "pickle-key"} = secret;
       }
       // extraSecrets { inherit secret unit; };
       # JSON is YAML; the bridge and Synapse read either.
@@ -302,7 +396,8 @@ in
         ];
       };
 
-      mountainous.features.matrix.bridges.${name}.provisioning = url;
+      # A legacy bridge has no route and no well-known entry (see above).
+      mountainous.features.matrix.bridges.${name}.provisioning = if legacy then null else url;
 
       users.users.${unit} = {
         isSystemUser = true;

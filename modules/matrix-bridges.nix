@@ -72,12 +72,24 @@ in
           ) "${c.networking.hostName}: the router lists ${name}, but no mautrix-${name} unit runs"
         ) (lib.attrNames (c.mountainous.features.matrix.bridges or { }));
 
-      # Two bridges on one provisioning address.
+      # Two bridges on one listener address. The registration's url is the
+      # listener of every bridge, a legacy one (provisioning = null) too.
       sharedPorts =
         c:
         let
-          byUrl = lib.groupBy (b: b.provisioning) (
-            lib.mapAttrsToList (name: b: b // { inherit name; }) (c.mountainous.features.matrix.bridges or { })
+          address =
+            name: b:
+            let
+              tpl = c.sops.templates."mautrix-${name}-registration.yaml" or null;
+            in
+            if tpl != null then (builtins.fromJSON tpl.content).url else b.provisioning;
+          byUrl = lib.groupBy (b: b.address) (
+            lib.filter (b: b.address != null) (
+              lib.mapAttrsToList (name: b: {
+                inherit name;
+                address = address name b;
+              }) (c.mountainous.features.matrix.bridges or { })
+            )
           );
         in
         lib.concatLists (
