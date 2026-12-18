@@ -36,9 +36,11 @@
   denialSource,
   # denialwm/denial-plugins at the commit the lock names for denial_taskbar.
   taskbarSource,
-  # [{ name; src; quickTiles = [ "SomeTile()" ]; }]: the package name, its
-  # source, and the const constructor calls of its ShellQuickTile providers,
-  # from package:<name>/<name>.dart.
+  # [{ name; src; provides; quickTiles = [ "SomeTile()" ]; settingsPages; … }]:
+  # the package name, its source, the contracts its pubspec provides, and
+  # under each ReferenceDesktop argument (contracts below) the const
+  # constructor calls of its providers, from package:<name>/<name>.dart.
+  # simonwjackson/denial-plugins' lib.localPlugins gives this shape.
   localPlugins ? [ ],
 }:
 let
@@ -73,7 +75,66 @@ let
       && lib.any (prefix: within prefix || (type == "directory" && leadsTo prefix)) included;
   };
   hosted = lib.filterAttrs (_: package: package.source == "hosted") packages;
-  quickTiles = lib.concatMap (plugin: plugin.quickTiles) localPlugins;
+  # The ReferenceDesktop arguments a plugin can fill, each with the SDK
+  # contract its providers implement, as pubspec.yaml names it (the table
+  # of simonwjackson/denial-plugins nix/contracts.nix).
+  contracts = {
+    surfaces = "package:denial_flutter_sdk/surfaces.dart#ShellSurface";
+    workAreas = "package:denial_flutter_sdk/surfaces.dart#ShellWorkArea";
+    actions = "package:denial_flutter_sdk/actions.dart#ShellAction";
+    launcherSources = "package:denial_flutter_sdk/launcher.dart#ShellLauncherSource";
+    dashboardCards = "package:denial_flutter_sdk/dashboard.dart#ShellDashboardCard";
+    quickTiles = "package:denial_flutter_sdk/dashboard.dart#ShellQuickTile";
+    lockWidgets = "package:denial_flutter_sdk/lock_screen.dart#ShellLockWidget";
+    settingsPages = "package:denial_flutter_sdk/plugin_settings.dart#ShellSettingsPage";
+    windowRules = "package:denial_flutter_sdk/window_rules.dart#ShellWindowRules";
+  };
+  # Every plugin's calls for each argument, in localPlugins order.
+  contributions = lib.filterAttrs (_: calls: calls != [ ]) (
+    lib.mapAttrs (kind: _: lib.concatMap (plugin: plugin.${kind} or [ ]) localPlugins) contracts
+  );
+  # A plugin names only arguments of this table, and each contract its
+  # pubspec provides comes with as many calls as it says.
+  known =
+    plugin:
+    lib.all (attr: contracts ? ${attr}) (
+      lib.attrNames (
+        removeAttrs plugin [
+          "name"
+          "src"
+          "provides"
+        ]
+      )
+    );
+  provided =
+    plugin:
+    lib.all (
+      provide:
+      lib.any (
+        kind: contracts.${kind} == provide.contract && lib.length (plugin.${kind} or [ ]) == provide.count
+      ) (lib.attrNames contracts)
+    ) (plugin.provides or [ ]);
+  # The calls join the argument's list when main.dart has one, else a new
+  # argument. Fails when upstream's main.dart changes shape: then compose
+  # by hand.
+  addContributions =
+    kind: calls:
+    let
+      joined = lib.concatStringsSep ", " calls;
+    in
+    assert lib.assertMsg (
+      builtins.match "[A-Za-z0-9_.(), ]*" joined != null
+    ) "localPlugins: ${kind} must be const constructor calls: ${joined}";
+    ''
+      if grep -qF '${kind}: [' dart_shell/lib/main.dart; then
+        sed -i -E 's/(${kind}: \[[^]]*)\]/\1, ${joined}]/' dart_shell/lib/main.dart
+      else
+        substituteInPlace dart_shell/lib/main.dart --replace-fail \
+          'petShadows: ContactShadows(),' \
+          'petShadows: ContactShadows(), ${kind}: [${joined}],'
+      fi
+      grep -qF '${joined}]' dart_shell/lib/main.dart
+    '';
   addLocalPlugin = plugin: ''
     cp -R ${plugin.src} plugins/${plugin.name}
     chmod -R u+w plugins/${plugin.name}
@@ -133,12 +194,7 @@ let
         dart_shell/pubspec.lock
     ''
     + lib.concatMapStrings addLocalPlugin localPlugins
-    + lib.optionalString (quickTiles != [ ]) ''
-      # Fails when upstream's main.dart changes shape: then compose by hand.
-      substituteInPlace dart_shell/lib/main.dart --replace-fail \
-        'petShadows: ContactShadows(),' \
-        'petShadows: ContactShadows(), quickTiles: [${lib.concatStringsSep ", " quickTiles}],'
-    '';
+    + lib.concatStrings (lib.mapAttrsToList addContributions contributions);
   # The plugins the shell composes, as [{name, description}] from their
   # pubspecs: each package in plugins/ that main.dart imports. package.nix
   # declares them to Settings (the installation metadata's `system`). It
@@ -184,6 +240,10 @@ assert lib.assertMsg (
 ) "dart_shell/pubspec.lock has a Git package other than denial_taskbar";
 assert lib.assertMsg (lib.all (plugin: !(packages ? ${plugin.name})) localPlugins
 ) "a local plugin's name is already a package in dart_shell/pubspec.lock";
+assert lib.assertMsg (lib.all known localPlugins
+) "a local plugin names a ReferenceDesktop argument shell.nix does not know";
+assert lib.assertMsg (lib.all provided localPlugins
+) "a local plugin's provides do not match its calls (each contract, its count)";
 assert lib.assertMsg (
   taskbar.source == "git" && (taskbarSource.rev or taskbar.description.resolved-ref) == taskbar.description.resolved-ref
 ) "denial-plugins-source must be the commit dart_shell/pubspec.lock names for denial_taskbar";

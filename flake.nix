@@ -169,6 +169,13 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
+    # Simon's own Denial plugins (Caffeine), compiled into asama's shell:
+    # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
+    # (from-inputs.nix).
+    simon-denial-plugins = {
+      url = "github:simonwjackson/denial-plugins/90c6d92d86135648b17ba03b941f1ef2c52fdbee";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;

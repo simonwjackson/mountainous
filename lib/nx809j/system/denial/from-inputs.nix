@@ -15,15 +15,9 @@ pkgs.callPackage ./package.nix {
   # The shell and Settings from source as well (shell.nix, settings.nix).
   pluginManagerArchive = inputs.denial-arch-plugin-manager;
   taskbarSource = inputs.denial-plugins-source;
-  # Caffeine, a quick-settings tile that keeps the display awake
-  # (plugins/caffeine, docs/asama.md).
-  localPlugins = [
-    {
-      name = "caffeine";
-      src = ./plugins/caffeine;
-      quickTiles = [ "CaffeineTile()" ];
-    }
-  ];
+  # Caffeine, a quick-settings tile that keeps the display awake, with a
+  # Settings page (github.com/simonwjackson/denial-plugins, docs/asama.md).
+  localPlugins = [ inputs.simon-denial-plugins.lib.localPlugins.caffeine ];
   dartSdk = inputs.denial-dart-sdk;
   denialAppsSource = if fromSource then inputs.denial-apps-source else null;
   gpuiSource = inputs.gpui-source;

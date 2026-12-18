@@ -497,15 +497,19 @@ plugin such as the clock off is a change here and a system update.
 
 Caffeine is a quick-settings tile (coffee cup, "Caffeine", On or Off).
 While it is on, the display does not turn off, lock or suspend when idle.
-It writes no settings: a Denial restart or a shell refresh starts it off.
+A Denial restart or a shell refresh starts it off. Its page under Settings >
+Plugins > Plugin settings has one switch, "turn off with the screen".
 
-- Source: `lib/nx809j/system/denial/plugins/caffeine`, an ordinary Denial
-  plugin package (`@Plugin()`, `@Provides(ShellQuickTile)`), so Plugin
-  Manager could also build it.
-- Composition: `shell.nix` takes `localPlugins` (set in `denial.nix`) and
-  compiles each into dart_shell: a path dependency on `plugins/<name>`, its
-  `pubspec.lock` entry, and its tiles passed to `ReferenceDesktop` in
-  `lib/main.dart`. Settings > Plugins cannot do this on asama: the shell's
+- Source: github.com/simonwjackson/denial-plugins `plugins/caffeine` (the
+  `simon-denial-plugins` flake input; `from-inputs.nix` takes its
+  `lib.localPlugins.caffeine`). It provides `ShellQuickTile` and
+  `ShellSettingsPage`, so Plugin Manager could also build it.
+- Composition: `shell.nix` takes `localPlugins` and compiles each into
+  dart_shell: a path dependency on `plugins/<name>`, its `pubspec.lock`
+  entry, and its calls under each `ReferenceDesktop` argument
+  (`quickTiles`, `settingsPages`, `surfaces` and the rest of `contracts` in
+  `shell.nix`) passed in `lib/main.dart`. The build fails when a plugin's
+  `provides` and its calls disagree. Settings > Plugins cannot do this on asama: the shell's
   source marker is the fork's revision, so deniald turns away compositions
   built from the release kit (`package.nix`). A new main.dart shape in a
   Denial bump fails the build at `substituteInPlace`; compose by hand then.

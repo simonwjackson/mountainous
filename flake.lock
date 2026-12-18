@@ -3353,6 +3353,7 @@
         "pyxamp": "pyxamp",
         "pyxis": "pyxis",
         "retrosmart-cursors-src": "retrosmart-cursors-src",
+        "simon-denial-plugins": "simon-denial-plugins",
         "sops-nix": "sops-nix",
         "sparkyfitness": "sparkyfitness",
         "storia": "storia",
@@ -3630,6 +3631,27 @@
       "original": {
         "type": "file",
         "url": "https://tuf-repo-cdn.sigstore.dev/targets/6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66.trusted_root.json"
+      }
+    },
+    "simon-denial-plugins": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797553204,
+        "narHash": "sha256-Z+VjR0sWkunGvydsubCvLqaD64rDtGs/EsdIDgYRjwc=",
+        "owner": "simonwjackson",
+        "repo": "denial-plugins",
+        "rev": "90c6d92d86135648b17ba03b941f1ef2c52fdbee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "simonwjackson",
+        "repo": "denial-plugins",
+        "rev": "90c6d92d86135648b17ba03b941f1ef2c52fdbee",
+        "type": "github"
       }
     },
     "sops-nix": {
