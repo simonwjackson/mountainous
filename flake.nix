@@ -384,6 +384,18 @@
       url = "github:mautrix/telegram/v0.2612.0";
       flake = false;
     };
+    # The Signal bridge on Yari (modules/matrix-signal.nix). nixpkgs has
+    # 26.09 on libsignal 0.102.2; packages/mautrix-signal builds this tag
+    # with the libsignal tag below, the one its pkg/libsignalgo submodule
+    # pins. Move both tags, the vendorHash and the cargo hash together.
+    mautrix-signal-src = {
+      url = "github:mautrix/signal/v0.2612.0";
+      flake = false;
+    };
+    libsignal-src = {
+      url = "github:signalapp/libsignal/v0.109.3";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;

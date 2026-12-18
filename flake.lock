@@ -1519,6 +1519,23 @@
         "type": "github"
       }
     },
+    "libsignal-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796926431,
+        "narHash": "sha256-m7gul7wLD0pD+zniaFJPDhAj3LAe7UIejWrGGlJD4HQ=",
+        "owner": "signalapp",
+        "repo": "libsignal",
+        "rev": "ed4fb2a9f2d5b531db2bc16ecf047533aad185f1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "signalapp",
+        "ref": "v0.109.3",
+        "repo": "libsignal",
+        "type": "github"
+      }
+    },
     "mautrix-gvoice-src": {
       "flake": false,
       "locked": {
@@ -1533,6 +1550,23 @@
         "owner": "mautrix",
         "ref": "v0.2612.0",
         "repo": "gvoice",
+        "type": "github"
+      }
+    },
+    "mautrix-signal-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797427981,
+        "narHash": "sha256-aJYdf83/r3vX4Nmc5U6LfeZtggXzq0ohBhLOkQDTVnc=",
+        "owner": "mautrix",
+        "repo": "signal",
+        "rev": "1082e163983e88438fe163abe26ea3254a510d58",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.2612.0",
+        "repo": "signal",
         "type": "github"
       }
     },
@@ -3382,7 +3416,9 @@
         "knowledge": "knowledge",
         "korri": "korri",
         "korri-asama": "korri-asama",
+        "libsignal-src": "libsignal-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
+        "mautrix-signal-src": "mautrix-signal-src",
         "mautrix-telegram-src": "mautrix-telegram-src",
         "meetings": "meetings",
         "moreland": "moreland",
