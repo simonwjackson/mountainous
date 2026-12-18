@@ -602,9 +602,10 @@ list, never the versions. The `artcraft-apps` user unit (a timer: after boot
 and daily) installs a missing app's latest release, checked against the
 release's `SHA256SUMS.txt`, and writes its menu entry with the launcher's
 `X-ArtCraft-Launcher` mark. The launcher updates the apps in its catalog.
-ArtCraft Studio is not in that catalog, and the launcher's flake cannot
-build in the Nix sandbox (its build fetches the signed catalog), so the
-unit moves those two to each newer release itself. It never replaces a file
+ArtCraft Studio is not in that catalog, and the launcher's flake does not
+build (2026-12-18: Cargo rejects its egui patch offline, and its build.rs
+fetches the signed catalog), so the unit moves those two to each newer
+release itself. It never replaces a file
 and never installs an older version. To remove an app for good, take it out
 of `mountainous.artcraft.apps` first; the unit puts back what is missing.
 `journalctl --user -u artcraft-apps` shows each run.

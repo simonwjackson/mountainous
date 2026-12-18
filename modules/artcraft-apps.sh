@@ -88,8 +88,14 @@ desktop_entry() {
     log "$id: cannot read the AppImage's menu entry"
     return 1
   }
+  # Tauri and linuxdeploy AppImages link the root entry and icon into usr/share;
+  # extract what each link points to.
+  for file in "$tmp/root"/*; do
+    [ -L "$file" ] || continue
+    unsquashfs -quiet -no-progress -follow -f -o "$offset" -d "$tmp/root" "$appimage" "${file##*/}" >/dev/null || true
+  done
   entry=$(find "$tmp/root" -maxdepth 1 -name '*.desktop' | head -1)
-  if [ -z "$entry" ]; then
+  if [ -z "$entry" ] || [ ! -f "$entry" ] || ! grep -q '^Name=' "$entry"; then
     rm -rf "$tmp"
     log "$id: the AppImage has no menu entry"
     return 1
@@ -156,20 +162,20 @@ ensure() {
     path=${have#* }
     if [ "$mode" != follow ] || [ "$version" = unknown ]; then
       log "$id: $version at $path"
-      desktop_entry "$path" "$id" || true
-      return 0
+      desktop_entry "$path" "$id"
+      return
     fi
   fi
   tag=$(latest_tag "$repo") || return 1
   latest=${tag#"${tag%%[0-9]*}"}
   if [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -1)" = "$version" ]; then
     log "$id: $version at $path (latest $latest)"
-    desktop_entry "$path" "$id" || true
-    return 0
+    desktop_entry "$path" "$id"
+    return
   fi
   new=$(download "$id" "$repo" "$tag" "$latest") || return 1
   log "$id: installed $latest"
-  desktop_entry "$new" "$id" || true
+  desktop_entry "$new" "$id" || return 1
   # A followed app's older release copies are replaced by the newer one,
   # as the launcher does when it updates an app.
   if [ -n "$have" ] && [ "$path" != "$new" ] && [[ ${path##*/} == "$id-"*"-linux-$arch.AppImage" ]]; then

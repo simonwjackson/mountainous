@@ -21,25 +21,46 @@ MARKER = "X-ArtCraft-Launcher=true"
 
 
 def appimage(app_id: str, version: str) -> bytes:
-    """An ELF header whose section headers end at byte 64, then a squashfs."""
+    """An ELF header whose section headers end at byte 64, then a squashfs.
+
+    ArtCraft Studio's root entry and icon are links into usr/share, as in its
+    Tauri AppImage; the other apps keep theirs at the root.
+    """
     tree = ROOT / "tree" / f"{app_id}-{version}"
+    image = ROOT / "tree" / f"{app_id}-{version}.sqfs"
+    if image.exists():
+        return HEADER + image.read_bytes()
     tree.mkdir(parents=True)
-    (tree / f"ai.storyteller.{app_id}.desktop").write_text(
+    linked = app_id == "artcraft"
+    entry_name = "ArtCraft.desktop" if linked else f"ai.storyteller.{app_id}.desktop"
+    icon = app_id if linked else f"ai.storyteller.{app_id}"
+    entry_dir = tree / "usr/share/applications" if linked else tree
+    icon_dir = tree / "usr/share/icons/hicolor/128x128/apps" if linked else tree
+    entry_dir.mkdir(parents=True, exist_ok=True)
+    icon_dir.mkdir(parents=True, exist_ok=True)
+    (entry_dir / entry_name).write_text(
         "[Desktop Entry]\nType=Application\n"
         f"Name={app_id}\nExec={app_id}\nTryExec={app_id}\n"
-        f"Icon=ai.storyteller.{app_id}\nX-AppImage-Version={version}\n"
+        f"Icon={icon}\nX-AppImage-Version={version}\n"
     )
-    (tree / f"ai.storyteller.{app_id}.png").write_bytes(b"png " + app_id.encode())
-    image = ROOT / "tree" / f"{app_id}-{version}.sqfs"
+    (icon_dir / f"{icon}.png").write_bytes(b"png " + app_id.encode())
+    if linked:
+        (tree / entry_name).symlink_to(f"usr/share/applications/{entry_name}")
+        (tree / f"{icon}.png").symlink_to(
+            f"usr/share/icons/hicolor/128x128/apps/{icon}.png"
+        )
     subprocess.run(
         ["mksquashfs", str(tree), str(image), "-quiet", "-no-progress", "-all-root"],
         check=True,
     )
-    header = bytearray(64)
-    header[0:4] = b"\x7fELF"
-    header[58:60] = (64).to_bytes(2, "little")  # e_shentsize
-    header[60:62] = (1).to_bytes(2, "little")  # e_shnum; e_shoff stays 0
-    return bytes(header) + image.read_bytes()
+    return HEADER + image.read_bytes()
+
+
+HEADER = bytearray(64)
+HEADER[0:4] = b"\x7fELF"
+HEADER[58:60] = (64).to_bytes(2, "little")  # e_shentsize
+HEADER[60:62] = (1).to_bytes(2, "little")  # e_shnum; e_shoff stays 0
+HEADER = bytes(HEADER)
 
 
 def publish(repo: str, tag: str, app_id: str, version: str, sums: str = "good") -> None:
@@ -135,15 +156,15 @@ def files(home: pathlib.Path) -> list[str]:
     return sorted(p.name for p in (home / "Applications").iterdir())
 
 
-def entry(home: pathlib.Path, app_id: str) -> str:
-    return (
-        home / f".local/share/applications/ai.storyteller.{app_id}.desktop"
-    ).read_text()
+def entry(home: pathlib.Path, app_id: str, name: str = "") -> str:
+    name = name or f"ai.storyteller.{app_id}.desktop"
+    return (home / ".local/share/applications" / name).read_text()
 
 
-def place(home: pathlib.Path, name: str, text: str = "old copy") -> None:
+def place(home: pathlib.Path, name: str, app_id: str, version: str) -> None:
+    """An AppImage already in ~/Applications, as a user or the launcher left it."""
     path = home / "Applications" / name
-    path.write_text(text)
+    path.write_bytes(appimage(app_id, version))
     path.chmod(0o755)
 
 
@@ -166,6 +187,11 @@ assert "Icon=ai.storyteller.photocraft" in text
 assert (
     home / ".local/share/icons/ai.storyteller.photocraft.png"
 ).read_bytes() == b"png photocraft"
+# ArtCraft Studio's linked entry and icon are read through their links.
+studio = home / "Applications/artcraft-0.5.0-linux-aarch64.AppImage"
+text = entry(home, "artcraft", "ArtCraft.desktop")
+assert f'Exec="{studio}" %F' in text and "Name=artcraft" in text, text
+assert (home / ".local/share/icons/artcraft.png").read_bytes() == b"png artcraft"
 
 # A second run changes nothing.
 before = {p: p.stat().st_mtime_ns for p in home.rglob("*") if p.is_file()}
@@ -178,9 +204,14 @@ assert {p: p.stat().st_mtime_ns for p in home.rglob("*") if p.is_file()} == befo
 # follow app moves to the newer release and its older copy goes; the
 # launcher's own AppImage is not an ArtCraft Studio copy.
 def older(home):
-    place(home, "photocraft-1.0.0-linux-aarch64.AppImage")
-    place(home, "artcraft-0.4.0-linux-aarch64.AppImage")
-    place(home, "artcraft-launcher-9.0.0-linux-aarch64.AppImage")
+    place(home, "photocraft-1.0.0-linux-aarch64.AppImage", "photocraft", "1.0.0")
+    place(home, "artcraft-0.4.0-linux-aarch64.AppImage", "artcraft", "0.4.0")
+    place(
+        home,
+        "artcraft-launcher-9.0.0-linux-aarch64.AppImage",
+        "artcraft-launcher",
+        "9.0.0",
+    )
 
 
 home, code, _ = run("older", ["photocraft", "artcraft"], older)
@@ -192,13 +223,16 @@ assert files(home) == [
 ], files(home)
 assert (
     home / "Applications/photocraft-1.0.0-linux-aarch64.AppImage"
-).read_text() == "old copy"
+).read_bytes() == appimage("photocraft", "1.0.0")
+assert f'Exec="{home}/Applications/artcraft-0.5.0-linux-aarch64.AppImage" %F' in entry(
+    home, "artcraft", "ArtCraft.desktop"
+)
 
 
 # Never a downgrade: a newer follow app, or a bare unversioned name, stays.
 def newer(home):
-    place(home, "artcraft-0.9.0-linux-aarch64.AppImage")
-    place(home, "PhotoCraft.AppImage")
+    place(home, "artcraft-0.9.0-linux-aarch64.AppImage", "artcraft", "0.9.0")
+    place(home, "PhotoCraft.AppImage", "photocraft", "0.1.0")
 
 
 home, code, _ = run("newer", ["photocraft", "artcraft"], newer)
@@ -221,6 +255,17 @@ def foreign(home):
 home, code, _ = run("foreign", ["photocraft"], foreign)
 assert code == 0
 assert entry(home, "photocraft") == "[Desktop Entry]\nName=Mine\n"
+
+# A file that is not an AppImage gets no menu entry, and the run fails.
+home, code, log = run(
+    "broken",
+    ["cadcraft"],
+    lambda home: (
+        home / "Applications/cadcraft-1.0.0-linux-aarch64.AppImage"
+    ).write_text("x"),
+)
+assert code == 1 and "is not an AppImage" in log, log
+assert not (home / ".local/share/applications").exists()
 
 # A checksum mismatch installs nothing for that app, leaves no partial file,
 # fails the run so systemd retries, and does not stop the other apps. A

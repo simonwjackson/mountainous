@@ -15,9 +15,10 @@
 #   - Apps the launcher's catalog does not carry are `follow` apps: the unit
 #     itself installs their newer releases and removes the older copy.
 #     ArtCraft Studio is one (not in getartcraft.com/launcher-catalog.toml,
-#     2026-12-18). So is the launcher: its flake build fetches that catalog
-#     at build time, which the Nix sandbox forbids, so it runs as its
-#     AppImage too.
+#     2026-12-18). So is the launcher: its experimental flake fails to
+#     build (craft-launcher e93a51f, 2026-12-18: Cargo rejects its egui
+#     patch offline), and its build.rs fetches that catalog, which the Nix
+#     sandbox forbids. It runs as its AppImage too.
 #   - `programs.appimage` with binfmt runs AppImages through appimage-run.
 { self, ... }:
 let
