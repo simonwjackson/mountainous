@@ -69,9 +69,10 @@ in
       # The under-display fingerprint: Phonewave's Goodix stack, enrolled
       # and checked by Denial. The trusted app comes from the phone's modem
       # partition (nixos-nx809j docs/fingerprint.md), recorded 2026-12-17.
-      # Needs bootChain.via = "abl".
+      # On Perpetua through Canoe's linux-abl entry (mode 2), as Phonewave
+      # runs it on this phone; on since 2026-12-17.
       fingerprint = {
-        enable = false;
+        enable = true;
         firmwareHash = "0a31924769bf1103663edb0792fdd7af6aecb07bb4da62501b8f3dcab68967cd";
         users = [ "simon" ];
       };

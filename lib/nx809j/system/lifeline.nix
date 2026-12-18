@@ -30,6 +30,12 @@ in
 
   # Root shell on the ACM port, for when the network side is down. Physical
   # USB access already implies control of this unlocked phone.
+  # As a drop-in named overrides.conf, so it masks the getty template's
+  # (serial-getty@.service.d/overrides.conf), whose ExecStart autologins
+  # simon (services.getty.autologinUser) and otherwise won: simon then had a
+  # second session on ttyGS0, sometimes before tty1, and Denial's polkit
+  # agent registered for the wrong one (2026-12-17).
+  systemd.services."serial-getty@ttyGS0".overrideStrategy = "asDropin";
   systemd.services."serial-getty@ttyGS0".serviceConfig.ExecStart = lib.mkForce [
     ""
     "@${pkgs.util-linux}/sbin/agetty agetty --login-program ${pkgs.shadow}/bin/login --autologin root --keep-baud 115200,57600,38400,9600 %I $TERM"
