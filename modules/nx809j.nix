@@ -47,17 +47,25 @@ in
           "korri"
         ];
       };
-      # nx809j-firmware.tar.gz with the sensors registry and the CDSP shells
-      # (its docs/firmware.md).
-      firmware.tarballHash = "36bee5596a6ab26f32ef440d47368c982325544d9882314a0bc03ee7a2b1a544";
-      # Linux starts through ABL (Canoe entry linux-abl, Mu-Silicium without
-      # TzDxe in recovery_a), which the fingerprint needs; the Mu entry
-      # stays in Canoe's menu (docs/asama.md, "Boot").
-      # Off since 2026-12-17 14:23: with goodix-secure-storage running, the
-      # ABL boot hard-resets in s2idle within minutes (3 of 3; docs/asama.md,
-      # "Hard reset at s2idle entry"). recovery_a keeps the ABL Mu and
-      # canoe.cfg keeps the linux-abl entry; nothing arms it.
-      bootChain.via = "mu";
+      # nx809j-firmware.tar.gz with the sensors registry, the CDSP shells and
+      # the WCN7860 (gng) Bluetooth files Perpetua asks for (its
+      # docs/firmware.md); made again 2026-12-17.
+      firmware.tarballHash = "59ac0538e097900c781bc4db540f746afaad7afcab4b802dd7ac4f2c4a9b47c9";
+      # linux-perpetua, Denial's phone kernel, is the default since
+      # 2026-12-17: Canoe's linux-abl entry starts the phone's ABL, which
+      # boots Perpetua from recovery_a (nixos-nx809j docs/perpetua.md).
+      # Canoe's `linux` entry (Mu-Silicium, systemd-boot, the last system of
+      # the mainline port on the ESP) stays in its menu as the manual
+      # fallback: Volume Up at power-on, then "Linux (Mu)" (docs/asama.md,
+      # "Boot"). Every power-on and reboot takes linux-abl, so nothing arms
+      # it per reboot.
+      bootChain.via = "perpetua-abl";
+      bootChain.defaultEntry = "linux-abl";
+      kernel.source = "perpetua";
+      # The stock ACDB (vendor_a, etc/acdbdata/canoe_mtp_wsa884x, build
+      # BQ2A.250705.001-BP2A.250605.031.A3), for the voice call profile;
+      # zao ~/nx809j-edl/firmware/acdb, recorded 2026-12-17.
+      audio.acdbHash = "4aa12a6212a8c313c02f629d74355f52558d8acad8c963a58ace5ca960378ce6";
       # The under-display fingerprint: Phonewave's Goodix stack, enrolled
       # and checked by Denial. The trusted app comes from the phone's modem
       # partition (nixos-nx809j docs/fingerprint.md), recorded 2026-12-17.

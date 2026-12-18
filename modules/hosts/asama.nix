@@ -45,7 +45,12 @@
     # beside the shared ones in modules/web-apps.json. YouTube replaces the
     # PWA installed in Chromium, which draws Chromium's web-app title bar.
     module =
-      { lib, pkgs, ... }:
+      {
+        config,
+        lib,
+        pkgs,
+        ...
+      }:
       {
         # The phone's USB lifeline (lib/nx809j/system/lifeline.nix) owns the
         # gadget and its network; Korri's would replace it.
@@ -65,8 +70,9 @@
         # its development specialisation would need its own ESP entry.
         services.korri.bootSplash.enable = lib.mkForce false;
         # The proven systemd stage 1 (the 26.11 default); Korri's base
-        # defaults to the scripted one.
-        boot.initrd.systemd.enable = true;
+        # defaults to the scripted one. On linux-perpetua there is no
+        # initrd: the kernel mounts the root (nixos-nx809j docs/perpetua.md).
+        boot.initrd.systemd.enable = config.hardware.nx809j.kernel.source != "perpetua";
         boot.initrd.systemd.package = pkgs.systemd;
         # Korri is a guest here: the host keeps its stock systemd in stage 2
         # too. Korri's patch (stop thaws a frozen unit) serves the shell
@@ -93,7 +99,7 @@
           "C.UTF-8/UTF-8"
           "en_US.UTF-8/UTF-8"
         ];
-        services.korriProduct.kernel.overrideReason = "The NX809J port (Reixo0/nx809j-mainline) is linux-next 7.3; SM8850 support is not in 7.2.";
+        services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.3 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
 
         mountainous.ungoogledChromium.webApps = {
           youtube = {

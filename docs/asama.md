@@ -14,11 +14,24 @@ closure copied to it and `switch-to-configuration`.
 
 ## Boot
 
+Since 2026-12-17 asama runs [linux-perpetua](https://github.com/denialwm/linux-perpetua),
+Denial's phone kernel (nixos-nx809j `docs/perpetua.md`):
+
 ABL (`abl_a`, official 11.0.18MR1_GB, unlocked) → the Canoe boot manager in
 `efisp` (BDS patched so its files live on the `esp` partition) → Canoe's
-`linux` entry: `EFI/BOOT/BOOTAA64.EFI` on `esp`, the Mu-Silicium dispatcher →
-Mu-Silicium → systemd-boot → the kernel. Hold Volume Up at power-on for
-Canoe's menu (Android, recovery, fastboot).
+default entry `linux-abl` ("Linux (Perpetua)"): `boot.efi`, a copy of the
+phone's ABL that loads `recovery_a` as its boot image → Perpetua's kernel,
+which swaps ABL's device tree for its own and mounts `linux` itself → NixOS
+stage 2 (no initrd). `recovery_a` holds the current system's boot image;
+each `switch-to-configuration` rewrites it (read back and compared).
+
+**Back to the old kernel (Mu):** hold Volume Up at power-on for Canoe's
+menu and pick **Linux (Mu)**: Mu-Silicium → systemd-boot → the last system
+of the mainline port (Reixo0's nx809j kernel), which the ESP keeps and a GC
+root (`nx809j-esp-fallback`) protects. To make Mu the default again:
+`nx809j-boot-default linux`. Android is the menu's **Android** entry.
+Rolling back to an older Perpetua system: `switch-to-configuration boot` of
+that generation rewrites `recovery_a`; there is one Perpetua slot.
 
 | LUN 0 partition | What |
 |---|---|

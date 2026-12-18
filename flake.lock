@@ -1749,6 +1749,7 @@
           "nixpkgs"
         ],
         "nx809j-audioreach": "nx809j-audioreach",
+        "nx809j-audioreach-args": "nx809j-audioreach-args",
         "nx809j-canoe": "nx809j-canoe",
         "nx809j-denial-gaming": "nx809j-denial-gaming",
         "nx809j-fastrpc": "nx809j-fastrpc",
@@ -1757,6 +1758,7 @@
         "nx809j-linux": "nx809j-linux",
         "nx809j-minkipc": "nx809j-minkipc",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
+        "nx809j-perpetua": "nx809j-perpetua",
         "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-phonewave-camera": "nx809j-phonewave-camera",
         "nx809j-phonewave-npud": "nx809j-phonewave-npud",
@@ -1767,11 +1769,11 @@
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797542824,
-        "narHash": "sha256-/e58hsSK+N76AGN6t7ZqUufSdNhHVBbBghL20PpLfNQ=",
+        "lastModified": 1797566651,
+        "narHash": "sha256-Ovgq9yC3qTTYvNYws6j8XtRD9qtfZBfKpOj9LvgqfxE=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "3186eacbed2c9759f32a192916a4d140590cbe44",
+        "rev": "fea7805d71f4082b0d8164390b896b20990c4557",
         "type": "github"
       },
       "original": {
@@ -2390,6 +2392,23 @@
         "type": "github"
       }
     },
+    "nx809j-audioreach-args": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792071190,
+        "narHash": "sha256-07FN/kONPZjbt+NQoKZOJQVuInq9MhFdMPgZZaeDII8=",
+        "owner": "Audioreach",
+        "repo": "audioreach-graphservices",
+        "rev": "76d04ffb30caa1fe609b94f9f6081210cb962fc1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Audioreach",
+        "repo": "audioreach-graphservices",
+        "rev": "76d04ffb30caa1fe609b94f9f6081210cb962fc1",
+        "type": "github"
+      }
+    },
     "nx809j-canoe": {
       "flake": false,
       "locked": {
@@ -2557,6 +2576,23 @@
         "owner": "Reixo0",
         "repo": "mu-silicium-nx809j",
         "rev": "a8138562ef4b4b8e9655b9e945ff708c1ab468d0",
+        "type": "github"
+      }
+    },
+    "nx809j-perpetua": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797505698,
+        "narHash": "sha256-FjFyES2fle2j/mP94g71hJW5kerrIRSirlpTL/2vX24=",
+        "owner": "denialwm",
+        "repo": "linux-perpetua",
+        "rev": "3f760a0959937f11f4a8e52587633eee51fa2f71",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "ref": "perpetua/v7.3",
+        "repo": "linux-perpetua",
         "type": "github"
       }
     },
