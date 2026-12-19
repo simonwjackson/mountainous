@@ -110,9 +110,9 @@
     # Uninstall for Flatpak and Droidloom apps, Remove from folder) and
     # right-click in the desk launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-74b7a9ce42cc (local/app-long-press-menu,
+    # integration/2026-12-19-5f245f9ea615 (local/app-long-press-menu,
     # local/extra-dim, local/gamepad-idle, local/lock-portrait (the
-    # locked phone shows its lock screen in portrait), local/monitor-only,
+    # opt-in lockScreen.portrait, off by default), local/monitor-only,
     # local/orientation-before-wake (a dark panel claims the orientation
     # sensor and wakes the way the phone is held, without the turn),
     # local/osk-refined-look (the sheet keyboard's refined look on
@@ -129,7 +129,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/74b7a9ce42cca2ccc2b65b9961c71d6e7fc86020";
+      url = "github:recompithecus/denial/5f245f9ea615ee5fbd988d237a9f332d72c4f2f3";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the

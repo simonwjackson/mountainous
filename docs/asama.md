@@ -227,7 +227,7 @@ f81e0d23, the same GPUI.
 Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 0.7.5's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-74b7a9ce42cc and nutus
+the source pins are denial integration/2026-12-19-5f245f9ea615 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
@@ -243,11 +243,14 @@ click. The cluster preset, the per-half space bars and the old plan stay
 retired; the deck keeps upstream's look.
 
 The screen comes on upright (2026-12-19): denial's `local/lock-portrait`
-keeps the lock screen in portrait while the session is locked
-(`lockScreen.portrait`, on by default on a phone, settings document only),
-and `local/orientation-before-wake` keeps a waking panel dark until the
+is an opt-in setting to always show the lock screen in portrait, as
+Android does (`lockScreen.portrait`, off by default on every profile,
+settings document only; asama sets it neither in its system defaults nor
+in Simon's file, so its lock screen turns with the phone), and
+`local/orientation-before-wake` keeps a waking panel dark until the
 orientation sensor has read once, then lights it in that rotation
-without the turn. steinerd's first accelerometer vector came 15 to 51 ms
+without the turn; a locked wake waits too, since the portrait lock
+screen is off. steinerd's first accelerometer vector came 15 to 51 ms
 after a cold claim on asama (20 claims); the wake waits at most 100 ms
 for it, and steinerd has 450 ms to agree with the edge read from it.
 
