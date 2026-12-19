@@ -667,7 +667,15 @@ and `secrets/notify/asama.yaml` (unused until a layer reads them again).
 
 ## Maps
 
-The `maps` layer (`modules/maps.nix`) brings Pure Maps and OSM Scout Server.
+The `maps` layer (`modules/maps.nix`) adds Wayfare to the Denial launcher
+beside Pure Maps and OSM Scout Server. Wayfare uses the Location portal
+and the fleet Valhalla service over the tailnet. Its map is offline, not its
+router. The `wayfare` input needs SSH read access to the private repository.
+The map and saved places stay out of Nix. On a new install, copy
+`nocolo.pmtiles` and the adjacent `assets/` directory into
+`~/.local/share/maps/` as simon. See Wayfare's README for the archive
+checksum and desktop settings.
+
 Pure Maps starts in its offline profile: OSM Scout Server serves tiles,
 search and Valhalla routes from `~/Maps.OSM` on 127.0.0.1:8553 (a user
 socket starts it). Colorado was downloaded on 2026-12-01 (1.3 GB). Add or

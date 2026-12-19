@@ -1,6 +1,8 @@
 # Maps and turn-by-turn driving directions on a Linux phone: the `maps` layer.
 # Asama takes it (modules/hosts/asama.nix).
 #
+#   - Wayfare: GPUI turn-by-turn guidance, local Northern Colorado map,
+#     online routes via the fleet Valhalla service.
 #   - Pure Maps (github.com/rinigus/pure-maps): the map, place search, routes
 #     and spoken turn-by-turn guidance. It reads the position from GeoClue
 #     through Qt Positioning.
@@ -36,10 +38,13 @@
           let
             cfg = system.config.mountainous.features.maps or null;
             want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
+            app = inputs.wayfare.packages.${system.pkgs.stdenv.hostPlatform.system}.default;
             name = builtins.match "https://([a-z0-9-]+)\\.[a-z0-9.-]+" cfg.valhallaUrl;
           in
           lib.optionals (cfg != null) (
-            want (name != null) "valhallaUrl is not an exact https origin"
+            want (lib.any (p: p.outPath == app.outPath) system.config.environment.systemPackages) "Wayfare is missing from the system profile"
+            ++ want (system.config.environment.sessionVariables.MAPS_VALHALLA_URL or null == cfg.valhallaUrl) "Wayfare and Pure Maps use different Valhalla servers"
+            ++ want (name != null) "valhallaUrl is not an exact https origin"
             ++ want (name != null && lib.elem (lib.head name) fleetNames) "no fleet host serves the tailnet name in valhallaUrl"
           )
         ) self.nixosConfigurations
@@ -165,7 +170,7 @@
         valhallaUrl = lib.mkOption {
           type = lib.types.str;
           default = "https://valhalla.hummingbird-lake.ts.net";
-          description = "Origin of the fleet Valhalla that Pure Maps' `unzen` router asks, without a trailing slash.";
+          description = "Origin of the fleet Valhalla used by Wayfare and Pure Maps, without a trailing slash.";
         };
         package = lib.mkOption {
           type = lib.types.package;
@@ -176,7 +181,9 @@
       };
 
       config = {
+        environment.sessionVariables.MAPS_VALHALLA_URL = cfg.valhallaUrl;
         environment.systemPackages = [
+          inputs.wayfare.packages.${pkgs.stdenv.hostPlatform.system}.default
           cfg.package
           osmscout-server
         ];

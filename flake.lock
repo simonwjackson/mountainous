@@ -323,6 +323,27 @@
         "url": "https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx"
       }
     },
+    "core": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1788656642,
+        "narHash": "sha256-pxqKzTRjXTKUoRmLynlIojKYx5dNwlTRjcHGuZplwXo=",
+        "ref": "refs/tags/core-a33d3f00fb9dbf9117ce18edd799aa0ca5bcce5b",
+        "rev": "a33d3f00fb9dbf9117ce18edd799aa0ca5bcce5b",
+        "shallow": true,
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/maplibre/maplibre-native"
+      },
+      "original": {
+        "ref": "refs/tags/core-a33d3f00fb9dbf9117ce18edd799aa0ca5bcce5b",
+        "rev": "a33d3f00fb9dbf9117ce18edd799aa0ca5bcce5b",
+        "shallow": true,
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/maplibre/maplibre-native"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1793836618,
@@ -425,6 +446,22 @@
       "original": {
         "owner": "ipetkov",
         "repo": "crane",
+        "type": "github"
+      }
+    },
+    "crane_8": {
+      "locked": {
+        "lastModified": 1797626930,
+        "narHash": "sha256-nyuiKlVSUR0uSPxoChkjRiOyr9zib9OAqIDFeCLYntU=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "d34be037e76a38deabf3b0e5605781e667f806f0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "d34be037e76a38deabf3b0e5605781e667f806f0",
         "type": "github"
       }
     },
@@ -1069,6 +1106,23 @@
         "owner": "nix-community",
         "repo": "gomod2nix",
         "rev": "02e63a239d6eabd595db56852535992c898eba72",
+        "type": "github"
+      }
+    },
+    "gpui": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797700836,
+        "narHash": "sha256-jiPYBwhgdsahw9kufxXpAb7GQ0z8IYnHpWglC/8OzRg=",
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "d1657f47f000693d1b06a0c6e26bdf70a472a7d2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "d1657f47f000693d1b06a0c6e26bdf70a472a7d2",
         "type": "github"
       }
     },
@@ -1739,6 +1793,23 @@
         "type": "github"
       }
     },
+    "mln": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797699994,
+        "narHash": "sha256-Rjf8Tdb2yRx+Yc0cc+YSZX4AUdXjPyrYnaCXbDJgPH0=",
+        "owner": "recompithecus",
+        "repo": "isohypsa",
+        "rev": "0dd62759e707ba91bbb33bf883bb16a762a0b8ec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "isohypsa",
+        "rev": "0dd62759e707ba91bbb33bf883bb16a762a0b8ec",
+        "type": "github"
+      }
+    },
     "moreland": {
       "flake": false,
       "locked": {
@@ -2384,6 +2455,22 @@
       }
     },
     "nixpkgs_27": {
+      "locked": {
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+        "type": "github"
+      }
+    },
+    "nixpkgs_28": {
       "locked": {
         "lastModified": 1787736819,
         "narHash": "sha256-cV5xEJJK3BvhU8rEd4mC9UsmDi5qscv/kzGPhBRC5WA=",
@@ -3541,6 +3628,7 @@
         "tasks-source": "tasks-source",
         "vela": "vela",
         "w95fa-src": "w95fa-src_2",
+        "wayfare": "wayfare",
         "youtube": "youtube",
         "zwave-js-server-src": "zwave-js-server-src"
       }
@@ -4478,6 +4566,31 @@
         "type": "github"
       }
     },
+    "wayfare": {
+      "inputs": {
+        "core": "core",
+        "crane": "crane_8",
+        "gpui": "gpui",
+        "mln": "mln",
+        "nixpkgs": "nixpkgs_27",
+        "wgpu": "wgpu"
+      },
+      "locked": {
+        "lastModified": 1797702151,
+        "narHash": "sha256-kbu/bk5ZQPcaageEKskYRm0JnT1KwK/eS74v0WNlVRc=",
+        "ref": "main",
+        "rev": "780ba50effd566ba44497fdf2adf995f62254be8",
+        "revCount": 22,
+        "type": "git",
+        "url": "ssh://git@github.com/simonwjackson/wayfare"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "780ba50effd566ba44497fdf2adf995f62254be8",
+        "type": "git",
+        "url": "ssh://git@github.com/simonwjackson/wayfare"
+      }
+    },
     "webamp": {
       "flake": false,
       "locked": {
@@ -4492,6 +4605,23 @@
         "owner": "captbaritone",
         "repo": "webamp",
         "rev": "7734cd3c7cf144bab2d8614ce9f9ba2ff21e163e",
+        "type": "github"
+      }
+    },
+    "wgpu": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797699867,
+        "narHash": "sha256-9tq5hYuGQ26rRzJRFPPYCxHKpw2MqIUM+Vn3qE62Fj8=",
+        "owner": "recompithecus",
+        "repo": "alveolus",
+        "rev": "ea4cef09945e0b4b175353de7d3045ffbb2eb693",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "alveolus",
+        "rev": "ea4cef09945e0b4b175353de7d3045ffbb2eb693",
         "type": "github"
       }
     },
@@ -4514,7 +4644,7 @@
     "youtube": {
       "inputs": {
         "flake-utils": "flake-utils_12",
-        "nixpkgs": "nixpkgs_27",
+        "nixpkgs": "nixpkgs_28",
         "yattee-server": "yattee-server"
       },
       "locked": {
