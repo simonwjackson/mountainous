@@ -66,7 +66,8 @@ def read(path):
 
 
 def query(db, sql, args=()):
-    with sqlite3.connect(f'file:/var/lib/{db}/{db}.db?mode=ro', uri=True, timeout=3) as c:
+    name = db if '/' in db else f'{db}/{db}'
+    with sqlite3.connect(f'file:/var/lib/{name}.db?mode=ro', uri=True, timeout=3) as c:
         return c.execute(sql, args).fetchall()
 
 
@@ -254,7 +255,9 @@ def main():
         infrastructure(bad, now)
     except Exception as error:
         bad['infrastructure'] = f'Check units, vpn and storage: {type(error).__name__}.'
-    ready = not bad
+    # Idle indexers need a real search to generate evidence; don't deadlock
+    # recovery on the very Prowlarr history the search will create.
+    ready = not (bad.keys() - set(INDEXERS))
     try:
         api = runpy.run_path(sys.argv[1])['Scryer'].saved()
         operations(api, bad)
