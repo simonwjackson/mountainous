@@ -13,10 +13,10 @@ index 09dac6b3..40af4d27 100644
  /// physical output into the disjoint negative namespace without depending on
  /// connector enumeration order.
 diff --git a/compositor/kms/src/kms_state.rs b/compositor/kms/src/kms_state.rs
-index ffb1d46f..1cba6bfe 100644
+index 643a05bd..d5b002af 100644
 --- a/compositor/kms/src/kms_state.rs
 +++ b/compositor/kms/src/kms_state.rs
-@@ -965,7 +965,7 @@ impl OverlayBuffer {
+@@ -964,7 +964,7 @@ impl OverlayBuffer {
  pub struct ScanoutBuffer {
      // Release framebuffer ownership before its backing allocation. An active
      // KMS plane independently pins the storage during a compositor handoff.
@@ -25,7 +25,7 @@ index ffb1d46f..1cba6bfe 100644
      pub dmabuf: Dmabuf,
      format: Format,
      render_target: Option<SceneRenderBuffer>,
-@@ -1000,7 +1000,7 @@ impl ScanoutBuffer {
+@@ -999,7 +999,7 @@ impl ScanoutBuffer {
              framebuffer_from_scanout_bo(drm_fd, &buffer, code)?
          };
          Ok(Self {
@@ -34,7 +34,7 @@ index ffb1d46f..1cba6bfe 100644
              dmabuf,
              format,
              render_target: None,
-@@ -1010,8 +1010,30 @@ impl ScanoutBuffer {
+@@ -1009,8 +1009,30 @@ impl ScanoutBuffer {
          })
      }
  
@@ -66,7 +66,7 @@ index ffb1d46f..1cba6bfe 100644
      }
  
      pub fn format(&self) -> Format {
-@@ -1321,7 +1343,15 @@ impl OutputSwapchains {
+@@ -1320,7 +1342,15 @@ impl OutputSwapchains {
          render_formats: &FormatSet,
          offscreen_blit: bool,
      ) -> Result<Self, Box<dyn Error>> {
@@ -83,7 +83,7 @@ index ffb1d46f..1cba6bfe 100644
              return Err("physical output pools do not match the active scanouts".into());
          }
  
-@@ -1332,6 +1362,44 @@ impl OutputSwapchains {
+@@ -1331,6 +1361,44 @@ impl OutputSwapchains {
          let mut hdr_displays = Vec::new();
          let mut displays = Vec::new();
          for plan in plans {
@@ -128,7 +128,7 @@ index ffb1d46f..1cba6bfe 100644
              let scanout = scanouts
                  .iter()
                  .find(|scanout| scanout.output.id == plan.output_id)
-@@ -1756,7 +1824,7 @@ impl OutputSwapchains {
+@@ -1755,7 +1823,7 @@ impl OutputSwapchains {
          self.for_output(output)?
              .buffers
              .get(index)
@@ -137,7 +137,7 @@ index ffb1d46f..1cba6bfe 100644
      }
  
      pub fn overlay_framebuffer(
-@@ -1808,8 +1876,9 @@ impl RenderSwapchains {
+@@ -1807,8 +1875,9 @@ impl RenderSwapchains {
      pub fn representative_framebuffer(&self) -> framebuffer::Handle {
          self.swapchains
              .outputs
@@ -150,10 +150,10 @@ index ffb1d46f..1cba6bfe 100644
              .framebuffer()
      }
 diff --git a/compositor/src/bin/deniald/dpms.rs b/compositor/src/bin/deniald/dpms.rs
-index eff86aef..e5c63522 100644
+index 0c5479ca..132d2d8b 100644
 --- a/compositor/src/bin/deniald/dpms.rs
 +++ b/compositor/src/bin/deniald/dpms.rs
-@@ -635,7 +635,9 @@ pub(super) fn apply_output_power_requests(
+@@ -641,7 +641,9 @@ pub(super) fn apply_output_power_requests(
          }
      }
  
@@ -165,7 +165,7 @@ index eff86aef..e5c63522 100644
      Ok(power_changed)
  }
 diff --git a/compositor/src/bin/deniald/flutter_event_loop.rs b/compositor/src/bin/deniald/flutter_event_loop.rs
-index f87da290..671e12a2 100644
+index f2f2d3cc..f4409128 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop.rs
 @@ -160,6 +160,7 @@ fn gamma_work_pending(
@@ -195,7 +195,7 @@ index f87da290..671e12a2 100644
              self.scanouts,
              self.swapchain,
              self.flutter,
-@@ -461,6 +465,7 @@ impl Session<'_, '_> {
+@@ -467,6 +471,7 @@ impl Session<'_, '_> {
              ..
          } = self;
          self.scheduler.cursor_pending()
@@ -203,7 +203,7 @@ index f87da290..671e12a2 100644
              || frame_scheduler.wants_ticks()
              || runtime.wants_output_ticks()
              || events.scene_sync.pending_metadata_revision().is_some()
-@@ -646,6 +651,7 @@ impl Session<'_, '_> {
+@@ -663,6 +668,7 @@ impl Session<'_, '_> {
                  let tick_now = Instant::now();
                  let ticked = self.frame_scheduler.output_tick_due(tick_now);
                  if ticked {
@@ -211,7 +211,7 @@ index f87da290..671e12a2 100644
                      self.schedule_next_flutter_frame()?;
                      self.dispatch_output_ticks()?;
                  }
-@@ -1182,13 +1188,16 @@ pub(super) fn run_flutter_event_loop(
+@@ -1221,13 +1227,16 @@ pub(super) fn run_flutter_event_loop(
      let (scheduler, frame_scheduler) = create_frame_schedulers(
          drm,
          &volition_events,
@@ -230,10 +230,10 @@ index f87da290..671e12a2 100644
          Ok(manager) => Some(manager),
          Err(error) => {
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/frames.rs b/compositor/src/bin/deniald/flutter_event_loop/frames.rs
-index b3a97480..27832630 100644
+index 6b9d32a3..a5c09b2f 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop/frames.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop/frames.rs
-@@ -883,6 +883,19 @@ impl Session<'_, '_> {
+@@ -925,6 +925,19 @@ impl Session<'_, '_> {
          Ok(rendered)
      }
  
@@ -254,7 +254,7 @@ index b3a97480..27832630 100644
          let Self {
              renderer,
 diff --git a/compositor/src/bin/deniald/flutter_launcher.rs b/compositor/src/bin/deniald/flutter_launcher.rs
-index d2c3dbc3..769491de 100644
+index c29a5556..769491de 100644
 --- a/compositor/src/bin/deniald/flutter_launcher.rs
 +++ b/compositor/src/bin/deniald/flutter_launcher.rs
 @@ -220,9 +220,10 @@ impl FlutterLauncher {
@@ -280,10 +280,10 @@ index d2c3dbc3..769491de 100644
          )
      }
 diff --git a/compositor/src/bin/deniald/frame_scheduler.rs b/compositor/src/bin/deniald/frame_scheduler.rs
-index 874aa048..57cbe1ee 100644
+index 3a5f9ada..f85e4934 100644
 --- a/compositor/src/bin/deniald/frame_scheduler.rs
 +++ b/compositor/src/bin/deniald/frame_scheduler.rs
-@@ -29,6 +29,7 @@ use smithay::output::Mode as OutputMode;
+@@ -28,6 +28,7 @@ use denial_core::topology::OutputId;
  use tracing::info;
  
  use super::kms_state::Scanout;
@@ -291,7 +291,7 @@ index 874aa048..57cbe1ee 100644
  
  const FRAME_SCHEDULER_AUDIT_INTERVAL: Duration = Duration::from_secs(1);
  const PHASE_LOCK_DEADBAND: Duration = Duration::from_micros(50);
-@@ -172,6 +173,7 @@ struct ShellHint {
+@@ -171,6 +172,7 @@ struct ShellHint {
  pub(super) struct FrameScheduler {
      outputs: OutputTimelines,
      configured_outputs: BTreeSet<OutputId>,
@@ -299,7 +299,7 @@ index 874aa048..57cbe1ee 100644
      dirty_outputs: BTreeMap<OutputId, DirtyOutput>,
      render_requests: Vec<OutputFrameRequest>,
      render_texture_ids: BTreeSet<i64>,
-@@ -398,10 +400,19 @@ impl FrameSchedulerAudit {
+@@ -397,10 +399,19 @@ impl FrameSchedulerAudit {
  }
  
  impl FrameScheduler {
@@ -323,7 +323,7 @@ index 874aa048..57cbe1ee 100644
              dirty_outputs: BTreeMap::new(),
              render_requests: Vec::with_capacity(scanouts.len()),
              render_texture_ids: BTreeSet::new(),
-@@ -426,7 +437,10 @@ impl FrameScheduler {
+@@ -425,7 +436,10 @@ impl FrameScheduler {
              onsets_traced: 0,
              ticks_idle: false,
              audit: super::render_audit_enabled().then(FrameSchedulerAudit::new),
@@ -335,7 +335,7 @@ index 874aa048..57cbe1ee 100644
      }
  
      /// Lets the outputs the shell moves on clock Dart. Without it the fastest
-@@ -593,12 +607,13 @@ impl FrameScheduler {
+@@ -592,12 +606,13 @@ impl FrameScheduler {
      }
  
      pub(super) fn reconfigure(&mut self, scanouts: &[Scanout], now: Instant) {
@@ -350,7 +350,7 @@ index 874aa048..57cbe1ee 100644
              .collect();
          self.reconfigure_sources(configured_outputs, powered_sources, now);
      }
-@@ -969,6 +984,12 @@ impl FrameScheduler {
+@@ -968,6 +983,12 @@ impl FrameScheduler {
          })
      }
  
@@ -363,7 +363,7 @@ index 874aa048..57cbe1ee 100644
      pub(super) fn render_requests(&self) -> &[OutputFrameRequest] {
          &self.render_requests
      }
-@@ -1028,21 +1049,6 @@ struct OutputTimelines {
+@@ -1027,21 +1048,6 @@ struct OutputTimelines {
  }
  
  impl OutputTimelines {
@@ -385,7 +385,7 @@ index 874aa048..57cbe1ee 100644
      fn reconfigure(&mut self, sources: &[TimelineSource], now: Instant) {
          let sources_match = self.timelines.len() == sources.len()
              && sources.iter().all(|source| {
-@@ -1077,6 +1083,7 @@ impl OutputTimelines {
+@@ -1076,6 +1082,7 @@ impl OutputTimelines {
          self.ticks.clear();
      }
  
@@ -707,7 +707,7 @@ index 4accb216..3f1a255c 100644
              .iter()
              .find(|pipeline| {
 diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
-index 2c56b194..badb5147 100644
+index a8b1ee4c..3353aa71 100644
 --- a/compositor/src/bin/deniald/output_topology.rs
 +++ b/compositor/src/bin/deniald/output_topology.rs
 @@ -38,9 +38,46 @@ pub(super) struct OutputModePreference {
@@ -757,7 +757,7 @@ index 2c56b194..badb5147 100644
      pub(super) positions: BTreeMap<String, LogicalPoint>,
      pub(super) modes: BTreeMap<String, OutputModePreference>,
      pub(super) scales_120: BTreeMap<String, u32>,
-@@ -92,6 +129,7 @@ impl RuntimeOutputConfiguration {
+@@ -94,6 +131,7 @@ impl RuntimeOutputConfiguration {
          }
          Self {
              primary_output: options.primary_output.clone(),
@@ -765,7 +765,7 @@ index 2c56b194..badb5147 100644
              positions: options.positions.clone(),
              modes,
              scales_120: options.scales_120.clone(),
-@@ -974,6 +1012,26 @@ fn output_specs(
+@@ -979,6 +1017,26 @@ fn output_specs(
          ));
      }
  
@@ -792,7 +792,7 @@ index 2c56b194..badb5147 100644
      let mut placement = HorizontalOutputPlacement::default();
      for (spec, configured) in &pending {
          if *configured {
-@@ -1056,6 +1114,29 @@ impl HorizontalOutputPlacement {
+@@ -1061,6 +1119,29 @@ impl HorizontalOutputPlacement {
  mod tests {
      use super::*;
  
@@ -822,7 +822,7 @@ index 2c56b194..badb5147 100644
      fn output(name: &str, position: LogicalPoint, mode: PixelSize, scale_120: u32) -> OutputSpec {
          OutputSpec {
              id: OutputId(name.bytes().map(u64::from).sum()),
-@@ -1085,6 +1166,7 @@ mod tests {
+@@ -1090,6 +1171,7 @@ mod tests {
      #[test]
      fn rotation_lock_offset_preserves_manual_baseline_and_reconnected_panels() {
          let mut configuration = RuntimeOutputConfiguration {
@@ -831,10 +831,10 @@ index 2c56b194..badb5147 100644
              positions: BTreeMap::new(),
              modes: BTreeMap::new(),
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index eb264b1f..51a4d7b5 100644
+index c753b91f..20099338 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
-@@ -156,6 +156,16 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+@@ -242,6 +242,16 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
          denial_core::environment::flag("DENIAL_NO_PREDECESSOR"),
      );
      let mut output_configuration = RuntimeOutputConfiguration::from_options(&options);

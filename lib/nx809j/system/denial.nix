@@ -39,8 +39,8 @@ let
   };
   # Tasks, the task manager (lib/nx809j/system/denial/tasks.nix): launcher
   # entry and icon through /run/current-system/sw/share, its Polkit actions
-  # through /run/current-system/sw/share/polkit-1. Window facts need the
-  # fork's deniald (local/window-info), so a Denial restart.
+  # through /run/current-system/sw/share/polkit-1. Window facts come from
+  # deniald's windows.get (upstream since 0.7.5, #449).
   tasks = pkgs.callPackage ./denial/tasks.nix {
     denialAppsSource = inputs.tasks-source;
     gpuiSource = inputs.gpui-source;

@@ -1,5 +1,5 @@
 diff --git a/compositor/src/bin/deniald/flutter_event_loop.rs b/compositor/src/bin/deniald/flutter_event_loop.rs
-index 76431c86..21a6f86f 100644
+index f4409128..ac96ce40 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop.rs
 @@ -22,6 +22,8 @@ mod reconfiguration;
@@ -39,7 +39,7 @@ index 76431c86..21a6f86f 100644
              self.scanouts,
              self.swapchain,
              self.flutter,
-@@ -726,6 +731,10 @@ impl Session<'_, '_> {
+@@ -733,6 +738,10 @@ impl Session<'_, '_> {
                  continue;
              }
  
@@ -50,7 +50,7 @@ index 76431c86..21a6f86f 100644
              if self.service_flutter_reload()? {
                  continue;
              }
-@@ -1210,7 +1219,8 @@ pub(super) fn run_flutter_event_loop(
+@@ -1229,7 +1238,8 @@ pub(super) fn run_flutter_event_loop(
          &volition_events,
          output_configuration
              .virtual_output
@@ -60,7 +60,7 @@ index 76431c86..21a6f86f 100644
          scanouts,
          swapchain,
          flutter,
-@@ -1268,6 +1278,7 @@ pub(super) fn run_flutter_event_loop(
+@@ -1287,6 +1297,7 @@ pub(super) fn run_flutter_event_loop(
          output_control,
          output_configuration,
          policy_journal,
@@ -179,7 +179,7 @@ index 00000000..8180f8f3
 +    }
 +}
 diff --git a/compositor/src/bin/deniald/output_control.rs b/compositor/src/bin/deniald/output_control.rs
-index 94686f49..7e1b1b17 100644
+index d653b9f7..909255f0 100644
 --- a/compositor/src/bin/deniald/output_control.rs
 +++ b/compositor/src/bin/deniald/output_control.rs
 @@ -18,7 +18,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
@@ -246,12 +246,23 @@ index 94686f49..7e1b1b17 100644
  pub(super) enum ControlEvent {
 +    VirtualOutput(PendingVirtualOutput),
 +    VirtualOutputReleased,
-     Windows(mpsc::SyncSender<windows::Snapshot>),
      OutputApply(PendingOutputApply),
      OutputConfirmation(PendingOutputConfirmation),
-@@ -1252,6 +1292,131 @@ mod dispatch;
- pub(crate) mod windows;
- use dispatch::handle_connection;
+     Shell(PendingShellControl),
+@@ -1888,6 +1928,10 @@ fn handle_connection(
+         return stream_settings_documents(&mut stream, request.id, publisher, stopping);
+     }
+ 
++    if request.method == "outputs.virtual.lease" {
++        return lease_virtual_output(&mut stream, request.id, request.params, events, stopping);
++    }
++
+     let response = match request.method.as_str() {
+         "outputs.get" => success_response(request.id, publisher.snapshot()),
+         "windows.get" => windows_report(request.id, events),
+@@ -3036,6 +3080,131 @@ fn queue_ui_development(
+     }
+ }
  
 +fn lease_virtual_output(
 +    stream: &mut UnixStream,
@@ -381,21 +392,6 @@ index 94686f49..7e1b1b17 100644
  fn read_request(stream: &UnixStream) -> io::Result<RequestEnvelope> {
      let mut reader = BufReader::new(stream);
      let mut bytes = Vec::new();
-diff --git a/compositor/src/bin/deniald/output_control/dispatch.rs b/compositor/src/bin/deniald/output_control/dispatch.rs
-index b4045f65..37616152 100644
---- a/compositor/src/bin/deniald/output_control/dispatch.rs
-+++ b/compositor/src/bin/deniald/output_control/dispatch.rs
-@@ -37,6 +37,10 @@ pub(super) fn handle_connection(
-         return stream_settings_documents(&mut stream, request.id, publisher, stopping);
-     }
- 
-+    if request.method == "outputs.virtual.lease" {
-+        return lease_virtual_output(&mut stream, request.id, request.params, events, stopping);
-+    }
-+
-     let response = match request.method.as_str() {
-         "windows.get" => windows::response(request, events),
-         "outputs.get" => success_response(request.id, publisher.snapshot()),
 diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
 index 3353aa71..4ea8b779 100644
 --- a/compositor/src/bin/deniald/output_topology.rs
@@ -450,7 +446,7 @@ index 3353aa71..4ea8b779 100644
              position.is_some(),
          ));
 diff --git a/compositor/src/bin/deniald/runtime_state.rs b/compositor/src/bin/deniald/runtime_state.rs
-index 018457e8..591646e2 100644
+index ddf006f8..78a0bf56 100644
 --- a/compositor/src/bin/deniald/runtime_state.rs
 +++ b/compositor/src/bin/deniald/runtime_state.rs
 @@ -6,6 +6,7 @@ use std::collections::HashMap;
@@ -461,7 +457,7 @@ index 018457e8..591646e2 100644
      pub(super) output_applies: VecDeque<PendingOutputApply>,
      pub(super) output_confirmations: VecDeque<PendingOutputConfirmation>,
      pub(super) settings: VecDeque<PendingSettingsControl>,
-@@ -190,6 +191,16 @@ impl RuntimeState {
+@@ -196,6 +197,16 @@ impl RuntimeState {
      pub(super) fn receive_control(&mut self, event: ControlEvent) {
          let control = &mut self.control;
          match event {
@@ -475,14 +471,14 @@ index 018457e8..591646e2 100644
 +                }
 +            }
 +            ControlEvent::VirtualOutputReleased => {}
-             ControlEvent::Windows(reply) => self.reply_windows(reply),
              ControlEvent::OutputApply(request) => control.output_applies.push_back(request),
              ControlEvent::OutputConfirmation(request) => {
+                 control.output_confirmations.push_back(request);
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index 14e1eb0b..725a2ecb 100644
+index 20099338..a615b16b 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
-@@ -160,7 +160,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+@@ -247,7 +247,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
              if options.flutter_bundle.is_none() {
                  return Err("DENIAL_VIRTUAL_OUTPUT requires the Flutter shell".into());
              }

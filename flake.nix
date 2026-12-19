@@ -37,15 +37,15 @@
     };
     # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.4-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.4-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.5-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.4-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.5-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
@@ -82,23 +82,25 @@
       url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # v0.7.4 (denialwm d9b16ff7, 2026-12-17: direct scanout of full-screen
-    # clients, Flutter 3.50.3, gamepads keep the session awake through
-    # their evdev nodes (#437), GLES rotation from the texture Flutter drew
-    # into (#438), settings keep saving after an outside edit (#428)),
+    # v0.7.5 (denialwm ea1385fe, 2026-12-18: the split keyboard in wide
+    # views (#441), system settings defaults under the user's
+    # ($XDG_CONFIG_DIRS/denial/settings.json, #443; the user's file holds
+    # only what differs), windows.get and `denialctl windows` (#449), sound
+    # holds sleep and full-screen motion holds the screen, with no setting
+    # (#446), a display dialog on a long press of the shade's brightness bar
+    # (#445), a tty login waits for its VT (#453)),
     # plus Monitor only (Settings > Monitor > Phone
     # screen; the panel turns off only after the monitor has shown a frame;
     # a monitor that shows none is turned off and tried again twice, 3 s
     # apart),
     # only the home button wakes a dark screen on gamepad input
     # (power.gamepadWakesDisplay: Settings > Power > Controller wakes the
-    # screen), extra dim on the brightness slider, system settings defaults
-    # (/etc/xdg/denial/settings.json), Stay awake while media plays and in
-    # full screen (Settings > Power), X11 window-manager hints (no frame for
+    # screen), extra dim on the brightness slider (the bar goes on below
+    # the backlight into upstream's software dimming; the display dialog's
+    # Extra dim bar shows the same level; lifted when the screen turns on
+    # in 1,000 lux or more), X11 window-manager hints (no frame for
     # Motif decorations = 0, no focus for the ICCCM No Input model),
-    # wlr-virtual-pointer and the split keyboard (two halves in a wide
-    # view, a cluster preset between them, a 36 lp key floor, the refined
-    # look; Settings > Language and keyboard > Keys between the halves)
+    # wlr-virtual-pointer,
     # the screenshot preview card (Edit and Share open denial-markup,
     # lib/nx809j/system/denial/markup.nix; Delete) and screen recording
     # (Record screen, Power plus Volume Up; needs screen-record and ffmpeg
@@ -108,38 +110,41 @@
     # Uninstall for Flatpak and Droidloom apps, Remove from folder) and
     # right-click in the desk launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-18-0d989ce54078 (local/app-long-press-menu,
-    # local/auto-idle-inhibit,
+    # integration/2026-12-19-a26e8de72128 (local/app-long-press-menu,
     # local/extra-dim, local/gamepad-idle, local/monitor-only,
     # local/phone-fullscreen-survives-desktop (a window keeps its own
     # full-screen request across the desktop presentation: Korri),
     # local/recents-stats-action (the recents load panel opens Tasks),
-    # local/screen-record, local/screenshot-preview, local/settings-defaults,
-    # local/settings-lock, local/split-keyboard, local/virtual-pointer,
-    # local/window-info (windows.get for Tasks) and local/x11-window-hints
-    # on denialwm d9b16ff7, v0.7.4; docs/asama.md).
+    # local/screen-record, local/screenshot-preview, local/settings-lock,
+    # local/virtual-pointer and local/x11-window-hints on denialwm
+    # ea1385fe, v0.7.5). local/auto-idle-inhibit, local/settings-defaults,
+    # local/split-keyboard and local/window-info are retired for
+    # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/0d989ce5407806ff5f508bc9da04d83e2e60ac5c";
+      url = "github:recompithecus/denial/a26e8de7212801876c55fc1d139a9712e19f47de";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 534c539d is
-    # recompithecus/nutus integration/2026-12-18-534c539d3973: the fork's main
-    # (7bc75ed) plus local/app-info-page (`settings android-app:<package>`,
-    # the app menu's App info for an Android app), local/auto-idle-inhibit,
+    # commits denial-source's settings/SOURCE_LOCK.json names. 2e652313 is
+    # recompithecus/nutus integration/2026-12-19-2e652313a9fc: denial-apps
+    # 133dc4a (d4481cb, v0.7.5's lock, plus the new logo) plus
+    # local/app-info-page (`settings android-app:<package>`,
+    # the app menu's App info for an Android app),
     # local/clip (Clip, denial-clip,
     # lib/nx809j/system/denial/clip.nix, built with gpui-markup-source),
     # local/droidloom-unit-path,
     # local/extra-dim, local/gamepad-idle, local/markup (Markup,
     # denial-markup, lib/nx809j/system/denial/markup.nix, built with
     # gpui-markup-source), local/monitor-only,
-    # local/process-data, local/recents-stats-action (Settings > Display >
-    # Recents) and local/task-manager (Tasks, denial-tasks,
-    # lib/nx809j/system/denial/tasks.nix), local/settings-defaults,
-    # local/split-keyboard and local/system-plugins. denial-apps 6eb5c86
-    # and later need gpui f81e0d23 (Window::system_insets).
+    # local/process-data (reads 0.7.5's windows.get), local/recents-stats-action
+    # (Settings > Display > Recents), local/system-plugins and
+    # local/task-manager (Tasks, denial-tasks,
+    # lib/nx809j/system/denial/tasks.nix). local/auto-idle-inhibit,
+    # local/settings-defaults and local/split-keyboard left with 0.7.5.
+    # denial-apps 6eb5c86 and later need gpui f81e0d23
+    # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/534c539d397329c0dc424a42aa0221a4eca1a95d";
+      url = "github:recompithecus/nutus/2e652313a9fcef280cbab595a9bf15c545488daa";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -163,11 +168,11 @@
       flake = false;
     };
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
-    # integration/2026-12-17-bc38114f8f6c: the earlier tag ad4861da plus
-    # Tasks' motion, tabs on the gesture zone and Tree on Processes only.
-    # denial-apps-source (534c539d) holds the same Tasks commits.
+    # integration/2026-12-19-2e652313a9fc, the same commit as
+    # denial-apps-source: Tasks reads upstream's windows.get (sleep holds
+    # for sound and recording, inactive inhibitors left out).
     tasks-source = {
-      url = "github:recompithecus/nutus/bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358";
+      url = "github:recompithecus/nutus/2e652313a9fcef280cbab595a9bf15c545488daa";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

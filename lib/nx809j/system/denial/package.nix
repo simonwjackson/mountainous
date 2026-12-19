@@ -1,16 +1,16 @@
-# Denial 0.7.4, upstream's signed aarch64 Pacman packages
+# Denial 0.7.5, upstream's signed aarch64 Pacman packages
 # (packages.denialwm.org/arch/aarch64), unpacked and patched for NixOS.
 # Upstream's flake builds x86_64 only; these archives carry the arm64
-# Flutter engine. Signatures and hashes were checked on 2026-12-17 with the
+# Flutter engine. Signatures and hashes were checked on 2026-12-19 with the
 # 0.6.12 procedure (~/.local/state/korri/denial-arch-0.7.3/fetch-0.7.3.sh on
-# zao, with 0.7.4): every .sig is a good signature asserted for
+# zao, with 0.7.5): every .sig is a good signature asserted for
 # AE4108FA5E91E26BE0EE331E0F5B3AD16E023091, and each flake input's file is
 # the checked archive (SHA-256):
-#   denial                4dc16e8a764ba9da2ac5b2d04704772a0efd4432d738baebc3bd4e95ba1af6bc
-#   denial-flutter-engine 32c1d5379403121b6f91d2621056ed8ac2b8332dcd4386350596f1d455ae13b4
-#   denial-plugin-manager 0cd95cbf27771d1afd3afb0dbe242b9a2bd12ad4f45c42cdd09ee723a08ec84a
-# 0.7.4 moves the engine and kit to Flutter 3.50.3 (flutter_generation
-# 3.50.3.denial1, Dart 3.14.3); its kit names d9b16ff7.
+#   denial                0fe8d2d97df23575b8dbfc583e541589ad2826c8cf9f7a0354909d26d8dc4e9a
+#   denial-flutter-engine 35aeb903a318bced328865d789692af847713b8ff1cd0919686ddfca6aacd67e
+#   denial-plugin-manager 4f8d4184ec296a9ffc1e8a15fd16fee80ae73609abeb4450a75441deff432ff9
+# 0.7.5 keeps 0.7.4's Flutter 3.50.3 (flutter_generation 3.50.3.denial1,
+# Dart 3.14.3); its kit names ea1385fe.
 #
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
@@ -66,8 +66,8 @@ let
   # with the three denial-arch-* inputs. releaseRevision is the commit those
   # packages were built from (their kit.json identity). shell-toolchain.nix
   # takes both from here and checks them against the kit.
-  version = "0.7.4";
-  releaseRevision = "d9b16ff7d48626874cf4a66d84a64c3b83925598";
+  version = "0.7.5";
+  releaseRevision = "ea1385fefc956e647e1fc55b0f7e963ad343bb20";
   compositor =
     if denialSource == null then
       null

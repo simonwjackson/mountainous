@@ -454,54 +454,54 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797555264,
-        "narHash": "sha256-evEfbdgSbRzbgvUrHQPPBNCGNT+ViFLPihH4K55K57Y=",
+        "lastModified": 1797660798,
+        "narHash": "sha256-xQsYxOvkj0tCQFTDPfuj7c0/SkWZe8KWeqIv89TYGiM=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "534c539d397329c0dc424a42aa0221a4eca1a95d",
+        "rev": "2e652313a9fcef280cbab595a9bf15c545488daa",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "534c539d397329c0dc424a42aa0221a4eca1a95d",
+        "rev": "2e652313a9fcef280cbab595a9bf15c545488daa",
         "type": "github"
       }
     },
     "denial-arch-denial": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-QB0TYmgocYCGSrXD9RyyPD/9xnjS6TECBGoS0pLaTFI=",
+        "narHash": "sha256-ArkycuGS/PfeOyiuo7gy6LY8sWVTAZFEHEfT7w7W3rU=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.4-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.4-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-engine": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-l+ZdG7oxp46ZVogmj+MjSJhkTtqlqeuP5u/NngckZuU=",
+        "narHash": "sha256-IH3LmqOnAnbYqePghTnN+S6mAJWeNRkVVl7pWOKd6mY=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.4-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.5-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.4-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.5-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-plugin-manager": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-e9ljgIVjULtudb0lpM0IFCQQ5J6xS8JDW//cRBpOt5s=",
+        "narHash": "sha256-5rosKw9LoDyyXNT038YMTHct9Q7o1w99xbd/3LaFanA=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.4-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.5-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.4-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.5-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-dart-sdk": {
@@ -536,17 +536,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797610433,
-        "narHash": "sha256-+FV5JOSPEk3jvb/Vkql6l3+dvHoemJhn9KvGvgNlQXc=",
+        "lastModified": 1797661070,
+        "narHash": "sha256-Ja+gVVtpi8ggDQkrcdYAX77Fsts3X2eHtYP6rHSJOAc=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "0d989ce5407806ff5f508bc9da04d83e2e60ac5c",
+        "rev": "a26e8de7212801876c55fc1d139a9712e19f47de",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "0d989ce5407806ff5f508bc9da04d83e2e60ac5c",
+        "rev": "a26e8de7212801876c55fc1d139a9712e19f47de",
         "type": "github"
       }
     },
@@ -4295,17 +4295,17 @@
     "tasks-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797534230,
-        "narHash": "sha256-2jaDy6pzpwffGDNl3OQoQ3SO55tS7KxkOYOOicjbDjc=",
+        "lastModified": 1797660798,
+        "narHash": "sha256-xQsYxOvkj0tCQFTDPfuj7c0/SkWZe8KWeqIv89TYGiM=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358",
+        "rev": "2e652313a9fcef280cbab595a9bf15c545488daa",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "bc38114f8f6c8cf14e2df0e1f7cf1ea17b36a358",
+        "rev": "2e652313a9fcef280cbab595a9bf15c545488daa",
         "type": "github"
       }
     },

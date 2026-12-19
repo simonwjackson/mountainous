@@ -2,7 +2,7 @@
 # local/process-data: `denial-tasks` lists open apps (by window), the
 # Android container, background services and the system, with CPU, memory,
 # GPU and battery share, and closes them. It reads Denial's `windows.get`
-# on the control socket (denial's local/window-info); with an older deniald
+# on the control socket (upstream since 0.7.5, #449); with an older deniald
 # the window facts are hidden. Other users' processes go through
 # `denial-procs-helper` under pkexec and the org.denialwm.tasks.* Polkit
 # actions. Built from the same denial-apps and gpui commits as Settings and

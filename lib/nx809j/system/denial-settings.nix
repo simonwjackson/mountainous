@@ -1,8 +1,9 @@
 # Denial's settings as system defaults (docs/asama.md, "Settings").
 #
-# deniald (recompithecus/denial local/settings-defaults) layers the user's
+# deniald (upstream since 0.7.5, #443) layers the user's
 # ~/.config/denial/settings.json over $XDG_CONFIG_DIRS/denial/settings.json
-# and writes only the values that differ from the defaults. The phone's
+# and writes only the values that differ from the defaults. It publishes
+# the effective document in $XDG_RUNTIME_DIR/denial/settings.json. The phone's
 # Settings app and shell keep working as before; a reinstall starts from
 # these defaults. scripts/denial-settings-capture moves the phone's own
 # changes into the defaults file.
