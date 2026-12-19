@@ -215,7 +215,7 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/phone-fullscreen-survives-desktop`, `local/phone-split-layout`, `local/phone-split-shell`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/app-menu-stores`, `local/extra-dim`, `local/gamepad-idle`, `local/lock-portrait`, `local/monitor-only`, `local/orientation-before-wake`, `local/osk-refined-look`, `local/phone-fullscreen-survives-desktop`, `local/phone-split-layout`, `local/phone-split-shell`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/status-indicators`, `local/virtual-pointer`, `local/x11-window-hints` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/app-info-page`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/system-plugins`, `local/task-manager` |
 | `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
@@ -227,7 +227,7 @@ f81e0d23, the same GPUI.
 Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 0.7.5's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-6d90926dfdd7 and nutus
+the source pins are denial integration/2026-12-19-29ff344ca979 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).

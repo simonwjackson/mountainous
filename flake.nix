@@ -111,7 +111,7 @@
     # or Open website, Remove from folder) and right-click in the desk
     # launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-6d90926dfdd7 (local/app-long-press-menu,
+    # integration/2026-12-19-29ff344ca979 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -135,7 +135,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/6d90926dfdd71f2f3ed1b9c96818e53c2fb70180";
+      url = "github:recompithecus/denial/29ff344ca9793f6cc62f92ab3a3dba1e186b5e79";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
