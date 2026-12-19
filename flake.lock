@@ -35,6 +35,30 @@
         "url": "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip"
       }
     },
+    "asama-droidloom-image": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-ePDflUz12vbV9PPdAjjraK11TUIvtKqWmOuT5zueUcU=",
+        "type": "file",
+        "url": "https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-image-0.1.0-68-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-image-0.1.0-68-aarch64.pkg.tar.zst"
+      }
+    },
+    "asama-droidloom-runtime": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-p/vva4W3vuMwNiVA+CMHGV1/KxYdYvPwf8Zwo59MJq0=",
+        "type": "file",
+        "url": "https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-runtime-0.1.0-68-aarch64.pkg.tar.zst"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-runtime-0.1.0-68-aarch64.pkg.tar.zst"
+      }
+    },
     "beszel-mcp": {
       "flake": false,
       "locked": {
@@ -3532,6 +3556,8 @@
       "inputs": {
         "ai-gateway": "ai-gateway",
         "airconnect-src": "airconnect-src",
+        "asama-droidloom-image": "asama-droidloom-image",
+        "asama-droidloom-runtime": "asama-droidloom-runtime",
         "beszel-mcp": "beszel-mcp",
         "bootvine": "bootvine",
         "chi-nata-src": "chi-nata-src",

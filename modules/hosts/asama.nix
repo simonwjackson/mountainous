@@ -54,6 +54,9 @@
         ...
       }:
       {
+        # The app menu needs the Android package's installer (droidloom#170).
+        mountainous.nx809j.droidloom.useFilum = true;
+
         # The phone's USB lifeline (lib/nx809j/system/lifeline.nix) owns the
         # gadget and its network; Korri's would replace it.
         disabledModules = [ "${inputs.korri-asama}/nix/product/usb-gadget.nix" ];

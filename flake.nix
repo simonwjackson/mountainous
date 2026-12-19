@@ -63,6 +63,16 @@
       url = "file+https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx";
       flake = false;
     };
+    # Asama only: the runtime and image from the same filum integration tag.
+    # Its Android base and Google apps still come from upstream below.
+    asama-droidloom-runtime = {
+      url = "file+https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-runtime-0.1.0-68-aarch64.pkg.tar.zst";
+      flake = false;
+    };
+    asama-droidloom-image = {
+      url = "file+https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-image-0.1.0-68-aarch64.pkg.tar.zst";
+      flake = false;
+    };
     # Droidloom's aarch64 Pacman packages (lib/nx809j/system/droidloom).
     # Unsigned: release.json there holds the SHA-256 of each from the
     # aarch64 droidloom.db, and the build checks them. Move all four together.

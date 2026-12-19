@@ -1,4 +1,4 @@
-# Droidloom: Android apps in native Wayland windows, from upstream's aarch64
+# Droidloom: Android apps in native Wayland windows, from aarch64
 # Pacman packages (./droidloom/package.nix). docs/asama.md, "Droidloom".
 #
 # Adapted from upstream's module.nix, denialwm/droidloom branch `nixos` at
@@ -26,9 +26,12 @@ let
   cfg = config.mountainous.nx809j.droidloom;
   package = pkgs.callPackage ./droidloom/package.nix {
     inherit (cfg) gapps;
+    release =
+      lib.importJSON ./droidloom/release.json
+      // lib.optionalAttrs cfg.useFilum (lib.importJSON ./droidloom/filum.json);
     archives = {
-      runtime = inputs.droidloom-arch-runtime;
-      image = inputs.droidloom-arch-image;
+      runtime = if cfg.useFilum then inputs.asama-droidloom-runtime else inputs.droidloom-arch-runtime;
+      image = if cfg.useFilum then inputs.asama-droidloom-image else inputs.droidloom-arch-image;
       base = inputs.droidloom-arch-base;
       gapps = inputs.droidloom-arch-gapps;
     };
@@ -41,6 +44,7 @@ in
   options.mountainous.nx809j.droidloom = {
     enable = lib.mkEnableOption "Droidloom, Android applications in native Wayland windows";
     gapps = lib.mkEnableOption "Google apps, chosen before Android first starts";
+    useFilum = lib.mkEnableOption "the matched filum runtime and Android image with installer details";
     package = lib.mkOption {
       type = lib.types.package;
       readOnly = true;

@@ -1,0 +1,10 @@
+{
+  "image": {
+    "sha256": "5417da9dbf9884a953a2b8d0871ca1929c91dbc6c551e6e54ecd0cf55575ef60",
+    "version": "0.1.0-68"
+  },
+  "runtime": {
+    "sha256": "60b219d17f9aa8779df7b503ee6cedbfe8679b5cb0df31167f1ac74a2ee312d3",
+    "version": "0.1.0-68"
+  }
+}

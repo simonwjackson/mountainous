@@ -6,10 +6,10 @@
 # GPL-3.0-or-later (upstream LICENSE and THIRD_PARTY.md); this file keeps
 # that license. SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Changes from upstream: the archives are flake inputs (droidloom-arch-*),
-# not fetchurl, and the build checks each against the SHA-256 in
-# ./release.json, which comes from upstream's unsigned aarch64 droidloom.db;
-# wayland is a build input (below).
+# Changes from upstream: the archives are flake inputs. The build checks
+# each SHA-256 against release.json (upstream's unsigned aarch64 droidloom.db)
+# or filum.json (the two locally built packages), and verifies the pair's
+# dependencies. Wayland is a build input (below).
 # droidloomd's `/usr/bin/env` becomes coreutils' env: upstream's rewrite of
 # /usr/bin/ made it a path that does not exist, so `before-start` never ran.
 {
@@ -33,7 +33,7 @@
   gapps ? false,
 }:
 let
-  # Unpacks only after the archive matches the hash in the package database.
+  # Unpack only the exact archives we tested.
   unpack = name: ''
     echo "${release.${name}.sha256}  ${archives.${name}}" | sha256sum -c --quiet
     bsdtar -xf ${archives.${name}} -C $out --strip-components=1 usr
@@ -89,6 +89,13 @@ stdenv.mkDerivation {
       ]
       ++ lib.optional gapps "gapps"
     )}
+    # We unpack without pacman. Enforce the runtime → image → base pins here.
+    bsdtar -xOf ${archives.runtime} .PKGINFO > runtime.info
+    bsdtar -xOf ${archives.image} .PKGINFO > image.info
+    grep -Fx 'pkgver = ${release.runtime.version}' runtime.info
+    grep -Fx 'pkgver = ${release.image.version}' image.info
+    grep -Fx 'depend = droidloom-image=${release.image.version}' runtime.info
+    grep -Fx 'depend = droidloom-base=${release.base.version}' image.info
     rm -r $out/share/libalpm
     ln -s ${base}/lib/droidloom/images/images/*.img $out/lib/droidloom/images/images/
     sed -i "s|/usr/bin/systemctl|${systemd}/bin/systemctl|g; s|/usr/bin/env |${coreutils}/bin/env |g; s|/usr/bin/|$out/bin/|g" \

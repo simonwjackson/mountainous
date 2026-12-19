@@ -855,12 +855,18 @@ Then unlocking the app unlocks the extension.
 
 [Droidloom](https://github.com/denialwm/droidloom) runs Android 17 apps as
 Denial windows (`lib/nx809j/system/droidloom.nix`, on since 2026-12-14).
-It is upstream's NixOS module and package adapted to upstream's aarch64
-Pacman packages (runtime and image 0.1.0-66, base 0.1.0-49, gapps
-4.9.20260513-49), flake inputs `droidloom-arch-*`, each checked against the
-SHA-256 in `lib/nx809j/system/droidloom/release.json` (from the unsigned
-`aarch64/droidloom.db`). To update: point the four inputs at a matching set
-from the db and copy its hashes to `release.json`.
+Only asama sets `mountainous.nx809j.droidloom.useFilum`. Its runtime and
+image (0.1.0-68) come from `recompithecus/filum` (`local/application-installer`),
+tag `integration/2026-12-19-35168ea593ee`. The app menu reads `application.installer`
+from `application_details` to open the installing store (denialwm/droidloom#170).
+The image supplies `services.jar` and the runtime supplies its strict reader.
+Update both `asama-droidloom-*` inputs together and record the package
+SHA-256s in `lib/nx809j/system/droidloom/filum.json`.
+
+The base (0.1.0-49) and Google apps (4.9.20260513-49) still come from upstream.
+With `useFilum` off, all four archives come from upstream (`droidloom-arch-*`,
+hashes in `release.json` from `aarch64/droidloom.db`). Stop Droidloom as simon
+before switching the system, then start it again. The phone needs no reboot.
 
 Google apps (Play Store, Play services) are on
 (`mountainous.nx809j.droidloom.gapps`). Android first started with them, so
