@@ -51,8 +51,10 @@ VOLATILE = (
 )
 # The schema version follows the newest document; it is not a setting.
 VERSION = "version"
-# A string only a deniald with the defaults layer carries.
-LAYER_MARKER = b"using Denial settings defaults"
+# A string only a deniald with the defaults layer carries (upstream since
+# 0.7.5, #443; the fork's local/settings-defaults said "using Denial
+# settings defaults").
+LAYER_MARKER = b"ignoring invalid system settings defaults"
 
 
 class Stop(Exception):

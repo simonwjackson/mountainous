@@ -215,24 +215,22 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/auto-idle-inhibit`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-defaults`, `local/settings-lock`, `local/split-keyboard`, `local/virtual-pointer`, `local/window-info`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/app-info-page`, `local/auto-idle-inhibit`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-defaults`, `local/split-keyboard`, `local/system-plugins`, `local/task-manager` |
+| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/phone-fullscreen-survives-desktop`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/app-info-page`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/system-plugins`, `local/task-manager` |
 | `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
-Both forks follow upstream's `main`: denial is on v0.7.4 (d9b16ff7) and
-nutus on denial-apps 6eb5c86 (2026-12-17), with gpui f81e0d23. Upstream's
-own v0.7.4 lock still names denial-apps 4a9576d and gpui 47e020d, as
-0.7.3's did; 6eb5c86 does not build with that gpui (it calls
-`Window::system_insets`).
+Both forks follow upstream's `main`: denial is on v0.7.5 (ea1385fe) and
+nutus on denial-apps 133dc4a (2026-12-18), with gpui f81e0d23. Upstream's
+own v0.7.5 lock names denial-apps d4481cb (133dc4a's parent) and gpui
+f81e0d23, the same GPUI.
 
-Asama runs v0.7.4 since 2026-12-17: the three `denial-arch-*` inputs are
-0.7.4's signed packages (Flutter 3.50.3, engine ABI
-`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3), and the source
-pins are denial integration/2026-12-18-0d989ce54078 and nutus
-integration/2026-12-18-534c539d3973 (Tasks keeps its own nutus pin,
-`tasks-source`, an earlier tag with the same Tasks commits). Markup and
-Clip take GPUI from fenestra integration/2026-12-17-a0868024aa82 (flake
-input `gpui-markup-source`).
+Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
+0.7.5's signed packages (Flutter 3.50.3, engine ABI
+`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
+the source pins are denial integration/2026-12-19-a26e8de72128 and nutus
+integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
+the same commit). Markup and Clip take GPUI from fenestra
+integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
 
 The app menu (2026-12-18): denial's `local/app-long-press-menu` gives
 apps on home Android's long-press menu, and the desk launcher the same
@@ -276,10 +274,50 @@ a switch; the tile, the chord, the pill and the card need the new
 deniald and shell, so a Denial restart. The hub first left
 `local/screen-record` out: it and `local/gamepad-idle` both add tests at
 the end of `compositor/system-controls/src/idle_policy/tests.rs`. The
-branch now merges `local/gamepad-idle` (b6c8b42e, both kept), so it
+branch now merges `local/gamepad-idle` (8dfd4fd4 since 0.7.5, both kept), so it
 carries that branch's commit; a rewrite of `local/gamepad-idle` needs the
 merge again, or a `meta/rerere` entry in its place. Not measured on the
 phone: the cost of x264 at 1216x2688 and 60 frames a second.
+
+The move to 0.7.5 (2026-12-19). Upstream shipped four of the fork's
+changes in its own form, so four denial branches and three nutus branches
+are retired (their last commits stay in integration/2026-12-18-0d989ce54078
+and nutus integration/2026-12-18-534c539d3973):
+
+| Retired branch (last commit) | Upstream 0.7.5 | What Simon loses |
+|---|---|---|
+| `local/split-keyboard` (denial 58cbdb44; nutus 9ef80ea) | bc740df5 (#441): from 720 lp wide the sheet splits, each half 32 lp in from the edges, keys at 1.4 times the row height (40 to 60 lp); between the halves the shortcut keys (Esc, Tab, Delete; Ctrl, Up, Alt; Left, Down, Right) under the suggestions, and a number pad where the middle has room. No setting | The cluster preset (`osk.clusterPreset`: D-pad, Number pad or Editing; Settings, Language and keyboard, Keys between the halves) and its switch key, the 36 lp bottom-row floor, the refined look (two tiers, no outlines, accent only on Shift, balloon popup, the layout's name on the space bar), and a space bar per half (upstream: Super on the left piece) |
+| `local/settings-defaults` (denial 71b3155b; nutus db813c9) | 24a6fb74, 2fb974e1 (#443): the same `$XDG_CONFIG_DIRS/denial/settings.json`, same schema; the user's file holds only what differs from the shell's, Denial's and the system's defaults; the effective document is published in `$XDG_RUNTIME_DIR/denial/settings.json`, which denial-look reads (denial-apps 40f7569) | Nothing. `scripts/denial-settings-capture` now finds upstream's layer by its own log string |
+| `local/window-info` (denial 42a112d1) | d501d4ad (#449): `windows.get` and `denialctl windows`, with `active` per inhibitor and `sleep_holds` (sound, recording, D-Bus) | The portal inhibitor's process (upstream names none), so Tasks no longer ties a D-Bus inhibitor to an app; and the branch's splits of `output_control.rs`, `denialctl.rs` and `frame_timeline.rs`. nutus `local/process-data` reads upstream's report (dff8855) and Tasks says Awake, "Keeps the phone awake", for sound (08ddab1) |
+| `local/auto-idle-inhibit` (denial 4ce584a7; nutus 4d5a408) | 1feb20e5 (#446): sound that plays or records holds sleep, not the screen; full-screen motion holds the screen. No setting | The two Settings switches (`power.inhibitWhileMediaPlays`, `power.inhibitWhileFullscreen`; neither was on) and MPRIS as the media signal |
+
+- `local/extra-dim` is kept on upstream's display dialog (a439b1bf,
+  04861142: a long press on the brightness bar opens Brightness, Color,
+  Extra dim and Automatic brightness). The slider now reads and sets
+  upstream's `displaySoftwareDimmingProvider` (the branch's copy is gone),
+  so the slider and the dialog's Extra dim bar show one level, with the
+  same 25% floor. The long press works on the extended slider too.
+  deniald still reports control-socket levels to the shell and lifts the
+  dimming in bright light. Upstream's CTM fallback (04ecc66d) dims CRTCs
+  without a gamma LUT; asama's CRTCs have one since Perpetua.
+- `local/gamepad-idle` (5352d841) and `local/screen-record` (8dfd4fd4, on
+  the rebased `local/screenshot-preview` 01728344, merging
+  `local/gamepad-idle` again) keep their changes: both add tests at the
+  end of `idle_policy/tests.rs` after upstream's own.
+- `local/settings-lock` (6bec5e25) names nutus 2e652313; denial's `locks`
+  check passes with it.
+- The virtual-output patches (`lib/nx809j/system/denial/patches`) are
+  rebased: 0004's `outputs.virtual.lease` lives in upstream's whole
+  `output_control.rs`, beside upstream's `windows.get`.
+
+Checked 2026-12-19 on the combined tree: upstream's compositor package
+(`cargo test --workspace --features denial/flutter`, x86_64, on aka)
+passed, with and without patches 0002 to 0005; `flutter analyze` with
+the 0.7.5 plugin kit found no issue in `denial_flutter_sdk` and
+`denial_desktop`, and in `dart_shell` only upstream's own
+(`session_power_test.dart`, `requestRestart`). Flutter widget tests were
+not run (no `flutter_tester` in the kit). nutus: `cargo test -p
+denial-procs -p tasks` passed on aka.
 
 The move to 0.7.4 (2026-12-17). The hub's first rebuild on d9b16ff7 left
 seven denial branches out with conflicts; each now sits on d9b16ff7:
@@ -337,8 +375,8 @@ Tasks (2026-12-17): the task manager proposed upstream in
 denialwm/denial-apps#11, `lib/nx809j/system/denial/tasks.nix`. It lists
 open apps by window, the Android container, services and the system, and
 closes them. Window facts (paused, keeps the screen on, the game's CPU
-floors) come from deniald's `windows.get` (`denialctl windows`), so they
-need a Denial restart after the switch. Other users' processes go through
+floors, and since 0.7.5 the sleep holds of sound and recording) come
+from deniald's `windows.get` (`denialctl windows`, upstream since 0.7.5). Other users' processes go through
 `denial-procs-helper` under pkexec and the `org.denialwm.tasks.*` actions.
 Tasks finds the setuid pkexec through /run/wrappers/bin first on its
 PATH. Tapping the load panel under the recents cards opens Tasks
@@ -436,6 +474,7 @@ commits stay in the older `integration/*` tags:
 | `local/status-bar` (denial; last commit 71752fe8) | 1fe52b50 (#409, v0.7.3) as is: every item of the status row on one centre line, marks 13 tall, 8 between groups and 3.5 between a label and its mark, and new signal, Wi-Fi and battery marks. Dropped: the branch's sizes (marks 14 tall, 4 between a label and its mark) |
 | `local/rotation-animation` (denial, last commit bf82128a; nutus, last commit 18b546fa) | 11ef3eef and 6badf091 (#421, v0.7.3): Android's turn and fade (283 ms, 383 ms for a half turn) is the only rotation, with no setting. Dropped: the `display.rotationAnimation` key and its Settings choice (Display, Screen rotation, Animation), the `turn` choice (upstream's old stretching turn) and the `fade` choice (120 ms out, then 200 ms in) |
 | `local/rotation-direct-scanout` (denial; last commit 1ea041fb, in integration/2026-12-17-99e66cdac35a) | Retired 2026-12-17; upstream c1074e60 (#438, v0.7.4) is the same change: `GlTarget::frame_texture`, the scanout texture when Flutter draws straight into scanout, at both copies of the turn. 3cf11301 (#438) also switches a rotation at once while the outputs are off |
+| `local/split-keyboard`, `local/settings-defaults`, `local/window-info`, `local/auto-idle-inhibit` (denial; the first three also nutus) | Retired 2026-12-19 for upstream #441, #443, #449 and #446 (v0.7.5); see "The move to 0.7.5" |
 | `local/gamepad-idle`'s evdev watcher (denial commit 1f0b58f6; the branch's last full commit caf4a8ad, in integration/2026-12-17-99e66cdac35a) | 570ff412 (#437, v0.7.4): deniald watches the gamepads' evdev nodes (udev `ID_INPUT_JOYSTICK` that libinput leaves), read only, with joydev's step per axis. The branch keeps only `power.gamepadWakesDisplay` |
 
 Denial accepts no pull requests, so its fork's branches stay `local/*` and
@@ -453,13 +492,13 @@ branch:
 | `local/keyboard-resize` (both forks, retired; upstream has the same `osk.resizeApps`): Settings, Language and keyboard, Make room for the keyboard made the focused phone app shorter by the keyboard's height while it shows, as Android does | denialwm/denial#420 (done in 0.7.2) |
 | `local/rotation-animation` (both forks, retired; upstream 11ef3eef and 6badf091, with no setting): Settings, Display, Screen rotation, Animation (`display.rotationAnimation`): Turn (`turn`, the default, upstream's stretching turn), Turn and fade (`crossfade`, Android's 283 ms rotation) or Fade (`fade`, 120 ms out then 200 ms in); the last two hold the old frame until the windows on screen have redrawn at the new size, at most 2 s. GLES outputs only; a Stagecraft output turns instead | denialwm/denial#421 (done in 0.7.3) |
 | `local/gamepad-idle` (both forks): gamepad buttons and stick motion reset the idle clock, as touch does. Upstream's joystick watch opens `/dev/input/js*` through libseat, which logind (`TakeDevice`) and seatd refuse, so it never worked; the branch watches the gamepads' evdev nodes that libinput leaves alone (udev `ID_INPUT_JOYSTICK` without a type libinput keeps), only reads them and never grabs them (logind opens them read-write), with joydev's axis threshold scaled to each axis's range. Gamepad input keeps a lit screen on; a screen that idling or the power button turned off lights only as Settings, Power, Controller wakes the screen says (`power.gamepadWakesDisplay`): Home button (`home`, the default, `BTN_MODE` only), Never or Any button. Other gamepad input on a dark screen changes nothing: no timer resets, so it still locks and sleeps on time. Waking from suspend is the kernel's wakeup sources, not this setting. | comment on denialwm/denial#437 (Zhisr reported the same joystick cause on logind; https://github.com/denialwm/denial/issues/437#issuecomment-7783494941); the watcher is done upstream in 0.7.4 (570ff412). Since 2026-12-17 the branch is `power.gamepadWakesDisplay` alone, on upstream's watcher: ISSUE_WAKE |
-| `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. | denialwm/denial#445 |
-| `local/settings-defaults` (both forks): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. | denialwm/denial#443 |
+| `local/extra-dim` (both forks): Settings, Display, Extra dim on the brightness slider (`appearance.extraDim`, off by default) makes the shade's brightness bar the backlight above 40% and software dimming (100% to 25%) below it, with a stop at the boundary: a 24 px pull with the bar stretching, then a haptic tick; going up passes freely. Notches mark the stop, the icon turns to a moon below it, and Settings shows one Brightness slider ("Extra dim 37%"). deniald lifts the dimming when a dimmed panel turns on in 1,000 lux or more (asama read 93 lux indoors at midday); dimming starts at 100% each session, as before. | denialwm/denial#445 (upstream 0.7.5 shipped extra dim as a bar in a display dialog; the branch keeps the slider on upstream's provider) |
+| `local/settings-defaults` (both forks, retired 2026-12-19): deniald layers the user's `settings.json` over `$XDG_CONFIG_DIRS/denial/settings.json` and writes only the values that differ from it; denial-look (the apps' look) reads the two the same way. Asama's use is under "Settings" below. | denialwm/denial#443 (done in 0.7.5: 24a6fb74, 2fb974e1) |
 | `local/monitor-only` (both forks): Settings, Monitor, Phone screen (`power.phoneScreenWithMonitor`, on by default). Off, a connected monitor turns the phone's panel off as a closed lid does, once the monitor has shown its first frame; the monitor runs the desktop shell, the panel's touch does nothing and the power button stays the phone's. A monitor that never shows a frame, or stops showing them, leaves the panel on, is turned off and is tried again twice, 3 s apart, then stays off until it is reconnected. | denialwm/denial#444 |
 | `local/rotation-direct-scanout` (denial, retired 2026-12-17; upstream c1074e60): upstream's GLES rotation (#421) copied its snapshot and live layers from `render_texture`, which is 0 when Flutter renders straight into the scanout buffers, as on asama (`offscreen_blit=false`). Both layers were black, so the screen went black for the hold and the turn and the new layout showed only as it faded in. The branch copies from the scanout texture there. | denialwm/denial#438 (a follow-up to #421; done in 0.7.4) |
-| `local/split-keyboard` (both forks), phase 1 of 2: the sheet keyboard splits into two halves at the panel's edges when a thumb cannot reach the middle (360 lp) or full-width keys would be flatter than 1.6 to 1 (on asama: landscape, not portrait). A cluster stands between the halves: D-pad, Number pad or Editing (`osk.clusterPreset`; Settings, Language and keyboard, Keys between the halves). Its top-left key switches the preset: tap for the next, hold for the list. Keys with no room go to the strip toggle's shortcut row. Each half has its own space bar; a swipe reaches deniald as on the unsplit board. Each half stands 32 lp in from the screen's edge (`OskSplitRules.edgeInset`; the thumb reach counts from there), so its outer key centres are about 11 mm in; the gap and the cluster give way first, then the inset, then the keys. In asama landscape that leaves the cluster three columns, so some preset keys (D-pad: Page, Super, Language; Number pad: the number pad) move to the shortcut row. The sheet grows until the bottom row is drawn at least 36 lp tall, within 65% of the view (asama landscape: 286 lp with the handle, keys 59 × 36). The sheet also takes the approved refined look (two tiers, no outlines, accent only on Shift, balloon popup, the layout's name on the space bar). Phase 2, resizing the width and height by hand, is not in it. The approved mock-up is `/tmp/split-osk-mock/`. | denialwm/denial#441 |
+| `local/split-keyboard` (both forks, retired 2026-12-19), phase 1 of 2: the sheet keyboard splits into two halves at the panel's edges when a thumb cannot reach the middle (360 lp) or full-width keys would be flatter than 1.6 to 1 (on asama: landscape, not portrait). A cluster stands between the halves: D-pad, Number pad or Editing (`osk.clusterPreset`; Settings, Language and keyboard, Keys between the halves). Its top-left key switches the preset: tap for the next, hold for the list. Keys with no room go to the strip toggle's shortcut row. Each half has its own space bar; a swipe reaches deniald as on the unsplit board. Each half stands 32 lp in from the screen's edge (`OskSplitRules.edgeInset`; the thumb reach counts from there), so its outer key centres are about 11 mm in; the gap and the cluster give way first, then the inset, then the keys. In asama landscape that leaves the cluster three columns, so some preset keys (D-pad: Page, Super, Language; Number pad: the number pad) move to the shortcut row. The sheet grows until the bottom row is drawn at least 36 lp tall, within 65% of the view (asama landscape: 286 lp with the handle, keys 59 × 36). The sheet also takes the approved refined look (two tiers, no outlines, accent only on Shift, balloon popup, the layout's name on the space bar). Phase 2, resizing the width and height by hand, is not in it. The approved mock-up is `/tmp/split-osk-mock/`. | denialwm/denial#441 (done in 0.7.5: bc740df5, upstream's own design) |
 | `local/droidloom-unit-path` (nutus): Settings found Droidloom's user unit only at `/usr/lib/systemd/user/droidloom.service`; NixOS installs it in `/etc/systemd/user`, so Settings said Droidloom was not installed and its switch would link the session to a missing file. The branch looks in `/usr/lib` first (Droidloom's updater expects that link), then in the user manager's other unit folders in systemd's order, and links to the unit it finds. | denialwm/denial-apps#10 |
-| `local/auto-idle-inhibit` (both forks): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. | denialwm/denial#446 (cross-linked from #437, whose web video part it may cover) |
+| `local/auto-idle-inhibit` (both forks, retired 2026-12-19): Settings, Power, Automatic idle actions: Stay awake while media plays (`power.inhibitWhileMediaPlays`) and Stay awake in full screen (`power.inhibitWhileFullscreen`), both off by default. deniald follows MPRIS players on the session bus: while one says Playing, display-off, lock and sleep hold, but a screen already off stays off (a new non-waking `IdleInhibition::Hold`). The focused full-screen window holds them while it shows on a lit screen, not minimized or under the lock screen. | denialwm/denial#446 (done in 0.7.5: 1feb20e5, sound holds sleep and full-screen motion holds the screen, no setting) |
 | Shell never saves `osk.resizeApps` (#420): the SDK's OSK settings patch has no case for `resizeApps`, so `osk_settings_test.dart` fails on `main`; the three-line fix was fork commit 97273363 on `local/split-keyboard` | denialwm/denial#439 (done in 0.7.4: c0c10444 diffs each section's `toJson()`; 97273363 dropped) |
 | Screenshot preview card (Edit, Share, Delete after a capture, on the phone and the desktop; fork branch `local/screenshot-preview` on denial) and the markup app it opens (nutus `local/markup`); filed by another session | denialwm/denial#442 and denialwm/denial-apps#9 |
 
@@ -482,7 +521,7 @@ the shell still change them at once, without a deploy.
   `/etc/xdg/denial/settings.json` (`denial-settings.nix`, option
   `mountainous.nx809j.denial.settingsDefaults`; a copy, not a store link,
   so deniald's watch sees a deploy change it).
-- deniald (`local/settings-defaults`) layers simon's
+- deniald (upstream since 0.7.5, #443) layers simon's
   `~/.config/denial/settings.json` over it: objects merge key by key, other
   values replace. It writes that file with only the values that differ from
   the defaults, plus `version` and `revision`. A value set back to its
