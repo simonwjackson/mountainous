@@ -227,10 +227,20 @@ f81e0d23, the same GPUI.
 Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 0.7.5's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-a26e8de72128 and nutus
+the source pins are denial integration/2026-12-19-605f78ac8440 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+
+The sheet keyboard's refined look is back on upstream's split board
+(2026-12-19): denial's `local/osk-refined-look` (1ee29936, c546f5ae,
+a311d6ec) gives the sheet two tiers of fill and no outlines, lower-case
+function labels, outline icons drawn in code, the accent only on Shift's
+filled arrow, the layout's name on the space bar, a balloon joined to the
+key (80 ms in, 60 ms out) and a line only between two suggestions. Only
+letters tick under a swiping finger, and a long press plays the heavy
+click. The cluster preset, the per-half space bars and the old plan stay
+retired; the deck keeps upstream's look.
 
 The app menu (2026-12-18): denial's `local/app-long-press-menu` gives
 apps on home Android's long-press menu, and the desk launcher the same
