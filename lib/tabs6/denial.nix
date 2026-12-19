@@ -97,26 +97,8 @@ in
   # Portal routing from upstream's denial-portals.conf, as on asama.
   xdg.portal = {
     enable = lib.mkForce true;
-    extraPortals = [
-      denial
-      pkgs.xdg-desktop-portal-gtk
-      pkgs.xdg-desktop-portal-wlr
-    ];
-    config.Denial = {
-      default = [ "gtk" ];
-      "org.freedesktop.impl.portal.Settings" = [
-        "denial"
-        "gtk"
-      ];
-      "org.freedesktop.impl.portal.Access" = [
-        "denial"
-        "gtk"
-      ];
-      "org.freedesktop.impl.portal.Inhibit" = [ "denial" ];
-      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
-      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
-    };
-  };
+  }
+  // import ../nx809j/system/denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
   fonts.packages = [ pkgs.dejavu_fonts ];
 

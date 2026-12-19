@@ -144,28 +144,8 @@ in
   # Portal routing from upstream's denial-portals.conf.
   xdg.portal = {
     enable = true;
-    extraPortals = [
-      denial
-      pkgs.xdg-desktop-portal-gtk
-      pkgs.xdg-desktop-portal-wlr
-    ];
-    config.Denial = {
-      default = [ "gtk" ];
-      "org.freedesktop.impl.portal.Settings" = [
-        "denial"
-        "gtk"
-      ];
-      "org.freedesktop.impl.portal.Access" = [
-        "denial"
-        "gtk"
-      ];
-      # 0.7.2: denial-portal holds the screen on for sandboxed apps that
-      # ask through the Inhibit portal (#412).
-      "org.freedesktop.impl.portal.Inhibit" = [ "denial" ];
-      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
-      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
-    };
-  };
+  }
+  // import ./denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
   fonts.packages = [ pkgs.dejavu_fonts ];
 
