@@ -100,7 +100,7 @@ in
   }
   // import ../nx809j/system/denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
-  fonts.packages = [ pkgs.dejavu_fonts ];
+  # System fonts: lib/nx809j/system/denial/fonts.nix.
 
   # Denial's GPU interaction floor, as on asama
   # (lib/nx809j/system/denial/access/70-nx809j-gpu-floor.rules): while the user

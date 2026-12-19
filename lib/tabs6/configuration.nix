@@ -4,6 +4,7 @@
 {
   imports = [
     ./denial.nix
+    ../nx809j/system/denial/fonts.nix
     # Denial's settings as declared defaults, as on asama.
     ../nx809j/system/denial-settings.nix
   ];

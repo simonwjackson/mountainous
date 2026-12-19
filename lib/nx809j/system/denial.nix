@@ -73,7 +73,10 @@ let
   };
 in
 {
-  imports = [ ./denial-virtual-output.nix ];
+  imports = [
+    ./denial-virtual-output.nix
+    ./denial/fonts.nix
+  ];
 
   users.users.simon = {
     isNormalUser = true;
@@ -149,7 +152,7 @@ in
   }
   // import ./denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
-  fonts.packages = [ pkgs.dejavu_fonts ];
+  # System fonts: lib/nx809j/system/denial/fonts.nix.
 
   # Denial handles the power key (its own setting); logind must not act on
   # a short press. A long press still powers off.
