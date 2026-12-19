@@ -50,8 +50,6 @@
       "korri-nested-host"
       # ArtCraft apps as AppImages; the launcher updates them (modules/artcraft.nix).
       "artcraft"
-      # Files sent with `tailscale file cp` land in ~/Downloads (modules/taildrop.nix).
-      "taildrop"
     ];
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
     # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
