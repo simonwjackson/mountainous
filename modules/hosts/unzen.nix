@@ -99,6 +99,7 @@
       "server"
       "media-applications"
       "media-scryer"
+      "media-pipeline"
       "media-runtime"
       "media-identities"
       "media-placement-unzen"

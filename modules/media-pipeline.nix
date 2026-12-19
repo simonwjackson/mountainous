@@ -1,0 +1,54 @@
+{
+  nixos.modules.media-pipeline =
+    { config, pkgs, lib, ... }:
+    let
+      notify = config.mountainous.features.storage-alerts;
+    in
+    {
+      systemd.timers.media-pipeline = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "2min";
+          OnUnitActiveSec = "4min";
+          AccuracySec = "10s";
+        };
+      };
+      systemd.services.media-pipeline = {
+        description = "Check media acquisition and refresh stale missing searches";
+        after = [ "scryer.service" "media-vpn.service" ];
+        path = [ pkgs.systemd pkgs.iproute2 ];
+        environment = {
+          NOTIFY_URL = notify.url;
+          NOTIFY_TOKEN_FILE = "%d/token";
+          NOTIFY_BUTTON_TOKEN_FILE = "%d/button";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.escapeShellArgs [
+            "${pkgs.python3}/bin/python3"
+            "${./media_pipeline.py}"
+            "${../scripts/media-scryer-common.py}"
+            "${./storage-alert.py}"
+            "${notify.notify}/bin/notify"
+          ];
+          LoadCredential = [ "token:${notify.tokenFile}" "button:${notify.buttonTokenFile}" ];
+          StateDirectory = "media-pipeline";
+          StateDirectoryMode = "0700";
+          UMask = "0077";
+          TimeoutStartSec = "180s";
+          NoNewPrivileges = true;
+          ProtectHome = true;
+          PrivateTmp = true;
+          Nice = 10;
+        };
+      };
+    };
+  perSystem = { pkgs, ... }: {
+    checks.media-pipeline = pkgs.runCommand "media-pipeline-tests" { } ''
+      cp ${./media_pipeline.py} media_pipeline.py
+      cp ${./media_pipeline_test.py} test.py
+      ${pkgs.python3}/bin/python3 test.py
+      touch $out
+    '';
+  };
+}
