@@ -123,7 +123,7 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-ca7bd7f957e9 (local/app-long-press-menu,
+    # integration/2026-12-19-e40b575cd109 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -146,19 +146,22 @@
     # local/phone-split-layout and local/phone-split-shell (two apps
     # from Recents share the phone. Desktops keep separate windows),
     # local/recents-stats-action (the recents load panel opens Tasks),
-    # local/screen-record, local/screenshot-preview, local/settings-lock,
+    # local/screen-record, local/screenshot-preview, local/settings-lock
+    # (Settings locked to nutus integration/2026-12-19-72b7d0199099),
+    # local/theme-layer and local/design-language-theme (the shell's
+    # appearance.theme, design-language on asama),
     # local/status-indicators,
     # local/virtual-pointer and local/x11-window-hints on denialwm
     # ea1385fe, v0.7.5). local/auto-idle-inhibit, local/settings-defaults,
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/ca7bd7f957e93d8c6acf4d8a7661671d031071b1";
+      url = "github:recompithecus/denial/e40b575cd1094800da8a03fe16e31dec4c9a9ddf";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 2e652313 is
-    # recompithecus/nutus integration/2026-12-19-2e652313a9fc: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 72b7d019 is
+    # recompithecus/nutus integration/2026-12-19-72b7d0199099: denial-apps
     # 133dc4a (d4481cb, v0.7.5's lock, plus the new logo) plus
     # local/app-info-page (`settings android-app:<package>`,
     # the app menu's App info for an Android app),
@@ -171,12 +174,17 @@
     # local/process-data (reads 0.7.5's windows.get), local/recents-stats-action
     # (Settings > Display > Recents), local/system-plugins and
     # local/task-manager (Tasks, denial-tasks,
-    # lib/nx809j/system/denial/tasks.nix). local/auto-idle-inhibit,
+    # lib/nx809j/system/denial/tasks.nix), local/look-theme-layer
+    # (denial-look's values are a theme, picked by appearance.theme; every
+    # GPUI app reads it) and local/settings-design-language (Settings in
+    # the design language: the theme design-language, home at rest without
+    # summaries, menus at the row, the accent picker, Display's Schedule
+    # row). local/auto-idle-inhibit,
     # local/settings-defaults and local/split-keyboard left with 0.7.5.
     # denial-apps 6eb5c86 and later need gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/2e652313a9fcef280cbab595a9bf15c545488daa";
+      url = "github:recompithecus/nutus/72b7d0199099c89573bdc6d64d33a00ba190cae0";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -200,11 +208,11 @@
       flake = false;
     };
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
-    # integration/2026-12-19-2e652313a9fc, the same commit as
+    # integration/2026-12-19-72b7d0199099, the same commit as
     # denial-apps-source: Tasks reads upstream's windows.get (sleep holds
     # for sound and recording, inactive inhibitors left out).
     tasks-source = {
-      url = "github:recompithecus/nutus/2e652313a9fcef280cbab595a9bf15c545488daa";
+      url = "github:recompithecus/nutus/72b7d0199099c89573bdc6d64d33a00ba190cae0";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

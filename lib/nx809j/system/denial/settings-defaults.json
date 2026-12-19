@@ -51,6 +51,7 @@
     "liquidAnimations": true,
     "panelOpacity": 0.5,
     "shellScales": {},
+    "theme": "design-language",
     "transparencyMode": "off",
     "unfocusedWindowOpacity": 1.0,
     "windowCornerRadiusScale": 0.5,
