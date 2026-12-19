@@ -1,6 +1,14 @@
 # Portal routing for every Denial device: asama (../denial.nix) and the
-# Galaxy Tab S6 (lib/tabs6/denial.nix). From upstream's denial-portals.conf.
-# Each host sets xdg.portal.enable itself.
+# Galaxy Tab S6 (lib/tabs6/denial.nix): upstream's denial-portals.conf plus
+# Lockdown. Each host sets xdg.portal.enable itself.
+#
+# The key is lowercase: xdg-desktop-portal lowercases XDG_CURRENT_DESKTOP
+# (Denial) and reads only denial-portals.conf. Until 2026-12-19 this was
+# config.Denial, so NixOS wrote /etc/xdg/xdg-desktop-portal/Denial-portals.conf,
+# which xdg-desktop-portal never read; the routing in effect was the copy
+# in Denial's package (share/xdg-desktop-portal/denial-portals.conf). This
+# file now takes precedence over that copy (XDG_CONFIG_DIRS before
+# XDG_DATA_DIRS), so it repeats every line of it.
 {
   pkgs,
   denial,
@@ -11,7 +19,7 @@
     pkgs.xdg-desktop-portal-gtk
     pkgs.xdg-desktop-portal-wlr
   ];
-  config.Denial = {
+  config.denial = {
     default = [ "gtk" ];
     "org.freedesktop.impl.portal.Settings" = [
       "denial"
@@ -21,6 +29,11 @@
       "denial"
       "gtk"
     ];
+    "org.freedesktop.impl.portal.AppChooser" = [
+      "denial"
+      "gtk"
+    ];
+    "org.freedesktop.impl.portal.RemoteDesktop" = [ "denial" ];
     # 0.7.2: denial-portal holds the screen on for sandboxed apps that
     # ask through the Inhibit portal (#412).
     "org.freedesktop.impl.portal.Inhibit" = [ "denial" ];

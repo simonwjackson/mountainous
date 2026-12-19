@@ -1,26 +1,37 @@
 # Every Denial device routes portals through one file
-# (lib/nx809j/system/denial/portals.nix), and that routing keeps the
-# Location portal open: GTK's Lockdown backend reads a GNOME switch that is
-# off by default, so the portal refused every app (2026-12-19).
+# (lib/nx809j/system/denial/portals.nix), xdg-desktop-portal reads it, and
+# the routing keeps the Location portal open: GTK's Lockdown backend reads a
+# GNOME switch that is off by default, so the portal refused every app
+# (2026-12-19).
 { self, ... }:
 {
   perSystem =
     { pkgs, lib, ... }:
     let
-      routing = host: self.nixosConfigurations.${host}.config.xdg.portal.config.Denial or null;
       hosts = [
         "asama"
         "tabs6"
       ];
+      c = host: self.nixosConfigurations.${host}.config;
+      # xdg-desktop-portal lowercases XDG_CURRENT_DESKTOP before it looks
+      # for <desktop>-portals.conf.
+      routing = host: (c host).xdg.portal.config.denial or null;
+      file = host: (c host).environment.etc."xdg/xdg-desktop-portal/denial-portals.conf" or null;
       lockdown = "org.freedesktop.impl.portal.Lockdown";
+      ok =
+        host:
+        assert lib.assertMsg (
+          !((c host).xdg.portal.config ? Denial)
+        ) "${host}: xdg.portal.config.Denial writes Denial-portals.conf, which xdg-desktop-portal never reads; use config.denial";
+        assert lib.assertMsg (file host != null) "${host}: no /etc/xdg/xdg-desktop-portal/denial-portals.conf";
+        assert lib.assertMsg (
+          (routing host).${lockdown} or null == "none"
+        ) "${host}: Denial's portals route Lockdown to a backend; GTK's turns the Location portal off";
+        true;
     in
     {
       checks.denial-portals =
-        assert lib.all (
-          host:
-          lib.assertMsg ((routing host).${lockdown} or null == "none")
-            "${host}: Denial's portals route Lockdown to a backend; GTK's turns the Location portal off"
-        ) hosts;
+        assert lib.all ok hosts;
         assert lib.assertMsg (
           routing "tabs6" == routing "asama"
         ) "tabs6 and asama route Denial's portals differently; keep one routing in lib/nx809j/system/denial/portals.nix";
