@@ -90,6 +90,14 @@ burst started the fan. The port to Perpetua:
   table has 18 OPPs, so 382 MHz is state 12.
 - **fan0**, a level-3 trip at 35 °C beside fan1. It changes nothing while
   fan1 is there; Silent mode uses it.
+- **The backstop moved to the LLC sensors** (owner, 2026-12-19, amends
+  decision 6). On Perpetua one busy thread at boost clock takes a core
+  sensor past 100 °C within 3 s, so the core-zone backstop ran the fan at
+  full speed for every 3, 5 or 10 s single-thread burst, in Silent mode
+  too. Peaks measured on asama: one thread for 10 s, core 103.5 °C, LLC
+  77.5 °C, QMX 84.1 °C; eight threads for 60 s, core 105.8 °C, LLC
+  91.5 °C, QMX 88.8 °C. The backstop is now one 90 °C trip on each of the
+  four `cpullc-*` zones; the cores' own 90 °C passive trips stay.
 
 9. **Silent mode** (owner, 2026-12-19): a mode the user turns on, in which
    the fan stays at level 3 at most and the CPU and GPU throttle earlier. One
@@ -106,8 +114,8 @@ burst started the fan. The port to Perpetua:
      `THERMAL_TEMP_INVALID`, which the thermal core treats as a removed trip
      and ends its mitigation, so fan0's level 3 is the most the case asks
      for; and it moves every case CPU and GPU step 4 °C earlier. It never
-     writes the CPU zones' 90 °C passive trips and fan backstop or any
-     critical trip, so the backstop overrides Silent mode. When the service
+     writes the CPU zones' 90 °C passive trips, the LLC zones' fan backstop
+     or any critical trip, so the backstop overrides Silent mode. When the service
      stops, the trips return to the kernel's values. Rejected: the
      user_space or bang_bang governor (the kernel would stop governing the
      case zone itself), writing `cur_state` (the governor overwrites it),

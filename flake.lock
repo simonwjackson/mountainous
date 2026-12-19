@@ -1905,11 +1905,11 @@
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797670813,
-        "narHash": "sha256-rzwv4XLa5Bg9B1QqQ/MBlo2R2hkVxIcWHvCbnQmPpLU=",
+        "lastModified": 1797675149,
+        "narHash": "sha256-JZ+JvXppXwqF4p5BEdTzuEWY6DUskMYjhAUh/OyFxSA=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "91bf3e7d8c03603ec383e13b35cb27c56044d354",
+        "rev": "406925e6a0f239fecb73c5b5cd4600b6999edc19",
         "type": "github"
       },
       "original": {
@@ -2718,16 +2718,16 @@
     "nx809j-perpetua": {
       "flake": false,
       "locked": {
-        "lastModified": 1797668496,
-        "narHash": "sha256-B8OwNAhwxWF4pOLcD3bo+sTwApCWFj54WfO3XoPihBI=",
+        "lastModified": 1797675034,
+        "narHash": "sha256-8FYa49cgaFDMnnrRCwr997uEYxhgroT7otX6HFCYAsA=",
         "owner": "recompithecus",
         "repo": "perpetuum",
-        "rev": "2c3febf62a8b9f73ea89e0dfc99a6538878924d3",
+        "rev": "86aaf6d01cf0958128df1aae92baed101938cbc3",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
-        "ref": "integration/2026-12-19-2c3febf62a8b",
+        "ref": "integration/2026-12-19-86aaf6d01cf0",
         "repo": "perpetuum",
         "type": "github"
       }
