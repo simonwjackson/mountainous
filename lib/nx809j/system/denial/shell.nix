@@ -86,6 +86,8 @@ let
     dashboardCards = "package:denial_flutter_sdk/dashboard.dart#ShellDashboardCard";
     quickTiles = "package:denial_flutter_sdk/dashboard.dart#ShellQuickTile";
     lockWidgets = "package:denial_flutter_sdk/lock_screen.dart#ShellLockWidget";
+    # recompithecus/denial local/status-indicators; not in a Denial release yet.
+    statusIndicators = "package:denial_flutter_sdk/status_bar.dart#ShellStatusIndicator";
     settingsPages = "package:denial_flutter_sdk/plugin_settings.dart#ShellSettingsPage";
     windowRules = "package:denial_flutter_sdk/window_rules.dart#ShellWindowRules";
   };

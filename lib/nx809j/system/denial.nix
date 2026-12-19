@@ -25,6 +25,8 @@ let
   denial = import ./denial/from-inputs.nix {
     inherit pkgs inputs;
     fromSource = virtualOutput != null;
+    # Silent mode's tile and status-bar mark (nixos-nx809j fan-mode.nix).
+    fanMode = config.hardware.nx809j.fanMode.enable;
   };
   # Markup, the screenshot editor the preview card opens (Edit, Share).
   # The card looks for denial-markup on deniald's PATH, which the tty1

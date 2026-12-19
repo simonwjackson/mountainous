@@ -190,11 +190,12 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
-    # Simon's own Denial plugins (Caffeine), compiled into asama's shell:
+    # Simon's own Denial plugins (Caffeine, Silent mode), compiled into
+    # asama's shell:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
     # (from-inputs.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/90c6d92d86135648b17ba03b941f1ef2c52fdbee";
+      url = "github:simonwjackson/denial-plugins/095549674620c4d80317020a3918f37cbc46e94c";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     denial-dart-sdk = {

@@ -1,8 +1,10 @@
 # asama heat policy
 
-Status (2026-12-13): the heat policy is in the kernel (patch 0012) and
-running. asama builds its own packages since 2026-12-13 (owner, decision
-3); the dock heat test is still pending.
+Status (2026-12-19): on linux-perpetua the heat policy is the branch
+pr/nx809j-case-thermal of the integration fork recompithecus/perpetuum
+(denialwm/linux-perpetua#211), checked in the build by nixos-nx809j
+pkgs/kernel/perpetua/check-thermal-dtb.sh. Silent mode (decision 9) is
+nixos-nx809j's nx809j-fan-mode. The dock heat test is still pending.
 
 ## Purpose
 Let asama work hard (builds, games, anything) without harm to the battery or to the hand that holds it. The policy reacts to temperature, not to which program runs.
@@ -67,3 +69,51 @@ Built 2026-12-01 as `lib/nx809j/kernel/patches/0012-nx809j-heat-policy.patch`; `
 
 Check, still pending (decision 3; it matters again only if the phone builds again): a sustained load on the dock (for example a kernel build) holds the case at or below about 48 °C, the fan changes speed no more than every few minutes, and the battery stays below 45 °C. Record the result here.
 
+
+## On linux-perpetua (2026-12-19)
+
+Perpetua had none of this: its fan followed the prime-core and GPU sensors
+from 40 °C in 2 °C steps, so with idle die temperatures of 37-41 °C a short
+burst started the fan. The port to Perpetua:
+
+- **Sensors.** Perpetua already has a Gen4 ADC (in `qcom-spmi-adc5-gen3`),
+  so the v2 series (patches 0001-0007) is not needed. The thermistors read
+  through `generic-adc-thermal`, as Perpetua's iceland does, with stock's
+  channels and the same zone names. The PMH0101 alarm's die channel
+  (`0x103`) is not ported.
+- **A Gen4 overflow.** Codes `0xfffc`-`0xfffe` (an open thermistor) read
+  125 °C on Perpetua's Gen4 scaling: pr/vadc-gen4-therm-clamp (#210), the
+  same fix as patch 0008.
+- **Policy.** Decisions 4-7 as on Mu, with two corrections from the phone's
+  own tables: cpu6's 1977600 and 1632000 kHz are cooling states 18 and 21
+  (the Mu patch had 17 and 20, one frequency too high), and Perpetua's GPU
+  table has 18 OPPs, so 382 MHz is state 12.
+- **fan0**, a level-3 trip at 35 °C beside fan1. It changes nothing while
+  fan1 is there; Silent mode uses it.
+
+9. **Silent mode** (owner, 2026-12-19): a mode the user turns on, in which
+   the fan stays at level 3 at most and the CPU and GPU throttle earlier. One
+   state, owned by `nx809j-fan-mode` (nixos-nx809j `modules/fan-mode.nix`,
+   `org.nx809j.FanMode` on the system bus, polkit action
+   `org.nx809j.fan-mode.set`, kept in `/var/lib/nx809j-fan-mode`). The
+   quick-settings tile and the status-bar mark (simonwjackson/denial-plugins
+   `silent_mode`) and the game slider (each move inverts it,
+   `hardware.nx809j.slider.action = "silent-mode"`) all change and show that
+   state.
+   - **Mechanism: the case zone's writable trip temperatures.** Every DT
+     trip is writable on this kernel (`thermal_of` sets
+     `THERMAL_TRIP_FLAG_RW_TEMP`). Silent mode sets fan1-fan4 to
+     `THERMAL_TEMP_INVALID`, which the thermal core treats as a removed trip
+     and ends its mitigation, so fan0's level 3 is the most the case asks
+     for; and it moves every case CPU and GPU step 4 °C earlier. It never
+     writes the CPU zones' 90 °C passive trips and fan backstop or any
+     critical trip, so the backstop overrides Silent mode. When the service
+     stops, the trips return to the kernel's values. Rejected: the
+     user_space or bang_bang governor (the kernel would stop governing the
+     case zone itself), writing `cur_state` (the governor overwrites it),
+     and a new kernel knob (not needed).
+   - **Level 3** because the listening test (decision 6) rated it audible
+     only with an ear next to the phone; level 4 was never rated.
+   - **4 °C earlier** is an estimate, not a measurement: at level 3 instead
+     of up to 21 the case sheds heat slower. The dock heat test should check
+     it in Silent mode too.
