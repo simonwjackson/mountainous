@@ -899,6 +899,30 @@ Not ported yet (lib/nx809j/system/README.md): `nx809j-droidloom-uplink`
 `71-nx809j-rt-boost.conf`, `nx809j-media-key` and
 `50-nx809j-bluetooth-music.conf`.
 
+### Tailnet names
+
+Android apps resolve tailnet names (Sennit reaches
+`matrix.hummingbird-lake.ts.net`) through the host table
+`ip droidloom_tsdns` (`lib/nx809j/system/droidloom/tailnet-dns.nix`, on
+since 2026-12-19). The cell's DHCP lease lists MagicDNS (100.100.100.100)
+first, then 1.1.1.1 and 8.8.8.8. Android's private DNS is "automatic":
+its DoT to 1.1.1.1 and 8.8.8.8 and DoH to dns.google validate, and Android
+then asks only them, so tailnet names fail. Droidloom has no DNS option, so
+the table refuses the cell's DoT (port 853) and its DoH to 1.1.1.1,
+1.0.0.1, 8.8.8.8 and 8.8.4.4, and sends its plain DNS (port 53) to
+MagicDNS. It is in the boot ruleset, so it exists before Android starts.
+
+Costs: with tailscaled down, the cell has no DNS at all; the cell cannot
+use HTTPS to those four addresses. Check it:
+
+```sh
+nft list table ip droidloom_tsdns
+adb -s 10.177.0.2:5555 shell ping -c1 matrix.hummingbird-lake.ts.net
+adb -s 10.177.0.2:5555 shell dumpsys dnsresolver | grep -A6 'DoT configuration'   # status{fail}
+```
+
+Off: `mountainous.nx809j.droidloom.tailnetDns.enable = false`.
+
 ## Tablet monitor
 
 The Galaxy Tab S11 Ultra is a wired monitor for the phone

@@ -35,6 +35,9 @@ let
   };
 in
 {
+  # Tailnet names for Android apps (mountainous.nx809j.droidloom.tailnetDns).
+  imports = [ ./droidloom/tailnet-dns.nix ];
+
   options.mountainous.nx809j.droidloom = {
     enable = lib.mkEnableOption "Droidloom, Android applications in native Wayland windows";
     gapps = lib.mkEnableOption "Google apps, chosen before Android first starts";
