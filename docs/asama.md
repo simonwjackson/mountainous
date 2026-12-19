@@ -215,7 +215,7 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/phone-fullscreen-survives-desktop`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
+| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/extra-dim`, `local/gamepad-idle`, `local/monitor-only`, `local/phone-fullscreen-survives-desktop`, `local/phone-split-layout`, `local/phone-split-shell`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/virtual-pointer`, `local/x11-window-hints` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/app-info-page`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/system-plugins`, `local/task-manager` |
 | `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
@@ -231,6 +231,29 @@ the source pins are denial integration/2026-12-19-6d90926dfdd7 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+
+### Split screen on the phone
+
+Open two apps. In Recents, tap the icon above one card, choose **Split
+screen**, then tap the other card. The first app goes at the top or left.
+Use two separate client windows, not dialogs or apps inside the shell.
+
+Drag the divider to resize. Double-tap it to swap sides. Drag to the edge
+to expand the other app and keep the smaller one in Recents. Swiping the
+pair's card away in Recents asks **both** apps to close.
+
+The phone remembers one pair in the running shell. Turn the phone to move
+from rows to columns at the nearest divider stop. Desktop view and external
+desks keep their own window placement, tiling and snapping. Return to the
+phone to resume the pair. Closing either window ends the pair.
+
+The phone keeps full-screen requests but does not apply them inside a pair.
+The lock screen keeps control of input. With the keyboard open, the divider
+stays put. For a lower editor in portrait, the pair moves up by at most 70%
+of the top pane. In landscape it stays in place. Each app gets its own
+keyboard overlap. `osk.resizeApps` uses that overlap for the focused app.
+
+### Sheet keyboard
 
 The sheet keyboard's refined look is back on upstream's split board
 (2026-12-19): denial's `local/osk-refined-look` (1ee29936, c546f5ae,

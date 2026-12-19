@@ -125,6 +125,8 @@
     # tick under a swipe, a long press clicks),
     # local/phone-fullscreen-survives-desktop (a window keeps its own
     # full-screen request across the desktop presentation: Korri),
+    # local/phone-split-layout and local/phone-split-shell (two apps
+    # from Recents share the phone. Desktops keep separate windows),
     # local/recents-stats-action (the recents load panel opens Tasks),
     # local/screen-record, local/screenshot-preview, local/settings-lock,
     # local/status-indicators,
