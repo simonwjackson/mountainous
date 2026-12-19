@@ -4,6 +4,17 @@
   # (docs/decisions/asama-heat.md: the phone itself does not build).
   fleet.hostKeys.asama = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm";
 
+  # simon's own key on the phone (modules/user-keys.nix), so the Forgerie app
+  # runs `waypipe ssh simon@unzen` and the same for aka. The private half is
+  # simon-ssh-key in secrets/hosts/asama.yaml.
+  fleet.userKeys.asama = {
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICyosmdo44jyQMropxjPxS82a4HzdR/3uMPsn3yEUyHA simon@asama";
+    reaches = [
+      "unzen"
+      "aka"
+    ];
+  };
+
   # The Nubia RedMagic 11 Pro (docs/asama.md). Enrolled 2026-12-01: its own
   # SSH host key (keystore asama/) reads the fleet secrets. Built from
   # Korri's nixpkgs, the pin its kernel and boot chain were proven on.
