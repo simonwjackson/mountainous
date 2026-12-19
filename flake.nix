@@ -107,10 +107,14 @@
     # on the session PATH, lib/nx809j/system/denial/screen-record.nix; the
     # card opens denial-clip, lib/nx809j/system/denial/clip.nix) and the
     # long-press app menu on home (shortcuts, App info, Hide with Undo,
-    # Uninstall for Flatpak and Droidloom apps, Remove from folder) and
-    # right-click in the desk launcher:
+    # Uninstall for Flatpak, Droidloom and AppImage apps, Open in store
+    # or Open website, Remove from folder) and right-click in the desk
+    # launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-5f245f9ea615 (local/app-long-press-menu,
+    # integration/2026-12-19-6d90926dfdd7 (local/app-long-press-menu,
+    # local/app-menu-stores (an AppImage in the home goes to the trash
+    # with its entry and icons; store pages from Flatpak's remote or
+    # appstream handler, Droidloom's market handler, AppImage releases),
     # local/extra-dim, local/gamepad-idle, local/lock-portrait (the
     # opt-in lockScreen.portrait, off by default), local/monitor-only,
     # local/orientation-before-wake (a dark panel claims the orientation
@@ -129,7 +133,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/5f245f9ea615ee5fbd988d237a9f332d72c4f2f3";
+      url = "github:recompithecus/denial/6d90926dfdd71f2f3ed1b9c96818e53c2fb70180";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
