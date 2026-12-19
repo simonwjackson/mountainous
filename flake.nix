@@ -123,13 +123,14 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-3b79688ba474 (local/app-long-press-menu,
+    # integration/2026-12-19-ca7bd7f957e9 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
     # local/drawer-search (a search field at the top of the phone's app
     # drawer: name, generic name and keywords, through the launcher search
-    # the desk launcher shares; launcher sources under the apps),
+    # the desk launcher shares; launcher sources under the apps; the drawer
+    # sits below the status bar, opaque with transparency off),
     # local/extra-dim, local/gamepad-idle, local/home-holds-placed-only
     # (the drawer and search list every app; layout.json v6 keeps the
     # apps home has seen), local/lock-portrait (the
@@ -152,7 +153,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/3b79688ba47404e3b97cba97ac61ebacf54c15c2";
+      url = "github:recompithecus/denial/ca7bd7f957e93d8c6acf4d8a7661671d031071b1";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
