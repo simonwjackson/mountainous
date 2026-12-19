@@ -227,7 +227,7 @@ f81e0d23, the same GPUI.
 Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 0.7.5's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-605f78ac8440 and nutus
+the source pins are denial integration/2026-12-19-74b7a9ce42cc and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
@@ -241,6 +241,15 @@ key (80 ms in, 60 ms out) and a line only between two suggestions. Only
 letters tick under a swiping finger, and a long press plays the heavy
 click. The cluster preset, the per-half space bars and the old plan stay
 retired; the deck keeps upstream's look.
+
+The screen comes on upright (2026-12-19): denial's `local/lock-portrait`
+keeps the lock screen in portrait while the session is locked
+(`lockScreen.portrait`, on by default on a phone, settings document only),
+and `local/orientation-before-wake` keeps a waking panel dark until the
+orientation sensor has read once, then lights it in that rotation
+without the turn. steinerd's first accelerometer vector came 15 to 51 ms
+after a cold claim on asama (20 claims); the wake waits at most 100 ms
+for it, and steinerd has 450 ms to agree with the edge read from it.
 
 The app menu (2026-12-18): denial's `local/app-long-press-menu` gives
 apps on home Android's long-press menu, and the desk launcher the same

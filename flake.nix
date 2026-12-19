@@ -110,8 +110,11 @@
     # Uninstall for Flatpak and Droidloom apps, Remove from folder) and
     # right-click in the desk launcher:
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-605f78ac8440 (local/app-long-press-menu,
-    # local/extra-dim, local/gamepad-idle, local/monitor-only,
+    # integration/2026-12-19-74b7a9ce42cc (local/app-long-press-menu,
+    # local/extra-dim, local/gamepad-idle, local/lock-portrait (the
+    # locked phone shows its lock screen in portrait), local/monitor-only,
+    # local/orientation-before-wake (a dark panel claims the orientation
+    # sensor and wakes the way the phone is held, without the turn),
     # local/osk-refined-look (the sheet keyboard's refined look on
     # upstream's split board: two tiers, no outlines, accent only on Shift,
     # balloon popup, the layout's name on the space bar; only letters
@@ -120,12 +123,13 @@
     # full-screen request across the desktop presentation: Korri),
     # local/recents-stats-action (the recents load panel opens Tasks),
     # local/screen-record, local/screenshot-preview, local/settings-lock,
+    # local/status-indicators,
     # local/virtual-pointer and local/x11-window-hints on denialwm
     # ea1385fe, v0.7.5). local/auto-idle-inhibit, local/settings-defaults,
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/605f78ac8440a4ce1b8c0d4325425c7ffc9b4042";
+      url = "github:recompithecus/denial/74b7a9ce42cca2ccc2b65b9961c71d6e7fc86020";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
