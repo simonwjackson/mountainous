@@ -194,12 +194,13 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
-    # Simon's own Denial plugins (Caffeine, Silent mode), compiled into
-    # asama's shell:
+    # Simon's own Denial plugins (Caffeine, Silent mode, Dark mode), compiled
+    # into asama's shell:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
-    # (from-inputs.nix).
+    # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
+    # service (lib/nx809j/system/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/095549674620c4d80317020a3918f37cbc46e94c";
+      url = "github:simonwjackson/denial-plugins/b50674606a3acf25c661ee16967f2c68e29f5777";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     denial-dart-sdk = {

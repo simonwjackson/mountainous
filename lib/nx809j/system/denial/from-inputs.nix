@@ -13,6 +13,10 @@
   # Silent mode's tile and status-bar mark. It needs the fork's
   # ShellStatusIndicator, so it needs fromSource.
   fanMode ? false,
+  # The device runs denial-dark-mode (denial-plugins' nixosModules.dark-mode,
+  # ./dark-mode.nix): the shell takes Dark mode's tile and Settings page,
+  # whose schedule that service keeps.
+  darkMode ? false,
 }:
 assert fanMode -> fromSource;
 pkgs.callPackage ./package.nix {
@@ -25,10 +29,12 @@ pkgs.callPackage ./package.nix {
   # page; Silent mode, a tile and a status-bar mark for the fan mode
   # (nixos-nx809j fan-mode.nix). Silent mode needs ShellStatusIndicator,
   # which only the fork has (denial-source), so it joins only with it.
+  # Dark mode, a tile that switches the look, and its schedule's page.
   localPlugins = [
     inputs.simon-denial-plugins.lib.localPlugins.caffeine
   ]
-  ++ pkgs.lib.optional fanMode inputs.simon-denial-plugins.lib.localPlugins.silent_mode;
+  ++ pkgs.lib.optional fanMode inputs.simon-denial-plugins.lib.localPlugins.silent_mode
+  ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode;
   dartSdk = inputs.denial-dart-sdk;
   denialAppsSource = if fromSource then inputs.denial-apps-source else null;
   gpuiSource = inputs.gpui-source;

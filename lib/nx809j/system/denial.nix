@@ -27,6 +27,8 @@ let
     fromSource = virtualOutput != null;
     # Silent mode's tile and status-bar mark (nixos-nx809j fan-mode.nix).
     fanMode = config.hardware.nx809j.fanMode.enable;
+    # Dark mode's tile and Settings page, with its service (denial/dark-mode.nix).
+    darkMode = config.services.denial-dark-mode.enable;
   };
   # Markup, the screenshot editor the preview card opens (Edit, Share).
   # The card looks for denial-markup on deniald's PATH, which the tty1
@@ -76,6 +78,7 @@ in
   imports = [
     ./denial-virtual-output.nix
     ./denial/fonts.nix
+    ./denial/dark-mode.nix
   ];
 
   users.users.simon = {
