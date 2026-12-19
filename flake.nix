@@ -116,16 +116,20 @@
     # (Record screen, Power plus Volume Up; needs screen-record and ffmpeg
     # on the session PATH, lib/nx809j/system/denial/screen-record.nix; the
     # card opens denial-clip, lib/nx809j/system/denial/clip.nix) and the
-    # long-press app menu on home (shortcuts, App info, Hide with Undo,
-    # Uninstall for Flatpak, Droidloom and AppImage apps, Open in store
-    # or Open website, Remove from folder) and right-click in the desk
-    # launcher:
+    # long-press app menu on home (shortcuts, App info, Remove from
+    # home with Undo, Uninstall for Flatpak, Droidloom and AppImage apps,
+    # Open in store or Open website, Remove from folder), a hold in the
+    # drawer (Add to home, Hide app) and right-click in the desk launcher;
+    # home holds only what the user placed, and new apps go on it only
+    # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-29ff344ca979 (local/app-long-press-menu,
+    # integration/2026-12-19-c2d873265971 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
-    # local/extra-dim, local/gamepad-idle, local/lock-portrait (the
+    # local/extra-dim, local/gamepad-idle, local/home-holds-placed-only
+    # (the drawer and search list every app; layout.json v6 keeps the
+    # apps home has seen), local/lock-portrait (the
     # opt-in lockScreen.portrait, off by default), local/monitor-only,
     # local/orientation-before-wake (a dark panel claims the orientation
     # sensor and wakes the way the phone is held, without the turn),
@@ -145,7 +149,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/29ff344ca9793f6cc62f92ab3a3dba1e186b5e79";
+      url = "github:recompithecus/denial/c2d873265971ff819811a59466e45e654e234960";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
