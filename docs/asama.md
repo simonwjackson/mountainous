@@ -227,10 +227,18 @@ f81e0d23, the same GPUI.
 Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 0.7.5's signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-c2d873265971 and nutus
+the source pins are denial integration/2026-12-19-3b79688ba474 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+
+### Search in the app drawer
+
+Swipe up on home for the drawer. The keyboard stays down until you tap the
+search field at the top. Typing narrows the apps by name, generic name
+("browser") and keywords, best match first; Enter opens the first. Back
+closes the keyboard, then empties the search, then closes the drawer.
+The matching is the desk launcher's (`local/drawer-search`).
 
 ### Split screen on the phone
 
