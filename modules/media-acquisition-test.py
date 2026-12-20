@@ -40,6 +40,8 @@ class Catalog:
         ''')
         self.db.executemany('INSERT INTO indexers(name) VALUES (?)', [(n,) for n in INDEXERS])
         self.cache = '0'
+        self.retry = None
+        self.lost = False
         self.results = []
         self.searches = []
         self.queued = []
@@ -66,11 +68,16 @@ class Catalog:
             self.db.execute("""INSERT INTO indexer_search_runs VALUES
                 (?,datetime(?,'unixepoch'),?,?,'complete',?,NULL)""",
                 (i, self.now, f's:series:episode:1:{n}:3', str(len(self.searches)), len(self.results)))
+        if self.retry:
+            self.db.execute("""UPDATE indexer_search_runs SET retry_at=datetime(?, 'unixepoch'),
+                completion_state='quota' WHERE indexer_id=3""", (self.retry,))
         return {'searchReleases': self.results}
 
 
     def mutate(self, field, input_type, value, selection):
         self.queued.append(value)
+        if self.lost:
+            raise TimeoutError
         return dict(status="QUEUED", jobId="job")
 
 
@@ -121,6 +128,29 @@ class Walk(unittest.TestCase):
         self.assertEqual(self.api.queued, [dict(titleId='s', scope=dict(episode='e3'),
                                                replaceInProgress=False)])
         self.assertEqual(evidence['3']['submission']['jobId'], 'job')
+
+
+    def test_lost_queue_response_is_not_resubmitted(self):
+        rows = [self.api.add(1)]
+        self.api.lost = True
+        self.api.results = [dict(source='hub', title='Cat', autoEligible=True,
+                                 autoDecisionCode='eligible')]
+        self.cycle(rows, True)
+        self.api.now += 7200
+        self.assertEqual(self.cycle(rows, True)['1']['submission'], 'verify')
+        self.assertEqual(len(self.api.queued), 1)
+
+    def test_quota_gates_all_searches_until_reset(self):
+        rows = [self.api.add(1), self.api.add(2)]
+        self.api.retry = self.api.now + 7200
+        self.cycle(rows)
+        self.api.now += 3700
+        self.cycle(rows)
+        self.assertEqual(self.api.searches, ['1'])
+        self.api.now = self.api.retry
+        self.api.retry = None
+        self.cycle(rows)
+        self.assertEqual(self.api.searches, ['1', '2', '1'])
 
 
 if __name__ == '__main__':

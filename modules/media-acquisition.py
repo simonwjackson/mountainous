@@ -78,8 +78,13 @@ def search(api, query, row, entry):
         receipt['complete'] &= state == 'complete'
         receipt['states'].append(state)
         if retry:
+            entry['providerRetryAt'] = max(entry.get('providerRetryAt', 0), retry)
             entry['retryAt'] = max(entry.get('retryAt', 0), retry)
-    for indexer, event, stamp, raw in query('prowlarr', '''SELECT i.Name,h.Id,unixepoch(h.Date),h.Data
+    for indexer, event, stamp, raw in query('prowlarr', '''SELECT i.Name,h.Id,unixepoch(h.Date),
+        json_object('cached',json_extract(Data,'$.cached'),'query',json_extract(Data,'$.query'),
+            'queryType',json_extract(Data,'$.queryType'),'season',json_extract(Data,'$.season'),
+            'episode',json_extract(Data,'$.episode'),'tvdbId',json_extract(Data,'$.tvdbId'),
+            'imdbId',json_extract(Data,'$.imdbId'),'tmdbId',json_extract(Data,'$.tmdbId'))
         FROM History h JOIN Indexers i ON i.Id=h.IndexerId WHERE h.Id>? AND h.EventType=2
         AND h.Successful=1 AND unixepoch(h.Date)>=? ORDER BY h.Id''', (last, entry['attempt'])):
         if indexer in receipts and matches(json.loads(raw), target, external, name):
@@ -104,7 +109,12 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
 
     count = 0
     submitted = False
+    # The one-shot title query fans out to every indexer. Do not spend a
+    # second request on a cooling provider by switching titles or restarting.
+    resume = max((e.get('providerRetryAt', 0) for e in evidence.values()), default=0)
     for row in sorted(rows, key=priority):
+        if clock() < resume:
+            break
         if count >= 5 or time.monotonic() - start >= 55:
             break
         stamp = clock()
@@ -134,6 +144,9 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
         except Exception as error:
             entry['error'] = type(error).__name__
         save(path, evidence)
+        resume = max(resume, entry.get('providerRetryAt', 0))
+    if clock() < resume:
+        bad['indexer-backoff'] = f'Provider retry at epoch {resume}. Check quota in Prowlarr.'
     incomplete = sum(not proof_complete(evidence.get(r['id'], {}), clock())
                      for r in rows)
     if incomplete:
