@@ -23,8 +23,8 @@ class Catalog:
     def __init__(self):
         self.db = sqlite3.connect(':memory:')
         self.db.executescript('''
-            CREATE TABLE titles(id,library_id,name,facet,monitored,deleted_at);
-            INSERT INTO titles VALUES ('s','family','Cat','series',1,NULL);
+            CREATE TABLE titles(id,library_id,name,facet,monitored,deleted_at,digital_release_date);
+            INSERT INTO titles VALUES ('s','family','Cat','series',1,NULL,NULL);
             CREATE TABLE title_external_ids(title_id,source,external_id);
             INSERT INTO title_external_ids VALUES ('s','tvdb','123');
             CREATE TABLE episodes(id,title_id,season_number,episode_number,monitored,air_date);
@@ -69,6 +69,11 @@ class Catalog:
         return {'searchReleases': self.results}
 
 
+    def mutate(self, field, input_type, value, selection):
+        self.queued.append(value)
+        return dict(status="QUEUED", jobId="job")
+
+
 class Walk(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -102,6 +107,20 @@ class Walk(unittest.TestCase):
             self.api.now += 120
         self.assertEqual(len(set(self.api.searches)), 555)
         self.assertLess(self.api.now - initial, 86400)
+
+
+    def test_only_exact_monitored_wanted_scope_can_queue(self):
+        rows = [self.api.add(1, 'completed'), self.api.add(2), self.api.add(3)]
+        self.api.results = [dict(source='Geek', title='Cat', autoEligible=True,
+                                 autoDecisionCode='eligible')]
+        hold = dict(libraryId='family', titleId='s', episodeId='e2', eventId='confirmed')
+        (self.root / 'deletion-holds.json').write_text(json.dumps([hold]))
+        evidence = self.cycle(rows, True)
+        self.assertEqual(evidence['1']['hold'], 'completed-unmapped')
+        self.assertEqual(evidence['2']['hold'], 'intentional-deletion')
+        self.assertEqual(self.api.queued, [dict(titleId='s', scope=dict(episode='e3'),
+                                               replaceInProgress=False)])
+        self.assertEqual(evidence['3']['submission']['jobId'], 'job')
 
 
 if __name__ == '__main__':
