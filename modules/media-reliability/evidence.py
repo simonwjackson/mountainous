@@ -1,0 +1,78 @@
+"""Commit fault onset and recovery budgets before attempting I/O."""
+import json
+
+DAY = 86400
+
+
+class Evidence:
+    def __init__(self, db):
+        self.db = db
+        db.executescript('''
+            create table if not exists incidents(
+              link text, onset integer, resolved integer, seq text unique, published integer,
+              server_time integer, receipt integer, primary key(link,onset));
+            create table if not exists attempts(action text, at integer);
+            create table if not exists samples(at integer primary key, faults text);
+            create table if not exists requests(day integer primary key, started integer,
+              finished integer, proof text);
+        ''')
+
+    def reserve(self, action, now):
+        with self.db:
+            self.db.execute('begin immediate')
+            count, last = self.db.execute('select count(*),max(at) from attempts where action=? and at>?',
+                                          (action, now - 3600)).fetchone()
+            if count >= 2 or (count and now - last < 300):
+                return False
+            self.db.execute('insert into attempts values(?,?)', (action, now))
+            return True
+
+    def faults(self, now, links, publications, *, complete=True):
+        with self.db:
+            active = dict(self.db.execute('select link,onset from incidents where resolved is null'))
+            if complete:
+                for link in active.keys() - links:
+                    self.db.execute('update incidents set resolved=? where link=? and resolved is null',
+                                    (now, link))
+            for link in links:
+                if link not in active:
+                    self.db.execute('insert into incidents(link,onset) values(?,?)', (link, now))
+                if link in publications:
+                    self.db.execute('''update or ignore incidents set seq=?, published=?
+                        where link=? and resolved is null and seq is null''', (publications[link], now, link))
+
+    def pending(self):
+        return {seq for seq, in self.db.execute('select seq from incidents where receipt is null and seq is not null')}
+
+    def receive(self, now, messages):
+        with self.db:
+            for message in messages:
+                self.db.execute('''update incidents set server_time=?,receipt=?
+                    where seq=? and receipt is null and onset<=? and ?<=?''',
+                                (message['time'], now, message.get('sequence_id'),
+                                 message['time'], message['time'], now))
+
+    def breaches(self, now):
+        return {link for link, in self.db.execute('''select link from incidents
+            where coalesce(receipt,?)-onset>900 and (resolved is null or resolved>?)''', (now, now - DAY))}
+
+    def sample(self, now, faults):
+        with self.db:
+            self.db.execute('insert into samples values(?,?)', (now, json.dumps(sorted(faults))))
+        # Only complete UTC days. Neither a quiet monitor nor one green poll
+        # can certify an unobserved interval.
+        for days in range(7):
+            end = (now // DAY - days) * DAY
+            start = end - DAY
+            request = self.db.execute('''select 1 from requests where day=? and started>=?
+                and finished between started and ? and proof is not null''', (start, start, end - 1)).fetchone()
+            if not request:
+                return days
+            last = start
+            for at, issues in self.db.execute('select * from samples where at>=? and at<? order by at', (start, end)):
+                if issues != '[]' or at - last > 180:
+                    return days
+                last = at
+            if end - last > 180:
+                return days
+        return 7

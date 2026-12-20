@@ -1,0 +1,40 @@
+import sqlite3
+import unittest
+
+from evidence import Evidence
+
+
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(':memory:')
+        self.events = Evidence(self.db)
+
+    def test_publication_is_not_receipt_and_overdue_survives_resolution(self):
+        self.events.faults(100, {'worker'}, {})
+        self.events.faults(120, {'worker'}, {'worker': 'agent-abc'})
+        self.assertEqual(self.events.pending(), {'agent-abc'})
+        self.events.faults(160, set(), {})
+        self.events.receive(999, [{'sequence_id': 'agent-other', 'time': 120}])
+        self.assertFalse(self.events.breaches(999))
+        self.assertEqual(self.events.breaches(1001), {'worker'})
+        self.events.receive(1010, [dict(sequence_id='agent-abc', time=118)])
+        self.assertFalse(self.events.pending())
+        self.assertEqual(self.events.breaches(1011), {'worker'})
+
+    def test_restart_does_not_replenish_budget(self):
+        for at in (100, 401):
+            self.assertTrue(Evidence(self.db).reserve('timer', at))
+        self.assertFalse(Evidence(self.db).reserve('timer', 801))
+        self.assertTrue(Evidence(self.db).reserve('timer', 3701))
+
+    def test_seven_whole_days_require_request_and_continuous_observation(self):
+        day = 86400
+        for i in range(7):
+            start = i * day
+            self.db.execute('insert into requests values(?,?,?,?)', (start, start, start + 90, 'fixture'))
+            self.db.executemany("insert into samples values(?,'[]')", [(start + n,) for n in range(0, day, 120)])
+        self.assertEqual(self.events.sample(7 * day, set()), 7)
+        self.db.execute('delete from samples where at=?', (4 * day + 120,))
+        self.assertEqual(self.events.sample(7 * day + 60, set()), 2)
+        self.db.execute('delete from requests where day=?', (6 * day,))
+        self.assertEqual(self.events.sample(7 * day + 120, set()), 0)
