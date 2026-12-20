@@ -1,0 +1,65 @@
+--- a/crates/scryer-application/src/import/workflow/results.rs
++++ b/crates/scryer-application/src/import/workflow/results.rs
+@@ -1367,6 +1367,33 @@
+     inventory_for_client(target, false)
+ }
+ 
++fn nzbfast_recovery_file(relative: &str) -> bool {
++    if matches!(relative, ".nzbfast.manifest" | ".nzbfast.journal") {
++        return true;
++    }
++    // Donor files are job-root siblings, not arbitrary nested downloads.
++    let Some(name) = relative.strip_suffix(".nzbfast-partial") else { return false };
++    if name.contains(['/', '\\']) { return false; }
++    let Some((stem, extension)) = name.rsplit_once('.') else { return false };
++    let bytes = extension.as_bytes();
++    !stem.is_empty() && (matches!(extension, "rar" | "par2" | "mkv" | "m2ts" | "mp4" | "avi")
++        || (bytes.len() == 3 && bytes[1..].iter().all(u8::is_ascii_digit)
++            && (bytes[0].is_ascii_digit() || matches!(bytes[0], b'r' | b's' | b'z'))))
++}
++
++#[test]
++fn nzbfast_inventory_requires_ownership_and_preserves_unknown_jobs() {
++    let dir = tempfile::tempdir().unwrap();
++    let partial = "episode.part001.rar.nzbfast-partial";
++    for name in [partial, ".nzbfast.journal"] {
++        std::fs::write(dir.path().join(name), b"data").unwrap();
++    }
++    assert!(inventory_for_client(dir.path(), false).unwrap().entries.is_empty());
++    assert_eq!(inventory_for_client(dir.path(), true).unwrap().entries.len(), 2);
++    std::fs::write(dir.path().join("private.bin.nzbfast-partial"), b"protected").unwrap();
++    assert_eq!(inventory_for_client(dir.path(), true).unwrap().retained.len(), 3);
++}
++
+ fn inventory_for_client(target: &std::path::Path, nzbfast: bool) -> AppResult<PayloadInventory> {
+     let mut inventory = PayloadInventory {
+         target: target.to_string_lossy().into_owned(),
+@@ -1417,7 +1444,7 @@
+                 stack.push((path, depth + 1));
+                 continue;
+             }
+-            let job_metadata = nzbfast && matches!(relative.as_str(), ".nzbfast.manifest" | ".nzbfast.journal");
++            let job_metadata = nzbfast && nzbfast_recovery_file(&relative);
+             if !metadata.is_file() || (!job_metadata && !is_payload_class_file(&path)) {
+                 inventory.retained.push(relative);
+                 continue;
+@@ -1439,7 +1466,7 @@
+     // Keep recovery metadata with incomplete or unknown contents.
+     if nzbfast && !inventory.retained.is_empty() {
+         inventory.entries.retain(|entry| {
+-            if matches!(entry.path.as_str(), ".nzbfast.manifest" | ".nzbfast.journal") {
++            if nzbfast_recovery_file(&entry.path) {
+                 inventory.retained.push(entry.path.clone());
+                 return false;
+             }
+@@ -2191,7 +2218,9 @@
+                     None => {
+                         let walk_target = target.clone();
+                         let nzbfast = client_type == "sabnzbd"
+-                            && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast")
++                            && record.is_some_and(|r| r.tracked_state.as_str() == "imported")
++                            && download_client_item_id.strip_prefix("SABnzbd_nzo_nzbfast")
++                                .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()))
+                             && walk_target.starts_with("/srv/basin/downloads/usenet/nzbfast");
+                         let inventory = tokio::task::spawn_blocking(move || {
+                             inventory_for_client(&walk_target, nzbfast)
