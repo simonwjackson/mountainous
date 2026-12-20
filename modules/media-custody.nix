@@ -29,6 +29,8 @@ let
       ${pkgs.python3}/bin/python3 ${./media-custody-activation-test.py}
       cp ${./media-custody-test.py} media-custody-test.py
       cp ${./media-custody-reconcile.py} media-custody-reconcile.py
+      cp ${./media-custody-guard.py} media-custody-guard.py
+      ${pkgs.python3}/bin/python3 ${./media-custody-guard-test.py}
       ${pkgs.python3}/bin/python3 ${./media-custody-reconcile-test.py}
       ${pkgs.python3}/bin/python3 media-custody-test.py
       ${pkgs.python3}/bin/python3 ${./media-custody-session-test.py} ${runtime}/bin/dotnet test.dll
