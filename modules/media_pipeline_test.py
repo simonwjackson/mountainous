@@ -15,6 +15,13 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(result['grab'], [])
         self.assertEqual(classify([self.item], {}, self.now)['grab'], [self.item])
 
+    def test_worker_requires_recent_completion_and_active_timer(self):
+        from media_pipeline import worker_faults
+        for stamp in (None, self.now + 1, self.now - 540):
+            self.assertIn('worker', worker_faults(True, stamp, self.now))
+        self.assertIn('timer', worker_faults(False, self.now, self.now))
+        self.assertEqual(worker_faults(True, self.now - 430, self.now), {})
+
     def test_strict_boundary(self):
         r = dict(self.item, lastSearchAt='2026-12-18T00:00:00Z')
         self.assertEqual(classify([r], {}, self.now)['search'], [r])

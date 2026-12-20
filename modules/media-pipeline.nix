@@ -3,19 +3,7 @@
     { config, pkgs, lib, ... }:
     let
       notify = config.mountainous.features.storage-alerts;
-    in
-    {
-      systemd.timers.media-pipeline = {
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          OnBootSec = "2min";
-          OnUnitActiveSec = "4min";
-          AccuracySec = "10s";
-        };
-      };
-      systemd.services.media-pipeline = {
-        description = "Check media acquisition and refresh stale missing searches";
-        after = [ "scryer.service" "media-vpn.service" ];
+      worker = argument: {
         path = [ pkgs.systemd pkgs.iproute2 ];
         environment = {
           NOTIFY_URL = notify.url;
@@ -27,7 +15,7 @@
           ExecStart = lib.escapeShellArgs [
             "${pkgs.python3}/bin/python3"
             "${./media_pipeline.py}"
-            "${../scripts/media-scryer-common.py}"
+            argument
             "${./storage-alert.py}"
             "${notify.notify}/bin/notify"
           ];
@@ -41,6 +29,31 @@
           PrivateTmp = true;
           Nice = 10;
         };
+      };
+    in
+    {
+      systemd.timers.media-pipeline-supervisor = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "6min";
+          OnUnitActiveSec = "2min";
+          AccuracySec = "5s";
+        };
+      };
+      systemd.timers.media-pipeline = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "2min";
+          OnUnitActiveSec = "4min";
+          AccuracySec = "10s";
+        };
+      };
+      systemd.services.media-pipeline = (worker "${../scripts/media-scryer-common.py}") // {
+        description = "Check media acquisition and refresh stale missing searches";
+        after = [ "scryer.service" "media-vpn.service" ];
+      };
+      systemd.services.media-pipeline-supervisor = (worker "--supervise") // {
+        description = "Check media monitor completion and restore its timer";
       };
     };
   perSystem = { pkgs, ... }: {

@@ -388,8 +388,29 @@ def search(api, rows, bad, now):
     save(ROOT / 'job.json', job)
 
 
-def alerts(notifier, bad):
-    path = ROOT / 'alerts.json'
+def worker_faults(active, stamp, now):
+    faults = {}
+    if not active:
+        faults['timer'] = 'media-pipeline.timer stopped. Check systemctl status media-pipeline.timer after automatic start.'
+    if stamp is None or not 0 <= now - stamp < 540:
+        faults['worker'] = 'No recent completed monitoring cycle. Inspect journalctl -u media-pipeline including notification errors.'
+    return faults
+
+
+def supervise(notifier, now):
+    try:
+        stamp = (ROOT / 'completed').stat().st_mtime
+    except OSError:
+        stamp = None
+    active = subprocess.run(['systemctl', 'is-active', '--quiet', 'media-pipeline.timer'], timeout=5).returncode == 0
+    faults = worker_faults(active, stamp, time.time())
+    print(json.dumps(dict(at=now, problems=faults)), flush=True)
+    if not active:
+        subprocess.run(['systemctl', '--no-block', 'start', 'media-pipeline.timer'], timeout=5)
+    alerts(notifier, faults, ROOT / 'supervisor.json')
+
+
+def alerts(notifier, bad, path=ROOT / 'alerts.json'):
     active = read(path)
     failures = []
     incomplete = 'scryer-api' in bad or 'infrastructure' in bad
@@ -418,6 +439,8 @@ def alerts(notifier, bad):
 def main():
     now = int(time.time())
     notifier = runpy.run_path(sys.argv[2])['Notifier'](sys.argv[3], 'media-pipeline', 8)
+    if sys.argv[1] == '--supervise':
+        return supervise(notifier, now)
     bad = {}
     rows = []
     try:
@@ -453,6 +476,7 @@ def main():
     with (ROOT / 'history.jsonl').open('a') as history:
         history.write(json.dumps(sample) + '\n')
     alerts(notifier, bad)
+    (ROOT / 'completed').touch()
 
 
 if __name__ == '__main__':
