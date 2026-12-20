@@ -4,6 +4,17 @@ from daily import verify_vpn, playback_proof
 
 
 class Daily(unittest.TestCase):
+    def test_bootstrap_reconnects_only_for_readiness(self):
+        from daily import await_ready
+        from unittest.mock import Mock, patch
+        for error in (ConnectionRefusedError(), ConnectionResetError(), ValueError()):
+            probe = Mock(side_effect=[error, True])
+            with patch('daily.time.sleep'):
+                await_ready(probe, 'server')
+            self.assertEqual(probe.call_count, 2)
+        with patch('daily.time.sleep'), self.assertRaises(RuntimeError):
+            await_ready(lambda: False, 'server')
+
     def test_no_fallback_to_host_or_unverified_bytes(self):
         with self.assertRaises(RuntimeError):
             verify_vpn()

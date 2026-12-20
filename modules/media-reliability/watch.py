@@ -156,7 +156,9 @@ def monitor(events, now, common, notifier):
     faults.update('receipt-overdue:' + link for link in breaches)
     clean = events.sample(now, faults)
     print(json.dumps(dict(at=now, problems=sorted(faults), clean_days=clean)), flush=True)
-    return bool(breaches or faults & {"subscriber-unavailable", "publication-unknown", "ledger"})
+    # A recorded breach or an unprovable historical publication blocks the
+    # clean-day counter. Neither means that this collection run crashed.
+    return bool(faults & {'subscriber-unavailable', 'ledger', 'systemd', 'refresh-unknown'})
 
 
 if __name__ == '__main__':

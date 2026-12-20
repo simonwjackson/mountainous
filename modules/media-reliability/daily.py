@@ -117,6 +117,22 @@ class Manifest(BaseHTTPRequestHandler):
         self.wfile.write(self.server.payload)
 
 
+def await_ready(probe, name):
+    # The bootstrap listener can close before the application starts serving.
+    # Retry only a read, never the subsequent configuration or submission.
+    deadline = time.monotonic() + 30
+    for _ in range(60):
+        try:
+            if probe():
+                return
+        except (ConnectionError, TimeoutError, ValueError, KeyError, http.client.HTTPException):
+            pass
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.5)
+    raise RuntimeError(name + ' readiness timeout')
+
+
 def setup_scryer(stack, root, movies, downloader, key):
     port = port_number()
     password = root / 'password'
@@ -137,13 +153,7 @@ def setup_scryer(stack, root, movies, downloader, key):
         return graphql(f'mutation {name}($input:{input_type}! ){{{name}(input:$input){{{fields}}}}}',
                        dict(input=values))[name]
 
-    for _ in range(80):
-        try:
-            if request(port, "/graphql", dict(query="{__typename}")):
-                break
-        except json.JSONDecodeError:
-            pass
-        time.sleep(0.25)
+    await_ready(lambda: request(port, '/graphql', dict(query='{__typename}')), 'Scryer')
     session = mutate('login', 'LoginInput', dict(username='admin', password=password.read_text()),
                      'token passwordChangeRequired')
     headers['Authorization'] = 'Bearer ' + session['token']
@@ -192,15 +202,7 @@ def setup_jellyfin(stack, root, movies):
     def api(path, data=None, raw=False):
         return request(port, path, data, headers, raw)
 
-    for _ in range(60):
-        try:
-            if api('/System/Info/Public')['StartupWizardCompleted'] is False:
-                break
-        except (KeyError, ValueError):
-            pass
-        time.sleep(0.5)
-    else:
-        raise RuntimeError('expected new Jellyfin')
+    await_ready(lambda: api('/System/Info/Public')['StartupWizardCompleted'] is False, 'Jellyfin')
     api('/Startup/Configuration', dict(UICulture='en-US', MetadataCountryCode='US', PreferredMetadataLanguage='en'))
     api('/Startup/User')
     api('/Startup/User', dict(Name='fixture', Password=password))
@@ -212,7 +214,7 @@ def setup_jellyfin(stack, root, movies):
     return api
 
 
-def exercise(root):
+def exercise(root, claim):
     movies = root / 'movies'
     movies.mkdir()
     (root / 'downloads').mkdir()
@@ -229,6 +231,7 @@ def exercise(root):
         graphql, mutate, library, folder = setup_scryer(stack, root, movies, downloader, key)
         jellyfin = setup_jellyfin(stack, root, movies)
         verify_vpn()
+        claim.touch(exist_ok=False)
         job = mutate('addTitleAndQueueDownload', 'AddTitleInput', dict(
             name='Unzen Signals', year=2026, libraryId=library, facet='MOVIE', monitored=False, tags=[],
             options=dict(rootFolderId=folder), sourceHint=f'http://{HOST}:{port}{server.path}',
@@ -266,10 +269,12 @@ def run():
     start = int(time.time())
     day = start // 86400 * 86400
     # A permanent claim is safer than repeating an ambiguous submission.
-    (state / f'{day}.started').touch(exist_ok=False)
+    claim = state / f'{day}.started'
+    if claim.exists() or (state / f'{day}.json').exists():
+        raise RuntimeError('daily request already claimed')
     with tempfile.TemporaryDirectory(dir=state) as tmp:
         os.environ["TMPDIR"] = tmp
-        proof = exercise(Path(tmp))
+        proof = exercise(Path(tmp), claim)
     if Path(tmp).exists():
         raise RuntimeError('fixture cleanup incomplete')
     finished = int(time.time())
