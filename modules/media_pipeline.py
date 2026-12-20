@@ -173,7 +173,8 @@ def backlog(api, bad, now):
     if not isinstance(evidence, dict):
         raise ValueError('invalid search evidence')
     groups = classify(rows, submissions, now, evidence)
-    actions = dict(search='Search coverage unverified for the last 24h. Check observer receipts in evidence.json.',
+    actions = dict(search='Observer search coverage unverified for the last 24h. '
+                          'Check evidence.json and native-coverage.json separately.',
                    decision='Check empty results and routing in Scryer.',
                    grab='Inspect eligibility and pending delays before retrying.',
                    failed='Check failed submissions and blocklist; find another release.',
