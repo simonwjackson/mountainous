@@ -125,7 +125,77 @@ def plan(api, args, root, server):
     require(ids and len(set(ids)) == len(ids), 'unique episodes')
     receipts = [prepare(api, admin, audit, root, key) for key in ids]
     require(len({r['original']['Path'] for r in receipts}) == len(ids), 'duplicate path')
+    for receipt in receipts:
+        receipt['snapshot'] = snapshot(args.database, receipt['original'])
     return dict(server=server, admin=admin, users=users, receipts=receipts)
+
+
+def file_proof(path):
+    require(path.is_absolute() and path.resolve(strict=True) == path, 'image alias')
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_size > 0, 'invalid image')
+        sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+        final = path.lstat()
+        require(os.path.samestat(info, final) and info.st_size == final.st_size
+                and info.st_mtime_ns == final.st_mtime_ns and info.st_ctime_ns == final.st_ctime_ns,
+                'image changed during read')
+        return dict(sha256=sha, dev=info.st_dev, ino=info.st_ino, size=info.st_size,
+                    mtime=info.st_mtime_ns, ctime=info.st_ctime_ns)
+
+
+def snapshot(database, row):
+    key = str(UUID(row['Id'])).upper()
+    with closing(sqlite3.connect(database.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=3)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('BEGIN')
+        base = dict(db.execute('SELECT * FROM BaseItems WHERE Id=?', (key,)).fetchone())
+        images = [dict(r) for r in db.execute('SELECT * FROM BaseItemImageInfos WHERE ItemId=?', (key,))]
+    require(base['Path'] == row['Path'] and base.pop('Tags') == '|'.join(row['Tags']), 'stored metadata drift')
+    saved = base.pop('DateLastSaved').replace(' ', 'T') + 'Z'
+    require(json.loads(base['Data'])['DateLastSaved'] == saved, 'inconsistent save timestamp')
+    base['Data'], count = re.subn(r'"DateLastSaved":"' + re.escape(saved) + '"',
+                                  '"DateLastSaved":null', base['Data'])
+    require(count == 1, 'ambiguous save timestamp')
+    # Keep opaque SQLite blobs distinct from text while binding every other field.
+    result = dict(base=hashlib.sha256(repr(base).encode()).hexdigest(), image=None)
+    if not images:
+        require(not row['ImageTags'] and not row['ImageBlurHashes'] and not row['BackdropImageTags'], 'missing image')
+        return result
+    image, = images
+    require(image['ImageType'] == 0 and image['Width'] > 0 and image['Height'] > 0, 'unsupported artwork')
+    image['Blurhash'] = image['Blurhash'].decode('ascii')
+    require(image['Blurhash'] and row['ImageBlurHashes']['Primary'][row['ImageTags']['Primary']] == image['Blurhash'],
+            'image hash mismatch')
+    proof = file_proof(Path(image['Path']))
+    seconds, nanos = divmod(proof['mtime'], 10**9)
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(seconds))
+    disk = (stamp + f'.{nanos // 100:07d}').rstrip('0').rstrip('.')
+    modified = image['DateModified']
+    require(modified == disk or (not nanos and re.fullmatch(re.escape(stamp) + r'\.\d{1,7}', modified)),
+            'unexpected image timestamp')
+    result.update(image=image, proof=proof, disk=disk)
+    return result
+
+
+def verify_edit(expected, actual, before, after):
+    # The image row is reinserted on edit. Only a fractional database time
+    # falling to the same whole UTC second on disk can re-key Primary.
+    adjusted = dict(before)
+    if before['image']:
+        old, new = before['image'], after['image']
+        require(new and new['DateModified'] == before['disk'], 'image time not normalized')
+        adjusted['image'] = dict(old, Id=new['Id'], DateModified=new['DateModified'])
+        if old['DateModified'] != new['DateModified']:
+            prior, current = expected['ImageTags']['Primary'], actual['ImageTags']['Primary']
+            require(prior != current and re.fullmatch('[a-f0-9]{32}', current), 'invalid cache key')
+            hashes = expected['ImageBlurHashes']['Primary']
+            require(hashes == {prior: old['Blurhash']}, 'ambiguous primary')
+            expected = dict(expected, ImageTags=dict(expected['ImageTags'], Primary=current),
+                            ImageBlurHashes=dict(expected['ImageBlurHashes'], Primary={current: old['Blurhash']}))
+    require(adjusted == after and metadata(actual) == metadata(expected)
+            and actual.get('UserData') == expected.get('UserData'), 'metadata verification')
 
 
 def prepare(api, admin, audit, root, key):
@@ -193,7 +263,7 @@ def metadata(row):
     return {k: v for k, v in row.items() if k not in ('Etag', 'UserData')}
 
 
-def episode(api, state, receipt, root, undo):
+def episode(api, state, receipt, root, database, undo):
     original = receipt['original']
     current = item(api, original['Id'], state['admin'])
     tag = state['tag']
@@ -216,11 +286,14 @@ def episode(api, state, receipt, root, undo):
     safe_to_edit(api, path, Path(receipt['new']['path']), root)
     require(item(api, current['Id'], state['admin']) == current, 'metadata drift')
     absent(path)
+    before = snapshot(database, current)
+    if not undo:
+        require(before == receipt['snapshot'], 'storage drift')
     expected = dict(current, Tags=tags)
     api('/Items/' + UUID(current['Id']).hex, expected)
     actual = item(api, current['Id'], state['admin'])
     safe_to_edit(api, path, Path(receipt['new']['path']), root)
-    require(metadata(actual) == metadata(expected), 'metadata verification')
+    verify_edit(expected, actual, before, snapshot(database, actual))
 
 
 def scope(api, database, state, applied=False):
@@ -295,7 +368,7 @@ def main(argv, root=Path('/srv/range/media/tv')):
                 require(state['tag'] not in receipt['original']['Tags'], 'invalid receipt')
             policies(api, state, True)  # Restore admin visibility before fetching the DTO.
             for receipt in receipts:
-                episode(api, state, receipt, root, True)
+                episode(api, state, receipt, root, args.database, True)
             scope(api, args.database, state)
             return dict(undone=True)
         state = plan(api, args, root, info['Id'])
@@ -312,7 +385,7 @@ def main(argv, root=Path('/srv/range/media/tv')):
         scope(api, args.database, state)
         save(args.backup, state)
         for receipt in state['receipts']:
-            episode(api, state, receipt, root, False)
+            episode(api, state, receipt, root, args.database, False)
         scope(api, args.database, state, applied=True)
         policies(api, state, False)
         return dict(applied=True)

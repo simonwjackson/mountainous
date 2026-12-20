@@ -193,3 +193,12 @@ exact target set in Shows, BaseItems and the ItemValuesMap/ItemValues join.
 Recursive Items is not authoritative for detached records. A lost response or
 failed scope check can leave tags applied. Use that run's private receipt for
 `--undo`; the tool checks marker absence after restoring admin visibility.
+
+Artwork guard (`tests/media-custody-art.py`): a POST can change the Primary
+cache key when Jellyfin truncates a fractional database timestamp to the
+JPEG's exact whole-second mtime. Accept that re-key only with identical blur
+hash, path, dimensions, type, device/inode, size, timestamps and SHA-256.
+The receipt binds the planned proof. Apply and undo verify the file on both
+sides of each edit. Missing artwork, multiple images or unrelated changes
+block verification. A cache key and save timestamp are not restored by undo.
+The guard detects unexpected POST effects; it cannot make them atomic.
