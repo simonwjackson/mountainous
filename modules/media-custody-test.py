@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 class Custody(unittest.TestCase):
-    def test_verified_jellyfin_intent_and_result(self):
+    def episode_fixture(self):
         import uuid
         item, event = (str(uuid.uuid4()).upper() for _ in range(2))
         media = self.root / 'tv/simon/Show/S01E01.mkv'
@@ -29,6 +29,17 @@ class Custody(unittest.TestCase):
         self.db.execute('INSERT INTO BaseItems VALUES(?,?,?,1,1)', (item,str(media),'MediaBrowser.Controller.Entities.TV.Episode'))
         self.db.execute('INSERT INTO UserData VALUES(?,?,?)', (item,'user',4))
         self.db.execute("INSERT INTO BaseItemProviders VALUES(?,'Tvdb','42')", (item,))
+        self.db.executescript("""
+            CREATE TABLE collections(id,title_id,monitored);
+            INSERT INTO collections VALUES('season','t',1);
+            ALTER TABLE episodes ADD COLUMN collection_id;
+            UPDATE episodes SET collection_id='season';
+        """)
+        return media, item, event
+
+    def test_verified_jellyfin_intent_and_result(self):
+        import uuid
+        media, item, event = self.episode_fixture()
         pinned = media.open('rb')
         self.addCleanup(pinned.close)
         def send(action, fd=pinned.fileno()):
