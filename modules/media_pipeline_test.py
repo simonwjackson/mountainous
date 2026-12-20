@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -16,6 +17,32 @@ class Pipeline(unittest.TestCase):
                 seasonNumber='2', status='WANTED', lastSearchAt=None,
                 latestReleaseDecision=dict(decisionCode='eligible', releaseTitle='NZB',
                                            createdAt='2026-12-10T00:00:00Z'))
+
+    def test_indexer_failure_without_history_requires_new_success(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript('''
+            CREATE TABLE Indexers(Id INTEGER PRIMARY KEY,Name);
+            CREATE TABLE IndexerStatus(ProviderId,MostRecentFailure,DisabledTill);
+            CREATE TABLE History(Id INTEGER PRIMARY KEY,IndexerId,Date,Successful);
+            INSERT INTO Indexers VALUES (1,'NZBGeek'),(2,'altHUB'),(3,'NinjaCentral');
+            INSERT INTO History(IndexerId,Date,Successful) SELECT Id,'2026-12-18T23:57:00Z',1 FROM Indexers;
+            INSERT INTO IndexerStatus VALUES (1,'2026-12-18T23:58:00Z','2026-12-18T23:59:00Z'),
+                (2,'2026-12-18T23:58:00Z',NULL),(3,'2026-12-18T23:56:00Z',NULL);
+        ''')
+
+        def faults():
+            bad = {}
+            with patch.object(pipeline, 'command', return_value='active'), patch.object(pipeline, 'isolation', return_value=True), \
+                    patch.object(pipeline, 'query', lambda _, sql, args: db.execute(sql, args).fetchall()), \
+                    patch.object(pipeline.shutil, 'disk_usage', return_value=SimpleNamespace(free=2**31)), \
+                    patch.object(pipeline.os, 'access', return_value=True):
+                pipeline.infrastructure(bad, self.now)
+            return set(bad)
+
+        self.assertEqual(faults(), {'NZBGeek', 'altHUB'})
+        db.execute("INSERT INTO History VALUES(4,1,'2026-12-18T23:59:30Z',1)")
+        self.assertEqual(faults(), {'altHUB'})
 
     def test_incomplete_reads_keep_observations_alerts_and_hold_automation(self):
         page = dict(items=[self.item], hasMore=True, totalCount=2)

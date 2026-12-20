@@ -120,11 +120,16 @@ def infrastructure(bad, now):
     for name in INDEXERS:
         # Prowlarr performs the real network transaction in vpn. Never retry
         # an indexer URL via the host network when the namespace is broken.
-        recent = query('prowlarr', '''SELECT h.Successful, unixepoch(h.Date)
+        # A connection failure may update only IndexerStatus. Expiring the
+        # retry delay does not prove the next connection succeeded.
+        recent = query('prowlarr', '''SELECT h.Successful, unixepoch(h.Date),
+                s.MostRecentFailure IS NULL OR julianday(h.Date)>julianday(s.MostRecentFailure),
+                s.DisabledTill IS NULL OR unixepoch(s.DisabledTill)<=?
             FROM History h JOIN Indexers i ON h.IndexerId=i.Id
-            WHERE i.Name=? ORDER BY h.Date DESC LIMIT 1''', (name,))
-        if not recent or not recent[0][0] or now - recent[0][1] >= 540:
-            bad[name] = 'Check Prowlarr history, quota and VPN. No recent successful response.'
+            LEFT JOIN IndexerStatus s ON s.ProviderId=i.Id
+            WHERE i.Name=? ORDER BY h.Date DESC,h.Id DESC LIMIT 1''', (now, name))
+        if not recent or not all(recent[0]) or not 0 <= now - recent[0][1] < 540:
+            bad[name] = 'Check Prowlarr failure status, history, quota and VPN.'
     for path in ('/srv', '/srv/range/media/tv', '/srv/range/media/movies'):
         if shutil.disk_usage(path).free < 1024**3 or not os.access(path, os.W_OK):
             bad[path] = 'Import path unavailable. Restore space or mount; do not delete media.'
