@@ -3,6 +3,7 @@
 import json
 import fcntl
 import media_acquisition
+import media_movie_holds
 from refresh_run import STATUS_SQL
 from media_acquisition import proof_complete, unavailable
 import os
@@ -653,6 +654,7 @@ def monitor(notifier, connect, now):
     # Idle indexers need a real search to generate evidence; don't deadlock
     # recovery on the very Prowlarr history the search will create.
     ready = not (bad.keys() - set(INDEXERS))
+    media_movie_holds.check(ROOT, SCRYER_DB, bad)
     try:
         check_staging(bad)
     except Exception as exc:
