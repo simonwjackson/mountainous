@@ -5,6 +5,7 @@
 Use the signed portable binary first on PATH and a private TMPDIR:
   timeout 410 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-background.py'
 Add --wake to exercise resumeWantedItem instead of waiting for the default walk.
+Use --routing for a separate inherited / library override / inherited drill.
 SQL only seeds synthetic metadata/history in the new instance. The worker owns
 fingerprints, search, arbitration, dispatch and all post-seed state transitions.
 """
@@ -136,7 +137,11 @@ def drill(stack, root):
         db.execute('UPDATE titles SET created_at=? WHERE id=?', (old, title))  # cold lane
         db.execute("""INSERT INTO collections(id,title_id,collection_type,collection_index,created_at)
                    VALUES('s',?,'season','1',?)""", (title, old))
-        seed([1, 2, 4])
+        if '--routing' not in sys.argv:
+            seed([1, 2, 4])
+    if '--routing' in sys.argv:
+        from scryer_routing import routing
+        return routing(query, mutate, lib['id'], servers, db, seed, cursor, requests, receipts, states, wait)
     query('mutation{resumeWantedItem(id:"w1"){id}}')
     wait(lambda: len(receipts()) == 15, 30)
     assert all(status == 'wanted' and stamp for status, stamp in states().values())
