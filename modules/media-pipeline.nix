@@ -125,7 +125,11 @@
       ${pkgs.python3}/bin/python3 test_operations.py
       cp ${./media_native_coverage_test.py} test_native_coverage.py
       ${pkgs.python3}/bin/python3 test_native_coverage.py
-      mkdir scripts modules
+      mkdir scripts modules tests
+      cp media_pipeline.py media_movie_holds.py refresh_run.py modules/
+      cp media_acquisition.py modules/media-acquisition.py
+      cp ${../tests/media-import-restart.py} tests/media-import-restart.py
+      ${pkgs.python3}/bin/python3 tests/media-import-restart.py -v
       cp ${../scripts/test-media-library-cleanup.py} scripts/test-media-library-cleanup.py
       cp ${./media-library-cleanup.py} modules/media-library-cleanup.py
       ${pkgs.python3}/bin/python3 scripts/test-media-library-cleanup.py
