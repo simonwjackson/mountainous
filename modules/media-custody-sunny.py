@@ -190,10 +190,12 @@ def verify_edit(expected, actual, before, after):
         if old['DateModified'] != new['DateModified']:
             prior, current = expected['ImageTags']['Primary'], actual['ImageTags']['Primary']
             require(prior != current and re.fullmatch('[a-f0-9]{32}', current), 'invalid cache key')
-            hashes = expected['ImageBlurHashes']['Primary']
-            require(hashes == {prior: old['Blurhash']}, 'ambiguous primary')
+            hashes = expected['ImageBlurHashes']['Primary'].copy()
+            require(hashes.get(prior) == old['Blurhash'], 'primary binding mismatch')
+            require(current not in hashes, 'primary cache key collision')
+            hashes[current] = hashes.pop(prior)
             expected = dict(expected, ImageTags=dict(expected['ImageTags'], Primary=current),
-                            ImageBlurHashes=dict(expected['ImageBlurHashes'], Primary={current: old['Blurhash']}))
+                            ImageBlurHashes=dict(expected['ImageBlurHashes'], Primary=hashes))
     require(adjusted == after and metadata(actual) == metadata(expected)
             and actual.get('UserData') == expected.get('UserData'), 'metadata verification')
 

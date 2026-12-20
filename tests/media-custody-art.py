@@ -48,6 +48,26 @@ def verify(client, process, a, b):
     assert original['ImageTags'] != actual['ImageTags'] and before['proof'] == after['proof']
     assert after['image']['DateModified'] == '2026-10-15 18:19:39'
     verify_edit(expected, actual, before, after)
+
+    # Extend the real DTOs with a second Primary entry, not a second image row.
+    def extra(row, key, value):
+        hashes = row['ImageBlurHashes']
+        return dict(row, ImageBlurHashes=dict(hashes, Primary={**hashes['Primary'], key: value}))
+
+    other = 'a' * 32
+    prior, current = expected['ImageTags']['Primary'], actual['ImageTags']['Primary']
+    assert other not in (prior, current)
+    source = extra(expected, other, 'unrelated')
+    result = extra(actual, other, 'unrelated')
+    verify_edit(source, result, before, after)
+    refused(lambda: verify_edit(source, extra(actual, other, 'changed'), before, after))
+    refused(lambda: verify_edit(source, actual, before, after))
+    refused(lambda: verify_edit(expected, result, before, after))
+    refused(lambda: verify_edit(extra(source, prior, 'wrong'), result, before, after))
+    collision = extra(source, current, before['image']['Blurhash'])
+    refused(lambda: verify_edit(collision, result, before, after))
+    print('Verified unchanged extra Primary; rejected drift, removal, addition, wrong binding and collision.')
+
     for field in ('sha256', 'ino', 'dev', 'mtime'):
         changed = dict(after, proof={**after['proof'], field: 'different'})
         refused(lambda: verify_edit(expected, actual, before, changed))
