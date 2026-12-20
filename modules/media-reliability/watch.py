@@ -82,11 +82,34 @@ def active(unit):
                                    text=True, timeout=3).strip() == 'active'
 
 
+def replay_resolved(events, root, now):
+    journal = root / 'producer.db'
+    if not journal.exists():
+        return
+    with sqlite3.connect(journal.as_uri() + '?mode=ro', uri=True, timeout=2) as source:
+        for seq, link, onset, resolved in source.execute(
+                'select seq,link,onset,resolved from sent where resolved>=? and resolved<=?', (now-DAY, now)):
+            if not 0 < onset <= resolved:
+                raise ValueError('invalid publication chronology')
+            with events.db:
+                events.db.execute('''insert into incidents(link,onset,resolved,seq,published)
+                    values(?,?,?,?,?) on conflict(seq) do update set resolved=excluded.resolved''',
+                                  (link, onset, resolved, seq, onset))
+
+
+def jobs_with_deadline(common):
+    # Bound the entire query, including a server that trickles response bytes.
+    result = subprocess.run([sys.executable, __file__, '--jobs', common],
+                            capture_output=True, check=True, timeout=6)
+    return json.loads(result.stdout)
+
+
 def monitor(events, now, common, notifier):
     db = events.db
     complete = True
     try:
         faults, published, onsets = pipeline(ROOT, now)
+        replay_resolved(events, ROOT, now)
     except Exception:
         faults, published, onsets, complete = {"ledger"}, {}, {}, False
     last, = db.execute('select max(at) from samples').fetchone()
@@ -99,7 +122,7 @@ def monitor(events, now, common, notifier):
         except (OSError, subprocess.SubprocessError):
             faults.add('systemd')
     try:
-        jobs = runpy.run_path(common)['Scryer'].saved().graphql('{jobs{key schedule{nextRunAt}}}')['jobs']
+        jobs = jobs_with_deadline(common)
         source = sqlite3.connect('file:/var/lib/scryer/scryer.db?mode=ro', uri=True, timeout=2)
         with db:
             failures = refresh.observe(db, source, jobs, now)
@@ -107,6 +130,7 @@ def monitor(events, now, common, notifier):
     except Exception:
         faults.add('refresh-unknown')
         complete = False
+    events.faults(now, faults, published, onsets=onsets, complete=False)
     try:
         poll(events, now)
     except Exception:
@@ -136,6 +160,10 @@ def monitor(events, now, common, notifier):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--jobs':
+        api = runpy.run_path(sys.argv[2])['Scryer'].saved()
+        print(json.dumps(api.graphql('{jobs{key schedule{nextRunAt}}}')['jobs']))
+        sys.exit(0)
     events = Evidence(sqlite3.connect('/var/lib/media-reliability/evidence.db'))
     notifier = runpy.run_path(sys.argv[2])['Notifier'](sys.argv[3], 'media-reliability', 6)
     sys.exit(int(monitor(events, int(time.time()), sys.argv[1], notifier)))

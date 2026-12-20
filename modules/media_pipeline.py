@@ -386,10 +386,19 @@ def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False, onset=
                 records = read(receipts)
                 records.setdefault(str(seq), onset if onset is not None else int(time.time()))
                 save(receipts, records)
+                # Keep the association after the active alert is cleared, even
+                # if the watcher was offline for the entire incident.
+                with sqlite3.connect(path.parent / 'producer.db') as journal:
+                    journal.execute('CREATE TABLE IF NOT EXISTS sent(seq TEXT PRIMARY KEY, link TEXT, onset INTEGER, resolved INTEGER)')
+                    journal.execute('INSERT OR IGNORE INTO sent VALUES(?,?,?,NULL)', (seq, link, records[str(seq)]))
             active[link] = seq
             print('published', link, seq, flush=True)
         elif notifier.clear(active[link]):
             print('cleared', link, flush=True)
+            journal_path = path.parent / 'producer.db'
+            if journal_path.exists():
+                with sqlite3.connect(journal_path) as journal:
+                    journal.execute('UPDATE sent SET resolved=? WHERE seq=?', (int(time.time()), active[link]))
             del active[link]
         else:
             failures.append(link)

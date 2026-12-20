@@ -30,6 +30,16 @@ class Evidence:
     def faults(self, now, links, publications, *, onsets=None, complete=True):
         with self.db:
             active = dict(self.db.execute('select link,onset from incidents where resolved is null'))
+            # A supervisor may have repaired a timer before the first poll.
+            for link in publications.keys() - links:
+                seq = publications[link]
+                stamp = (onsets or {}).get(seq)
+                if type(stamp) is int and 0 < stamp <= now:
+                    if link in active:
+                        self.db.execute('''update or ignore incidents set seq=?,published=?,onset=min(onset,?)
+                            where link=? and resolved is null and seq is null''', (seq, stamp, stamp, link))
+                    self.db.execute('insert or ignore into incidents(link,onset,resolved,seq,published) values(?,?,?,?,?)',
+                                    (link, stamp, now, seq, stamp))
             if complete:
                 for link in active.keys() - links:
                     self.db.execute('update incidents set resolved=? where link=? and resolved is null',

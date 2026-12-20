@@ -8,6 +8,39 @@ from watch import pipeline
 
 
 class Pipeline(unittest.TestCase):
+    def test_recovered_before_poll(self):
+        from evidence import Evidence
+        import sqlite3
+        events = Evidence(sqlite3.connect(':memory:'))
+        events.faults(150, set(), {'timer': 'seq'}, onsets={'seq': 100})
+        self.assertEqual(events.pending(), {'seq'})
+        events.faults(170, set(), {}, onsets={'seq': 100})
+        self.assertEqual(events.breaches(1001), {'timer'})
+        self.assertEqual(events.db.execute('select onset,resolved from incidents').fetchone(), (100, 150))
+
+    def test_offline_during_entire_incident(self):
+        from watch import replay_resolved
+        from evidence import Evidence
+        import sqlite3
+        events = Evidence(sqlite3.connect(':memory:'))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with sqlite3.connect(root / 'producer.db') as db:
+                db.execute("create table sent as select 'timer' link, 'past' seq, 100 onset, 140 resolved")
+            replay_resolved(events, root, 200)
+            replay_resolved(events, root, 210)
+            self.assertEqual(events.pending(), {'past'})
+            self.assertEqual(events.db.execute('select onset,resolved from incidents').fetchall(), [(100,140)])
+
+    def test_refresh_cannot_exhaust_monitor_deadline(self):
+        from watch import jobs_with_deadline
+        from unittest.mock import patch
+        import subprocess
+        with patch('watch.subprocess.run', side_effect=subprocess.TimeoutExpired('jobs', 6)) as run:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                jobs_with_deadline('common')
+            self.assertLessEqual(run.call_args.kwargs['timeout'], 6)
+
     def test_nullable_inventory_and_stale_completion_are_not_clean(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
