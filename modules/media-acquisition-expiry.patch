@@ -1,0 +1,48 @@
+--- a/crates/scryer-application/src/ports.rs
++++ b/crates/scryer-application/src/ports.rs
+@@ -8073,1 +8073,5 @@
++    /// Retire obsolete review rows without treating them as operator rejections.
++    async fn expire_completed_pending_releases(&self, _now: &str) -> AppResult<()> {
++        Ok(())
++    }
+     async fn list_expired_pending_releases(&self, now: &str) -> AppResult<Vec<PendingRelease>>;
+--- a/crates/scryer-application/src/acquisition/workflow/task_runner.rs
++++ b/crates/scryer-application/src/acquisition/workflow/task_runner.rs
+@@ -213,2 +213,11 @@
+     let cycle_started = std::time::Instant::now();
++    if let Err(error) = app
++        .services
++        .workflow
++        .pending_releases
++        .expire_completed_pending_releases(&chrono::Utc::now().to_rfc3339())
++        .await
++    {
++        tracing::warn!(%error, "could not expire completed pending releases");
++    }
+     prune_standby_candidates(app).await;
+--- a/crates/scryer-infrastructure-library/src/media/libraries/state_store/store.rs
++++ b/crates/scryer-infrastructure-library/src/media/libraries/state_store/store.rs
+@@ -2131,1 +2131,12 @@
++    async fn expire_completed_pending_releases(&self, now: &str) -> AppResult<()> {
++        execute_datastore_write(
++            &self.datastore,
++            "expire_completed_pending_releases",
++            include_str!("expire_completed.sql"),
++            vec![timestamp_arg_for_datastore(&self.datastore, now)?],
++        )
++        .await?;
++        Ok(())
++    }
++
+     async fn list_expired_pending_releases(&self, now: &str) -> AppResult<Vec<PendingRelease>> {
+--- /dev/null
++++ b/crates/scryer-infrastructure-library/src/media/libraries/state_store/expire_completed.sql
+@@ -0,0 +1,8 @@
++UPDATE pending_releases
++SET status = 'expired', last_decision_code = 'scope_completed'
++WHERE status IN ('waiting', 'needs_review') AND delay_until <= {}
++  AND EXISTS (
++    SELECT 1 FROM wanted_items w
++    WHERE w.id = pending_releases.wanted_item_id
++      AND w.title_id = pending_releases.title_id AND w.status = 'completed'
++  )
