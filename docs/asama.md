@@ -515,6 +515,25 @@ frameless X11 helper such as Opensky's bar shows without app rules:
   or every output's bounding box, as wlroots does. wlrctl and Opensky's
   Denial driver (`modules/opensky.nix`) use it.
 
+Denial's own file picker (2026-12-20, upstream request denialwm/denial#471)
+is two branches built like the app chooser:
+
+- `local/file-chooser` (denial): denial-portal serves
+  `org.freedesktop.impl.portal.FileChooser` (OpenFile, SaveFile, SaveFiles)
+  and lists it in `denial.portal`; `denial-portals.conf` routes it to
+  Denial, then GTK.
+- `local/file-chooser` (nutus): the Polkit agent's `--file-chooser`, a
+  sheet on the phone and a window on the desk.
+
+asama runs both from source: `lib/nx809j/system/denial/portal.nix` builds
+denial-portal from denial-source and `polkit.nix` the agent from
+polkit-source (a nutus integration tag of its own, so it moves without
+Settings); `package.nix` installs them, with the source's `denial.portal`,
+over the Arch copies, and starts the portal with `--dialog` on the agent.
+The Arch denial-portal started `/usr/lib/denial-apps/polkit`, which NixOS
+does not have. `portals.nix` routes FileChooser to `denial;gtk`, which
+`checks.denial-portals` asserts.
+
 Branches that upstream now carries were retired on 2026-12-14; their last
 commits stay in the older `integration/*` tags:
 

@@ -33,6 +33,14 @@
       "denial"
       "gtk"
     ];
+    # Denial's own file picker (denial's local/file-chooser, drawn by the
+    # Polkit agent's --file-chooser from nutus's local/file-chooser). An
+    # Arch denial-portal, whose denial.portal does not list FileChooser,
+    # leaves it to GTK.
+    "org.freedesktop.impl.portal.FileChooser" = [
+      "denial"
+      "gtk"
+    ];
     "org.freedesktop.impl.portal.RemoteDesktop" = [ "denial" ];
     # 0.7.2: denial-portal holds the screen on for sandboxed apps that
     # ask through the Inhibit portal (#412).

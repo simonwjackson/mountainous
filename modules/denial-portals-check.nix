@@ -2,7 +2,7 @@
 # (lib/nx809j/system/denial/portals.nix), xdg-desktop-portal reads it, and
 # the routing keeps the Location portal open: GTK's Lockdown backend reads a
 # GNOME switch that is off by default, so the portal refused every app
-# (2026-12-19).
+# (2026-12-19). The file picker is Denial's, GTK's after it (2026-12-20).
 { self, ... }:
 {
   perSystem =
@@ -18,6 +18,7 @@
       routing = host: (c host).xdg.portal.config.denial or null;
       file = host: (c host).environment.etc."xdg/xdg-desktop-portal/denial-portals.conf" or null;
       lockdown = "org.freedesktop.impl.portal.Lockdown";
+      fileChooser = "org.freedesktop.impl.portal.FileChooser";
       ok =
         host:
         assert lib.assertMsg (
@@ -27,6 +28,10 @@
         assert lib.assertMsg (
           (routing host).${lockdown} or null == "none"
         ) "${host}: Denial's portals route Lockdown to a backend; GTK's turns the Location portal off";
+        # NixOS writes a list as the backends joined by ";".
+        assert lib.assertMsg (
+          (routing host).${fileChooser} or null == "denial;gtk"
+        ) "${host}: Denial's portals must route FileChooser to denial, then gtk";
         true;
     in
     {

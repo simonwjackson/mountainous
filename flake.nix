@@ -123,7 +123,7 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-19-e40b575cd109 (local/app-long-press-menu,
+    # integration/2026-12-20-25791e27a54c (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -131,7 +131,10 @@
     # drawer: name, generic name and keywords, through the launcher search
     # the desk launcher shares; launcher sources under the apps; the drawer
     # sits below the status bar, opaque with transparency off),
-    # local/extra-dim, local/gamepad-idle, local/home-holds-placed-only
+    # local/extra-dim, local/file-chooser (denial-portal serves the
+    # FileChooser portal through the Polkit agent's --file-chooser,
+    # polkit-source; lib/nx809j/system/denial/portal.nix),
+    # local/gamepad-idle, local/home-holds-placed-only
     # (the drawer and search list every app; layout.json v6 keeps the
     # apps home has seen), local/lock-portrait (the
     # opt-in lockScreen.portrait, off by default), local/monitor-only,
@@ -156,7 +159,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/e40b575cd1094800da8a03fe16e31dec4c9a9ddf";
+      url = "github:recompithecus/denial/25791e27a54cbffe3859a3a12a20d6e809a314fe";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
@@ -213,6 +216,15 @@
     # for sound and recording, inactive inhibitors left out).
     tasks-source = {
       url = "github:recompithecus/nutus/72b7d0199099c89573bdc6d64d33a00ba190cae0";
+      flake = false;
+    };
+    # The Polkit agent and its dialogs alone
+    # (lib/nx809j/system/denial/polkit.nix): recompithecus/nutus
+    # integration/2026-12-20-f45451000c17, denial-apps-source plus
+    # local/file-chooser (`--file-chooser`, Denial's file picker, which
+    # denial-portal starts). Built with gpui-source.
+    polkit-source = {
+      url = "github:recompithecus/nutus/f45451000c17551a44440c6afab26337411eecd9";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

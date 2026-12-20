@@ -1,10 +1,11 @@
 # Denial built from the flake inputs, for every Denial device: asama
 # (../denial.nix) and the Galaxy Tab S6 (lib/tabs6/denial.nix).
 #
-# fromSource builds deniald, the shell and Settings from the integration
-# fork (denial-source, denial-apps-source); without it, deniald and Settings
-# are the unmodified Arch release (package.nix). The shell and its plugins
-# build from source either way.
+# fromSource builds deniald, denial-portal, the shell, Settings and the
+# Polkit agent from the integration forks (denial-source,
+# denial-apps-source, polkit-source); without it, they are the unmodified
+# Arch release (package.nix). The shell and its plugins build from source
+# either way.
 {
   pkgs,
   inputs,
@@ -37,6 +38,9 @@ pkgs.callPackage ./package.nix {
   ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode;
   dartSdk = inputs.denial-dart-sdk;
   denialAppsSource = if fromSource then inputs.denial-apps-source else null;
+  # The Polkit agent and its dialogs, the file chooser among them
+  # (polkit.nix), with denial-portal from denial-source (portal.nix).
+  polkitSource = if fromSource then inputs.polkit-source else null;
   gpuiSource = inputs.gpui-source;
   archives = [
     inputs.denial-arch-denial

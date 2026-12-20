@@ -597,17 +597,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797724749,
-        "narHash": "sha256-VqShUgvwSG1utmt6lb1rgX/LfVKr3SlCw6JyMf1XkbA=",
+        "lastModified": 1797738929,
+        "narHash": "sha256-cE7fXJCVpHB+ow+qG5CduWyMvXiFshDAAYzx7LOTbYw=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "e40b575cd1094800da8a03fe16e31dec4c9a9ddf",
+        "rev": "25791e27a54cbffe3859a3a12a20d6e809a314fe",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "e40b575cd1094800da8a03fe16e31dec4c9a9ddf",
+        "rev": "25791e27a54cbffe3859a3a12a20d6e809a314fe",
         "type": "github"
       }
     },
@@ -3317,6 +3317,23 @@
         "type": "github"
       }
     },
+    "polkit-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797739028,
+        "narHash": "sha256-n9G4OrRLlWc6qxXYIZLVwQGcEWdBHbbjs3mUmOIOmqM=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "f45451000c17551a44440c6afab26337411eecd9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "f45451000c17551a44440c6afab26337411eecd9",
+        "type": "github"
+      }
+    },
     "profont-src": {
       "flake": false,
       "locked": {
@@ -3642,6 +3659,7 @@
         "pi-harness": "pi-harness",
         "platinum-gtk-src": "platinum-gtk-src",
         "platinum-kvantum-src": "platinum-kvantum-src",
+        "polkit-source": "polkit-source",
         "profont-src": "profont-src",
         "pyxamp": "pyxamp",
         "pyxis": "pyxis",

@@ -16,9 +16,11 @@
 # recent releases: to move, point the three inputs at the new version from
 # the repository listing and check the .sig files first.
 #
-# With denialSource, deniald (compositor.nix) and the Flutter shell
-# (shell.nix) are built from that tree; with denialAppsSource and
-# gpuiSource, so is the Settings app (settings.nix). The engine, its ICU
+# With denialSource, deniald (compositor.nix), denial-portal (portal.nix)
+# and the Flutter shell (shell.nix) are built from that tree; with
+# denialAppsSource and gpuiSource, so is the Settings app (settings.nix);
+# with polkitSource and gpuiSource, the Polkit agent and its dialogs
+# (polkit.nix), which the portal starts. The engine, its ICU
 # data and the plugin build kit stay the Arch release's: the shell is
 # compiled with that kit, so it matches that engine.
 {
@@ -35,7 +37,10 @@
   localPlugins ? [ ],
   denialAppsSource ? null,
   gpuiSource ? null,
+  # The denial-apps tree the Polkit agent is built from.
+  polkitSource ? null,
   stdenvNoCC,
+  makeWrapper,
   # The three archives: denial, denial-flutter-engine, denial-plugin-manager.
   archives,
   autoPatchelfHook,
@@ -93,19 +98,33 @@ let
       null
     else
       callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiSource; };
+  portal =
+    if denialSource == null then null else callPackage ./portal.nix { inherit denialSource version; };
+  polkitAgent =
+    if polkitSource == null then
+      null
+    else
+      callPackage ./polkit.nix {
+        denialAppsSource = polkitSource;
+        inherit gpuiSource;
+      };
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";
   inherit version;
   srcs = archives;
   passthru =
-    lib.optionalAttrs (compositor != null) { inherit compositor shell; }
-    // lib.optionalAttrs (settings != null) { inherit settings; };
+    lib.optionalAttrs (compositor != null) { inherit compositor shell portal; }
+    // lib.optionalAttrs (settings != null) { inherit settings; }
+    // lib.optionalAttrs (polkitAgent != null) { inherit polkitAgent; };
   nativeBuildInputs = [
     autoPatchelfHook
     zstd
   ]
-  ++ lib.optional (compositor != null) jq;
+  ++ lib.optionals (compositor != null) [
+    jq
+    makeWrapper
+  ];
   # bash: patchShebangs for bin/denial-session.
   buildInputs = [
     bash
@@ -177,9 +196,23 @@ stdenvNoCC.mkDerivation {
           "$out/lib/denial/flutter/.denial-ui-source.json" >denial-ui-source.json
         install -m644 denial-ui-source.json "$out/lib/denial/flutter/.denial-ui-source.json"
       ''}
+      # The portal from the same tree, starting the dialog program this
+      # package holds, as upstream's Nix package does.
+      rm "$out/bin/denial-portal"
+      makeWrapper ${portal}/bin/denial-portal "$out/bin/denial-portal" \
+        --add-flags "--dialog $out/lib/denial-apps/polkit"
+      # The interfaces it serves and their routing, as that tree has them:
+      # xdg-desktop-portal routes only what denial.portal lists.
+      install -m644 ${denialSource}/packaging/arch/denial.portal \
+        "$out/share/xdg-desktop-portal/portals/denial.portal"
+      install -m644 ${denialSource}/packaging/arch/denial-portals.conf \
+        "$out/share/xdg-desktop-portal/denial-portals.conf"
     ''}${lib.optionalString (settings != null) ''
       # A link, as upstream's Nix package does: autoPatchelf leaves it as built.
       ln -sf ${settings}/lib/denial-apps/settings "$out/lib/denial-apps/settings"
+    ''}${lib.optionalString (polkitAgent != null) ''
+      # The agent and its dialogs; bin/denial-polkit-agent links here.
+      ln -sf ${polkitAgent}/lib/denial-apps/polkit "$out/lib/denial-apps/polkit"
     ''}
     # denial-session resolves its package from its own path and reads
     # $out/etc/denial/{session,outputs}.conf when /etc has none.
@@ -223,6 +256,10 @@ stdenvNoCC.mkDerivation {
       test -f "$out/lib/denial/flutter/.denial-ui-source.json"
       jq -e '.system.by == "NixOS" and (.system.plugins | length > 0)' \
         "$out/bin/denial-plugins.installation.json"
+      grep -qF -- "--dialog $out/lib/denial-apps/polkit" "$out/bin/denial-portal"
+      cmp "$out/share/xdg-desktop-portal/portals/denial.portal" ${denialSource}/packaging/arch/denial.portal
+    ''}${lib.optionalString (polkitAgent != null) ''
+      test "$(readlink -f "$out/bin/denial-polkit-agent")" = ${polkitAgent}/lib/denial-apps/polkit
     ''}${lib.optionalString (settings != null) ''
       test -x "$out/bin/denial-settings"
       test "$(readlink -f "$out/bin/denial-settings")" = ${settings}/lib/denial-apps/settings
