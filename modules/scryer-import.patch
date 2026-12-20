@@ -63,3 +63,42 @@
                              && walk_target.starts_with("/srv/basin/downloads/usenet/nzbfast");
                          let inventory = tokio::task::spawn_blocking(move || {
                              inventory_for_client(&walk_target, nzbfast)
+--- a/crates/scryer-application/src/import/workflow/completed.rs
++++ b/crates/scryer-application/src/import/workflow/completed.rs
+@@ -931,7 +931,8 @@
+                 let checkpoint = record.payload_checkpoint.as_deref()
+                     .and_then(|checkpoint| serde_json::from_str::<serde_json::Value>(checkpoint).ok());
+                 let payload_removed = checkpoint.as_ref()
+-                    .is_some_and(|checkpoint| checkpoint.get("payload_removed").and_then(|v| v.as_bool()) == Some(true));
++                    .is_some_and(|checkpoint| checkpoint.get("payload_removed").and_then(|v| v.as_bool()) == Some(true)
++                        && checkpoint.get("disposition").and_then(|v| v.as_str()) == Some("removed"));
+                 let checkpoint_matches = checkpoint.as_ref().is_some_and(|checkpoint| {
+                     checkpoint.get("download_id").and_then(|v| v.as_str()) == Some(record.download_id.to_string().as_str())
+                         && checkpoint.get("client_id").and_then(|v| v.as_str()) == Some(record.client_id.as_str())
+@@ -952,6 +953,7 @@
+                 // flight (the plan and inventory are checkpointed): finish the
+                 // verified deletion from that checkpoint, then settle.
+                 let host_payload_in_flight = !payload_removed
++                    && !checkpoint.as_ref().is_some_and(|v| v.get("payload_removed").and_then(|v| v.as_bool()) == Some(true))
+                     && checkpoint.as_ref().is_some_and(|checkpoint| checkpoint.get("completed").is_some())
+                     && (record.client_type.trim() != "weaver"
+                         || client_refused_payload_deletion(checkpoint.as_ref()))
+@@ -968,7 +970,7 @@
+                                 tracing::warn!(download_id = %record.download_id, error = %error,
+                                     "failed to clear payload cleanup checkpoint after entry absence");
+                             }
+-                            true
++                            report.disposition == HostPayloadDisposition::Removed
+                         }
+                         Err(error) => {
+                             tracing::warn!(download_id = %record.download_id, client_id = %record.client_id,
+@@ -1081,7 +1083,8 @@
+         let cleanup = reconcile_unclaimed_terminal_cleanup(app, &tracked, state, cache, Some(&record)).await;
+         let complete = terminal_download_cleanup_is_complete(cleanup.outcome);
+         let outcome = match cleanup.outcome {
+-            TerminalDownloadCleanupOutcome::Removed if state == TrackedDownloadState::Ignored => "entry_removed",
++            TerminalDownloadCleanupOutcome::Removed if state == TrackedDownloadState::Ignored
++                || (state == TrackedDownloadState::Failed && record.client_type == "sabnzbd" && cleanup.payload.is_none()) => "entry_removed",
+             TerminalDownloadCleanupOutcome::Removed => match cleanup.payload {
+                 Some(HostPayloadDisposition::PartiallyRetained) => "entry_removed_payload_partially_retained",
+                 Some(HostPayloadDisposition::Unverified) => "entry_removed_payload_unverified",
