@@ -129,7 +129,7 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-58c838dd44ae (local/app-long-press-menu,
+    # integration/2026-12-20-3492a3a0a936 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -142,7 +142,8 @@
     # polkit-source; lib/nx809j/system/denial/portal.nix),
     # local/gamepad-idle, local/home-holds-placed-only
     # (the drawer and search list every app; layout.json v6 keeps the
-    # apps home has seen), local/lock-portrait (the
+    # apps home has seen; Undo and Add to home put an item back where
+    # each orientation had it; saves land whole), local/lock-portrait (the
     # opt-in lockScreen.portrait, off by default), local/monitor-only,
     # local/orientation-before-wake (a dark panel claims the orientation
     # sensor and wakes the way the phone is held, without the turn),
@@ -165,7 +166,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/58c838dd44aef0fe008c59ad305bb1391b012123";
+      url = "github:recompithecus/denial/3492a3a0a936d0823a7f09af0ce48077d62f678f";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
