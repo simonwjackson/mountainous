@@ -466,6 +466,48 @@ def check_staging(bad):
                           'Inspect retained payloads. Require Preview before removal.')
 
 
+def workflow_failures(bad):
+    # Match media-reliability/refresh.py's scheduled runs. The 24h window
+    # bounds history, not the search for outstanding scheduled failures.
+    rows = query('scryer', '''WITH runs AS (
+        SELECT CASE WHEN trigger_source IN ('scheduled_startup','scheduled_interval') AND (
+                operation_type GLOB 'background_library_refresh_movies:?*' OR
+                operation_type GLOB 'background_library_refresh_series:?*' OR
+                operation_type GLOB 'background_library_refresh_anime:?*')
+            THEN operation_type END AS scope,
+            status, created_at, julianday(created_at) AS stamp, error_text LIKE '%401%' AS auth
+        FROM workflow_operations WHERE status='failed' OR
+            (status='completed' AND trigger_source IN ('scheduled_startup','scheduled_interval')
+             AND operation_type GLOB 'background_library_refresh_*')
+    ), completions AS (
+        SELECT scope, max(stamp) AS completion FROM runs
+        WHERE scope IS NOT NULL AND status='completed' AND stamp<=julianday('now')
+        GROUP BY scope
+    ), failures AS (
+        SELECT scope, created_at, auth, stamp>julianday('now','-1 day') AS recent,
+            CASE WHEN completion>stamp THEN datetime(completion) END AS later_run
+        FROM runs LEFT JOIN completions USING(scope) WHERE status='failed'
+    )
+    SELECT scope, later_run, count(1), min(created_at), count(1) FILTER (WHERE auth)
+    FROM failures WHERE recent OR recent IS NULL OR (scope IS NOT NULL AND later_run IS NULL)
+    GROUP BY scope, later_run''')
+    history = []
+    active = []
+    for scope, later, count, oldest, unauthorized in rows:
+        if scope is None:
+            bad['workflow'] = (f'{count} other workflow failures in 24h or undated; oldest {oldest}. '
+                               'Inspect failed operations and their triggers in Scryer.')
+            continue
+        history.append(dict(operation=scope, failures=count, oldest=oldest, http401=unauthorized,
+                            laterScheduledRunUtc=later, metadataAuth='not verified by scan'))
+        if not later:
+            active.append(scope.split(':', 1)[1])
+    if active:
+        bad['refresh'] = (f'No later scheduled completion for {len(active)} libraries: {", ".join(active)}. '
+                          'Inspect refresh errors and library paths. Verify metadata authentication separately.')
+    return history
+
+
 def operations(api, bad):
     counts = api.graphql('{pendingImportCounts{movie series anime} acquisitionSettings{enabled}}')
     enabled = counts['acquisitionSettings']['enabled']
@@ -479,10 +521,9 @@ def operations(api, bad):
     if review:
         bad['review'] = f'{review} pending imports. Review bindings in the owning libraries.'
     for link, table, where, date, action in [
-        ('pending', 'pending_releases', "status IN ('waiting','needs_review') AND unixepoch(delay_until)<=unixepoch()-3600", 'delay_until', 'Check coverage and dismiss obsolete releases in Scryer.'),
+        ('pending', 'pending_releases', "status IN ('waiting','needs_review') AND unixepoch(delay_until)<=unixepoch()-3600", 'delay_until', 'Review coverage, delays and import evidence in Scryer. Dismissal blocklists the release.'),
         ('import', 'imports', "status='processing' AND unixepoch(created_at)<=unixepoch()-7200", 'created_at', 'Check blocked imports and staging.'),
         ('blocked', 'download_submissions', "tracked_state='import_blocked' AND unixepoch(tracked_state_at)<=unixepoch()-7200", 'tracked_state_at', 'Review failed import evidence.'),
-        ('refresh', 'workflow_operations', "status='failed' AND unixepoch(created_at)>unixepoch()-86400", 'created_at', 'Check library paths and metadata authentication.'),
         ('client', 'download_clients', "is_enabled AND status!='healthy'", 'updated_at', 'Check Scryer client connectivity.'),
     ]:
         count, oldest = query('scryer', f'SELECT count(*),min({date}) FROM {table} WHERE {where}')[0]
@@ -492,6 +533,7 @@ def operations(api, bad):
                  for d in category.iterdir() if d.is_dir()]
     if leftovers:
         bad['staging'] = f'{len(leftovers)} legacy folders. Reconcile against imports; require Preview before cleanup.'
+    return workflow_failures(bad)
 
 
 def enough_space():
@@ -602,6 +644,7 @@ def main():
 def monitor(notifier, connect, now):
     bad = {}
     missing_count = None
+    refresh_history = None
     try:
         infrastructure(bad, now)
     except Exception as error:
@@ -616,7 +659,7 @@ def monitor(notifier, connect, now):
         ready = False
     try:
         api = connect()
-        operations(api, bad)
+        refresh_history = operations(api, bad)
         rows = backlog(api, bad, now)
         try:
             inventory(rows, bad)
@@ -639,7 +682,7 @@ def monitor(notifier, connect, now):
     except Exception as error:
         reason = f'HTTP {error.code}' if isinstance(error, HTTPError) else type(error).__name__
         bad['scryer-api'] = f'Check missing list, credentials and acquisition jobs: {reason}.'
-    sample = dict(at=now, missing=missing_count, problems=bad)
+    sample = dict(at=now, missing=missing_count, problems=bad, refreshFailures=refresh_history)
     print(json.dumps(sample), flush=True)
     with (ROOT / 'history.jsonl').open('a') as history:
         history.write(json.dumps(sample) + '\n')

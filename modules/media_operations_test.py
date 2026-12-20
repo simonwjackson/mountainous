@@ -1,0 +1,105 @@
+import json
+import sqlite3
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+
+import media_pipeline as pipeline
+
+
+class Operations(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(':memory:')
+        self.addCleanup(self.db.close)
+        self.db.executescript('''
+            CREATE TABLE workflow_operations(operation_type,created_at,status,error_text,trigger_source);
+            CREATE TABLE pending_releases(status,delay_until);
+            CREATE TABLE imports(status,created_at);
+            CREATE TABLE download_submissions(tracked_state,tracked_state_at);
+            CREATE TABLE download_clients(is_enabled,status,updated_at);
+        ''')
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.multiple(pipeline, LEGACY_STAGING=self.root,
+                                         query=lambda db, sql: self.db.execute(sql).fetchall()))
+        self.api = Mock()
+        self.api.graphql.return_value = dict(acquisitionSettings=dict(enabled=True),
+                                             pendingImportCounts=dict(movie=0, series=0, anime=0))
+
+    def run_job(self, key, age, status='failed', trigger='scheduled_interval'):
+        self.db.execute('''INSERT INTO workflow_operations VALUES
+            (?,datetime('now',?),?,?,?)''', (key, age, status, '401 Unauthorized private', trigger))
+
+    def test_later_scan_is_history_not_auth_proof(self):
+        for i in range(7):
+            key = 'background_library_refresh_movies:' + str(i)
+            self.run_job(key, '-3 hours')
+            if i:
+                self.run_job(key, '-2 hours')
+            self.run_job(key, '-1 hour', 'completed', 'scheduled_startup')
+        bad = {}
+        history = pipeline.operations(self.api, bad)
+        self.assertEqual(bad, {})
+        self.assertEqual(len(history), 7)
+        self.assertEqual(sum(r['failures'] for r in history), 13)
+        self.assertEqual(sum(r['http401'] for r in history), 13)
+        self.assertTrue(all(r['laterScheduledRunUtc'] and r['metadataAuth'] == 'not verified by scan'
+                            for r in history))
+        self.assertNotIn('private', json.dumps(history))
+
+    def test_only_strictly_later_scheduled_completion_clears_old_failure(self):
+        key = 'background_library_refresh_series:family'
+        self.run_job(key, '-3 days')
+        self.run_job(key, '-4 days', 'completed')
+        self.run_job(key + '2', '-2 days', 'completed')
+        self.run_job(key, '-2 days', 'completed', 'manual')
+        self.run_job(key, '-1 day', 'running')
+        self.run_job(key, '+1 day', 'completed')
+        self.db.execute("INSERT INTO workflow_operations SELECT operation_type,created_at,'completed',"
+                        "NULL,trigger_source FROM workflow_operations WHERE status='failed'")
+        bad = {}
+        history = pipeline.operations(self.api, bad)
+        self.assertIn('family', bad['refresh'])
+        self.assertIsNone(history[0]['laterScheduledRunUtc'])
+        self.run_job(key, '-2 hours', 'completed')
+        self.assertEqual(pipeline.operations(self.api, {}), [])
+        self.run_job(key, '-1 hour')
+        bad = {}
+        pipeline.operations(self.api, bad)
+        self.assertIn('refresh', bad)
+
+    def test_recovery_keeps_history_and_producer_receipt(self):
+        key = 'background_library_refresh_anime:a'
+        self.run_job(key, '-2 hours')
+        notifier = Mock()
+        notifier.send.return_value = 'seq'
+        with patch.multiple(pipeline, ROOT=self.root, infrastructure=Mock(), check_staging=Mock(),
+                            backlog=Mock(return_value=[]), inventory=Mock(), enough_space=Mock(return_value=True),
+                            check_native_coverage=Mock()):
+            pipeline.monitor(notifier, lambda: self.api, 100)
+            self.run_job(key, '-1 hour', 'completed')
+            pipeline.monitor(notifier, lambda: self.api, 200)
+        notifier.clear.assert_called_once_with('seq')
+        first, last = map(json.loads, (self.root / 'history.jsonl').read_text().splitlines())
+        self.assertIn('refresh', first['problems'])
+        self.assertEqual(last['problems'], {})
+        self.assertEqual(last['refreshFailures'][0]['operation'], key)
+        self.assertEqual(pipeline.read(self.root / 'publications.json'), {'seq': 100})
+        journal = sqlite3.connect(self.root / 'producer.db')
+        self.addCleanup(journal.close)
+        self.assertEqual(journal.execute('SELECT seq,link,onset,resolved IS NOT NULL FROM sent').fetchall(),
+                         [('seq', 'refresh', 100, 1)])
+
+    def test_other_failures_and_pending_guidance(self):
+        self.run_job('acquisition_search', '-1 hour')
+        self.run_job('background_library_refresh_anime:a', '-1 hour', trigger='manual')
+        self.db.execute("INSERT INTO pending_releases VALUES ('waiting',datetime('now','-2 hours'))")
+        bad = {}
+        self.assertEqual(pipeline.operations(self.api, bad), [])
+        self.assertEqual(set(bad), {'workflow', 'pending'})
+        self.assertIn('2 other workflow failures', bad['workflow'])
+        self.assertIn('blocklists', bad['pending'])
+        self.assertNotIn('dismiss obsolete', bad['pending'].lower())
+
+
+unittest.main()
