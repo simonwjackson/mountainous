@@ -316,6 +316,89 @@ def jellyfin_event(root, db, jellyfin, api, action, item, event, *, original_fd=
     deletion(root, db, api, action, dict(target['binding']['scope'], eventId=event))
 
 
+# Check-only. No listener or production CLI calls this protocol.
+def parent_scope(db, scope):
+    # setEpisodeMonitored(true) also enables an unmonitored collection/title.
+    row = db.execute('''SELECT e.collection_id,t.monitored,c.monitored FROM episodes e
+        JOIN titles t ON t.id=e.title_id
+        JOIN collections c ON c.id=e.collection_id AND c.title_id=t.id
+        WHERE e.id=? AND t.id=? AND t.library_id=? AND t.deleted_at IS NULL''',
+        (scope['episodeId'], scope['titleId'], scope['libraryId'])).fetchone()
+    if not row or row[1:] != (1, 1):
+        raise ValueError('unsafe parent scope')
+    return row[0]
+
+
+def verify_session(db, jellyfin, record):
+    target = record['target']
+    if (jellyfin_target(db, jellyfin, target['item']) != target or
+            parent_scope(db, record['scope']) != record['collection']):
+        raise ValueError('episode identity changed')
+
+
+def set_monitor(db, jellyfin, api, record, desired):
+    scope = record['scope']
+    verify_session(db, jellyfin, record)
+    if monitored(db, scope) != desired:
+        value = dict(episodeId=scope['episodeId'], monitored=desired)
+        result = api.mutate('setEpisodeMonitored', 'SetEpisodeMonitoredInput', value, 'id monitored')
+        if result != dict(id=scope['episodeId'], monitored=desired):
+            raise ValueError('unexpected mutation result')
+    verify_session(db, jellyfin, record)
+    if monitored(db, scope) != desired:
+        raise ValueError('monitor change not committed')
+
+
+def episode_session(root, db, jellyfin, api, actor, item, event):
+    """One authorized caller, one preview and one pinned inode until the result."""
+    from uuid import UUID, uuid4
+    actor, item, event = (str(UUID(value)).upper() for value in (actor, item, event))
+    if not all(UUID(value).int for value in (actor, item, event)):
+        raise ValueError('empty identity')
+    receipt = root / ('session-' + event + '.json')
+    with (root / 'session.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        target = jellyfin_target(db, jellyfin, item)
+        scope = dict(target['binding']['scope'], eventId=event)
+        if not scope['episodeId'] or receipt.exists():
+            raise ValueError('not a fresh single episode request')
+        holds = root / 'deletion-holds.json'
+        if holds.exists() and any(row['titleId'] == scope['titleId'] and
+                                  row['episodeId'] in (None, scope['episodeId'])
+                                  for row in json.loads(holds.read_text())):
+            raise ValueError('existing hold')
+        record = dict(target=target, scope=scope, actor=actor, collection=parent_scope(db, scope),
+                      original=bool(monitored(db, scope)), phase='preparing')
+        with open(target['path'], 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW)) as pinned:
+            stat = os.fstat(pinned.fileno())
+            if (stat.st_dev, stat.st_ino) != (target['device'], target['inode']):
+                raise ValueError('wrong descriptor')
+            token = str(uuid4())
+            response = yield dict(scope, token=token, path=target['path'], files=1, actor=actor, item=item)
+            if response != token or monitored(db, scope) != record['original']:
+                raise ValueError('stale preview')
+            verify_session(db, jellyfin, record)
+            jellyfin_event(root, db, jellyfin, api, 'begin', item, event)
+            publish(receipt, record)
+            set_monitor(db, jellyfin, api, record, False)
+            # Persist the uncertainty before sending permission. On disconnect or
+            # crash no worker can safely infer the result from a missing path.
+            record['phase'] = 'awaiting-result'
+            publish(receipt, record)
+            outcome = yield 'ready'
+            if outcome == 'failure':
+                verify_session(db, jellyfin, record)
+                record['phase'] = 'restoring'
+                publish(receipt, record)
+                set_monitor(db, jellyfin, api, record, record['original'])
+            elif outcome != 'success' or monitored(db, scope):
+                raise ValueError('unconfirmed or suspension lost')
+            jellyfin_event(root, db, jellyfin, api, outcome, item, event, original_fd=pinned.fileno())
+            record['phase'] = outcome
+            publish(receipt, record)
+        yield 'ok'
+
+
 if __name__ == '__main__':
     if os.geteuid() != 0:
         raise PermissionError('root required')

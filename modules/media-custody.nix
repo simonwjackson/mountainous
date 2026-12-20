@@ -25,7 +25,9 @@ let
       cp "$j/jellyfin.runtimeconfig.json" test.runtimeconfig.json
       ${runtime}/bin/dotnet test.dll
       cp ${./media-custody.py} media-custody.py
-      ${pkgs.python3}/bin/python3 ${./media-custody-test.py}
+      cp ${./media-custody-test.py} media-custody-test.py
+      ${pkgs.python3}/bin/python3 media-custody-test.py
+      ${pkgs.python3}/bin/python3 ${./media-custody-session-test.py}
     '';
 in
 {
