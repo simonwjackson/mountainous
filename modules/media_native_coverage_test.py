@@ -120,7 +120,7 @@ class NativeCoverage(unittest.TestCase):
         film = dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', lastSearchAt=None)
         page = dict(items=[self.item, film], hasMore=False, totalCount=2)
         api.graphql.side_effect = [dict(wantedItems=page)]
-        with patch.multiple(pipeline, infrastructure=Mock(), operations=Mock(), check_staging=Mock(),
+        with patch.multiple(pipeline, infrastructure=Mock(), operations=lambda api, bad: [], check_staging=Mock(),
                             inventory=Mock(), query=Mock(return_value=[]), proof_complete=Mock(return_value=True),
                             enough_space=Mock(return_value=True), alerts=Mock()):
             with patch.object(pipeline.media_acquisition, 'run') as observer:
