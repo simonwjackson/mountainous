@@ -37,7 +37,7 @@ snapshot. Do not use a missing path or an old report to authorize deletion.
 
 ## Jellyfin deletion boundary
 
-**Check only.** No plugin installation, listener, recovery timer or CLI route.
+**Check only.** No host installs the plugin, listener, recovery timer or CLI route.
 Run `checks.x86_64-linux.media-custody` to compile both controller signatures
 and exercise the single-episode session against disposable fixtures.
 
@@ -235,3 +235,20 @@ without explicit numbers. These paths do not prove which writer ran or which
 metadata it saw. Verify member-level identity before accepting expansion.
 The test-only temporary trigger freezes known synthetic pairs. It would block
 legitimate new associations too and is not a supported production control.
+
+## Check-only socket units
+
+`checks.x86_64-linux.media-custody-activation` renders the socket, accepted
+service and recovery timer in a separate NixOS evaluation. Do not import the
+fixture into a host. The socket service requires the Jellyfin UID and MainPID,
+a read-only database connection and native acquisition explicitly disabled.
+The admission checks reject nonterminal title or pack work, unscoped jobs
+and unsettled imports. A new job observed after suspension blocks dispatch;
+uncertain results remain held. Recovery runs separately and returns nonzero
+when `custody-alerts.json` contains retry or review records. Reconcile the
+event journal before retrying; never drop a conflicting hold.
+
+These checks do not serialize with native dispatch. Manual submissions can
+race a check. An enabled acquisition service is not supported. Full service
+manager execution, runtime credential visibility, plugin bind mounts, and
+operator notification still require isolated verification before rollout.

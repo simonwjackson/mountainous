@@ -44,6 +44,26 @@ def monitored(db, scope):
     return row[0]
 
 
+def project_holds(root, events):
+    publish(root / 'deletion-holds.json', [row for state, row in events.values()
+                                          if state not in ('failure', 'request')])
+
+
+def reconcile_holds(root):
+    # Events commit before the hold projection. Never discard a conflicting
+    # hold just because its journal record is missing.
+    with (root / 'deletion.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        journal = root / 'deletion-events.json'
+        path = root / 'deletion-holds.json'
+        events = json.loads(journal.read_text()) if journal.exists() else {}
+        for row in json.loads(path.read_text()) if path.exists() else []:
+            if row['eventId'] not in events or events[row['eventId']][1] != row:
+                raise ValueError('hold conflicts with event journal')
+        if events:
+            project_holds(root, events)
+
+
 def deletion(root, db, api, action, scope):
     """Consume an operator-attested exact intent, result or explicit re-request."""
     if set(scope) != {'libraryId', 'titleId', 'episodeId', 'eventId'} or not all(
@@ -73,8 +93,7 @@ def deletion(root, db, api, action, scope):
                 raise ValueError('out-of-order deletion event')
         events[key] = [action, scope]
         publish(journal, events)
-        publish(root / 'deletion-holds.json', [row for state, row in events.values()
-                                               if state not in ('failure', 'request')])
+        project_holds(root, events)
         if action != 'success':
             return
         if monitored(db, scope):
@@ -348,6 +367,22 @@ def jellyfin_event(root, db, jellyfin, api, action, item, event, *, original_fd=
 
 
 # Check-only. No listener or production CLI calls this protocol.
+def require_idle(db, scope):
+    # A season pack may be tracked against any episode. Block the entire title,
+    # unscoped work and all nonterminal imports (including unknown states).
+    busy, = db.execute('''SELECT
+        EXISTS(SELECT 1 FROM download_submissions WHERE (title_id=:title OR title_id IS NULL)
+            AND coalesce(tracked_state,'') NOT IN ('failed','imported')) OR
+        EXISTS(SELECT 1 FROM pending_releases WHERE (title_id=:title OR title_id IS NULL)
+            AND coalesce(status,'') NOT IN ('dismissed','expired','rejected')) OR
+        EXISTS(SELECT 1 FROM workflow_operations WHERE (title_id=:title OR title_id IS NULL)
+            AND coalesce(status,'') NOT IN ('completed','failed','cancelled')) OR
+        EXISTS(SELECT 1 FROM imports WHERE coalesce(status,'') NOT IN ('completed','failed'))''',
+        {'title': scope['titleId']}).fetchone()
+    if busy:
+        raise ValueError('outstanding or ambiguous work')
+
+
 def parent_scope(db, scope):
     # setEpisodeMonitored(true) also enables an unmonitored collection/title.
     row = db.execute('''SELECT e.collection_id,t.monitored,c.monitored FROM episodes e
@@ -361,6 +396,7 @@ def parent_scope(db, scope):
 
 
 def verify_session(db, jellyfin, record):
+    require_idle(db, record["scope"])
     target = record['target']
     if (jellyfin_target(db, jellyfin, target['item']) != target or
             parent_scope(db, record['scope']) != record['collection']):
@@ -396,8 +432,10 @@ def episode_session(root, db, jellyfin, api, actor, item, event):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         target = jellyfin_target(db, jellyfin, item)
         scope = dict(target['binding']['scope'], eventId=event)
+        require_idle(db, scope)
         if not scope['episodeId'] or receipt.exists():
             raise ValueError('not a fresh single episode request')
+        reconcile_holds(root)
         holds = root / 'deletion-holds.json'
         if holds.exists() and any(row['titleId'] == scope['titleId'] and
                                   row['episodeId'] in (None, scope['episodeId'])
@@ -422,6 +460,7 @@ def episode_session(root, db, jellyfin, api, actor, item, event):
             record['phase'] = 'awaiting-result'
             publish(receipt, record)
             outcome = yield 'ready'
+            require_idle(db, scope)
             if outcome == 'failure':
                 verify_session(db, jellyfin, record)
                 record['phase'] = 'restoring'
@@ -440,6 +479,7 @@ def recover_sessions(root, db, jellyfin, api, now):
     alerts = {}
     with (root / 'session.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        reconcile_holds(root)
         for receipt in root.glob('session-*.json'):
             record = json.loads(receipt.read_text())
             phase = record['phase']

@@ -24,6 +24,7 @@ def sandbox(plugin):
         if shutil.disk_usage(root).free < 3 * 1024**3:
             raise RuntimeError('need 3 GiB free')
         shutil.copy(__file__, root / 'probe.py')
+        shutil.copy(Path(sys.argv[2]).with_name("media-custody-activation.py"), root / "activation.py")
         for source, name in zip(sys.argv[2:], ('custody.py', 'common.py')):
             shutil.copy(source, root / name)
         shutil.copy(Path(__file__).with_name('media_custody_native.py'), root)
@@ -45,6 +46,8 @@ def sandbox(plugin):
 
 class Custody(socketserver.StreamRequestHandler):
     def handle(self):
+        from activation import require_peer
+        require_peer(self.connection, os.getuid(), self.server.jellyfin_pid)
         if hasattr(self.server, "api"):
             from media_custody_native import handle
             return handle(self.connection, self.server)
@@ -174,6 +177,7 @@ def exercise():
                                     '--cachedir', '/probe/cache', '--nowebclient'],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
+            server.jellyfin_pid = process.pid
             client = Jellyfin()
             verify(client, server, client.setup(process), episode)
         finally:

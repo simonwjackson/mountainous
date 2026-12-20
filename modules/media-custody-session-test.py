@@ -6,6 +6,63 @@ import uuid
 
 
 class Session(unittest.TestCase):
+    def test_new_session_cannot_ignore_lost_hold_projection_before_recovery(self):
+        session, token = self.start()
+        session.send(token)
+        session.close()
+        (self.root / "deletion-holds.json").unlink()
+        self.event = str(uuid.uuid4()).upper()
+        with self.assertRaises(ValueError):
+            self.start()
+        self.assertEqual(self.calls, [False])
+
+    def test_lost_hold_projection_rebuilt_but_never_replayed(self):
+        session, token = self.start()
+        session.send(token)
+        session.close()
+        (self.root / 'deletion-holds.json').unlink()
+        self.assertEqual(self.recover(200), {self.event: 'review'})
+        self.assertEqual(self.holds()[0]['eventId'], self.event)
+        self.assertEqual(self.calls, [False])
+
+    def test_outstanding_work_prevents_restoration(self):
+        session, token = self.start()
+        session.send(token)
+        self.fail_write = True
+        with self.assertRaises(TimeoutError):
+            session.send('failure')
+        self.fail_write = None
+        self.db.execute("INSERT INTO imports VALUES ('processing')")
+        self.assertEqual(self.recover(200), {self.event: 'retry'})
+        self.assertEqual(self.calls, [False, True])
+        self.assertEqual(len(self.holds()), 1)
+
+    def test_pack_job_arriving_after_preview_denies_ready(self):
+        session, token = self.start()
+        self.db.execute("INSERT INTO download_submissions VALUES ('t',NULL,'downloading')")
+        with self.assertRaises(ValueError):
+            session.send(token)
+        self.assertEqual(self.calls, [])
+
+    def test_queued_search_and_unknown_pending_state_fail_closed(self):
+        for table, values in [('workflow_operations', "NULL,'running'"),
+                              ('pending_releases', "'t',NULL"), ('imports', "'processing'")]:
+            with self.subTest(table=table):
+                self.db.execute(f'INSERT INTO {table} VALUES ({values})')
+                with self.assertRaises(ValueError):
+                    self.start()
+                self.db.execute(f'DELETE FROM {table}')
+
+    def test_job_arriving_during_suspension_keeps_hold_after_restart(self):
+        session, token = self.start()
+        self.db.execute('''CREATE TRIGGER competing AFTER UPDATE ON episodes BEGIN
+            INSERT INTO pending_releases VALUES ('t','waiting'); END''')
+        with self.assertRaises(ValueError):
+            session.send(token)
+        self.assertEqual(self.recover(1500), {self.event: 'review'})
+        self.assertEqual(self.calls, [False])
+        self.assertEqual(len(self.holds()), 1)
+
     def test_retry_exhaustion_is_durable(self):
         session, token = self.start()
         self.assertEqual(session.send(token), 'ready')

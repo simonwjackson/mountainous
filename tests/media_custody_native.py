@@ -102,6 +102,8 @@ class Boundary:
 def handle(connection, server):
     from contextlib import closing
     from custody import serve_episode
+    from activation import require_maintenance
+    require_maintenance(server.api.graphql("{acquisitionSettings{enabled} activeJobRuns{__typename}}"))
     with closing(sqlite3.connect('file:' + DATABASE + '?mode=ro', uri=True)) as db, closing(
             sqlite3.connect('file:/probe/data/data/jellyfin.db?mode=ro', uri=True)) as jellyfin:
         serve_episode(Boundary(connection, server), Path.cwd(), db, jellyfin, server.api)

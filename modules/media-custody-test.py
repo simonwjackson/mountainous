@@ -55,6 +55,10 @@ class Custody(unittest.TestCase):
         self.db.execute("INSERT INTO BaseItemProviders VALUES(?,'Tvdb','42')", (item,))
         self.db.executescript("""
             CREATE TABLE collections(id,title_id,monitored);
+            CREATE TABLE download_submissions(title_id,episode_id,tracked_state);
+            CREATE TABLE pending_releases(title_id,status);
+            CREATE TABLE imports(status);
+            CREATE TABLE workflow_operations(title_id,status);
             INSERT INTO collections VALUES('season','t',1);
             ALTER TABLE episodes ADD COLUMN collection_id;
             UPDATE episodes SET collection_id='season';

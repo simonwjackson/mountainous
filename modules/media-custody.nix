@@ -25,6 +25,8 @@ let
       cp "$j/jellyfin.runtimeconfig.json" test.runtimeconfig.json
       ${runtime}/bin/dotnet test.dll
       cp ${./media-custody.py} media-custody.py
+      cp ${./media-custody-activation.py} media-custody-activation.py
+      ${pkgs.python3}/bin/python3 ${./media-custody-activation-test.py}
       cp ${./media-custody-test.py} media-custody-test.py
       cp ${./media-custody-reconcile.py} media-custody-reconcile.py
       ${pkgs.python3}/bin/python3 ${./media-custody-reconcile-test.py}
@@ -35,6 +37,30 @@ in
 {
   perSystem = { pkgs, ... }: {
     checks.media-custody = plugin pkgs;
+    checks.media-custody-activation =
+      let
+        fixture = inputs.nixpkgs.lib.nixosSystem {
+          system = pkgs.stdenv.hostPlatform.system;
+          modules = [
+            (import ../tests/media-custody-activation.nix {
+              inherit pkgs;
+              lib = pkgs.lib;
+              plugin = plugin pkgs;
+            })
+            { services.jellyfin.enable = true; system.stateVersion = "25.11"; }
+          ];
+        };
+        units = fixture.config.systemd.units;
+      in
+      pkgs.linkFarm "media-custody-activation-units" (map (name: {
+        inherit name;
+        path = "${units.${name}.unit}/${name}";
+      }) [
+        "media-custody.socket"
+        "media-custody@.service"
+        "media-custody-recover.service"
+        "media-custody-recover.timer"
+      ]);
   };
   # Check-only: a pipeline hold does not suspend Scryer's native acquisition.
   # Do not install the plugin or expose the socket before native suspension,
