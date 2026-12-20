@@ -3,6 +3,7 @@
 import json
 import fcntl
 import media_acquisition
+from refresh_run import STATUS_SQL
 from media_acquisition import proof_complete, unavailable
 import os
 import runpy
@@ -469,13 +470,13 @@ def check_staging(bad):
 def workflow_failures(bad):
     # Match media-reliability/refresh.py's scheduled runs. The 24h window
     # bounds history, not the search for outstanding scheduled failures.
-    rows = query('scryer', '''WITH runs AS (
+    rows = query('scryer', f'''WITH runs AS (
         SELECT CASE WHEN trigger_source IN ('scheduled_startup','scheduled_interval') AND (
                 operation_type GLOB 'background_library_refresh_movies:?*' OR
                 operation_type GLOB 'background_library_refresh_series:?*' OR
                 operation_type GLOB 'background_library_refresh_anime:?*')
             THEN operation_type END AS scope,
-            status, created_at, julianday(created_at) AS stamp, error_text LIKE '%401%' AS auth
+            {STATUS_SQL} AS status, created_at, julianday(created_at) AS stamp, error_text LIKE '%401%' AS auth
         FROM workflow_operations WHERE status='failed' OR
             (status='completed' AND trigger_source IN ('scheduled_startup','scheduled_interval')
              AND operation_type GLOB 'background_library_refresh_*')

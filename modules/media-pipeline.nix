@@ -7,6 +7,7 @@
       scripts = pkgs.runCommand "media-pipeline-scripts" { } ''
         mkdir -p "$out"
         cp ${./media_pipeline.py} "$out/media_pipeline.py"
+        cp ${./media-reliability/refresh_run.py} "$out/refresh_run.py"
         cp ${./media-acquisition.py} "$out/media_acquisition.py"
       '';
       worker = argument: {
@@ -97,6 +98,7 @@
       cp ${./media-custody-test.py} media-custody-test.py
       ${pkgs.python3}/bin/python3 media-custody-test.py
       cp ${./media_pipeline.py} media_pipeline.py
+      cp ${./media-reliability/refresh_run.py} refresh_run.py
       cp ${./media-acquisition.py} media_acquisition.py
       cp ${./media-acquisition-test.py} test_acquisition.py
       ${pkgs.python3}/bin/python3 test_acquisition.py

@@ -1,5 +1,6 @@
 """A scheduler restart may advance nextRunAt without running the job."""
 from datetime import datetime
+from refresh_run import STATUS_SQL
 
 
 KEYS = {facet: 'background_library_refresh_' + name for facet, name in
@@ -29,7 +30,7 @@ def observe(ledger, source, jobs, now):
         upcoming = advertised[key]
         row = ledger.execute('select due from deadlines where library=?', (library,)).fetchone()
         due = min(row[0], upcoming) if row else upcoming
-        run = source.execute('''select unixepoch(created_at),status,error_text from workflow_operations
+        run = source.execute(f'''select unixepoch(created_at),{STATUS_SQL},error_text from workflow_operations
             where operation_type=? and trigger_source in ('scheduled_startup','scheduled_interval')
             order by created_at desc limit 1''', (key + ':' + library,)).fetchone()
         started, status, error = run or (None, 'unobserved', None)
