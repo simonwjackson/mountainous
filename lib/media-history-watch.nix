@@ -59,6 +59,8 @@ in
         NoNewPrivileges = true;
         MemoryDenyWriteExecute = true;
         SystemCallFilter = [ "@system-service" "~@privileged" "~@mount" ];
+        # SQLite probes fchown even for read-only WAL access. Deny it without killing the reader.
+        SystemCallErrorNumber = "EPERM";
         SystemCallArchitectures = "native";
       };
     };
