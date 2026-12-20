@@ -129,7 +129,7 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-3492a3a0a936 (local/app-long-press-menu,
+    # integration/2026-12-20-fda5635316b8 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -156,6 +156,9 @@
     # local/phone-split-layout and local/phone-split-shell (two apps
     # from Recents share the phone. Desktops keep separate windows),
     # local/recents-stats-action (the recents load panel opens Tasks),
+    # local/rotation-suggestion (rotation locked and the phone turned: a
+    # round button at the holder's bottom right for 5 s; a tap turns the
+    # screen and the lock holds the new way),
     # local/screen-record, local/screenshot-preview, local/settings-lock
     # (Settings locked to nutus integration/2026-12-20-6e99e39ef35a),
     # local/theme-layer and local/design-language-theme (the shell's
@@ -166,7 +169,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/3492a3a0a936d0823a7f09af0ce48077d62f678f";
+      url = "github:recompithecus/denial/fda5635316b84b61bbd0885aa44cfe39e6826590";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
