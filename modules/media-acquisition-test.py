@@ -1,0 +1,96 @@
+import unittest
+
+from media_acquisition import INDEXERS, proof_complete
+
+
+class Receipts(unittest.TestCase):
+    def test_complete_run_does_not_prove_uncached_contact(self):
+        legacy = dict(searched=100000, session='run',
+                      indexers={name: dict(complete=True, results=0) for name in INDEXERS})
+        self.assertFalse(proof_complete(legacy, 100000))
+
+
+import json
+import sqlite3
+import tempfile
+import time
+from pathlib import Path
+
+import media_acquisition as acquisition
+
+
+class Catalog:
+    def __init__(self):
+        self.db = sqlite3.connect(':memory:')
+        self.db.executescript('''
+            CREATE TABLE titles(id,library_id,name,facet,monitored,deleted_at);
+            INSERT INTO titles VALUES ('s','family','Cat','series',1,NULL);
+            CREATE TABLE title_external_ids(title_id,source,external_id);
+            INSERT INTO title_external_ids VALUES ('s','tvdb','123');
+            CREATE TABLE episodes(id,title_id,season_number,episode_number,monitored,air_date);
+            CREATE TABLE wanted_items(id,title_id,episode_id,status);
+            CREATE TABLE indexers(id INTEGER PRIMARY KEY,name);
+            CREATE TABLE History(Id INTEGER PRIMARY KEY,IndexerId,Date,Data,EventType,Successful);
+            CREATE TABLE indexer_search_runs(indexer_id,created_at,scope_key,search_session_id,
+                completion_state,result_count,retry_at);
+            CREATE TABLE pending_releases(wanted_item_id,status);
+            CREATE TABLE download_submissions(title_id,episode_id,submitted_at,tracked_state);
+            CREATE TABLE file_episode_map(episode_id,file_id);
+            CREATE TABLE media_files(id,title_id);
+        ''')
+        self.db.executemany('INSERT INTO indexers(name) VALUES (?)', [(n,) for n in INDEXERS])
+        self.cache = '0'
+        self.results = []
+        self.searches = []
+        self.queued = []
+        self.now = int(time.time())
+
+    def add(self, n, status='wanted'):
+        episode = f'e{n}'
+        self.db.execute("INSERT INTO episodes VALUES (?,'s','1',?,1,'2020-01-01')", (episode, str(n)))
+        self.db.execute("INSERT INTO wanted_items VALUES (?,'s',?,?)", (str(n), episode, status))
+        return dict(id=str(n), libraryId='family', titleId='s', episodeId=episode,
+                    seasonNumber='1', status=status.upper(), lastSearchAt=None)
+
+    def query(self, db, sql, args=()):
+        return self.db.execute(sql, args).fetchall()
+
+    def graphql(self, query, variables):
+        n = variables['i']['episode']
+        self.searches.append(n)
+        for i in range(1, 4):
+            data = dict(tvdbId='123', queryType='tvsearch', season='1', episode=n,
+                        cached=self.cache if i == 3 else '0')
+            self.db.execute("INSERT INTO History VALUES(NULL,?,datetime(?,'unixepoch'),?,2,1)",
+                            (i, self.now, json.dumps(data)))
+            self.db.execute("""INSERT INTO indexer_search_runs VALUES
+                (?,datetime(?,'unixepoch'),?,?,'complete',?,NULL)""",
+                (i, self.now, f's:series:episode:1:{n}:3', str(len(self.searches)), len(self.results)))
+        return {'searchReleases': self.results}
+
+
+class Walk(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.api = Catalog()
+        self.bad = {}
+
+    def cycle(self, rows, allow=False):
+        return acquisition.run(self.api, rows, self.bad, self.api.now, allow,
+                               self.root, self.api.query, lambda: True)
+
+    def test_actual_contacts_and_empty_decision(self):
+        proof = self.cycle([self.api.add(1)])['1']
+        self.assertTrue(proof_complete(proof, self.api.now + 86399))
+        self.assertFalse(proof_complete(proof, self.api.now + 86400))
+        self.assertEqual(proof['decisions'], ['no_results'])
+        self.api.cache = '1'
+        partial = self.cycle([self.api.add(2)])['2']
+        self.assertFalse(proof_complete(partial, self.api.now))
+        self.assertIn('partial-search', self.bad)
+
+
+if __name__ == '__main__':
+    unittest.main()
