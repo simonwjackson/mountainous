@@ -107,10 +107,17 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-09201817afcc: local/app-long-press-menu (Hide
+    # integration/2026-12-20-c4e534e748a4: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
-    # local/design-language-theme and local/theme-layer, local/extra-dim,
+    # local/design-language-theme and local/theme-layer,
+    # local/design-language-surfaces (a phone's notification cards and
+    # other shell surfaces read the theme), local/extra-dim,
+    # local/file-chooser-provider (a second FileChooser backend,
+    # denial-files: `denial-portal --denial-files` starts the Polkit
+    # agent's --denial-files, Denial Files; upstream's denial backend and
+    # its --file-chooser stay as upstream ships them; package.nix,
+    # portals.nix),
     # local/gamepad-idle (power.gamepadWakesDisplay on upstream's watcher),
     # local/home-holds-placed-only (the fork's layout.json keeps what it
     # placed), local/landscape-strip-halves, local/lock-portrait,
@@ -126,15 +133,20 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/09201817afccb482fd200c1833a4b88d95c9aecf";
+      url = "github:recompithecus/denial/c4e534e748a47b6c671e8d00121d4fff348e91d3";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 1bcf61ac is
-    # recompithecus/nutus integration/2026-12-20-1bcf61acbf17: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 933c2b1f is
+    # recompithecus/nutus integration/2026-12-20-933c2b1fe438: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
-    # local/file-chooser, local/gamepad-idle, local/look-theme-layer,
+    # local/file-chooser (upstream's files.rs as it ships; the fork's
+    # dialog beside it as Denial Files, --denial-files),
+    # local/file-picker-choice (Settings > Apps > File picker: every
+    # installed FileChooser backend; the choice goes in
+    # ~/.config/xdg-desktop-portal/denial-portals.conf and restarts
+    # xdg-desktop-portal), local/gamepad-idle, local/look-theme-layer,
     # local/markup, local/monitor-only, local/process-data,
     # local/recents-stats-action, local/settings-design-language,
     # local/settings-slider-scroll (a scroll that starts on a slider
@@ -143,7 +155,7 @@
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/1bcf61acbf17ff7f6c0fed5017636b4f8b7501f1";
+      url = "github:recompithecus/nutus/933c2b1fe4380e6f815fb8a367b81ec769036024";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -176,15 +188,15 @@
     };
     # The Polkit agent and its dialogs alone
     # (lib/nx809j/system/denial/polkit.nix): the same nutus tag as
-    # denial-apps-source, with local/file-chooser (`--file-chooser`,
-    # Denial's file picker on upstream's request, which denial-portal
-    # starts: places, search, filters and choices, Save, tiles and
-    # thumbnails, UDisks2 drives; on the phone a drawer, with
-    # denial-source's local/overlay-own-entrance). It may run ahead of
+    # denial-apps-source: upstream's `--file-chooser` (files.rs), and with
+    # local/file-chooser `--denial-files`, Denial Files, which
+    # denial-portal's denial-files backend starts: places, search, filters
+    # and choices, Save, tiles and thumbnails, UDisks2 drives; on the phone
+    # a drawer, with denial-source's local/overlay-own-entrance. It may run ahead of
     # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/1bcf61acbf17ff7f6c0fed5017636b4f8b7501f1";
+      url = "github:recompithecus/nutus/933c2b1fe4380e6f815fb8a367b81ec769036024";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
