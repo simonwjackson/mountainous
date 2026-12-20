@@ -1,6 +1,7 @@
 """Watch the live acquisition path. Only Scryer may select and submit releases."""
 
 import json
+import fcntl
 import media_acquisition
 from media_acquisition import proof_complete, unavailable
 import os
@@ -168,14 +169,22 @@ def backlog(api, bad, now):
     return rows
 
 
+def primary_files():
+    return query('scryer', '''SELECT t.library_id, f.title_id, m.episode_id, f.file_path,
+        unixepoch(f.created_at) FROM media_files f JOIN titles t ON f.title_id=t.id
+        LEFT JOIN file_episode_map m ON f.id=m.file_id
+        LEFT JOIN episodes e ON e.id=m.episode_id AND e.title_id=t.id
+        WHERE t.deleted_at IS NULL AND f.role='primary' AND f.scan_status<>'review_required'
+          AND ((t.facet='movie' AND m.file_id IS NULL) OR
+               (t.facet IN ('series','anime') AND m.role='primary' AND e.id IS NOT NULL))''')
+
+
 def inventory(rows, bad):
     # Keep a stable cohort even when Scryer drops an item from MISSING.
     baseline = ROOT / 'baseline.json'
     original = read(baseline) if baseline.exists() else rows
     paths = dict(query('jellyfin/data/jellyfin', "SELECT Path, Id FROM BaseItems WHERE Path LIKE '/srv/%'"))
-    files = query('scryer', '''SELECT t.library_id, f.title_id, m.episode_id, f.file_path,
-        unixepoch(f.created_at) FROM media_files f JOIN titles t ON f.title_id=t.id
-        LEFT JOIN file_episode_map m ON f.id=m.file_id''')
+    files = primary_files()
     unseen = set()
     visible = {}
     for library, title, episode, path, created in files:
@@ -320,6 +329,26 @@ def worker_faults(active, stamp, now):
     return faults
 
 
+def reserve_restart(unit, now):
+    with sqlite3.connect(ROOT / 'recovery.db') as db:
+        db.execute('CREATE TABLE IF NOT EXISTS starts(unit TEXT, at INTEGER)')
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('DELETE FROM starts WHERE at<=?', (now-HOUR,))
+        count, last = db.execute('SELECT count(*), max(at) FROM starts WHERE unit=?', (unit,)).fetchone()
+        if count >= 3 or (last is not None and now-last < 120):
+            return False
+        db.execute('INSERT INTO starts VALUES (?,?)', (unit, now))
+        return True
+
+
+def restore_timer(unit, now, faults):
+    if not reserve_restart(unit, now):
+        faults[unit] = 'Restart budget exhausted. Inspect systemctl status ' + unit
+        return
+    if subprocess.run(['systemctl', '--no-block', 'start', unit], timeout=5).returncode:
+        faults[unit] = 'Timer restart failed. Inspect systemctl status ' + unit
+
+
 def supervise(notifier, now):
     try:
         stamp = (ROOT / 'completed').stat().st_mtime
@@ -329,11 +358,15 @@ def supervise(notifier, now):
     faults = worker_faults(active, stamp, time.time())
     print(json.dumps(dict(at=now, problems=faults)), flush=True)
     if not active:
-        subprocess.run(['systemctl', '--no-block', 'start', 'media-pipeline.timer'], timeout=5)
-    alerts(notifier, faults, ROOT / 'supervisor.json')
+        restore_timer('media-pipeline.timer', now, faults)
+    for timer in os.environ.get('MEDIA_WATCH_TIMERS', '').split():
+        if subprocess.run(['systemctl', 'is-active', '--quiet', timer], timeout=5).returncode:
+            faults[timer] = 'Timer stopped. Check systemctl status ' + timer
+            restore_timer(timer, now, faults)
+    alerts(notifier, faults, ROOT / 'supervisor.json', onset=now)
 
 
-def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False):
+def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False, onset=None):
     active = read(path)
     failures = []
     incomplete = incomplete or 'scryer-api' in bad or 'infrastructure' in bad
@@ -347,6 +380,12 @@ def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False):
             if not seq:
                 failures.append(link)
                 continue
+            with (path.parent / 'publications.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                receipts = path.parent / 'publications.json'
+                records = read(receipts)
+                records.setdefault(str(seq), onset if onset is not None else int(time.time()))
+                save(receipts, records)
             active[link] = seq
             print('published', link, seq, flush=True)
         elif notifier.clear(active[link]):
@@ -409,7 +448,7 @@ def monitor(notifier, connect, now):
     print(json.dumps(sample), flush=True)
     with (ROOT / 'history.jsonl').open('a') as history:
         history.write(json.dumps(sample) + '\n')
-    alerts(notifier, bad, ROOT / 'alerts.json', incomplete=missing_count is None)
+    alerts(notifier, bad, ROOT / 'alerts.json', incomplete=missing_count is None, onset=now)
     (ROOT / 'completed').touch()
 
 

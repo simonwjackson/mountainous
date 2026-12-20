@@ -12,6 +12,7 @@
       worker = argument: {
         path = [ pkgs.systemd pkgs.iproute2 ];
         environment = {
+          MEDIA_WATCH_TIMERS = lib.optionalString (config.systemd.timers ? media-reliability) "media-reliability.timer media-fixture.timer";
           NOTIFY_URL = notify.url;
           NOTIFY_TOKEN_FILE = "%d/token";
           NOTIFY_BUTTON_TOKEN_FILE = "%d/button";

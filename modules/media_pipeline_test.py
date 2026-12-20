@@ -109,6 +109,36 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(len(changes), 3)
             self.assertEqual(ledger[0]['state'], 'unresolved')
 
+    def test_timer_budget_survives_restart_and_expires(self):
+        with TemporaryDirectory() as folder, patch.object(pipeline, 'ROOT', Path(folder)):
+            self.assertTrue(pipeline.reserve_restart('monitor', 10000))
+            self.assertFalse(pipeline.reserve_restart('monitor', 10010))
+            self.assertTrue(pipeline.reserve_restart('monitor', 10130))
+            self.assertTrue(pipeline.reserve_restart('monitor', 10260))
+            self.assertFalse(pipeline.reserve_restart('monitor', 10400))
+            self.assertTrue(pipeline.reserve_restart('monitor', 13601))
+
+    def test_only_exact_primary_coverage_counts(self):
+        import sqlite3
+        db = sqlite3.connect(':memory:')
+        db.executescript('''
+          create table titles(id,library_id,facet,deleted_at);
+          create table episodes(id,title_id);
+          create table media_files(id,title_id,role,file_path,created_at,scan_status);
+          create table file_episode_map(file_id,episode_id,role);
+          insert into titles values('t','l','series',NULL);
+          insert into episodes values('e','t'),('foreign','other');
+          insert into media_files values(1,'t','primary','file',NULL,'scanned');
+          insert into file_episode_map values(1,'e','primary');
+        ''')
+        with patch.object(pipeline, 'query', lambda _,sql: list(db.execute(sql))):
+            self.assertEqual(len(pipeline.primary_files()), 1)
+            for change in ["update media_files set role='extra'", "update file_episode_map set role='extra'",
+                           "update file_episode_map set episode_id='foreign'"]:
+                db.execute(change)
+                self.assertEqual(pipeline.primary_files(), [])
+                db.rollback()
+
     def test_strict_boundary(self):
         r = dict(self.item, lastSearchAt='2026-12-18T00:00:00Z')
         self.assertEqual(classify([r], {}, self.now)['search'], [r])
