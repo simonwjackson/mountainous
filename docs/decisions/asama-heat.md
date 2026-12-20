@@ -110,16 +110,19 @@ burst started the fan. The port to Perpetua:
    state.
    - **Mechanism: the case zone's writable trip temperatures.** Every DT
      trip is writable on this kernel (`thermal_of` sets
-     `THERMAL_TRIP_FLAG_RW_TEMP`). Silent mode sets fan1-fan4 to
-     `THERMAL_TEMP_INVALID`, which the thermal core treats as a removed trip
-     and ends its mitigation, so fan0's level 3 is the most the case asks
-     for; and it moves every case CPU and GPU step 4 °C earlier. It never
+     `THERMAL_TRIP_FLAG_RW_TEMP`). Silent mode parks fan1-fan4 1 °C below
+     the case zone's critical trip (94 °C), a valid temperature the case
+     does not reach, so step_wise clears their levels and fan0's level 3 is
+     the most the case asks for; and it moves every case CPU and GPU step 4 °C earlier. It never
      writes the CPU zones' 90 °C passive trips, the LLC zones' fan backstop
      or any critical trip, so the backstop overrides Silent mode. When the service
      stops, the trips return to the kernel's values. Rejected: the
      user_space or bang_bang governor (the kernel would stop governing the
      case zone itself), writing `cur_state` (the governor overwrites it),
-     and a new kernel knob (not needed).
+     a new kernel knob (not needed), and `THERMAL_TEMP_INVALID` for the
+     fan trips (the first version, 2026-12-19: step_wise skips an invalid
+     trip, so its cooling instance kept its last target, and Silent mode
+     left a fast fan at level 21).
    - **Level 3** because the listening test (decision 6) rated it audible
      only with an ear next to the phone; level 4 was never rated.
    - **4 °C earlier** is an estimate, not a measurement: at level 3 instead
