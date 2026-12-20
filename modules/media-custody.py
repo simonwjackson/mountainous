@@ -438,6 +438,23 @@ def recover_sessions(root, db, jellyfin, api, now):
     return alerts
 
 
+def serve_episode(client, root, db, jellyfin, api):
+    """Check-only transport: the server holds the descriptor across both messages."""
+    from contextlib import closing
+    client.settimeout(35)
+    with client.makefile('rb') as reader:
+        def receive():
+            line = reader.readline(160)
+            if not line.endswith(b'\n'):
+                raise ValueError('incomplete custody message')
+            return line[:-1].decode('ascii')
+        actor, item, event = receive().split()
+        with closing(episode_session(root, db, jellyfin, api, actor, item, event)) as session:
+            client.sendall((json.dumps(next(session)) + '\n').encode())
+            for _ in range(2):
+                client.sendall((session.send(receive()) + '\n').encode())
+
+
 if __name__ == '__main__':
     if os.geteuid() != 0:
         raise PermissionError('root required')

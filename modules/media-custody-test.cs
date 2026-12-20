@@ -12,9 +12,17 @@ using MediaCustody;
 
 class Regression
 {
-    public static void Main()
+    public static async System.Threading.Tasks.Task Main(string[] args)
     {
         if (typeof(CustodyPlugin).Namespace != "MediaCustody") throw new Exception("plugin namespace missing");
+        if (args.Length != 0)
+        {
+            bool called = false;
+            await CustodyFilter.Exchange(args[0], Guid.Parse(args[1]), Guid.Parse(args[2]),
+                Guid.Parse(args[3]), args[4], () => { called = true; return System.Threading.Tasks.Task.FromResult("failure"); });
+            if (!called) throw new Exception("controller not called");
+            return;
+        }
         var services = new ServiceCollection();
         services.AddOptions();
         var registration = typeof(Regression).Assembly.GetTypes()
@@ -26,12 +34,12 @@ class Regression
         foreach (var name in new[] { "DeleteItem", "DeleteItems" })
         {
             var method = typeof(LibraryController).GetMethod(name)!;
-            var args = new Dictionary<string,object?> { [method.GetParameters().Single().Name!] =
+            var arguments = new Dictionary<string,object?> { [method.GetParameters().Single().Name!] =
                 name == "DeleteItem" ? item : new[] { item } };
             var descriptor = new ControllerActionDescriptor { MethodInfo = method };
-            if (CustodyFilter.Target(descriptor, args) != item) throw new Exception(name);
-            args["ids"] = new[] { item, Guid.NewGuid() };
-            if (name == "DeleteItems" && CustodyFilter.Target(descriptor, args) != Guid.Empty)
+            if (CustodyFilter.Target(descriptor, arguments) != item) throw new Exception(name);
+            arguments["ids"] = new[] { item, Guid.NewGuid() };
+            if (name == "DeleteItems" && CustodyFilter.Target(descriptor, arguments) != Guid.Empty)
                 throw new Exception("bulk deletion not refused");
         }
         Console.WriteLine("Jellyfin MVC registration and both delete signatures verified");

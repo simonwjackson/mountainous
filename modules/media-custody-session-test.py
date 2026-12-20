@@ -6,6 +6,25 @@ import uuid
 
 
 class Session(unittest.TestCase):
+    def test_filter_socket_round_trip(self):
+        import socket
+        import subprocess
+        import sys
+        if len(sys.argv) < 3:
+            self.skipTest('requires compiled Jellyfin fixture')
+        path = str(self.root / 'fixture.sock')
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(path)
+            listener.listen(1)
+            listener.settimeout(4)
+            with subprocess.Popen([*sys.argv[1:3], path, self.actor, self.item, self.event, str(self.media)]) as child:
+                client, _ = listener.accept()
+                with client:
+                    self.module['serve_episode'](client, self.root, self.db, self.db, self)
+                self.assertEqual(child.wait(timeout=4), 0)
+        self.assertEqual(self.calls, [False, True])
+        self.assertEqual(self.holds(), [])
+
     def recover(self, now):
         recovered = runpy.run_path('media-custody.py')
         return recovered['recover_sessions'](self.root, self.db, self.db, self, now)
@@ -122,4 +141,4 @@ class Session(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    unittest.main(argv=[__file__])

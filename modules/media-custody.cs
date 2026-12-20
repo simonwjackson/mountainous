@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Text.Json;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -66,37 +68,62 @@ public sealed class CustodyFilter(ILibraryManager library, IUserManager users,
             context.Result = new ForbidResult();
             return;
         }
-        var operation = Guid.NewGuid();
-        if (!await Notify("begin", id, operation))
+        if (item is not MediaBrowser.Controller.Entities.TV.Episode ||
+            !item.GetDeletePaths().Select(x => x.FullName).SequenceEqual(new[] { item.Path }))
         {
-            context.Result = new StatusCodeResult(503);
+            context.Result = new ForbidResult();
             return;
         }
-        var result = await next();
-        // Do not retry or drop a hold on an exception or indeterminate outcome.
-        if (result.Exception != null || result.Canceled) return;
-        if (result.Result is NoContentResult)
-            await Notify("success", id, operation);
-        else if (result.Result is ForbidResult or UnauthorizedResult or UnauthorizedObjectResult or BadRequestResult or NotFoundResult)
-            await Notify("failure", id, operation);
-        else
-            logger.LogWarning("Unconfirmed Jellyfin deletion {EventId}; hold retained", operation);
-    }
-
-    private async Task<bool> Notify(string action, Guid item, Guid operation)
-    {
+        var operation = Guid.NewGuid();
+        bool dispatched = false;
         try
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            await client.ConnectAsync(new UnixDomainSocketEndPoint("/run/media-custody.sock"), deadline.Token);
-            using var stream = new NetworkStream(client);
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"{action} {item:D} {operation:D}\n"), deadline.Token);
-            using var reader = new StreamReader(stream);
-            if (await reader.ReadLineAsync(deadline.Token) == "ok") return true;
+            await Exchange("/run/media-custody.sock", principal.GetUserId(), id, operation, item.Path,
+                async () =>
+                {
+                    dispatched = true;
+                    var result = await next();
+                    if (result.Exception != null || result.Canceled) return "unknown";
+                    return result.Result switch
+                    {
+                        NoContentResult => "success",
+                        ForbidResult or UnauthorizedResult or UnauthorizedObjectResult or
+                            BadRequestResult or NotFoundResult => "failure",
+                        _ => "unknown"
+                    };
+                });
         }
-        catch (Exception error) when (error is IOException or SocketException or OperationCanceledException) { }
-        logger.LogError("Deletion custody {EventId} failed at {Stage}", operation, action);
-        return false;
+        catch (Exception error) when (error is IOException or SocketException or
+            OperationCanceledException or JsonException or InvalidDataException)
+        {
+            logger.LogError("Unconfirmed custody operation {EventId}", operation);
+            if (!dispatched) context.Result = new StatusCodeResult(503);
+            else throw;
+        }
+    }
+
+    // One connection owns one preview and one result; never reconnect and
+    // replay the controller action if the response is lost.
+    internal static async Task Exchange(string socket, Guid actor, Guid item, Guid operation,
+        string path, Func<Task<string>> action)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await client.ConnectAsync(new UnixDomainSocketEndPoint(socket), deadline.Token);
+        using var stream = new NetworkStream(client);
+        using var reader = new StreamReader(stream);
+        async Task Send(string message) =>
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(message + "\n"), deadline.Token);
+        await Send($"{actor:D} {item:D} {operation:D}");
+        using var response = JsonDocument.Parse(await reader.ReadLineAsync(deadline.Token) ?? "{}");
+        var preview = response.RootElement;
+        if (preview.GetProperty("item").GetGuid() != item || preview.GetProperty("actor").GetGuid() != actor ||
+            preview.GetProperty("eventId").GetGuid() != operation || preview.GetProperty("files").GetInt32() != 1 ||
+            preview.GetProperty("path").GetString() != path)
+            throw new InvalidDataException("preview mismatch");
+        await Send(preview.GetProperty("token").GetGuid().ToString("D"));
+        if (await reader.ReadLineAsync(deadline.Token) != "ready") throw new InvalidDataException();
+        await Send(await action());
+        if (await reader.ReadLineAsync(deadline.Token) != "ok") throw new InvalidDataException();
     }
 }

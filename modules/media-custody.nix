@@ -27,7 +27,7 @@ let
       cp ${./media-custody.py} media-custody.py
       cp ${./media-custody-test.py} media-custody-test.py
       ${pkgs.python3}/bin/python3 media-custody-test.py
-      ${pkgs.python3}/bin/python3 ${./media-custody-session-test.py}
+      ${pkgs.python3}/bin/python3 ${./media-custody-session-test.py} ${runtime}/bin/dotnet test.dll
     '';
 in
 {
