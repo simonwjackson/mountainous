@@ -8,6 +8,14 @@
 { inputs, ... }:
 {
   perSystem = { pkgs, ... }: {
+    checks.media-history-watch = pkgs.runCommand "media-history-watch-test" { } ''
+      cp ${./media-history-watch.py} media-history-watch.py
+      cp ${./media-history-watch-test.py} media-history-watch-test.py
+      cp ${./media-custody-guard.py} media-custody-guard.py
+      cp ${./media-custody-reconcile.py} media-custody-reconcile.py
+      ${pkgs.python3}/bin/python3 -I media-history-watch-test.py
+      touch "$out"
+    '';
     packages.custody-shows =
       let
         media = import inputs.nixpkgs-media { system = pkgs.stdenv.hostPlatform.system; };
@@ -47,6 +55,7 @@
       state = "${directory}/.config/tsnet-tsnet-proxy";
     in
     {
+      imports = [ ../lib/media-history-watch.nix ];
       options.mountainous.features.media-jellyfin = {
         enable = lib.mkEnableOption "Jellyfin on the library host";
         custodyShows.enable = lib.mkEnableOption "read-only detached Sunny episode visibility for the selected admin";

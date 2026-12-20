@@ -17,7 +17,7 @@ import time
 import uuid
 
 
-def sandbox(scenario=None, support=(), shows=None):
+def sandbox(scenario=None, support=(), shows=None, readonly_data=False):
     with tempfile.TemporaryDirectory(dir='/var/tmp') as tmp:
         root = Path(tmp)
         if shutil.disk_usage(root).free < 3 * 1024**3:
@@ -28,6 +28,9 @@ def sandbox(scenario=None, support=(), shows=None):
         for source in support:
             shutil.copy(source, root)
         extra = []
+        if readonly_data:
+            (root / "data").mkdir()
+            extra = ["--ro-bind", str(root / "data"), "/readonly"]
         if shows:
             plugin = root / 'package'
             plugin.mkdir(parents=True)

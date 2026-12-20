@@ -1,3 +1,4 @@
+#!/usr/bin/env -S nix shell nixpkgs#python3 nixpkgs#bubblewrap nixpkgs#ffmpeg nixpkgs#jellyfin --command python3
 """Scheduled scan only inside the disposable history sandbox."""
 import json
 from pathlib import Path
@@ -32,6 +33,24 @@ def verify(client, process, a, b):
     a.rename('/probe/retired.mp4')
     a.with_suffix('.nfo').rename('/probe/retired.nfo')
     capture('before.db')
+    private = Path('baseline')
+    private.mkdir(mode=0o700)
+    Path('status').mkdir(mode=0o700)
+    scope = private / 'scope.json'
+    scope.write_text(json.dumps([dict(item=str(uuid.UUID(old)).upper(), path=str(a), history=4)]))
+    scope.chmod(0o600)
+    watch = [sys.executable, 'media-history-watch.py', private]
+    subprocess.run([*watch, '--initialize', 'before.db'], check=True, timeout=6)
+    original = (private / 'baseline.json').read_bytes()
+
+    def check(code, missing):
+        result = subprocess.run([*watch, '--check', '/readonly/data/jellyfin.db', 'status'], timeout=6)
+        assert result.returncode == code
+        status = json.loads(Path('status/status.json').read_text())
+        assert status['protectedKeys'] == 4 and status['missingKeys'] == missing
+        assert (private / 'baseline.json').read_bytes() == original
+
+    check(0, 0)
     task, = [t for t in client.api('/ScheduledTasks') if t['Key'] == 'RefreshLibrary']
     client.api('/ScheduledTasks/Running/' + task['Id'], {})
     for _ in range(100):
@@ -42,6 +61,8 @@ def verify(client, process, a, b):
         raise RuntimeError('scheduled loss not reproduced')
     assert records(new) == live
     print('RefreshLibrary removed 4/4 stale rows; 4/4 conflicting destination rows unchanged.', flush=True)
+    check(1, 4)
+    print('Live read-only watchdog detected all four missing keys; baseline unchanged.', flush=True)
     capture('after.db')
     Path('state').mkdir(mode=0o700)
     for name, options, code in [('before.db', ['--initialize'], 0), ('after.db', [], 1)]:
@@ -64,4 +85,5 @@ if __name__ == '__main__':
     history = tests / 'media-custody-history.py'
     modules = tests.parent / 'modules'
     runpy.run_path(str(history))['sandbox'](__file__, [history, modules / 'media-custody-reconcile.py',
-                                                      modules / 'media-custody-guard.py'])
+                                                      modules / 'media-custody-guard.py',
+                                                      modules / 'media-history-watch.py'], readonly_data=True)
