@@ -93,9 +93,8 @@ class Boundary:
             assert self.server.path.is_file()
             assert len(json.loads(Path('deletion-holds.json').read_text())) == 1
             self.server.events.append('suspended')
-            # Remove permission after the filter approved the request, before the controller runs.
-            if self.server.revoke:
-                self.server.revoke()
+            if self.server.before_controller:
+                self.server.before_controller()
         self.socket.sendall(data)
 
 

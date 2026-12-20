@@ -1,5 +1,8 @@
 """Run on aka with python3 SCRIPT PLUGIN modules/media-custody.py scripts/media-scryer-common.py.
 
+Append copy-unlink or replace for a separate safety probe. Both must fail
+until the controller protects the authorized file across the grant boundary.
+
 Keep media_custody_native.py beside this script. PATH needs bubblewrap,
 ffmpeg, pinned Jellyfin and official Scryer. Requires user namespaces.
 """
@@ -18,7 +21,7 @@ import time
 import uuid
 
 
-def sandbox(plugin):
+def sandbox(plugin, mode):
     with tempfile.TemporaryDirectory(dir='/var/tmp') as tmp:
         root = Path(tmp)
         if shutil.disk_usage(root).free < 3 * 1024**3:
@@ -40,7 +43,7 @@ def sandbox(plugin):
             '--setenv', 'USER', 'fixture', '--setenv', 'HOME', '/probe', '--setenv', 'TMPDIR', '/probe',
             '--setenv', 'DOTNET_PROCESSOR_COUNT', '2', '--setenv', 'PATH',
             ':'.join(str(Path(shutil.which(tool)).parent) for tool in ('ffmpeg', 'jellyfin', 'scryer')),
-            sys.executable, '/probe/probe.py', '--inside',
+            sys.executable, '/probe/probe.py', '--inside', mode,
         ], timeout=110, check=True)
 
 
@@ -116,7 +119,46 @@ class Jellyfin:
         raise RuntimeError('no episode scanned')
 
 
-def verify(client, server, item, file):
+
+def check_race(mode, client, server, item, native):
+    """Safety check: a move must not commit, and a different inode must survive."""
+    from media_custody_native import readback
+    path = server.path
+    assert path.resolve(strict=True).is_relative_to('/probe/tv')
+    original = path.read_bytes()
+    before = path.stat()
+    saved = Path('/probe/moved.mp4')
+    replacement = b'unrelated synthetic file'
+
+    def change_after_grant():
+        if mode == 'copy-unlink':
+            shutil.copyfile(path, saved)
+            assert saved.stat().st_ino != before.st_ino and saved.read_bytes() == original
+            path.unlink()
+        else:
+            path.rename(saved)
+            path.write_bytes(replacement)
+            assert saved.stat().st_ino == before.st_ino and path.stat().st_ino != before.st_ino
+        server.events.append(mode)
+
+    server.before_controller = change_after_grant
+    status = client.api('/Items/' + item['Id'], delete=True)
+    assert server.events == ['suspended', mode]
+    assert saved.read_bytes() == original
+    [hold] = json.loads(Path('deletion-holds.json').read_text())
+    event = hold['eventId']
+    state, scope = json.loads(Path('deletion-events.json').read_text())[event]
+    phase = json.loads(Path(f'session-{event}.json').read_text())['phase']
+    monitored = readback(native)
+    intact = path.exists() and path.read_bytes() == replacement
+    print(json.dumps(dict(mode=mode, status=status, moved_bytes=len(original), original_survives=True,
+                          replacement_intact=intact if mode == 'replace' else None, state=state,
+                          phase=phase, monitored=monitored, held=hold == scope)), flush=True)
+    assert not monitored and scope == hold
+    if mode == 'replace':
+        assert intact, 'controller removed a different inode after grant'
+    assert state == 'intent' and phase == 'awaiting-result', 'move incorrectly committed as deletion'
+def verify(client, server, item, file, mode):
     api = client.api
     server.path = file
     assert item['Path'] == str(file) and file.is_file()
@@ -138,17 +180,19 @@ def verify(client, server, item, file):
         assert readback(native) is True
         server.api = native
         server.events.clear()
+        if mode != "normal":
+            return check_race(mode, client, server, item, native)
         policy = api("/Users/Me")["Policy"]
         endpoint = f"/Users/{client.actor}/Policy"
         denied = dict(policy, EnableContentDeletion=False, EnableContentDeletionFromFolders=[])
-        server.revoke = lambda: api(endpoint, denied)
+        server.before_controller = lambda: api(endpoint, denied)
         status = api(single, delete=True)
         assert status == 401 and file.exists(), (status, server.events)
         assert readback(native) is True and server.events == ["suspended"]
         assert not json.loads(Path("deletion-holds.json").read_text())
         print("DeleteItem 401 after suspension: file retained, monitoring restored, hold released")
         api(endpoint, policy)
-        server.revoke = None
+        server.before_controller = None
         server.events.clear()
         status = api(single, delete=True)
         assert status == 204 and not file.exists(), (status, server.events)
@@ -161,7 +205,7 @@ def verify(client, server, item, file):
         print("DeleteItem 204: file removed, monitoring off, hold retained")
 
 
-def exercise():
+def exercise(mode):
     episode = Path('/probe/tv/Local Signals/Season 01/Local Signals S01E01.mp4')
     episode.parent.mkdir(parents=True)
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=12',
@@ -179,7 +223,7 @@ def exercise():
         try:
             server.jellyfin_pid = process.pid
             client = Jellyfin()
-            verify(client, server, client.setup(process), episode)
+            verify(client, server, client.setup(process), episode, mode)
         finally:
             process.terminate()
             try:
@@ -191,11 +235,13 @@ def exercise():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4 and sys.argv[1:] != ["--inside"]:
-        raise SystemExit(__doc__)
     if not __debug__:
         raise RuntimeError('assertions required')
-    if sys.argv[1] == '--inside' and Path(__file__) == Path('/probe/probe.py'):
-        exercise()
+    if len(sys.argv) == 3 and sys.argv[1] == '--inside' and Path(__file__) == Path('/probe/probe.py'):
+        exercise(sys.argv[2])
+    elif len(sys.argv) == 4:
+        sandbox(Path(sys.argv[1]), 'normal')
+    elif len(sys.argv) == 5 and sys.argv[4] in ('copy-unlink', 'replace'):
+        sandbox(Path(sys.argv[1]), sys.argv[4])
     else:
-        sandbox(Path(sys.argv[1]))
+        raise SystemExit(__doc__)
