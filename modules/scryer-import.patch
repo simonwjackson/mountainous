@@ -102,3 +102,81 @@
              TerminalDownloadCleanupOutcome::Removed => match cleanup.payload {
                  Some(HostPayloadDisposition::PartiallyRetained) => "entry_removed_payload_partially_retained",
                  Some(HostPayloadDisposition::Unverified) => "entry_removed_payload_unverified",
+--- a/crates/scryer-application/src/integration/tracked_downloads.rs
++++ b/crates/scryer-application/src/integration/tracked_downloads.rs
+@@ -130,7 +130,7 @@
+ }
+ 
+ /// Backoff for an approved import whose execution failed (Sonarr's `Skipped`).
+-/// Attempts are never capped: like Sonarr, the retry continues until the
++/// Except on nzbfast, attempts are never capped: like Sonarr, the retry continues until the
+ /// import succeeds or the operator removes/ignores/marks the download failed;
+ /// only the delay between attempts grows (see `import_execution_retry_delay`).
+ #[derive(Clone, Debug, PartialEq, Eq)]
+@@ -272,6 +272,16 @@
+             .as_ref()
+             .map(|retry| retry.attempts.saturating_add(1))
+             .unwrap_or(1);
++        // The first seven delays total 67m30s. Block, never fail or reacquire,
++        // so partial files and the completed job remain available for review.
++        if attempts >= 8 && self.client_item.download_client_item_id.starts_with("SABnzbd_nzo_nzbfast") {
++            self.import_execution_retry = None;
++            self.state = TrackedDownloadState::ImportBlocked;
++            self.status = TrackedDownloadStatus::Warning;
++            self.waiting_for_completed_history = false;
++            self.status_messages = vec!["Import retry limit reached; review source and destination before retry".into()];
++            return attempts;
++        }
+         let next_retry_at = now + import_execution_retry_delay(attempts);
+         self.import_execution_retry = Some(ImportExecutionRetryState {
+             attempts,
+@@ -4329,6 +4339,21 @@
+     }
+ 
+     #[test]
++    fn nzbfast_retry_exhaustion_preserves_work_for_manual_review() {
++        let mut tracked = build_tracked_download("dl-1");
++        tracked.client_item.download_client_item_id = "SABnzbd_nzo_nzbfast123".into();
++        for _ in 0..7 {
++            tracked.schedule_import_execution_retry(Utc::now(), |_, _| String::new());
++            assert_eq!(tracked.state, TrackedDownloadState::ImportPending);
++        }
++        tracked.schedule_import_execution_retry(Utc::now(), |_, _| String::new());
++        assert_eq!(tracked.state, TrackedDownloadState::ImportBlocked);
++        assert!(tracked.import_execution_retry.is_none());
++        tracked.reset_for_import_retry();
++        assert_eq!(tracked.state, TrackedDownloadState::ImportPending);
++    }
++
++    #[test]
+     fn import_execution_retry_defers_dispatch_until_next_retry_at_and_backs_off() {
+         let mut tracked = build_tracked_download("dl-1");
+         let now = Utc::now();
+--- a/crates/scryer-application/src/jobs/jobs.rs
++++ b/crates/scryer-application/src/jobs/jobs.rs
+@@ -654,6 +654,14 @@
+         &self,
+         excluded_run_ids: &[String],
+     ) -> AppResult<u64> {
++        // Only called before pollers start: no automatic import can still be
++        // executing in the previous process. Durable retry claims have their
++        // own recovery path. Do not touch the downloader or redo file copies.
++        match self.services.workflow.imports.recover_stale_processing_imports(0).await {
++            Ok(count) if count > 0 => warn!(count, "interrupted automatic imports require reconciliation"),
++            Err(error) => warn!(%error, "could not reconcile interrupted automatic imports"),
++            _ => {}
++        }
+         let reconciled = self
+             .services
+             .events
+--- a/crates/scryer-infrastructure-workflow/src/workflow/stores/core.rs
++++ b/crates/scryer-infrastructure-workflow/src/workflow/stores/core.rs
+@@ -981,7 +981,7 @@
+         format!(
+             "UPDATE imports
+              SET status = 'failed',
+-                 result_json = {{}},
++                 result_json = COALESCE(result_json, {{}}),
+                  finished_at = {{}},
+                  updated_at = {{}}
+              WHERE status = 'processing'
