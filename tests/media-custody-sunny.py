@@ -13,13 +13,14 @@ from urllib.parse import quote
 
 
 def verify(client, process, a, b):
+    orphan = runpy.run_path('media-custody-orphan.py') if Path('media-custody-orphan.py').exists() else None
     helpers = runpy.run_path('media-custody-visibility.py')
     admin, _ = client.setup(process)
     observer, user = helpers['viewer'](client, 'observer', dict(BlockedTags=['existing']))
     title = "It's Always Sunny in Philadelphia"
     tv = Path('/probe/tv')
     old, new = [root / title / 'Season 01/First S01E01.mp4' for root in (tv, tv / 'family')]
-    sibling = old.with_name('First S01E02.mp4')
+    sibling = (new if orphan else old).with_name('First S01E02.mp4')
     old3, new3 = [file.with_name('First S01E03.mp4') for file in (old, new)]
     for source, target in ((a, old), (b, new), (a, sibling), (a, old3), (b, new3)):
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -28,7 +29,7 @@ def verify(client, process, a, b):
         number = int(target.stem[-1])
         target.with_suffix('.nfo').write_text(f'<episodedetails><title>First {number}</title><plot>Keep me</plot>'
                                              f'<tag>keep</tag><uniqueid type="tvdb">99{number}</uniqueid></episodedetails>')
-    for name, directory in [('legacy', old.parent.parent), ('family', new.parent.parent)]:
+    for name, directory in [('legacy', old.parent.parent), ('family', tv / 'family')]:
         client.api(f'/Library/VirtualFolders?name={name}&collectionType=tvshows&paths={quote(str(directory))}&refreshLibrary=false',
                    dict(LibraryOptions=dict(EnableRealtimeMonitor=False)))
     rows = client.scan(5)
@@ -87,6 +88,11 @@ def verify(client, process, a, b):
     audit['titles']['t']['owned'] = False
     call(fail=True)
     audit['titles']['t']['owned'] = True
+    if orphan:
+        orphan['detach'](client)
+        call(fail=True)  # directory still exists
+        old.parent.parent.rename('/probe/retired-series')
+        unchanged = orphan['snapshot'](tv)
     plan = call()
     assert not before.exists()
     call('--apply', 'bad-digest', fail=True)
@@ -126,7 +132,12 @@ def verify(client, process, a, b):
         assert not old.with_suffix('.nfo').exists()
 
     hidden()
-    scan_and_restore(client, process, hidden, records, (x, w), (y, v, z))
+    if orphan:
+        assert orphan['snapshot'](tv) == unchanged
+        process.terminate()
+        process.wait(10)
+    else:
+        scan_and_restore(client, process, hidden, records, (x, w), (y, v, z))
     with server(client, process.args):
         hidden()
         current = client.api('/Users/' + user)['Policy']
@@ -139,6 +150,8 @@ def verify(client, process, a, b):
             helpers['check']('restored', viewer, keys, set(keys.values()), live)
         assert helpers['snapshot']() == history
         assert len(posts) == 8
+        if orphan:
+            assert orphan['snapshot'](tv) == unchanged
         assert client.api('/Users/' + user)['Policy']['BlockedTags'] == ['existing', 'later']
         print('PASS: admin + viewer restart and undo; all 20 history rows stable')
 

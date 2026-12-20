@@ -77,13 +77,28 @@ def absent(path):
     raise ValueError('path present')
 
 
-def safe_to_edit(api, path):
+def safe_to_edit(api, path, replacement, root):
     # Jellyfin can rewrite pre-existing local metadata on an item POST.
     for suffix in ('.nfo', '.xml'):
         absent(path.with_suffix(suffix))
-    libraries = [folder for folder in api('/Library/VirtualFolders')
-                 if any(Path(root) in path.parents for root in folder['Locations'])]
-    require(len(libraries) == 1 and not libraries[0]['LibraryOptions'].get('MetadataSavers'), 'metadata saver')
+    folders = api('/Library/VirtualFolders')
+    locations = [(Path(location), folder) for folder in folders for location in folder['Locations']]
+    matches = [folder for location, folder in locations if location in path.parents]
+    if matches:
+        require(len(matches) == 1 and not matches[0]['LibraryOptions'].get('MetadataSavers'), 'metadata saver')
+    else:
+        # A removed root has no authoritative saver configuration. Only allow
+        # the verified owner insertion when even the old series directory is gone.
+        legacy = root / path.relative_to(root).parts[0]
+        owner = root / replacement.relative_to(root).parts[0]
+        require(sunny(legacy.name) and owner.name in ('simon', 'family', 'laure')
+                and replacement == owner / path.relative_to(root), 'detached path')
+        absent(legacy)
+        require(not any(legacy == loc or legacy in loc.parents for loc, _ in locations), 'nested root')
+        active = [(loc, f['CollectionType']) for loc, f in locations if loc in replacement.parents]
+        require(active == [(owner, 'tvshows')] and replacement.resolve(strict=True) == replacement
+                and replacement.is_file(), 'detached replacement')
+        require(all(not f['LibraryOptions'].get('MetadataSavers') for f in folders), 'detached saver')
     scans = [t['State'] for t in api('/ScheduledTasks') if t['Key'] == 'RefreshLibrary']
     require(scans == ['Idle'], 'scan')
 
@@ -129,7 +144,7 @@ def prepare(api, admin, audit, root, key):
     info = real.stat()
     require(stat.S_ISREG(info.st_mode) and info.st_size == binding['bytes'] > 0, 'file')
     absent(path)
-    safe_to_edit(api, path)
+    safe_to_edit(api, path, real, root)
     require(not any(t.lower().startswith('custody-sunny-') for t in original['Tags']), 'already tagged')
     require(UUID(key) == UUID(original['Id']), 'item mismatch')
     for name, target in [('savedUserData', old), ('destinationUserData', new)]:
@@ -176,7 +191,7 @@ def metadata(row):
     return {k: v for k, v in row.items() if k not in ('Etag', 'UserData')}
 
 
-def episode(api, state, receipt, undo):
+def episode(api, state, receipt, root, undo):
     original = receipt['original']
     current = item(api, original['Id'], state['admin'])
     tag = state['tag']
@@ -196,12 +211,13 @@ def episode(api, state, receipt, undo):
                 and info.st_size == receipt['binding']['bytes']
                 and [info.st_dev, info.st_ino, info.st_mtime_ns] == receipt['inode'], 'replacement changed')
         tags = [*current['Tags'], tag]
-    safe_to_edit(api, path)
+    safe_to_edit(api, path, Path(receipt['new']['path']), root)
     require(item(api, current['Id'], state['admin']) == current, 'metadata drift')
     absent(path)
     expected = dict(current, Tags=tags)
     api('/Items/' + UUID(current['Id']).hex, expected)
     actual = item(api, current['Id'], state['admin'])
+    safe_to_edit(api, path, Path(receipt['new']['path']), root)
     require(metadata(actual) == metadata(expected), 'metadata verification')
 
 
@@ -235,7 +251,7 @@ def main(argv, root=Path('/srv/range/media/tv')):
                 require(state['tag'] not in receipt['original']['Tags'], 'invalid receipt')
             policies(api, state, True)  # Restore admin visibility before fetching the DTO.
             for receipt in receipts:
-                episode(api, state, receipt, True)
+                episode(api, state, receipt, root, True)
             return dict(undone=True)
         state = plan(api, args, root, info['Id'])
         if args.apply is None:
@@ -248,7 +264,7 @@ def main(argv, root=Path('/srv/range/media/tv')):
         require(not api('/Items?Recursive=true&Tags=' + state['tag'])['TotalRecordCount'], 'tag in use')
         save(args.backup, state)
         for receipt in state['receipts']:
-            episode(api, state, receipt, False)
+            episode(api, state, receipt, root, False)
         tagged = api('/Items?Recursive=true&Tags=' + state['tag'])
         expected = {r['original']['Id'] for r in state['receipts']}
         require(tagged['TotalRecordCount'] == len(expected) and {row['Id'] for row in tagged['Items']} == expected,

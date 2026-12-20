@@ -173,3 +173,12 @@ recreate it. The tag does **not** stop a scheduled library scan. The test
 restores overlapping history by starting an isolated server from a stopped
 server's data and config copy. This is whole-server rollback, not selective
 history import. It would lose newer changes. The receipt is not that backup.
+
+Detached paths have a stricter rule. When no active root contains the stale
+file, its entire legacy Sunny directory must be absent. No root may overlap
+that directory. The real replacement must be under exactly one active TV
+location at the verified owner root. Every configured library must have no
+metadata savers. Do not move anything or change any library to satisfy this
+check. `tests/media-custody-orphan.py` removes a synthetic root without a
+refresh and checks media paths, sizes and change times through apply,
+restart and undo. This test does not establish safety across a later scan.
