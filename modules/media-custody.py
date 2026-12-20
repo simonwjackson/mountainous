@@ -151,6 +151,56 @@ def audit(db, jellyfin, media):
                 stale=stale, unmanagedJellyfin=unmatched)
 
 
+def staging(db, base):
+    """Correlate exact checkpoints separately from names; neither authorizes removal."""
+    from collections import defaultdict
+    targets = defaultdict(list)
+    names = defaultdict(list)
+    for key, outcome, target, release in db.execute('''
+        SELECT download_id,outcome,json_extract(payload_checkpoint,'$.target'),source_title
+        FROM download_cleanup'''):
+        targets[target].append([key, outcome])
+        if not target:
+            names[release].append(key)
+    jobs = {}
+    for client in ('nzbfast', 'completed'):
+        root = base / client
+        if not root.exists():
+            continue
+        if root.resolve(strict=True) != root:
+            raise ValueError('unexpected staging alias')
+        for category in root.iterdir():
+            if category.is_symlink() or not category.is_dir():
+                continue
+            for job in category.iterdir():
+                if job.is_symlink() or not job.is_dir():
+                    continue
+                inventory = {}
+                for file in job.rglob('*'):
+                    if file.is_symlink():
+                        inventory[str(file.relative_to(job))] = None
+                    elif file.is_file():
+                        inventory[str(file.relative_to(job))] = file.stat().st_blocks * 512
+                jobs[str(job)] = dict(receipt=targets[str(job)], nameOnly=names[job.name],
+                                      files=inventory)
+    return jobs
+
+
+def report(db, jellyfin):
+    result = audit(db, jellyfin, Path('/srv/range/media'))
+    result['staging'] = staging(db, Path('/srv/basin/downloads/usenet'))
+    result['processing'] = list(db.execute('''SELECT id,canonical_download_id,updated_at,
+        import_transfer_phase,import_transfer_bytes,import_transfer_total_bytes FROM imports
+        WHERE status='processing' '''))
+    result['blocked'] = list(db.execute('''SELECT id,title_id,episode_id,tracked_state_at
+        FROM download_submissions WHERE tracked_state='import_blocked' '''))
+    result['missingMappings'] = list(db.execute('''SELECT id,title_id,episode_id FROM wanted_items w
+        WHERE status='completed' AND NOT EXISTS (SELECT 1 FROM media_files m
+        LEFT JOIN file_episode_map f ON f.file_id=m.id WHERE m.title_id=w.title_id
+        AND (w.episode_id IS NULL OR w.episode_id=f.episode_id))'''))
+    return result
+
+
 if __name__ == '__main__':
     if os.geteuid() != 0:
         raise PermissionError('root required')
@@ -158,6 +208,6 @@ if __name__ == '__main__':
     db = database('scryer/scryer')
     _, common, action = sys.argv
     if action == 'audit':
-        json.dump(audit(db, database('jellyfin/data/jellyfin'), Path('/srv/range/media')), sys.stdout)
+        json.dump(report(db, database('jellyfin/data/jellyfin')), sys.stdout)
     else:
         deletion(ROOT, db, runpy.run_path(common)['Scryer'].saved(), action, json.load(sys.stdin))

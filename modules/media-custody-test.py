@@ -7,6 +7,20 @@ from pathlib import Path
 
 
 class Custody(unittest.TestCase):
+    def test_staging_never_infers_ownership_from_release_name(self):
+        self.db.executescript('''
+          CREATE TABLE download_cleanup(download_id, outcome, payload_checkpoint, source_title);
+          INSERT INTO download_cleanup VALUES('d', 'payload_and_entry_removed', '{}', 'show');
+        ''')
+        job = self.root / 'nzbfast/Series/show'
+        job.mkdir(parents=True)
+        donor = job / 'work.rar.nzbfast-partial'
+        donor.write_bytes(b'only copy')
+        rows = self.module['staging'](self.db, self.root)
+        self.assertEqual(rows[str(job)]['receipt'], [])
+        self.assertEqual(rows[str(job)]['nameOnly'], ['d'])
+        self.assertEqual(donor.read_bytes(), b'only copy')
+
     def test_match_stale_paths_without_crossing_owners(self):
         media = self.root / 'media'
         relative = 'Show/S01E01.mkv'
