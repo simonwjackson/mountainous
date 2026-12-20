@@ -10,8 +10,10 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.error import HTTPError
 
 ROOT = Path('/var/lib/media-pipeline')
+LEGACY_STAGING = Path('/srv/basin/downloads/usenet/completed')
 HOUR = 3600
 INDEXERS = ('NZBGeek', 'altHUB', 'NinjaCentral')
 MISSING = '''query($offset:Int!){wantedItems(wantedKind:MISSING,limit:100,offset:$offset){
@@ -25,15 +27,33 @@ def epoch(value):
 
 def missing(api):
     rows = []
+    total = None
     while True:
         page = api.graphql(MISSING, {'offset': len(rows)})['wantedItems']
-        rows.extend(page['items'])
-        if not page['hasMore']:
-            if len(rows) != page['totalCount'] or len({r['id'] for r in rows}) != len(rows):
+        if total is None:
+            total = page['totalCount']
+        items = page['items']
+        if (type(page['totalCount']) is not int or page['totalCount'] != total
+                or not isinstance(items, list) or len(rows) + len(items) > total):
+            raise ValueError('inconsistent wanted count')
+        for row in items:
+            if not all(isinstance(row[k], str) and row[k].strip()
+                       for k in ('id', 'titleId', 'libraryId', 'status')):
+                raise ValueError('incomplete wanted item')
+            for key in ('episodeId', 'seasonNumber', 'lastSearchAt'):
+                if row[key] is not None and not (isinstance(row[key], str) and row[key].strip()):
+                    raise ValueError('invalid wanted scope or search date')
+            decision = row['latestReleaseDecision']
+            if decision is not None and not all(isinstance(decision[k], str) and decision[k]
+                                                for k in ('decisionCode', 'releaseTitle', 'createdAt')):
+                raise ValueError('incomplete release decision')
+        rows.extend(items)
+        if page['hasMore'] is False:
+            if len(rows) != total or len({r['id'] for r in rows}) != total:
                 raise ValueError('inconsistent wanted snapshot')
             return rows
-        if not page['items']:
-            raise ValueError('empty page')
+        if page['hasMore'] is not True or not items or len(rows) == total:
+            raise ValueError('invalid continuation')
 
 
 def due(rows, attempts, now):
@@ -143,16 +163,13 @@ def backlog(api, bad, now):
         if items:
             oldest = min(items, key=lambda r: epoch(r['lastSearchAt']))
             bad[key] = f"{len(items)} affected; oldest {oldest['id']} ({oldest['lastSearchAt'] or 'never'}). {actions[key]}"
-    save(ROOT / 'missing.json', rows)
     return rows
 
 
 def inventory(rows, bad):
     # Keep a stable cohort even when Scryer drops an item from MISSING.
     baseline = ROOT / 'baseline.json'
-    if not baseline.exists():
-        save(baseline, rows)
-    original = read(baseline)
+    original = read(baseline) if baseline.exists() else rows
     paths = dict(query('jellyfin/data/jellyfin', "SELECT Path, Id FROM BaseItems WHERE Path LIKE '/srv/%'"))
     files = query('scryer', '''SELECT t.library_id, f.title_id, m.episode_id, f.file_path,
         unixepoch(f.created_at) FROM media_files f JOIN titles t ON f.title_id=t.id
@@ -171,6 +188,8 @@ def inventory(rows, bad):
     conflicts = sum(r['state'] == 'identity-conflict' for r in ledger)
     if conflicts:
         bad['identity'] = f'{conflicts} changed bindings. Compare observations.db with Scryer titles and libraries.'
+    if not baseline.exists():
+        save(baseline, original)
     save(ROOT / 'ledger.json', ledger)
     print('cohort', len(ledger), 'visible', sum(bool(r['jellyfinId']) for r in ledger))
 
@@ -369,9 +388,14 @@ def check_staging(bad):
 
 def operations(api, bad):
     counts = api.graphql('{pendingImportCounts{movie series anime} acquisitionSettings{enabled}}')
-    if not counts['acquisitionSettings']['enabled']:
+    enabled = counts['acquisitionSettings']['enabled']
+    pending = counts['pendingImportCounts']
+    if (type(enabled) is not bool or pending.keys() != {'movie', 'series', 'anime'}
+            or any(type(n) is not int or n < 0 for n in pending.values())):
+        raise ValueError('incomplete operations snapshot')
+    if not enabled:
         bad['acquisition'] = 'Acquisition disabled. Inspect the maintenance hold.'
-    review = sum(counts['pendingImportCounts'].values())
+    review = sum(pending.values())
     if review:
         bad['review'] = f'{review} pending imports. Review bindings in the owning libraries.'
     for link, table, where, date, action in [
@@ -384,8 +408,7 @@ def operations(api, bad):
         count, oldest = query('scryer', f'SELECT count(*),min({date}) FROM {table} WHERE {where}')[0]
         if count:
             bad[link] = f'{count} affected; oldest {oldest}. {action}'
-    base = Path('/srv/basin/downloads/usenet/completed')
-    leftovers = [d for category in base.iterdir() if category.is_dir() and not category.is_symlink()
+    leftovers = [d for category in LEGACY_STAGING.iterdir() if category.is_dir() and not category.is_symlink()
                  for d in category.iterdir() if d.is_dir()]
     if leftovers:
         bad['staging'] = f'{len(leftovers)} legacy folders. Reconcile against imports; require Preview before cleanup.'
@@ -436,10 +459,10 @@ def supervise(notifier, now):
     alerts(notifier, faults, ROOT / 'supervisor.json')
 
 
-def alerts(notifier, bad, path=ROOT / 'alerts.json'):
+def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False):
     active = read(path)
     failures = []
-    incomplete = 'scryer-api' in bad or 'infrastructure' in bad
+    incomplete = incomplete or 'scryer-api' in bad or 'infrastructure' in bad
     for link in sorted(set(active) | set(bad)):
         if incomplete and link not in bad:
             continue
@@ -467,8 +490,12 @@ def main():
     notifier = runpy.run_path(sys.argv[2])['Notifier'](sys.argv[3], 'media-pipeline', 8)
     if sys.argv[1] == '--supervise':
         return supervise(notifier, now)
+    monitor(notifier, lambda: runpy.run_path(sys.argv[1])['Scryer'].saved(), now)
+
+
+def monitor(notifier, connect, now):
     bad = {}
-    rows = []
+    missing_count = None
     try:
         infrastructure(bad, now)
     except Exception as error:
@@ -479,16 +506,20 @@ def main():
     try:
         check_staging(bad)
     except Exception as exc:
-        bad['nzbfast-staging'] = f'Cannot verify staging: {type(exc).__name__}. Check mounts.'
+        bad['infrastructure'] = f'Cannot verify staging: {type(exc).__name__}. Check mounts.'
+        ready = False
     try:
-        api = runpy.run_path(sys.argv[1])['Scryer'].saved()
+        api = connect()
         operations(api, bad)
         rows = backlog(api, bad, now)
         try:
             inventory(rows, bad)
         except Exception as error:
             bad['jellyfin-scan'] = f'Check library ledger and Jellyfin DB: {type(error).__name__}.'
-        if ready and not {'acquisition', 'client'} & bad.keys():
+        else:
+            save(ROOT / 'missing.json', rows)
+            missing_count = len(rows)
+        if ready and missing_count is not None and not {'acquisition', 'client', 'identity'} & bad.keys():
             capacity = enough_space()
             if not capacity:
                 bad['capacity'] = 'Under 100 GiB staging space. New backlog grabs paused; inspect downloads.'
@@ -496,12 +527,13 @@ def main():
                 search(api, rows, bad, now)
             follow_up(api, rows, bad, now, capacity and not active_search())
     except Exception as error:
-        bad['scryer-api'] = f'Check missing list, credentials and acquisition jobs: {type(error).__name__}.'
-    sample = dict(at=now, missing=len(rows), problems=bad)
+        reason = f'HTTP {error.code}' if isinstance(error, HTTPError) else type(error).__name__
+        bad['scryer-api'] = f'Check missing list, credentials and acquisition jobs: {reason}.'
+    sample = dict(at=now, missing=missing_count, problems=bad)
     print(json.dumps(sample), flush=True)
     with (ROOT / 'history.jsonl').open('a') as history:
         history.write(json.dumps(sample) + '\n')
-    alerts(notifier, bad)
+    alerts(notifier, bad, ROOT / 'alerts.json', incomplete=missing_count is None)
     (ROOT / 'completed').touch()
 
 

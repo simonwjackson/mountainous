@@ -1,4 +1,12 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import media_pipeline as pipeline
 from media_pipeline import classify, due, epoch, HOUR
 
 
@@ -8,6 +16,69 @@ class Pipeline(unittest.TestCase):
                 seasonNumber='2', status='WANTED', lastSearchAt=None,
                 latestReleaseDecision=dict(decisionCode='eligible', releaseTitle='NZB',
                                            createdAt='2026-12-10T00:00:00Z'))
+
+    def test_incomplete_reads_keep_observations_alerts_and_hold_automation(self):
+        page = dict(items=[self.item], hasMore=True, totalCount=2)
+        empty = dict(items=[], hasMore=False, totalCount=0)
+        counts = dict(acquisitionSettings=dict(enabled=True),
+                      pendingImportCounts=dict(movie=0, series=0, anime=0))
+        denied = HTTPError('private', 401, 'private', {}, None)
+        for name, replies in [
+            ('known empty', [counts, dict(wantedItems=empty)]),
+            ('credentials', [denied]),
+            ('second page', [counts, dict(wantedItems=page), denied]),
+            ('moving total', [counts, dict(wantedItems=page), dict(wantedItems=dict(empty, totalCount=1))]),
+            ('partial counts', [dict(counts, pendingImportCounts={}), dict(wantedItems=empty)]),
+            ('missing decision fields', [counts, dict(wantedItems=dict(page, items=[dict(self.item,
+                latestReleaseDecision={})], hasMore=False, totalCount=1))]),
+            ('inventory unavailable', [counts, dict(wantedItems=dict(page, hasMore=False, totalCount=1))]),
+            ('partial row', [counts, dict(wantedItems=dict(page, items=[dict(self.item, id=None)],
+                                                           hasMore=False, totalCount=1))]),
+        ]:
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for file in ('missing.json', 'ledger.json', 'evidence.json', 'observations.db'):
+                    (root / file).write_text('' if file == 'observations.db' else '{}')
+                pipeline.save(root / 'alerts.json', {'review': 17})
+                actions = []
+
+                def query(db, sql):
+                    if db.startswith('jellyfin') and name == 'inventory unavailable':
+                        raise OSError('private')
+                    return [(0, None)] if 'count(*)' in sql else []
+
+                def graphql(*args):
+                    reply = replies.pop(0)
+                    if isinstance(reply, Exception):
+                        raise reply
+                    return reply
+
+                api = SimpleNamespace(graphql=graphql, mutate=lambda *args: actions.append(args))
+                notifier = SimpleNamespace(send=lambda *args: 42, clear=lambda seq: actions.append(seq) or True)
+                with patch.multiple(pipeline, ROOT=root, LEGACY_STAGING=root,
+                                    infrastructure=lambda *args: None, check_staging=lambda _: None,
+                                    enough_space=lambda: True, isolation=lambda: True,
+                                    active_search=lambda: False,
+                                    query=query):
+                    pipeline.monitor(notifier, lambda: api, self.now)
+                sample = json.loads((root / 'history.jsonl').read_text())
+                if name == 'known empty':
+                    self.assertEqual(sample['missing'], 0)
+                    self.assertEqual(sample['problems'], {})
+                    self.assertEqual(actions, [17])
+                    self.assertEqual(pipeline.read(root / 'missing.json'), [])
+                    continue
+                self.assertIsNone(sample['missing'])
+                problem = 'jellyfin-scan' if name == 'inventory unavailable' else 'scryer-api'
+                self.assertIn(problem, sample['problems'])
+                if name in ('credentials', 'second page'):
+                    self.assertIn('401', sample['problems']['scryer-api'])
+                self.assertNotIn('private', str(sample))
+                self.assertEqual(actions, [])
+                self.assertEqual(pipeline.read(root / 'alerts.json')['review'], 17)
+                self.assertEqual(pipeline.read(root / 'alerts.json')[problem], 42)
+                for file in ('missing.json', 'ledger.json', 'evidence.json', 'observations.db'):
+                    self.assertEqual((root / file).read_bytes(), b'' if file == 'observations.db' else b'{}')
 
     def test_failed_submission_is_not_a_missed_grab(self):
         result = classify([self.item], {('show','nzb'): 'failed'}, self.now)
