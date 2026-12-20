@@ -1,7 +1,6 @@
 #!/usr/bin/env nix-shell
 #!nix-shell -i python3 -p python3
 """Guest only. Test Linux DAC at the last instruction before each move."""
-import ctypes
 import errno
 import os
 from pathlib import Path
@@ -9,22 +8,16 @@ import pwd
 import socket
 import stat
 
+from sole_writer_migration import (
+    EXCHANGE, NOREPLACE, directory, episode, inspect, migrate, name, rename, snapshot, stage,
+)
+
 
 anchor = Path('/anchor')
 tree = anchor / 'private'
 live, trash = tree / 'Season', tree / 'Recycle'
 legacy = anchor / 'legacy'
-name = 'S01E01.mkv'
-episode = b'episode01'
 accounts = {u: pwd.getpwnam(u) for u in ('custodian', 'jellyfin', 'importer')}
-libc = ctypes.CDLL(None, use_errno=True)
-NOREPLACE, EXCHANGE = 1, 2
-
-
-def rename(src, old, dst, new, flags):
-    if libc.renameat2(src, old.encode(), dst, new.encode(), flags):
-        error = ctypes.get_errno()
-        raise OSError(error, os.strerror(error))
 
 
 def become(user):
@@ -42,30 +35,12 @@ def create(path, data, mode=0o640):
     os.close(fd)
 
 
-def directory(path):
-    return os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
-
-
 def check_private(path):
     info = path.lstat()
     assert info.st_uid == accounts['custodian'].pw_uid
     assert info.st_gid == accounts['custodian'].pw_gid
     assert info.st_mode in (stat.S_IFDIR | 0o750, stat.S_IFREG | 0o640)
     assert not {'system.posix_acl_default', 'system.posix_acl_access'} & set(os.listxattr(path))
-
-
-def snapshot(fd):
-    info = os.fstat(fd)
-    assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1
-    return info.st_dev, info.st_ino, os.pread(fd, info.st_size, 0)
-
-
-def inspect(parent):
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
-    try:
-        return snapshot(fd)
-    finally:
-        os.close(fd)
 
 
 def denied(operation, *args, **kwargs):
@@ -104,13 +79,13 @@ def competitor(peer):
         peer.sendall(b'y')
 
 
-def writer(peers):
+def writer(peers, importer):
     os.umask(0)
     for path in (tree, live, trash, tree / 'Other'):
         path.mkdir(mode=0o750)
     for parent in (live, trash):
         create(parent / 'decoy', b'impostor!')
-    create(live / name, episode)
+    migrate(importer, live)
     root = Path('/')
     assert root.stat().st_uid == 0 and not root.stat().st_mode & 0o022
     assert not any('posix_acl' in key for key in os.listxattr(root))
@@ -177,12 +152,16 @@ if __name__ == '__main__':
             for inherited in children.values():
                 inherited.close()
             become(user)
+            if user == "importer":
+                stage(reader)
             competitor(reader)
             os._exit(0)
         reader.close()
         children[pid] = controller
+        if user == "importer":
+            importer = controller
     become('custodian')
-    writer(children.values())
+    writer(children.values(), importer)
     for pid, peer in children.items():
         peer.close()
         assert os.waitpid(pid, 0)[1] == 0

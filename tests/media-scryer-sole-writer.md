@@ -18,7 +18,14 @@ no privileged bypass, writable aliases, shared ancestors or inherited ACLs.
 Readers can see recycled content here; this tests integrity, not privacy.
 
 The legacy control shows why chmod in place is insufficient. An old writable
-FD still changes the moved inode. Stop writers, account for handles and
+FD still changes the moved inode. In contrast, the custodian copies the
+importer's nine bytes into a new inode, checks its size and SHA-256 against
+an independent fixture manifest, then publishes only that copy with
+`RENAME_NOREPLACE`. The importer changes its donor through a retained FD;
+the managed bytes survive. Retrying rejects the same-size digest mismatch
+before rename. Neither rejection nor collision deletes the donor.
+
+Real migration still needs a trusted manifest. Stop writers, account for handles and
 mappings, copy verified bytes into new private inodes (not links or renames),
 then reconcile catalog identities and previews. This costs space and downtime.
 
