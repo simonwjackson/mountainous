@@ -436,9 +436,10 @@ def monitor(notifier, connect, now):
             capacity = enough_space()
             if not capacity:
                 bad['capacity'] = 'Under 100 GiB staging space. New backlog grabs paused; inspect downloads.'
+            # Observation only until submission uses the evaluated search session.
             if rows:
                 media_acquisition.run(
-                    api, rows, bad, int(time.time()), capacity and not active_search(), ROOT, query,
+                    api, rows, bad, int(time.time()), False, ROOT, query,
                     lambda: isolation() and enough_space() and not active_search(),
                 )
     except Exception as error:
