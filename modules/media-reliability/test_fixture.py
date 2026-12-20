@@ -14,6 +14,8 @@ class Fixture(unittest.TestCase):
             streams = json.loads(subprocess.check_output([
                 'ffprobe', '-v', 'error', '-print_format', 'json', '-show_streams', file]))
             self.assertEqual({s['codec_type'] for s in streams['streams']}, {'audio', 'video'})
+            for stream in streams['streams']:
+                self.assertGreaterEqual(float(stream['duration']), 60)
             data = article(file)
             self.assertIn(b'crc32=', data)
             self.assertIn(file.name.encode(), data)

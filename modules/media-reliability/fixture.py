@@ -7,9 +7,9 @@ import zlib
 
 def generate(root):
     path = root / 'Unzen Signals (2026).mp4'
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=12',
-                    '-f', 'lavfi', '-i', 'sine=frequency=660', '-t', '3', '-threads', '1',
-                    '-c:v', 'mpeg4', '-c:a', 'aac', path], timeout=15, check=True)
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'smptebars=size=160x90:rate=2',
+                    '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=16000', '-t', '65', '-threads', '1',
+                    '-c:v', 'mpeg4', '-g', '30', '-c:a', 'aac', '-b:a', '24k', path], timeout=15, check=True)
     return path
 
 
