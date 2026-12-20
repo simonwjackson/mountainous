@@ -67,6 +67,15 @@ an active timer and successful inactive service clears the fault. A poll
 before the first result can therefore fault. The monitor orders itself
 after concurrent checks without starting them.
 
+If a check starts during a poll, the monitor can see the previous fresh
+`ok` or the temporary `unknown`. With an active timer and an activating
+service inside its 90-second monotonic start deadline, it records a pending
+sample and polls again next minute. Pending earns no clean-day credit,
+opens no incident and does not clear an existing incident. An `unknown`
+aged 90 seconds, interrupted service or unverifiable start fails closed.
+If the service finishes during the poll, `unknown` requires a second read
+of the completed publication; service success alone is not evidence.
+
 All failures share one `media-history-watch` incident. Its onset is the
 alert or unknown timestamp, the first stale second for an expired `ok`,
 or the observation time for invalid or unavailable evidence. Later polls

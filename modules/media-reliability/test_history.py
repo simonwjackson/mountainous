@@ -78,7 +78,36 @@ class History(unittest.TestCase):
         self.path.write_text('{"version":1,"checkedAt":110,"state":"unknown"}')
         self.assertEqual(self.onset(), 110)
 
-    def test_monitor_opt_in_onset_privacy_and_recovery(self):
+    def activating(self):
+        self.enterContext(patch('history.monotonic', return_value=200, create=True))
+        self.service.return_value = ('LoadState=loaded\nActiveState=activating\nResult=success\n'
+                                     'ExecMainStartTimestampMonotonic=190000000\n')
+
+    def test_overlap_bounded_by_actual_service_start(self):
+        self.activating()
+        self.assertIs(self.onset(), history.PENDING)  # previous ok, before unknown
+        self.path.write_text('{"version":1,"checkedAt":190,"state":"unknown"}')
+        self.assertIs(self.onset(), history.PENDING)
+        self.active.return_value = False
+        self.assertEqual(self.onset(), 190)
+        self.active.return_value = True
+        history.monotonic.return_value = 280
+        self.assertEqual(self.onset(), 190)
+        self.write(checkedAt=199)
+        self.assertEqual(self.onset(), 200)
+        self.write(state='alert', missingKeys=1)
+        self.assertEqual(self.onset(), 100)
+
+    def test_finished_between_status_and_service_reads(self):
+        unknown = dict(version=1, checkedAt=190, state='unknown')
+        with patch('history.read_status', side_effect=[unknown, self.ok | dict(checkedAt=199)]):
+            self.assertIsNone(self.onset())
+        with patch('history.read_status', side_effect=[unknown, self.ok]):
+            self.assertEqual(self.onset(), 190)  # older success is not completion
+        with patch('history.read_status', return_value=unknown):
+            self.assertEqual(self.onset(), 190)
+
+    def monitor_fixture(self):
         events = Evidence(sqlite3.connect(':memory:'))
         notify = Mock()
         notify.send.return_value = 'seq'
@@ -93,6 +122,32 @@ class History(unittest.TestCase):
         self.enterContext(patch('watch.poll'))
         self.enterContext(patch('watch.collect_request', return_value=True))
         output = self.enterContext(patch('builtins.print'))
+        return events, notify, output
+
+    def test_overlap_then_interruption_then_retry(self):
+        events, notify, output = self.monitor_fixture()
+        os.environ['MEDIA_HISTORY_WATCH'] = '1'
+        finished = self.service.return_value
+        self.activating()
+        self.path.write_text('{"version":1,"checkedAt":190,"state":"unknown"}')
+        watch.monitor(events, 200, '', notify)
+        notify.send.assert_not_called()
+        self.assertIsNone(events.db.execute('select onset from incidents').fetchone())
+        self.assertNotEqual(events.db.execute('select faults from samples').fetchone(), ('[]',))
+        running = self.service.return_value
+        self.service.return_value = 'LoadState=loaded\nActiveState=failed\nResult=signal\n'
+        watch.monitor(events, 260, '', notify)
+        notify.send.assert_called_once()
+        self.service.return_value = running
+        self.write(checkedAt=300)
+        watch.monitor(events, 320, '', notify)
+        self.assertEqual(events.db.execute('select onset,resolved from incidents').fetchall(), [(190, None)])
+        self.service.return_value = finished
+        watch.monitor(events, 380, '', notify)
+        self.assertEqual(events.db.execute('select onset,resolved from incidents').fetchall(), [(190, 380)])
+
+    def test_monitor_opt_in_onset_privacy_and_recovery(self):
+        events, notify, output = self.monitor_fixture()
         self.write(state='alert', missingKeys=1)
         watch.monitor(events, 150, '', notify)
         self.service.assert_not_called()

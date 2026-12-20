@@ -109,24 +109,26 @@ def jobs_with_deadline(common):
 def monitor(events, now, common, notifier):
     db = events.db
     complete = True
+    since = history.fault_since(now, active) if os.environ.get('MEDIA_HISTORY_WATCH') == '1' else None
     try:
         faults, published, onsets = pipeline(ROOT, now)
         replay_resolved(events, ROOT, now)
     except Exception:
         faults, published, onsets, complete = {"ledger"}, {}, {}, False
+    if since is history.PENDING:
+        if db.execute("select 1 from incidents where link='media-history-watch' and resolved is null").fetchone():
+            faults.add('media-history-watch')
+    elif since is not None:
+        # One incident across alert, stale and unreadable results. Seed it
+        # before publication without moving an existing incident forward.
+        faults.add("media-history-watch")
+        events.faults(since, {"media-history-watch"}, {}, complete=False)
     try:
         if outages.collect(db, now):
             faults.add("journal-gap")
     except Exception:
         faults.add("service-journal")
         complete = False
-    if os.environ.get("MEDIA_HISTORY_WATCH") == "1":
-        since = history.fault_since(now, active)
-        if since is not None:
-            # One incident across alert, stale and unreadable results. Seed it
-            # before publication without moving an existing incident forward.
-            faults.add("media-history-watch")
-            events.faults(since, {"media-history-watch"}, {}, complete=False)
     last, = db.execute('select max(at) from samples').fetchone()
     if last and not 0 < now - last <= 180:
         faults.add('monitor-gap')
@@ -172,6 +174,9 @@ def monitor(events, now, common, notifier):
     breaches = events.breaches(now)
     faults.update('receipt-overdue:' + link for link in breaches)
     faults.update(link for link, in db.execute('select link from outages where restart is null'))
+    # An unfinished check is not a healthy sample or a new incident.
+    if since is history.PENDING:
+        faults.add('media-history-watch-pending')
     clean = events.sample(now, faults)
     print(json.dumps(dict(at=now, problems=sorted(faults), clean_days=clean)), flush=True)
     # A recorded breach or an unprovable historical publication blocks the
