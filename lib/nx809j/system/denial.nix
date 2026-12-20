@@ -155,7 +155,11 @@ in
   }
   // import ./denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
-  # System fonts: lib/nx809j/system/denial/fonts.nix.
+  # System fonts: lib/nx809j/system/denial/fonts.nix. Adwaita Sans beside
+  # them: the face of the design-language theme (settings-defaults.json
+  # appearance.theme; denial's local/design-language-theme), which names
+  # it. fontconfig's defaults stay Noto Sans for the native apps.
+  fonts.packages = [ pkgs.adwaita-fonts ];
 
   # Denial handles the power key (its own setting); logind must not act on
   # a short press. A long press still powers off.
