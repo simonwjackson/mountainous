@@ -33,6 +33,8 @@ class Pipeline(unittest.TestCase):
             ('missing decision fields', [counts, dict(wantedItems=dict(page, items=[dict(self.item,
                 latestReleaseDecision={})], hasMore=False, totalCount=1))]),
             ('inventory unavailable', [counts, dict(wantedItems=dict(page, hasMore=False, totalCount=1))]),
+            ('invalid timestamp', [counts, dict(wantedItems=dict(page, items=[dict(self.item, lastSearchAt='bad')],
+                                                                  hasMore=False, totalCount=1))]),
             ('partial row', [counts, dict(wantedItems=dict(page, items=[dict(self.item, id=None)],
                                                            hasMore=False, totalCount=1))]),
         ]:
@@ -141,10 +143,27 @@ class Pipeline(unittest.TestCase):
                 self.assertEqual(pipeline.primary_files(), [])
                 db.rollback()
 
-    def test_strict_boundary(self):
-        r = dict(self.item, lastSearchAt='2026-12-18T00:00:00Z')
-        self.assertEqual(classify([r], {}, self.now)['search'], [r])
-        self.assertFalse(classify([r], {}, self.now-1)['search'])
+    def test_restore_metadata_cannot_verify_search(self):
+        rows = [dict(self.item, lastSearchAt='2026-12-18T23:59:59Z'),
+                dict(self.item, id='movie', episodeId=None, seasonNumber=None, status='COMPLETED',
+                     titleId='film', lastSearchAt='2026-12-20T00:00:00Z')]
+        self.assertEqual(classify(rows, {}, self.now)['search'], rows)
+        bad = self.backlog(rows, {})
+        self.assertIn('2', bad['search'])
+        self.assertIn('unverified', bad['search'])
+        self.assertIn('inventory', bad)
+        for message in bad.values():
+            self.assertNotRegex(message, 'never|oldest|overdue|2026-12')
+
+    def backlog(self, rows, evidence):
+        api = Mock()
+        api.graphql.return_value = dict(wantedItems=dict(items=rows, hasMore=False, totalCount=len(rows)))
+        bad = {}
+        with TemporaryDirectory() as tmp, patch.multiple(pipeline, ROOT=Path(tmp), query=Mock(return_value=[])):
+            pipeline.save(Path(tmp) / 'evidence.json', evidence)
+            self.assertEqual(pipeline.backlog(api, bad, self.now), rows)
+        api.graphql.assert_called_once_with(pipeline.MISSING, {'offset': 0})
+        return bad
 
     def test_rotation_is_library_scoped(self):
         rows = [self.item,dict(self.item, libraryId='simon',titleId='other')]
@@ -172,10 +191,17 @@ class Pipeline(unittest.TestCase):
             proof['indexers'][name].update(indexerId=name, runs=[run])
             proof['candidates'].append(dict(key, autoEligible=False, autoDecisionCode='quality_blocked'))
         self.assertTrue(unavailable(proof, self.now))
+        restored = dict(self.item, lastSearchAt='2026-12-20T00:00:00Z')
+        self.assertIn('search', self.backlog([restored], {'other': proof}))
+        for age, unverified in [(24 * HOUR - 1, False), (24 * HOUR, True), (-1, True), (0, False)]:
+            with self.subTest(contact_age=age):
+                proof['indexers']['altHUB']['contact'] = self.now - age
+                self.assertEqual('search' in self.backlog([restored], {'e': proof}), unverified)
         self.assertFalse(unavailable(proof, self.now+24*HOUR))
         self.assertFalse(unavailable(dict(proof, eligible=True), self.now))
         self.assertFalse(unavailable(dict(proof, decisions=[]), self.now))
         proof['indexers']['altHUB']['complete'] = False
+        self.assertIn('search', self.backlog([restored], {'e': proof}))
         self.assertFalse(unavailable(proof, self.now))
         del proof['indexers']['altHUB']
         self.assertFalse(unavailable(proof, self.now))

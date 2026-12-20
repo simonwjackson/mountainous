@@ -120,8 +120,19 @@ class NativeCoverage(unittest.TestCase):
         film = dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', lastSearchAt=None)
         page = dict(items=[self.item, film], hasMore=False, totalCount=2)
         api.graphql.side_effect = [dict(wantedItems=page)]
+        evidence = {}
+        for row in page['items']:
+            session = 'session-' + row['id']
+            receipts = {}
+            for i, name in enumerate(pipeline.INDEXERS, 1):
+                run = dict(id=session + name, session=session, count=0, persisted=0, sources=[])
+                receipts[name] = dict(complete=True, results=0, contact=self.now, indexerId=str(i),
+                                      historyId=len(evidence) * 3 + i, runs=[run])
+            evidence[row['id']] = dict(session=session, indexers=receipts, candidates=[], eligible=False,
+                                       decisions=['no_results'], searched=self.now)
+        pipeline.save(pipeline.ROOT / 'evidence.json', evidence)
         with patch.multiple(pipeline, infrastructure=Mock(), operations=lambda api, bad: [], check_staging=Mock(),
-                            inventory=Mock(), query=Mock(return_value=[]), proof_complete=Mock(return_value=True),
+                            inventory=Mock(), query=Mock(return_value=[]),
                             enough_space=Mock(return_value=True), alerts=Mock()):
             with patch.object(pipeline.media_acquisition, 'run') as observer:
                 pipeline.monitor(Mock(), lambda: api, self.now)
@@ -131,7 +142,7 @@ class NativeCoverage(unittest.TestCase):
         api.graphql.assert_called_once_with(pipeline.MISSING, {'offset': 0})
         providers = pipeline.read(self.snapshot)['scopes']['w']['providers']
         self.assertEqual({k: v['state'] for k, v in providers.items()}, {'a': 'recent', 'b': 'stale'})
-        self.assertFalse((pipeline.ROOT / 'evidence.json').exists())
+        self.assertEqual(pipeline.read(pipeline.ROOT / 'evidence.json'), evidence)
 
     def test_no_parent_wrong_facet_future_or_invalid_credit(self):
         for stamp, state in [(None, 'missing'), ('2026-12-20', 'invalid'), ('bad', 'invalid')]:
@@ -157,6 +168,7 @@ class NativeCoverage(unittest.TestCase):
             pipeline.backlog(api, bad, self.now)
         pipeline.check_native_coverage(rows, bad, self.now)
         self.assertEqual(set(bad), {'search', 'decision', 'inventory'})
+        self.assertIn('2 affected', bad['search'])
         scopes = pipeline.read(self.snapshot)['scopes']
         self.assertEqual(scopes['m']['scopeKey'], 'title:film')
         self.assertEqual(scopes['w']['native'], 'completed')

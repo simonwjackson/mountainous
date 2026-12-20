@@ -51,6 +51,7 @@ def missing(api):
             for key in ('episodeId', 'seasonNumber', 'lastSearchAt'):
                 if row[key] is not None and not (isinstance(row[key], str) and row[key].strip()):
                     raise ValueError('invalid wanted scope or search date')
+            epoch(row['lastSearchAt'])  # Validate the snapshot even though this isn't search evidence.
             decision = row['latestReleaseDecision']
             if decision is not None and not all(isinstance(decision[k], str) and decision[k]
                                                 for k in ('decisionCode', 'releaseTitle', 'createdAt')):
@@ -143,10 +144,11 @@ def infrastructure(bad, now):
             bad[path] = 'Import path unavailable. Restore space or mount; do not delete media.'
 
 
-def classify(rows, submissions, now):
+def classify(rows, submissions, now, evidence=None):
     groups = {'search': [], 'decision': [], 'grab': [], 'failed': [], 'inventory': []}
     for r in rows:
-        if now - epoch(r['lastSearchAt']) >= 24 * HOUR:
+        # A restore can advance lastSearchAt without contacting a single provider.
+        if evidence is None or not proof_complete(evidence.get(r['id'], {}), now):
             groups['search'].append(r)
         if r['status'] == 'COMPLETED':
             groups['inventory'].append(r)
@@ -167,18 +169,18 @@ def backlog(api, bad, now):
     submissions = {(title, release.lower()): state for title, release, state in query(
         'scryer', 'SELECT title_id, source_title, tracked_state FROM download_submissions '
         'WHERE source_title IS NOT NULL ORDER BY submitted_at')}
-    groups = classify(rows, submissions, now)
     evidence = read(ROOT / 'evidence.json')
-    groups['search'] = [r for r in groups['search'] if not proof_complete(evidence.get(r['id'], {}), now)]
-    actions = dict(search='Inspect automatic searches and indexer coverage.',
+    if not isinstance(evidence, dict):
+        raise ValueError('invalid search evidence')
+    groups = classify(rows, submissions, now, evidence)
+    actions = dict(search='Search coverage unverified for the last 24h. Check observer receipts in evidence.json.',
                    decision='Check empty results and routing in Scryer.',
                    grab='Inspect eligibility and pending delays before retrying.',
                    failed='Check failed submissions and blocklist; find another release.',
                    inventory='Compare completed records with library files and Jellyfin.')
     for key, items in groups.items():
         if items:
-            oldest = min(items, key=lambda r: epoch(r['lastSearchAt']))
-            bad[key] = f"{len(items)} affected; oldest {oldest['id']} ({oldest['lastSearchAt'] or 'never'}). {actions[key]}"
+            bad[key] = f"{len(items)} affected; example {items[0]['id']}. {actions[key]}"
     return rows
 
 
