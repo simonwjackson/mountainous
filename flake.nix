@@ -129,7 +129,7 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-4885d72f1284 (local/app-long-press-menu,
+    # integration/2026-12-20-5008926b3588 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -164,6 +164,9 @@
     # screen and the lock holds the new way),
     # local/screen-record, local/screenshot-preview, local/settings-lock
     # (Settings locked to nutus integration/2026-12-20-6e99e39ef35a),
+    # local/shade-clock-room (the open shade's clock and date stop before
+    # the header buttons and shrink to fit; the shade fills screens under
+    # 1220/3 lp),
     # local/theme-layer and local/design-language-theme (the shell's
     # appearance.theme, design-language on asama),
     # local/split-cluster-gap (the split board's number pad and shortcut
@@ -173,7 +176,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/4885d72f1284f974efd71bebae807cf3c240e7d9";
+      url = "github:recompithecus/denial/5008926b358853898f5794acea178668866bdfe4";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
