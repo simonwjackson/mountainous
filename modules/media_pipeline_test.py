@@ -162,8 +162,13 @@ class Pipeline(unittest.TestCase):
         for i, receipt in enumerate(proof['indexers'].values(), 1):
             receipt.update(contact=self.now, historyId=i)
         self.assertFalse(unavailable(proof, self.now))
-        proof['candidates'] = [dict(source=k, title='Rejected release', autoEligible=False,
-                                    autoDecisionCode='quality_blocked') for k in INDEXERS]
+        proof['candidates'] = []
+        for name in INDEXERS:
+            key = dict(source=name, indexerId=name, title='Rejected release', sizeBytes=1024)
+            source = dict(key, session=proof['session'], candidateId=name)
+            run = dict(session=proof['session'], id=name, count=1, sources=[source])
+            proof['indexers'][name].update(indexerId=name, runs=[run])
+            proof['candidates'].append(dict(key, autoEligible=False, autoDecisionCode='quality_blocked'))
         self.assertTrue(unavailable(proof, self.now))
         self.assertFalse(unavailable(proof, self.now+24*HOUR))
         self.assertFalse(unavailable(dict(proof, eligible=True), self.now))
