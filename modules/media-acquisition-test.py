@@ -143,6 +143,56 @@ class Walk(unittest.TestCase):
         self.assertNotIn("submission", evidence["3"])
         self.assertIn("submission", self.bad)
 
+    def test_legacy_flags_are_unknown_and_verify_survives_retry(self):
+        rows = [self.api.add(1), self.api.add(2)]
+        legacy = dict(eligible=True, decisions=['eligible'], retryAt=self.api.now + 1,
+                      indexers={name: dict(complete=True) for name in INDEXERS})
+        acquisition.save(self.root / 'evidence.json', {'1': legacy})
+        self.cycle(rows[:1])
+        self.assertNotIn('submission', self.bad)
+        self.assertIn('unknown', self.bad['partial-search'])
+        self.assertFalse(acquisition.unavailable(legacy, self.api.now))
+        legacy.update(submission='verify', retryAt=0)
+        acquisition.save(self.root / 'evidence.json', {'1': legacy})
+        self.api.results = [dict(indexerId='1', sizeBytes=101, source='NZBGeek (newznab)', title='Cat',
+                                 autoEligible=True, autoDecisionCode='eligible')]
+        self.bad.clear()
+        evidence = self.cycle(rows, True)
+        self.assertEqual(evidence['1'], legacy)
+        self.assertIn('Lost queue response', self.bad['submission'])
+        self.assertIn('Eligible', self.bad['submission'])
+        self.assertEqual(self.api.searches, ['2'])
+        self.assertEqual(self.api.queued, [])
+        del evidence['2']['indexers'][INDEXERS[0]]['contact']
+        acquisition.save(self.root / 'evidence.json', evidence)
+        self.bad.clear()
+        self.cycle(rows[1:])
+        self.assertNotIn('Eligible', self.bad['submission'])
+        self.assertIn('unknown', self.bad['partial-search'])
+
+    def test_missing_session_and_external_errors_are_sanitized(self):
+        def broken(*args):
+            raise ValueError('private')
+
+        self.api.graphql = lambda *args: {'searchReleases': []}
+        self.assertEqual(self.cycle([self.api.add(1)])['1']['error'], 'missing-session')
+        self.api.graphql = broken
+        self.assertEqual(self.cycle([self.api.add(2)])['2']['error'], 'search-failed')
+        for name in ('acquisition.jsonl', 'evidence.json'):
+            self.assertNotIn('private', (self.root / name).read_text())
+
+    def test_session_errors_retain_provider_cooldown(self):
+        rows = [self.api.add(1), self.api.add(2)]
+        self.api.retry = self.api.now + 7200
+        self.api.db.execute('''CREATE TRIGGER split AFTER INSERT ON indexer_search_runs
+            WHEN NEW.indexer_id=2 BEGIN UPDATE indexer_search_runs SET search_session_id='private'
+            WHERE id=NEW.id; END''')
+        proof = self.cycle(rows)['1']
+        self.assertEqual(proof['error'], 'competing-sessions')
+        self.assertEqual(proof['retryAt'], self.api.retry)
+        self.assertEqual(self.api.searches, ['1'])
+        self.assertNotIn('private', (self.root / 'acquisition.jsonl').read_text())
+
     def test_quota_gates_all_searches_until_reset(self):
         rows = [self.api.add(1), self.api.add(2)]
         self.api.retry = self.api.now + 7200
@@ -227,7 +277,7 @@ class Walk(unittest.TestCase):
         self.assertTrue(path.read_bytes().startswith(initial))
         start, error, retry, result = map(json.loads, path.read_text().splitlines())
         self.assertEqual(start['attemptId'], error['attemptId'])
-        self.assertEqual(error['error'], 'ValueError')
+        self.assertEqual(error['error'], 'count-mismatch')
         self.assertEqual(error['retryAt'], retry['attempt'])
         self.assertEqual(retry['attemptId'], result['attemptId'])
         self.assertNotEqual(result['attemptId'], error['attemptId'])
@@ -255,6 +305,7 @@ class Walk(unittest.TestCase):
                 if replacement == original:
                     self.api.link_session = 'different'
                 proof = self.cycle([self.api.add(n)])[str(n)]
+                self.assertEqual(proof['error'], 'identity-mismatch')
                 self.assertFalse(acquisition.unavailable(proof, self.api.now))
 
 

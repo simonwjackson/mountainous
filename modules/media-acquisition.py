@@ -12,10 +12,14 @@ HOUR = 3600
 REJECTIONS = {'quality_blocked', 'episode_mismatch', 'title_mismatch', 'db_blocklisted'}
 
 
+class EvidenceError(ValueError):
+    """Only fixed diagnostic codes, never upstream exception text."""
+
+
 def release_key(candidate):
     size = candidate['sizeBytes']
     if type(size) is not int or size <= 0:
-        raise ValueError('unknown release size')
+        raise EvidenceError('identity-mismatch')
     return candidate['indexerId'], candidate['source'], candidate['title'], size
 
 
@@ -29,13 +33,14 @@ def decision(candidates, receipts, session):
     for name, receipt in receipts.items():
         provider = receipt['indexerId']
         if not provider or provider in providers or not receipt['runs']:
-            raise ValueError('ambiguous provider')
+            raise EvidenceError('identity-mismatch')
         providers.add(provider)
         total = 0
         for run in receipt['runs']:
-            if (run['session'] != session or not run['id'] or run['id'] in runs
-                    or type(run['count']) is not int or run['count'] != len(run['sources'])):
-                raise ValueError('incomplete run')
+            if type(run['count']) is not int or run['count'] != len(run['sources']):
+                raise EvidenceError('count-mismatch')
+            if run['session'] != session or not run['id'] or run['id'] in runs:
+                raise EvidenceError('identity-mismatch')
             runs.add(run['id'])
             total += run['count']
             for source in run['sources']:
@@ -44,14 +49,14 @@ def decision(candidates, receipts, session):
                         or source['source'] not in (name, name + ' (newznab)')
                         or not source['candidateId'] or source['candidateId'] in ids
                         or key in expected):
-                    raise ValueError('ambiguous candidate source')
+                    raise EvidenceError('identity-mismatch')
                 ids.add(source['candidateId'])
                 expected.add(key)
         if total != receipt['results']:
-            raise ValueError('conflicting result count')
+            raise EvidenceError('count-mismatch')
     if (not isinstance(candidates, list) or len(candidates) != len(expected)
             or {release_key(c) for c in candidates} != expected):
-        raise ValueError('unverified search corpus')
+        raise EvidenceError('identity-mismatch')
     codes = set()
     for candidate in candidates:
         code = candidate.get('autoDecisionCode')
@@ -59,28 +64,38 @@ def decision(candidates, receipts, session):
                 or candidate.get('autoEligible') is not (code == 'eligible')
                 or not all(isinstance(candidate.get(k), str) and candidate[k].strip()
                            for k in ('source', 'title'))):
-            raise ValueError('unverified decision')
+            raise EvidenceError('invalid-decision')
         codes.add(code)
     return sorted(codes) or ['no_results'], 'eligible' in codes
 
 
 def proof_complete(proof, now):
-    receipts = proof.get('indexers', {})
     try:
+        receipts = proof.get('indexers', {})
         codes, eligible = decision(proof.get('candidates'), receipts, proof.get('session'))
+        return (not proof.get('error') and proof.get('eligible') is eligible
+                and proof.get('decisions') == codes and bool(proof.get('session'))
+                and set(receipts) == set(INDEXERS)
+                and all(r.get('complete') is True and r.get('historyId')
+                        and 0 <= now - r['contact'] < 24 * HOUR for r in receipts.values()))
     except (AttributeError, KeyError, ValueError, TypeError):
         return False
-    return (not proof.get('error') and proof.get('eligible') is eligible
-            and proof.get('decisions') == codes and bool(proof.get('session'))
-            and set(receipts) == set(INDEXERS)
-            and all(r.get('complete') is True and r.get('historyId')
-                    and 0 <= now - r['contact'] < 24 * HOUR for r in receipts.values()))
+
+
+def report_state(proof, now):
+    if not proof_complete(proof, now):
+        return 'unknown'
+    if proof.get('hold') or proof.get('submission') == 'verify':
+        return 'held'
+    if proof['eligible']:
+        return 'eligible'
+    if set(proof['decisions']) <= REJECTIONS | {'no_results'}:
+        return 'unavailable'
+    return 'unknown'
 
 
 def unavailable(proof, now):
-    return (proof_complete(proof, now) and proof.get('eligible') is False
-            and not proof.get('error') and not proof.get('hold')
-            and set(proof['decisions']) <= REJECTIONS | {'no_results'})
+    return report_state(proof, now) == 'unavailable'
 
 
 def save(path, value):
@@ -108,7 +123,7 @@ def scope(query, row):
     [(season, number)] = query('scryer', '''SELECT season_number,episode_number FROM episodes
         WHERE id=? AND title_id=?''', (episode, title))
     if not season or not number or facet != 'series' or season != row['seasonNumber']:
-        raise ValueError('unresolved scope')
+        raise EvidenceError('identity-mismatch')
     return (dict(titleId=title, season=season, episode=number),
             f'{title}:series:episode:{season}:{number}:', external, name)
 
@@ -138,22 +153,26 @@ def search(api, query, row, entry):
         FROM indexer_search_runs r LEFT JOIN indexers i ON i.id=r.indexer_id
         WHERE unixepoch(r.created_at)>=? AND substr(r.scope_key,1,length(?))=?''',
         (entry['attempt'], prefix, prefix))
+    # Even unassignable runs may carry a provider-wide quota deadline.
+    retry = max((run[4] or 0 for run in runs), default=0)
+    if retry:
+        entry['providerRetryAt'] = retry
+        entry['retryAt'] = max(entry['retryAt'], retry)
     sessions = {run[3] for run in runs}
-    if len(sessions) != 1 or not all(sessions):
-        raise ValueError('missing or competing search sessions')
+    if not sessions or not all(sessions):
+        raise EvidenceError('missing-session')
+    if len(sessions) != 1:
+        raise EvidenceError('competing-sessions')
     receipts = {}
-    for indexer, count, state, session, retry, run_id, provider in runs:
+    for indexer, count, state, session, _, run_id, provider in runs:
         receipt = receipts.setdefault(indexer, dict(results=0, complete=True, states=[],
                                                      indexerId=provider, runs=[]))
         if not indexer or receipt['indexerId'] != provider:
-            raise ValueError('conflicting provider identity')
+            raise EvidenceError('identity-mismatch')
         receipt['runs'].append(dict(id=run_id, session=session, count=count, sources=[]))
         receipt['results'] += count
         receipt['complete'] &= state == 'complete'
         receipt['states'].append(state)
-        if retry:
-            entry['providerRetryAt'] = max(entry.get('providerRetryAt', 0), retry)
-            entry['retryAt'] = max(entry.get('retryAt', 0), retry)
     for indexer, event, stamp, raw in query('prowlarr', '''SELECT i.Name,h.Id,unixepoch(h.Date),
         json_object('cached',json_extract(Data,'$.cached'),'query',json_extract(Data,'$.query'),
             'queryType',json_extract(Data,'$.queryType'),'season',json_extract(Data,'$.season'),
@@ -166,7 +185,7 @@ def search(api, query, row, entry):
     entry.update(searched=entry['attempt'], session=sessions.pop(), indexers=receipts,
                  candidates=candidates)
     if len(candidates) != sum(r['results'] for r in receipts.values()):
-        raise ValueError('truncated or merged search results')
+        raise EvidenceError('count-mismatch')
     for receipt in receipts.values():
         for run in receipt['runs']:
             links = query('scryer', '''SELECT m.search_session_id,CAST(s.indexer_id AS TEXT),
@@ -202,7 +221,7 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
             break
         stamp = clock()
         old = evidence.get(row['id'], {})
-        if stamp < old.get('retryAt', 0):
+        if old.get('submission') == 'verify' or stamp < old.get('retryAt', 0):
             continue
         count += 1
         if old and 'attemptId' not in old:
@@ -216,27 +235,32 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
             entry['hold'] = hold_reason(root, query, row)
             if proof_complete(entry, clock()):
                 entry["retryAt"] = max(entry["retryAt"], stamp + 18 * HOUR)
-        except Exception as error:
-            entry['error'] = type(error).__name__
+        except EvidenceError as error:
+            entry['error'] = error.args[0]
+        except Exception:
+            entry['error'] = 'search-failed'
         record_attempt(root, row, 'finished', entry)
         save(path, evidence)
         resume = max(resume, entry.get('providerRetryAt', 0))
     if clock() < resume:
         bad['indexer-backoff'] = f'Provider retry at epoch {resume}. Check quota in Prowlarr.'
-    incomplete = sum(not proof_complete(evidence.get(r['id'], {}), clock())
-                     for r in rows)
+    observed = clock()
+    states = [report_state(evidence.get(r['id'], {}), observed) for r in rows]
+    incomplete = states.count('unknown')
     if incomplete:
-        bad['partial-search'] = f'{incomplete} items lack fresh per-indexer contacts. Inspect evidence.json.'
+        bad['partial-search'] = f'{incomplete} items have unknown eligibility. Inspect evidence.json.'
     conflicts = [r for r in rows if evidence.get(r['id'], {}).get('hold') in (
         'scope-conflict', 'completed-unmapped', 'multiple-owners', 'invalid-deletion-holds')]
     if conflicts:
         bad['scope-hold'] = f'{len(conflicts)} identity holds. Verify ownership and file maps in evidence.json.'
     # queueBestRelease would make another search, not submit this decision.
-    if any(evidence.get(r["id"], {}).get("eligible") and not evidence[r["id"]].get("hold")
-           for r in rows):
-        bad["submission"] = "Eligible search results. Verify native Scryer submissions; pipeline is read-only."
-    if any(evidence.get(r['id'], {}).get('submission') == 'verify' for r in rows):
-        bad['submission'] = 'Lost queue response. Reconcile evidence.json against Scryer before retrying.'
+    notices = []
+    if any(entry.get('submission') == 'verify' for entry in evidence.values()):
+        notices.append('Lost queue response. Reconcile evidence.json against Scryer before retrying.')
+    if 'eligible' in states:
+        notices.append('Eligible search results. Verify native Scryer submissions; pipeline is read-only.')
+    if notices:
+        bad['submission'] = ' '.join(notices)
     return evidence
 
 
