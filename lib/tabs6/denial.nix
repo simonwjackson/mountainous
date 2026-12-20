@@ -20,9 +20,10 @@
 # read before Denial starts, so a trial can change the session's
 # environment without a rebuild. Move a setting that proves itself into this file.
 #
-# Touch does not work on this kernel yet (fts1ba90a never raises an
-# interrupt). Until it does, the session starts unlocked (no --start-locked)
-# and a keyboard or controller drives it.
+# Touch works: the STMicroelectronics FTS1BA90A panel is input3, and
+# deniald's touch_input audit logs samples on every boot (checked
+# 2026-12-19). The session still starts unlocked (no --start-locked), a
+# choice from when touch did not work yet.
 {
   config,
   lib,
@@ -87,7 +88,7 @@ in
     denial
     pkgs.xwayland
     pkgs.foot
-    # Screenshots over SSH while touch is down (wlr-screencopy).
+    # Screenshots over SSH (wlr-screencopy).
     pkgs.grim
     pkgs.wlr-randr
   ];
