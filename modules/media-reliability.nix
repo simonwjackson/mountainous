@@ -24,8 +24,10 @@
           description = "Disposable local Scryer request through NZBFAST and Jellyfin";
           after = [ "media-vpn.service" ];
           requisite = [ "media-vpn.service" ];
+          environment.TMPDIR = "/var/lib/media-fixture";
           path = [
             pkgs.iproute2
+            pkgs.util-linux
             pkgs.ffmpeg-headless
             config.services.nzbfast.package
             config.services.scryer.package

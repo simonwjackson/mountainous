@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -17,6 +18,16 @@ from urllib.parse import urlencode
 from fixture import Source, generate
 
 HOST = '127.0.0.1'
+
+
+def require_space(filesystem, free):
+    if filesystem not in {"ext4", "btrfs", "zfs", "xfs"} or free < 102 * 1024**3:
+        raise RuntimeError("fixture needs disk with 100 GiB reserve and 2 GiB for Jellyfin")
+
+
+def verify_storage(path):
+    filesystem = subprocess.check_output(["findmnt", "-n", "-o", "FSTYPE", "-T", path], text=True, timeout=3).strip()
+    require_space(filesystem, shutil.disk_usage(path).free)
 
 
 def verify_vpn():
@@ -251,11 +262,13 @@ def exercise(root):
 def run():
     verify_vpn()
     state = Path('/var/lib/media-fixture')
+    verify_storage(state)
     start = int(time.time())
     day = start // 86400 * 86400
     # A permanent claim is safer than repeating an ambiguous submission.
     (state / f'{day}.started').touch(exist_ok=False)
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=state) as tmp:
+        os.environ["TMPDIR"] = tmp
         proof = exercise(Path(tmp))
     if Path(tmp).exists():
         raise RuntimeError('fixture cleanup incomplete')

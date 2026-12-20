@@ -10,3 +10,9 @@ class Daily(unittest.TestCase):
         for received in (b'', b'<html>', b'partial'):
             with self.assertRaises(ValueError):
                 playback_proof(b'partial-content', received)
+
+    def test_preserve_disk_reserve(self):
+        from daily import require_space
+        for filesystem, free in [('tmpfs', 500), ('ext4', 99), ('ext4', 1)]:
+            with self.assertRaises(RuntimeError):
+                require_space(filesystem, free * 1024**3)
