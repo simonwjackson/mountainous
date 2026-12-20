@@ -8,10 +8,11 @@ common = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(common)
 
 
-def routing(query, mutate, library, servers, db, seed, cursor, requests, receipts, states, wait):
-    def entries(providers):
-        return [dict(indexerId=p.indexer, enabled=True, priority=1, categories=[]) for p in providers]
+def entries(providers):
+    return [dict(indexerId=p.indexer, enabled=True, priority=1, categories=[]) for p in providers]
 
+
+def routing(query, mutate, library, servers, db, seed, cursor, requests, receipts, states, wait):
     def override():
         return query('query($id:ID!){librarySettings(libraryId:$id){indexerRoutingOverride{indexerId enabled}}}',
                      dict(id=library))['librarySettings']['indexerRoutingOverride']
@@ -118,3 +119,49 @@ def other_libraries(query, mutate, automatic, interactive, seven):
     assert set(common.library_overrides(saved)) == {'indexerRouting'}
     assert saved['searchLanguages'] == original['searchLanguages']
     print('Control: route-only replacement lost all seven overrides; kept searchLanguages')
+
+
+def protect(strategy, query, mutate, servers, db, requests, states, restart, wait, release, stem):
+    def verify():
+        assert dict(db.execute('SELECT id,monitored FROM episodes')) == {
+            'e1': strategy != 'off', 'e2': True, 'e3': True}
+        if strategy == 'off':
+            assert not db.execute("SELECT 1 FROM wanted_items WHERE episode_id='e1'").fetchall()
+        elif strategy == 'pause':
+            assert states()['w1'] == ('paused', None)
+
+    # Seed the post-loss state: history survives but no file or mapping does.
+    assert not db.execute("SELECT 1 FROM media_files").fetchall()
+    assert states()['w1'] == ('completed', None)
+    assert not db.execute('SELECT 1 FROM file_episode_map').fetchall()
+    if strategy == 'pause':
+        assert query('mutation{pauseWantedItem(id:"w1"){id}}')['pauseWantedItem']['id'] == 'w1'
+    elif strategy == 'off':
+        assert mutate('setEpisodeMonitored', 'SetEpisodeMonitoredInput', dict(episodeId='e1', monitored=False),
+                      'id monitored') == dict(id='e1', monitored=False)
+    verify()
+    restart()
+    verify()
+    assert not any(requests())
+    servers[1].offer = release
+    assert common.add_indexers(query, 'Simon Series', entries(servers[:3]))
+    query('mutation{resumeWantedItem(id:"w2"){id}}')
+    wait(lambda: all(states()[key][1] for key in ('w2', 'w3')), 30)
+    verify()
+    adds = [params['nzbname'] for server in servers for params, _ in server.adds]
+    print(strategy, release, requests(), states(), adds)
+    # A pack can be sent on behalf of siblings without any e1 wanted row.
+    pack = release.endswith('.S01')
+    submitted = strategy == 'control' or (strategy == 'off' and pack)
+    assert adds == ([[stem]] if submitted else [])
+    if strategy == 'control':
+        assert states()['w1'][0] == 'grabbed'
+    for key in ('w2', 'w3'):
+        assert states()[key][0] == ('grabbed' if submitted and pack else 'wanted')
+    # An accepted pack satisfies both siblings on the first episode search.
+    episodes = ['1'] if strategy == 'control' else []
+    if not (submitted and pack):
+        episodes.extend(['2', '3'])
+    elif strategy == 'off':
+        episodes.append('2')
+    assert requests() == [['series', 'season', *episodes]] * 3 + [[]]

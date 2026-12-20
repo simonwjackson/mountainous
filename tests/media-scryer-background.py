@@ -5,6 +5,7 @@
 Use the signed portable binary first on PATH and a private TMPDIR:
   timeout 410 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-background.py'
 Add --wake to exercise resumeWantedItem instead of waiting for the default walk.
+Use --protect to test completed-but-unmapped episodes across restarts.
 Use --routing for a separate inherited / library override / inherited drill.
 SQL only seeds synthetic metadata/history in the new instance. The worker owns
 fingerprints, search, arbitration, dispatch and all post-seed state transitions.
@@ -58,21 +59,25 @@ class Provider(daily.BaseHTTPRequestHandler):
         if 'q' in params:
             self.server.searches.append(params)
         name = 'Other.Movie'
-        if self.server.offer and params.get('ep') == ['3']:
+        if isinstance(self.server.offer, str) and 'q' in params:
+            name = self.server.offer
+        elif self.server.offer is True and params.get('ep') == ['3']:
             name = 'Unzen.Signals.S01E03'
+        size = 8589934592 if name.endswith('.S01') else 2147483648
         self.reply(f'''<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
             <channel><title>Fixture</title><item><title>{name}.1080p.WEB-DL.DDP5.1.H264-TEST</title>
             <guid>{name}</guid><link>http://127.0.0.1:{port}/file.nzb</link>
             <pubDate>Tue, 03 Nov 2026 12:00:00 GMT</pubDate>
-            <enclosure url="http://127.0.0.1:{port}/file.nzb" length="2147483648" type="application/x-nzb"/>
-            <newznab:attr name="category" value="5040"/><newznab:attr name="size" value="2147483648"/>
+            <enclosure url="http://127.0.0.1:{port}/file.nzb" length="{size}" type="application/x-nzb"/>
+            <newznab:attr name="category" value="5040"/><newznab:attr name="size" value="{size}"/>
             </item></channel></rss>''')
 
 
-def drill(stack, root):
+def drill(stack, root, protection=None):
     movies = root / 'movies'
     movies.mkdir()
-    file = root / 'Unzen.Signals.S01E03.1080p.WEB-DL.DDP5.1.H264-TEST.mkv'
+    release = 'Unzen.Signals.S01' + (protection[1] if protection else 'E03')
+    file = root / f'{release}.1080p.WEB-DL.DDP5.1.H264-TEST.mkv'
     file.write_bytes(b'fixture')
     source = stack.enter_context(daily.Source(file))
     servers = []
@@ -82,7 +87,15 @@ def drill(stack, root):
         stack.enter_context(daily.serving(server))
         server.nzb = source.nzb
         servers.append(server)
-    query, mutate, _, _ = daily.setup_scryer(stack, root, movies, servers[0].server_port, 'fixture')
+    service = stack.enter_context(ExitStack())
+    with patch.object(daily.acquisition, 'service', wraps=daily.acquisition.service) as launch:
+        query, mutate, _, _ = daily.setup_scryer(service, root, movies, servers[0].server_port, 'fixture')
+
+    def restart():
+        service.close()
+        args, env = launch.call_args
+        service.enter_context(daily.acquisition.service(*args, **env))
+
     fields = ('enabled sameTierMinDelta pollIntervalSeconds walkIntervalSeconds '
               'longTailBackfillMaxScopesPerCycle longTailReconvergeDays')
     settings = query('{acquisitionSettings{' + fields + '}}')['acquisitionSettings']
@@ -133,12 +146,21 @@ def drill(stack, root):
         return [[p['ep'][0] if 'ep' in p else 'season' if 'season' in p else 'series'
                  for p in server.searches] for server in servers]
 
+    if protection:
+        from scryer_routing import entries, protect
+        mutate('updateLibrary', 'UpdateLibraryInput', dict(libraryId=lib['id'], name='Simon Series',
+               settings=dict(indexerRouting=entries(servers[3:]))), 'id')
     with db:
         db.execute('UPDATE titles SET created_at=? WHERE id=?', (old, title))  # cold lane
         db.execute("""INSERT INTO collections(id,title_id,collection_type,collection_index,created_at)
                    VALUES('s',?,'season','1',?)""", (title, old))
-        if '--routing' not in sys.argv:
+        if protection:
+            seed([1, 2, 3])
+            db.execute("UPDATE wanted_items SET status='completed' WHERE id='w1'")
+        elif '--routing' not in sys.argv:
             seed([1, 2, 4])
+    if protection:
+        return protect(protection[0], query, mutate, servers, db, requests, states, restart, wait, release, file.stem)
     if '--routing' in sys.argv:
         from scryer_routing import routing
         return routing(query, mutate, lib['id'], servers, db, seed, cursor, requests, receipts, states, wait)
@@ -205,4 +227,12 @@ if __name__ == '__main__':
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         with patch.dict(os.environ, dict(PATH=os.environ['PATH'], HOME=str(root), TMPDIR=str(root),
                                          TOKIO_WORKER_THREADS='2'), clear=True):
-            drill(stack, root)
+            if '--protect' not in sys.argv:
+                drill(stack, root)
+            else:
+                for strategy in ('control', 'pause', 'off'):
+                    for suffix in ('E01', ''):
+                        with ExitStack() as case:
+                            sub = root / (strategy + suffix)
+                            sub.mkdir()
+                            drill(case, sub, (strategy, suffix))
