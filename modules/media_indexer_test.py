@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import media_acquisition
 import media_pipeline as pipeline
 
 
@@ -15,7 +16,7 @@ class IndexerHealth(unittest.TestCase):
         db.executescript('''
             CREATE TABLE Indexers(Id INTEGER PRIMARY KEY,Name);
             CREATE TABLE IndexerStatus(ProviderId,MostRecentFailure,DisabledTill);
-            CREATE TABLE History(Id INTEGER PRIMARY KEY,IndexerId,Date,Successful);
+            CREATE TABLE History(Id INTEGER PRIMARY KEY,IndexerId,Date,Successful,EventType DEFAULT 2,Data DEFAULT '{"cached":0}');
             INSERT INTO Indexers VALUES (1,'NZBGeek'),(2,'altHUB'),(3,'NinjaCentral');
             INSERT INTO History(IndexerId,Date,Successful) SELECT Id,'2026-12-18T23:57:00Z',1 FROM Indexers;
             INSERT INTO IndexerStatus VALUES (1,'2026-12-18T23:58:00Z','2026-12-18T23:59:00Z'),
@@ -32,8 +33,22 @@ class IndexerHealth(unittest.TestCase):
             return set(bad)
 
         self.assertEqual(faults(), {'NZBGeek', 'altHUB'})
-        db.execute("INSERT INTO History VALUES(4,1,'2026-12-18T23:59:30Z',1)")
+        db.execute("INSERT INTO History(Id,IndexerId,Date,Successful) VALUES(4,1,'2026-12-18T23:59:30Z',1)")
         self.assertEqual(faults(), {'altHUB'})
+
+
+class ProviderContact(unittest.TestCase):
+    def test_only_successful_uncached_searches_count(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript('''
+            CREATE TABLE History(EventType,Successful,Data);
+            INSERT INTO History VALUES (2,1,'{"cached":0}'),(2,1,'{"cached":"0"}'),
+                (2,1,'{"cached":"1"}'),(2,1,'{}'),(2,1,'invalid'),
+                (1,1,'{"cached":0}'),(2,0,'{"cached":0}');
+        ''')
+        rows = db.execute(f'SELECT rowid FROM History h WHERE {media_acquisition.UNCACHED_SEARCH}')
+        self.assertEqual(rows.fetchall(), [(1,), (2,)])
 
 
 unittest.main()

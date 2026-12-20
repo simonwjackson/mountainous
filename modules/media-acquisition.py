@@ -8,6 +8,10 @@ import uuid
 INDEXERS = ('NZBGeek', 'altHUB', 'NinjaCentral')
 HOUR = 3600
 
+# Prowlarr History (alias h). Only a live search proves provider contact.
+UNCACHED_SEARCH = '''h.EventType=2 AND h.Successful=1 AND
+    CASE WHEN json_valid(h.Data) THEN CAST(json_extract(h.Data,'$.cached') AS TEXT)='0' END'''
+
 
 REJECTIONS = {'quality_blocked', 'episode_mismatch', 'title_mismatch', 'db_blocklisted'}
 
@@ -129,8 +133,6 @@ def scope(query, row):
 
 
 def matches(data, target, external, name):
-    if str(data.get('cached')) != '0':
-        return False
     if 'episode' in target:
         if (data.get('queryType') != 'tvsearch' or data.get('season') != target['season']
                 or data.get('episode') != target['episode']):
@@ -173,13 +175,13 @@ def search(api, query, row, entry):
         receipt['results'] += count
         receipt['complete'] &= state == 'complete'
         receipt['states'].append(state)
-    for indexer, event, stamp, raw in query('prowlarr', '''SELECT i.Name,h.Id,unixepoch(h.Date),
-        json_object('cached',json_extract(Data,'$.cached'),'query',json_extract(Data,'$.query'),
+    for indexer, event, stamp, raw in query('prowlarr', f'''SELECT i.Name,h.Id,unixepoch(h.Date),
+        json_object('query',json_extract(Data,'$.query'),
             'queryType',json_extract(Data,'$.queryType'),'season',json_extract(Data,'$.season'),
             'episode',json_extract(Data,'$.episode'),'tvdbId',json_extract(Data,'$.tvdbId'),
             'imdbId',json_extract(Data,'$.imdbId'),'tmdbId',json_extract(Data,'$.tmdbId'))
-        FROM History h JOIN Indexers i ON i.Id=h.IndexerId WHERE h.Id>? AND h.EventType=2
-        AND h.Successful=1 AND unixepoch(h.Date)>=? ORDER BY h.Id''', (last, entry['attempt'])):
+        FROM History h JOIN Indexers i ON i.Id=h.IndexerId WHERE h.Id>? AND {UNCACHED_SEARCH}
+        AND unixepoch(h.Date)>=? ORDER BY h.Id''', (last, entry['attempt'])):
         if indexer in receipts and matches(json.loads(raw), target, external, name):
             receipts[indexer].update(contact=stamp, historyId=event)
     entry.update(searched=entry['attempt'], session=sessions.pop(), indexers=receipts,
