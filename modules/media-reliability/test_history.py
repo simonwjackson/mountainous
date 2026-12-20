@@ -79,7 +79,10 @@ class History(unittest.TestCase):
         self.assertEqual(self.onset(), 110)
 
     def activating(self):
-        self.enterContext(patch('history.monotonic', return_value=200, create=True))
+        self.enterContext(patch('history.monotonic', return_value=200))
+        def advance(seconds):
+            history.monotonic.return_value += seconds
+        self.sleep = self.enterContext(patch('history.sleep', side_effect=advance))
         self.service.return_value = ('LoadState=loaded\nActiveState=activating\nResult=success\n'
                                      'ExecMainStartTimestampMonotonic=190000000\n')
 
@@ -100,6 +103,7 @@ class History(unittest.TestCase):
 
     def test_finished_between_status_and_service_reads(self):
         unknown = dict(version=1, checkedAt=190, state='unknown')
+        self.enterContext(patch('history.time', return_value=200))
         with patch('history.read_status', side_effect=[unknown, self.ok | dict(checkedAt=199)]):
             self.assertIsNone(self.onset())
         with patch('history.read_status', side_effect=[unknown, self.ok]):
@@ -124,6 +128,34 @@ class History(unittest.TestCase):
         output = self.enterContext(patch('builtins.print'))
         return events, notify, output
 
+    def test_overlap_completes_in_next_second_without_dirty_sample(self):
+        events, notify, _ = self.monitor_fixture()
+        os.environ['MEDIA_HISTORY_WATCH'] = '1'
+        finished = self.service.return_value
+        self.activating()
+        self.path.write_text('{"version":1,"checkedAt":200,"state":"unknown"}')
+        def finish(seconds):
+            self.service.return_value = finished
+            self.write(checkedAt=201)
+            clock.return_value = 201
+        self.sleep.side_effect = finish
+        with patch('history.time', return_value=200) as clock:
+            watch.monitor(events, 200, '', notify)
+        self.sleep.assert_called_once_with(0.1)
+        notify.send.assert_not_called()
+        self.assertEqual(events.db.execute('select faults from samples').fetchall(), [('[]',)])
+
+    def test_overlap_cannot_reuse_old_ok_or_future_result(self):
+        finished = self.service.return_value
+        self.activating()
+        running = self.service.return_value
+        for checked in (100, 202):
+            self.service.side_effect = [running, finished]
+            self.sleep.side_effect = lambda _: self.write(checkedAt=checked)
+            self.write()
+            with patch('history.time', return_value=201):
+                self.assertIsNotNone(self.onset())
+
     def test_overlap_then_interruption_then_retry(self):
         events, notify, output = self.monitor_fixture()
         os.environ['MEDIA_HISTORY_WATCH'] = '1'
@@ -134,6 +166,8 @@ class History(unittest.TestCase):
         notify.send.assert_not_called()
         self.assertIsNone(events.db.execute('select onset from incidents').fetchone())
         self.assertNotEqual(events.db.execute('select faults from samples').fetchone(), ('[]',))
+        self.assertGreater(self.sleep.call_count, 0)
+        self.assertLessEqual(history.monotonic.return_value, 202)
         running = self.service.return_value
         self.service.return_value = 'LoadState=loaded\nActiveState=failed\nResult=signal\n'
         watch.monitor(events, 260, '', notify)

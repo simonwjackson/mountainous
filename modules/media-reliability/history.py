@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
-from time import monotonic
+from time import monotonic, sleep, time
 
 ROOT = Path('/var/lib/media-history-watch')
 MAX_AGE = 35 * 60
@@ -39,10 +39,10 @@ def read_status():
         os.close(directory)
 
 
-def service_state():
+def service_state(timeout=3):
     output = subprocess.check_output(
         ['systemctl', 'show', '-p', 'LoadState,ActiveState,Result,ExecMainStartTimestampMonotonic',
-         'media-history-watch.service'], text=True, timeout=3)
+         'media-history-watch.service'], text=True, timeout=timeout)
     unit = unique([line.split('=', 1) for line in output.splitlines()])
     if unit['LoadState'] != 'loaded' or unit['Result'] != 'success':
         return 'failed'
@@ -92,15 +92,30 @@ def fault_since(now, active):
         if not active('media-history-watch.timer'):
             return fallback
         state = service_state()
-        if state == 'activating':
-            return PENDING
+        overlap = state == 'activating'
+        if overlap:
+            deadline = monotonic() + 2
+            while state == 'activating':
+                remaining = deadline - monotonic()
+                if remaining <= 0.1:
+                    return PENDING
+                sleep(0.1)
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    return PENDING
+                try:
+                    state = service_state(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    return PENDING
+                if monotonic() >= deadline:
+                    return PENDING
         if state == 'inactive':
-            if fault is None:
+            if fault is None and not overlap:
                 return None
             # The oneshot can finish between the file and systemd reads.
             # Verify the final publication, never infer it from Result alone.
             publication = read_status()
-            final = status_fault(publication, now)
+            final = status_fault(publication, int(time()))
             if final is PENDING or (final is None and publication['checkedAt'] < fallback):
                 return fallback
             return final

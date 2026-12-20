@@ -69,8 +69,10 @@ after concurrent checks without starting them.
 
 If a check starts during a poll, the monitor can see the previous fresh
 `ok` or the temporary `unknown`. With an active timer and an activating
-service inside its 90-second monotonic start deadline, it records a pending
-sample and polls again next minute. Pending earns no clean-day credit,
+service inside its 90-second monotonic start deadline, it waits up to two
+seconds, polling every 100 ms. A successful exit and verified final `ok`
+can still earn a clean sample. If the wait expires, the monitor records
+pending and polls again next minute. Pending earns no clean-day credit,
 opens no incident and does not clear an existing incident. An `unknown`
 aged 90 seconds, interrupted service or unverifiable start fails closed.
 If the service finishes during the poll, `unknown` requires a second read
