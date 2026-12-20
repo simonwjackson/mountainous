@@ -336,17 +336,22 @@ def verify_session(db, jellyfin, record):
         raise ValueError('episode identity changed')
 
 
-def set_monitor(db, jellyfin, api, record, desired):
+def set_monitor(root, db, jellyfin, api, record, desired):
     scope = record['scope']
-    verify_session(db, jellyfin, record)
-    if monitored(db, scope) != desired:
-        value = dict(episodeId=scope['episodeId'], monitored=desired)
-        result = api.mutate('setEpisodeMonitored', 'SetEpisodeMonitoredInput', value, 'id monitored')
-        if result != dict(id=scope['episodeId'], monitored=desired):
-            raise ValueError('unexpected mutation result')
-    verify_session(db, jellyfin, record)
-    if monitored(db, scope) != desired:
-        raise ValueError('monitor change not committed')
+    with (root / 'deletion.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        events = json.loads((root / 'deletion-events.json').read_text())
+        if events.get(scope['eventId']) != ['intent', scope]:
+            raise ValueError('hold changed')
+        verify_session(db, jellyfin, record)
+        if monitored(db, scope) != desired:
+            value = dict(episodeId=scope['episodeId'], monitored=desired)
+            result = api.mutate('setEpisodeMonitored', 'SetEpisodeMonitoredInput', value, 'id monitored')
+            if result != dict(id=scope['episodeId'], monitored=desired):
+                raise ValueError('unexpected mutation result')
+        verify_session(db, jellyfin, record)
+        if monitored(db, scope) != desired:
+            raise ValueError('monitor change not committed')
 
 
 def episode_session(root, db, jellyfin, api, actor, item, event):
@@ -380,7 +385,7 @@ def episode_session(root, db, jellyfin, api, actor, item, event):
             verify_session(db, jellyfin, record)
             publish(receipt, record)
             jellyfin_event(root, db, jellyfin, api, "begin", item, event)
-            set_monitor(db, jellyfin, api, record, False)
+            set_monitor(root, db, jellyfin, api, record, False)
             # Persist the uncertainty before sending permission. On disconnect or
             # crash no worker can safely infer the result from a missing path.
             record['phase'] = 'awaiting-result'
@@ -390,7 +395,7 @@ def episode_session(root, db, jellyfin, api, actor, item, event):
                 verify_session(db, jellyfin, record)
                 record['phase'] = 'restoring'
                 publish(receipt, record)
-                set_monitor(db, jellyfin, api, record, record['original'])
+                set_monitor(root, db, jellyfin, api, record, record['original'])
             elif outcome != 'success' or monitored(db, scope):
                 raise ValueError('unconfirmed or suspension lost')
             jellyfin_event(root, db, jellyfin, api, outcome, item, event, original_fd=pinned.fileno())
@@ -424,10 +429,7 @@ def recover_sessions(root, db, jellyfin, api, now):
             record.update(attempts=attempts + 1, due=now + delays[attempts])
             publish(receipt, record)
             try:
-                events = json.loads((root / 'deletion-events.json').read_text())
-                if events.get(event) != ['intent', scope]:
-                    raise ValueError('hold changed')
-                set_monitor(db, jellyfin, api, record, record['original'])
+                set_monitor(root, db, jellyfin, api, record, record['original'])
                 jellyfin_event(root, db, jellyfin, api, 'failure', record['target']['item'], event)
             except (ValueError, OSError, sqlite3.Error):
                 alerts[event] = 'review' if attempts + 1 == len(delays) else 'retry'

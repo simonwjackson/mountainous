@@ -6,6 +6,36 @@ import uuid
 
 
 class Session(unittest.TestCase):
+    def test_retry_exhaustion_is_durable(self):
+        session, token = self.start()
+        self.assertEqual(session.send(token), 'ready')
+        self.fail_write = True
+        with self.assertRaises(TimeoutError):
+            session.send('failure')
+        for now in (1, 31, 151, 451, 1351):
+            self.recover(now)
+        self.fail_write = None
+        self.assertEqual(self.recover(7200), {self.event: 'review'})
+        self.assertEqual(json.loads((self.root / 'custody-alerts.json').read_text()),
+                         {self.event: 'review'})
+        self.assertEqual(self.calls, [False] + [True] * 6)
+        self.assertEqual(len(self.holds()), 1)
+
+    def test_previously_unmonitored_episode_is_not_enabled(self):
+        self.db.execute("UPDATE episodes SET monitored=0 WHERE id='e'")
+        session, token = self.start()
+        self.assertEqual(session.send(token), 'ready')
+        self.assertEqual(session.send('failure'), 'ok')
+        self.assertEqual(self.calls, [])
+
+    def test_explicit_request_cancels_old_restoration(self):
+        session, token = self.start()
+        self.assertEqual(session.send(token), 'ready')
+        self.module['deletion'](self.root, self.db, self, 'request', self.holds()[0])
+        with self.assertRaises(ValueError):
+            session.send('failure')
+        self.assertEqual(self.calls, [False])
+
     def test_filter_socket_round_trip(self):
         import socket
         import subprocess
@@ -32,12 +62,12 @@ class Session(unittest.TestCase):
     def test_restore_retry_survives_restart_and_respects_backoff(self):
         session, token = self.start()
         self.assertEqual(session.send(token), 'ready')
-        self.fail = True
+        self.fail_write = True
         with self.assertRaises(TimeoutError):
             session.send('failure')
         self.assertEqual(len(self.holds()), 1)
         self.assertEqual(self.recover(100)[self.event], 'retry')
-        self.fail = None
+        self.fail_write = None
         self.assertEqual(self.recover(101)[self.event], 'retry')
         self.assertEqual(self.calls, [False, True, True])
         self.assertEqual(self.recover(131), {})
@@ -55,7 +85,7 @@ class Session(unittest.TestCase):
 
     def test_suspension_timeout_no_permission_or_delete_replay(self):
         session, token = self.start()
-        self.fail = False
+        self.fail_write = False
         with self.assertRaises(TimeoutError):
             session.send(token)
         self.assertEqual(self.recover(100)[self.event], 'review')
@@ -70,7 +100,7 @@ class Session(unittest.TestCase):
         self.session = self.module['episode_session']
         self.actor = str(uuid.uuid4())
         self.calls = []
-        self.fail = None
+        self.fail_write = None
 
     def mutate(self, field, input_type, value, selection):
         self.assertEqual((field, input_type, selection),
@@ -78,7 +108,7 @@ class Session(unittest.TestCase):
         self.assertEqual(value['episodeId'], 'e')
         desired = value['monitored']
         self.calls.append(desired)
-        if self.fail is desired:
+        if self.fail_write is desired:
             raise TimeoutError()
         self.db.execute('UPDATE episodes SET monitored=? WHERE id=?', (desired, 'e'))
         return {'id': 'e', 'monitored': desired}
