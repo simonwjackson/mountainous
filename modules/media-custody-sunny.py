@@ -1,4 +1,4 @@
-"""Opt-in, one absent Sunny episode. Default GET-only. Require exclusive maintenance for writes."""
+"""Opt-in, explicit absent Sunny episodes. Default GET-only. Require exclusive maintenance for writes."""
 import argparse
 import fcntl
 import hashlib
@@ -104,7 +104,15 @@ def plan(api, args, root, server):
     require(policy(api, admin)['IsAdministrator'], 'admin')
     users = {UUID(u).hex: policy(api, u) for u in args.user}
     require(users and len(users) == len(args.user), 'explicit users')
-    original = item(api, args.item, admin)
+    ids = [UUID(key).hex for key in args.item]
+    require(ids and len(set(ids)) == len(ids), 'unique episodes')
+    receipts = [prepare(api, admin, audit, root, key) for key in ids]
+    require(len({r['original']['Path'] for r in receipts}) == len(ids), 'duplicate path')
+    return dict(server=server, admin=admin, users=users, receipts=receipts)
+
+
+def prepare(api, admin, audit, root, key):
+    original = item(api, key, admin)
     old = identity(original)
     stale, = [s for s in audit['stale'] if s['item'] == old['item']]
     require(stale['candidate'] and stale['path'] == old['path'] and old['path'] not in audit['disk'], 'audit')
@@ -123,8 +131,13 @@ def plan(api, args, root, server):
     absent(path)
     safe_to_edit(api, path)
     require(not any(t.lower().startswith('custody-sunny-') for t in original['Tags']), 'already tagged')
-    require(UUID(args.item) == UUID(original['Id']), 'item mismatch')
-    return dict(server=server, admin=admin, users=users, original=original, new=new,
+    require(UUID(key) == UUID(original['Id']), 'item mismatch')
+    for name, target in [('savedUserData', old), ('destinationUserData', new)]:
+        rows = stale[name]
+        require(all(row['ItemId'] == target['item'] for row in rows), 'history mismatch')
+        require(len({(row['UserId'], row['CustomDataKey']) for row in rows}) == len(rows), 'duplicate history')
+    return dict(original=original, new=new, savedUserData=stale['savedUserData'],
+                destinationUserData=stale['destinationUserData'],
                 binding=binding, inode=[info.st_dev, info.st_ino, info.st_mtime_ns])
 
 
@@ -163,8 +176,8 @@ def metadata(row):
     return {k: v for k, v in row.items() if k not in ('Etag', 'UserData')}
 
 
-def episode(api, state, undo):
-    original = state['original']
+def episode(api, state, receipt, undo):
+    original = receipt['original']
     current = item(api, original['Id'], state['admin'])
     tag = state['tag']
     path = Path(original['Path'])
@@ -175,6 +188,13 @@ def episode(api, state, undo):
         tags = [t for t in current['Tags'] if t != tag]
     else:
         require(current == original, 'metadata drift')
+        new = receipt['new']
+        require(identity(item(api, new['item'], state['admin'])) == new, 'replacement drift')
+        real = Path(new['path'])
+        info = real.stat()
+        require(real.resolve(strict=True) == real and stat.S_ISREG(info.st_mode)
+                and info.st_size == receipt['binding']['bytes']
+                and [info.st_dev, info.st_ino, info.st_mtime_ns] == receipt['inode'], 'replacement changed')
         tags = [*current['Tags'], tag]
     safe_to_edit(api, path)
     require(item(api, current['Id'], state['admin']) == current, 'metadata drift')
@@ -191,7 +211,7 @@ def main(argv, root=Path('/srv/range/media/tv')):
     parser.add_argument('--audit', type=Path)
     parser.add_argument('--admin')
     parser.add_argument('--user', action='append')
-    parser.add_argument('--item')
+    parser.add_argument('--item', action='append')
     parser.add_argument('--backup', required=True, type=Path)
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--apply', metavar='DIGEST')
@@ -206,24 +226,33 @@ def main(argv, root=Path('/srv/range/media/tv')):
             with private(args.backup) as backup:
                 state = json.load(backup)
             require(state['server'] == info['Id'] and re.fullmatch('custody-sunny-[a-f0-9]{32}', state['tag'])
-                    and state['tag'] not in state['original']['Tags']
                     and all(state['tag'] not in p['BlockedTags'] for p in state['users'].values()), 'wrong backup')
-            identity(state['original'])
+            # Accept private receipts from the original single-item tool too.
+            receipts = state['receipts'] if 'receipts' in state else [state]
+            require(receipts, 'empty backup')
+            for receipt in receipts:
+                identity(receipt['original'])
+                require(state['tag'] not in receipt['original']['Tags'], 'invalid receipt')
             policies(api, state, True)  # Restore admin visibility before fetching the DTO.
-            episode(api, state, True)
+            for receipt in receipts:
+                episode(api, state, receipt, True)
             return dict(undone=True)
         state = plan(api, args, root, info['Id'])
         if args.apply is None:
             return dict(digest=digest(state), users=len(state['users']),
-                        path=state['original']['Path'], replacement=state['new']['path'])
+                        items=[dict(path=r['original']['Path'], replacement=r['new']['path'])
+                               for r in state['receipts']])
         require(args.apply == digest(state), 'plan changed')
         # A new marker for every run prevents a stale receipt undoing a later application.
         state['tag'] = 'custody-sunny-' + uuid4().hex
         require(not api('/Items?Recursive=true&Tags=' + state['tag'])['TotalRecordCount'], 'tag in use')
         save(args.backup, state)
-        episode(api, state, False)
+        for receipt in state['receipts']:
+            episode(api, state, receipt, False)
         tagged = api('/Items?Recursive=true&Tags=' + state['tag'])
-        require([row['Id'] for row in tagged['Items']] == [state['original']['Id']], 'scope verification')
+        expected = {r['original']['Id'] for r in state['receipts']}
+        require(tagged['TotalRecordCount'] == len(expected) and {row['Id'] for row in tagged['Items']} == expected,
+                'scope verification')
         policies(api, state, False)
         return dict(applied=True)
 

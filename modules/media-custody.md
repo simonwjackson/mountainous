@@ -125,7 +125,7 @@ to bypass this check. For an isolated, fully covered disposable library:
    A nonzero exit means stop and review. Repeat playback checks. The fixture
    tests the DTO and catalog postcondition, not actual rescan behavior.
 
-### Optional Sunny visibility, one episode per receipt
+### Optional Sunny visibility, one tag per reviewed batch
 
 `media-custody-sunny.py` is not installed or scheduled. It does not repair
 history, change paths or stop a scan from dropping a stale record. Use it only
@@ -143,10 +143,10 @@ the caller with mode 0600. No token goes on the command line. Use a trusted
 connection; the tool honors the configured URL, including HTTP.
 
 ```bash
-args=(--audit "$audit" --admin "$admin_id" --item "$old_id"
+args=(--audit "$audit" --admin "$admin_id" --item "$old_id" --item "$other_old_id"
       --user "$viewer_id" --user "$admin_id" --backup "$receipt")
 python3 modules/media-custody-sunny.py "${args[@]}"                  # GET only
-# Only after reviewing both paths, users and digest:
+# Only after reviewing all paths, users and digest:
 python3 modules/media-custody-sunny.py "${args[@]}" --apply "$digest"
 # Reverse only this run's marker, including after an interrupted apply:
 python3 modules/media-custody-sunny.py --backup "$receipt" --undo
@@ -162,3 +162,14 @@ fails after a POST, inspect the before-image and current state; undo removes
 only this marker, not unexpected changes to other metadata. Never rescan to
 recover. Run `python3 tests/media-custody-sunny.py` for the isolated test with
 the dependencies described in `tests/media-custody-history.py`.
+
+Repeat `--item` for each explicit stale ID. One unsafe pair rejects the plan.
+Use the full report with `savedUserData` and `destinationUserData`. One private
+file contains the policy before-images and a `receipts` entry per item with
+both sets of audit rows. These rows reflect audit time, not an atomic snapshot.
+Apply verifies the entire tagged set before adding one block per user. Undo
+works on the whole batch. If a scan removed an item, do not expect undo to
+recreate it. The tag does **not** stop a scheduled library scan. The test
+restores overlapping history by starting an isolated server from a stopped
+server's data and config copy. This is whole-server rollback, not selective
+history import. It would lose newer changes. The receipt is not that backup.
