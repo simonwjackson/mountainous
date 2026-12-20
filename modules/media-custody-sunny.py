@@ -79,7 +79,7 @@ def absent(path):
     raise ValueError('path present')
 
 
-def safe_to_edit(api, path, replacement, root):
+def safe_to_edit(api, path, replacement, root, *, alternate=False):
     # Jellyfin can rewrite pre-existing local metadata on an item POST.
     for suffix in ('.nfo', '.xml'):
         absent(path.with_suffix(suffix))
@@ -87,14 +87,18 @@ def safe_to_edit(api, path, replacement, root):
     locations = [(Path(location), folder) for folder in folders for location in folder['Locations']]
     matches = [folder for location, folder in locations if location in path.parents]
     if matches:
+        require(not alternate, 'alternate still attached')
         require(len(matches) == 1 and not matches[0]['LibraryOptions'].get('MetadataSavers'), 'metadata saver')
     else:
         # A removed root has no authoritative saver configuration. Only allow
         # the verified owner insertion when even the old series directory is gone.
         legacy = root / path.relative_to(root).parts[0]
         owner = root / replacement.relative_to(root).parts[0]
-        require(sunny(legacy.name) and owner.name in ('simon', 'family', 'laure')
-                and replacement == owner / path.relative_to(root), 'detached path')
+        require(sunny(legacy.name) and owner.name in ('simon', 'family', 'laure'), 'detached owner')
+        if alternate:
+            require(owner == root / 'simon' and owner / legacy.name in replacement.parents, 'alternate series')
+        else:
+            require(replacement == owner / path.relative_to(root), 'detached path')
         absent(legacy)
         require(not any(legacy == loc or legacy in loc.parents for loc, _ in locations), 'nested root')
         active = [(loc, f['CollectionType']) for loc, f in locations if loc in replacement.parents]
@@ -113,6 +117,61 @@ def policy(api, key):
     return api('/Users/' + UUID(key).hex)['Policy']
 
 
+def alternate_candidate(rows, key):
+    original, = [r for r in rows if UUID(r['Id']).hex == key]
+    old = identity(original)
+    tvdb = old['providers'].get('tvdb')
+    require(tvdb and type(old['season']) is int and old['season'] >= 0 and type(old['episode']) is int
+            and old['episode'] > 0, 'missing alternate identity')
+    # Do not pick the first match. Even an inaccessible duplicate vetoes this slot.
+    matches = [r for r in rows if r is not original and (
+        (r.get('ParentIndexNumber'), r.get('IndexNumber')) == (old['season'], old['episode'])
+        or any(k.lower() == 'tvdb' and v == tvdb for k, v in r.get('ProviderIds', {}).items()))]
+    current, = matches
+    new = identity(current)
+    require(new['providers'].get('tvdb') == tvdb and new['item'] != old['item']
+            and new['season'] == old['season'] and new['episode'] == old['episode'], 'alternate mismatch')
+    left, right = [{k.lower(): v for k, v in r['ProviderIds'].items()} for r in (original, current)]
+    require(len(left) == len(original['ProviderIds']) and len(right) == len(current['ProviderIds'])
+            and all(left[k] and left[k] == right[k] for k in left.keys() & right.keys()), 'provider conflict')
+    require(original['Name'].strip() and original['Name'] == current['Name']
+            and original['RunTimeTicks'] == current['RunTimeTicks'] > 0, 'alternate content mismatch')
+    return current
+
+
+def alternate(api, admin, audit, root, key, rows, unbound):
+    original, old, stale = legacy_item(api, admin, audit, root, key)
+    candidate = alternate_candidate(rows, key)
+    current = item(api, candidate['Id'], admin)
+    new = identity(current)
+    for dto in (original, current):
+        listed, = [r for r in rows if r['Id'] == dto['Id']]
+        require(all(dto[k] == listed[k] for k in ('Name', 'Path', 'RunTimeTicks', 'ProviderIds',
+                                                   'IndexNumber', 'ParentIndexNumber')), 'controller drift')
+    require(not stale['candidate'] and not any(s['candidate'] == new['item'] for s in audit['stale']), 'reserved pair')
+    path, real = Path(old['path']), Path(new['path'])
+    folder = root / path.relative_to(root).parts[0]
+    owner = root / 'simon' / folder.name
+    require(sunny(folder.name) and owner in real.parents and '..' not in path.parts and str(path) == old['path']
+            and str(real) == new['path'] and real.resolve(strict=True) == real, 'alternate path')
+    absent(folder)
+    safe_to_edit(api, path, real, root, alternate=True)
+    title, = [t for t in audit['titles'].values() if t['folder'] == str(owner)]
+    require(title['owned'] is True and title['library'] and title['facet'] == 'series' and sunny(title['name']), 'owner')
+    info = real.stat()
+    source, = current['MediaSources']
+    require(stat.S_ISREG(info.st_mode) and source['Path'] == str(real)
+            and source['Size'] == info.st_size == audit['disk'][str(real)] > 0, 'size')
+    if unbound:
+        require(str(real) not in audit['files'] and audit['unmanagedJellyfin'].count(str(real)) == 1, 'not unbound')
+    else:
+        binding = reconcile['replacement'](audit, new)
+        require(binding and binding['folder'] == str(owner), 'missing Scryer binding')
+    return dict(original=original, new=new, size=info.st_size, inode=[info.st_dev, info.st_ino, info.st_mtime_ns],
+                alternate=dict(Tvdb=old['providers']['tvdb'], Name=current['Name'], Ticks=current['RunTimeTicks'],
+                               MissingScryerBinding=unbound))
+
+
 def plan(api, args, root, server):
     with private(args.audit) as stream:
         require(0 <= time.time() - os.fstat(stream.fileno()).st_mtime <= 900, 'fresh audit required')
@@ -121,10 +180,20 @@ def plan(api, args, root, server):
     require(policy(api, admin)['IsAdministrator'], 'admin')
     require(not args.user or [UUID(u).hex for u in args.user] == [admin], 'only the selected admin')
     users = [admin]
-    ids = [UUID(key).hex for key in args.item]
-    require(ids and len(set(ids)) == len(ids), 'unique episodes')
+    ids = [UUID(key).hex for key in args.item or []]
+    extra = [key.hex for key in args.alternate]
+    unbound = {key.hex for key in args.unbound}
+    require(unbound <= set(extra) and ids + extra and len(set(ids + extra)) == len(ids + extra), 'unique episodes')
     receipts = [prepare(api, admin, audit, root, key) for key in ids]
-    require(len({r['original']['Path'] for r in receipts}) == len(ids), 'duplicate path')
+    if extra:
+        require(args.series, 'displayed series required')
+        result = api(f'/Shows/{args.series.hex}/Episodes?userId={admin}&fields=Path,ProviderIds')
+        rows = result['Items']
+        require(len(rows) == result['TotalRecordCount'] == len({r['Id'] for r in rows}), 'incomplete controller')
+        receipts.extend(alternate(api, admin, audit, root, key, rows, key in unbound) for key in extra)
+    require(len({r['new']['item'] for r in receipts}) == len({r['new']['path'] for r in receipts})
+            == len(receipts), 'replacement reused')
+    require(len({r['original']['Path'] for r in receipts}) == len(receipts), 'duplicate path')
     return dict(server=server, admin=admin, users=users, receipts=receipts)
 
 
@@ -291,6 +360,10 @@ def scope(api, database, state, applied=False):
     receipts = state.get('receipts', [state])
     expected = {UUID(r['original']['Id']).hex: r['original']['Path'] for r in receipts}
     require(len(expected) == len(receipts), 'duplicate receipt')
+    for receipt in receipts:
+        if 'alternate' in receipt:
+            current = receipt['new']
+            expected[UUID(current['item']).hex] = current['path']
     tag = state.get('tag')
     wanted = set(expected) if applied else set()
     shown = set()
@@ -334,6 +407,8 @@ def main(argv, root=Path('/srv/range/media/tv')):
     parser.add_argument('--admin')
     parser.add_argument('--user', action='append')
     parser.add_argument('--item', action='append')
+    parser.add_argument('--alternate', action='append', type=UUID, default=[])
+    parser.add_argument('--unbound', action='append', type=UUID, default=[])
     parser.add_argument('--backup', type=Path)
     parser.add_argument('--digest')
     action = parser.add_mutually_exclusive_group()
@@ -381,12 +456,16 @@ def main(argv, root=Path('/srv/range/media/tv')):
                         'unsupported legacy folder')
                 absent(root / folder)
                 episodes.append(dict(Old=str(UUID(old['Id'])), New=str(UUID(new['item'])), Legacy=str(legacy),
-                                     Replacement=new['path'], Bytes=receipt['binding']['bytes'],
+                                     Replacement=new['path'], Bytes=receipt['size'] if 'alternate' in receipt else receipt['binding']['bytes'],
                                      Season=new['season'], Number=new['episode']))
+                if 'alternate' in receipt:
+                    episodes[-1]['Alternate'] = receipt['alternate']
             save(args.manifest, dict(Version=1, Server=state['server'], Admin=str(UUID(state['admin'])),
                                      Series=str(args.series), Episodes=episodes))
         return dict(digest=digest(state), users=len(state['users']),
-                    items=[dict(path=r['original']['Path'], replacement=r['new']['path'])
+                    items=[dict(path=r['original']['Path'], replacement=r['new']['path'],
+                                exception=('missing-scryer-binding' if r['alternate']['MissingScryerBinding'] else 'renamed')
+                                if 'alternate' in r else None)
                            for r in state['receipts']])
 
 

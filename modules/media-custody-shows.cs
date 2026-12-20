@@ -47,7 +47,9 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
     private const string DirectoryPath = "/run/custody-shows";
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const string FilePath = DirectoryPath + "/manifest.json";
-    private record Pair(Guid Old, Guid New, string Legacy, string Replacement, long Bytes, int Season, int Number);
+    private record Proof(string Tvdb, string Name, long Ticks, bool MissingScryerBinding);
+    private record Pair(Guid Old, Guid New, string Legacy, string Replacement, long Bytes, int Season, int Number,
+        Proof? Alternate = null);
     private record Manifest(int Version, string Server, Guid Admin, Guid Series, Pair[] Episodes);
 
     private static bool Missing(string path)
@@ -66,8 +68,19 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         var relative = Path.GetRelativePath(Root, old.Path);
         var title = relative.Split('/')[0];
         if (title is not ("It's Always Sunny in Philadelphia" or "It's Always Sunny in Philadelphia (2005)") ||
-            old.Path != Path.Combine(Root, relative) || !Missing(Path.Combine(Root, title)) ||
-            !new[] { "family", "simon", "laure" }.Any(owner => current.Path == Path.Combine(Root, owner, relative)))
+            old.Path != Path.Combine(Root, relative) || !Missing(Path.Combine(Root, title))) return false;
+        if (pair.Alternate is { } proof)
+        {
+            if (!current.Path.StartsWith(Path.Combine(Root, "simon", title) + "/", StringComparison.Ordinal) ||
+                Path.GetFullPath(current.Path) != current.Path || string.IsNullOrWhiteSpace(proof.Name) ||
+                proof.Name != current.Name || proof.Name != old.Name || proof.Ticks <= 0 ||
+                proof.Ticks != current.RunTimeTicks || proof.Ticks != old.RunTimeTicks || pair.Number == 0 ||
+                !old.ProviderIds.TryGetValue("Tvdb", out var tvdb) || proof.Tvdb != tvdb ||
+                !current.ProviderIds.TryGetValue("Tvdb", out var match) || proof.Tvdb != match ||
+                old.ProviderIds.Any(p => current.ProviderIds.TryGetValue(p.Key, out var other) && p.Value != other))
+                return false;
+        }
+        else if (!new[] { "family", "simon", "laure" }.Any(owner => current.Path == Path.Combine(Root, owner, relative)))
             return false;
         var legacy = Path.Combine(Root, title);
         if (locations.Any(loc => legacy == loc || legacy.StartsWith(loc + "/", StringComparison.Ordinal) ||
@@ -88,7 +101,7 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         return shared;
     }
 
-    private HashSet<Guid>? Read(Guid user, Guid series)
+    private Pair[]? Read(Guid user, Guid series)
     {
         try
         {
@@ -109,12 +122,19 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
             var destinations = new HashSet<Guid>();
             foreach (var pair in manifest.Episodes)
                 if (pair == null || !ids.Add(pair.Old) || !destinations.Add(pair.New) || !Valid(pair, locations)) return null;
-            return ids;
+            return manifest.Episodes;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             return null;
         }
+    }
+
+    private static bool Unique(Pair pair, IReadOnlyList<BaseItemDto> items)
+    {
+        var slot = items.Where(row => row.ParentIndexNumber == pair.Season && row.IndexNumber == pair.Number)
+            .Select(row => row.Id).ToArray();
+        return slot.Length == 2 && slot.Contains(pair.Old) && slot.Contains(pair.New);
     }
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -128,7 +148,7 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
             user.GetIsApiKey() || !user.IsInRole("Administrator") ||
             !args.TryGetValue("seriesId", out var id) || id is not Guid series ||
             (args.TryGetValue("userId", out var uid) && uid is Guid viewer && viewer != user.GetUserId()) ||
-            Read(user.GetUserId(), series) is not { } hidden)
+            Read(user.GetUserId(), series) is not { } pairs)
         {
             await next();
             return;
@@ -142,6 +162,9 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         var executed = await next();
         if (executed.Result is ObjectResult { Value: QueryResult<BaseItemDto> result } response)
         {
+            // Never hide an alternate without its unique visible replacement on
+            // this unpaged response, even when the query narrows the season.
+            var hidden = pairs.Where(p => p.Alternate == null || Unique(p, result.Items)).Select(p => p.Old).ToHashSet();
             var visible = result.Items.Where(item => !hidden.Contains(item.Id)).ToArray();
             response.Value = new QueryResult<BaseItemDto> {
                 Items = visible.Skip(start).Take(limit).ToArray(), TotalRecordCount = visible.Length, StartIndex = start };

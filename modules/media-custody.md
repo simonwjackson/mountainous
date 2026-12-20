@@ -158,3 +158,19 @@ Only the named authenticated admin's own Shows/Episodes response changes.
 The filter requests the full controller result before paging. This costs more
 per request. It is not access control, does not change search or playback,
 and cannot prevent a library scan from removing stale history.
+
+**Response-only exceptions:** use `--alternate OLD_ID` instead of `--item` for
+an explicitly reviewed Simon replacement with a different relative path. If
+there is no Scryer file record, also pass `--unbound OLD_ID`. This is only
+accepted for a uniquely unmanaged path in the fresh audit under an owned Simon
+series. A conflicting or invalid file binding is not an unbound exception.
+The plan reports `missing-scryer-binding` and the manifest records
+`Alternate.MissingScryerBinding`. Neither creates a Scryer mapping or grants
+custody, deletion, scan or acquisition authority.
+
+The full controller result must show a unique old/new pair with the same
+season, episode, positive TVDB episode ID, name and runtime and no conflicting
+shared providers. The planner also checks the real file size against Jellyfin
+and the audit. The plugin keeps the old item visible if the unpaged response
+lacks the exact pair or has a competing episode in its slot. Run the same
+plugin test with `--alternate` after the DLL path for exception coverage.

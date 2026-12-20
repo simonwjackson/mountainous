@@ -15,6 +15,7 @@ import uuid
 
 TV = Path('/srv/range/media/tv')
 TITLE = "It's Always Sunny in Philadelphia"
+ALT = Path('media-custody-alternate.py')
 FILE = Path('/probe/persistent/manifest.json')
 
 
@@ -28,6 +29,8 @@ def snapshot():
 
 def setup(client, source):
     old, new = [root / TITLE / 'Season 01/First S01E01.mp4' for root in (TV, TV / 'family')]
+    if ALT.exists():
+        new = TV / 'simon' / TITLE / 'Season 01/Renamed S01E01.mp4'
     sibling = new.with_name('First S01E02.mp4')
     for file in (old, new, sibling):
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -41,7 +44,7 @@ def setup(client, source):
                     old.with_name(old.stem + '-thumb.jpg')], check=True, timeout=10)
     shutil.copyfile(old.parent.parent / "tvshow.nfo", old.parent / "tvshow.nfo")
     legacy = quote(str(old.parent.parent))
-    client.api(f'/Library/VirtualFolders?name=Both&collectionType=tvshows&paths={legacy}&paths={TV}/family&refreshLibrary=false',
+    client.api(f'/Library/VirtualFolders?name=Both&collectionType=tvshows&paths={legacy}&paths={new.parents[2]}&refreshLibrary=false',
                dict(LibraryOptions=dict(EnableRealtimeMonitor=False, EnableAutomaticSeriesGrouping=True)))
     client.scan(3)
     time.sleep(1)
@@ -73,6 +76,10 @@ def export(client, admin, series, old, new, ids):
     args = ['--database', '/probe/data/data/jellyfin.db', '--config', 'connection', '--series', series,
             '--audit', 'audit', '--admin', admin, '--item', ids[0]]
     main = runpy.run_path('media-custody-sunny.py')['main']
+    if ALT.exists():
+        audit['stale'][0]['candidate'] = None
+        Path('audit').write_text(json.dumps(audit))
+        args = runpy.run_path(str(ALT))['checks'](main, args, client, f'/Shows/{series}/Episodes?userId={admin}', ids, audit, new)
     plan = main(args)
     main(args + ['--manifest', 'reviewed', '--digest', plan['digest']])
     assert token not in Path('reviewed').read_text()
@@ -142,5 +149,6 @@ if __name__ == '__main__':
     tests = Path(__file__).resolve().parent
     modules = tests.parent / 'modules'
     runpy.run_path(str(tests / 'media-custody-history.py'))['sandbox'](__file__, [
+        *([tests / ALT] if '--alternate' in sys.argv else []),
         tests / 'media-custody-history.py', tests / 'media-custody-visibility.py',
         modules / 'media-custody-sunny.py', modules / 'media-custody-reconcile.py'], shows=Path(sys.argv[1]))
