@@ -198,5 +198,24 @@ class Walk(unittest.TestCase):
         self.assertNotIn('no_results', proof.get('decisions', []))
 
 
+    def test_retry_appends_evidence_after_failed_attempt(self):
+        rows = [self.api.add(1)]
+        self.api.raw_count = 3
+        self.cycle(rows)
+        path = self.root / 'acquisition.jsonl'
+        initial = path.read_bytes()
+        self.api.raw_count = 0
+        self.api.now += 3600
+        self.cycle(rows)
+        self.assertTrue(path.read_bytes().startswith(initial))
+        start, error, retry, result = map(json.loads, path.read_text().splitlines())
+        self.assertEqual(start['attemptId'], error['attemptId'])
+        self.assertEqual(error['error'], 'ValueError')
+        self.assertEqual(error['retryAt'], retry['attempt'])
+        self.assertEqual(retry['attemptId'], result['attemptId'])
+        self.assertNotEqual(result['attemptId'], error['attemptId'])
+        self.assertEqual(result['decisions'], ['no_results'])
+
+
 if __name__ == '__main__':
     unittest.main()

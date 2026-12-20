@@ -1,7 +1,9 @@
 """Bounded exact-scope searches. Only Scryer evaluates and queues releases."""
 
 import json
+import os
 import time
+import uuid
 
 INDEXERS = ('NZBGeek', 'altHUB', 'NinjaCentral')
 HOUR = 3600
@@ -51,6 +53,14 @@ def save(path, value):
     tmp = path.with_suffix('.tmp')
     tmp.write_text(json.dumps(value, sort_keys=True))
     tmp.replace(path)
+
+
+def record_attempt(root, row, phase, entry):
+    identity = {k: row[k] for k in ('id', 'libraryId', 'titleId', 'episodeId')}
+    with (root / 'acquisition.jsonl').open('a') as journal:
+        journal.write(json.dumps(dict(scope=identity, phase=phase, **entry)) + '\n')
+        journal.flush()
+        os.fsync(journal.fileno())
 
 
 def scope(query, row):
@@ -144,7 +154,11 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
         if stamp < old.get('retryAt', 0):
             continue
         count += 1
-        evidence[row['id']] = entry = dict(attempt=stamp, retryAt=stamp + HOUR)
+        if old and 'attemptId' not in old:
+            record_attempt(root, row, 'legacy', old)
+        evidence[row['id']] = entry = dict(attemptId=uuid.uuid4().hex, attempt=stamp,
+                                            retryAt=stamp + HOUR)
+        record_attempt(root, row, 'started', entry)
         save(path, evidence)
         try:
             search(api, query, row, entry)
@@ -153,6 +167,7 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
                 entry["retryAt"] = max(entry["retryAt"], stamp + 18 * HOUR)
         except Exception as error:
             entry['error'] = type(error).__name__
+        record_attempt(root, row, 'finished', entry)
         save(path, evidence)
         resume = max(resume, entry.get('providerRetryAt', 0))
     if clock() < resume:
