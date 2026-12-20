@@ -1,4 +1,4 @@
-"""Opt-in, explicit absent Sunny episodes. Default GET-only. Require exclusive maintenance for writes."""
+"""GET-only Sunny visibility plan. Legacy undo can change actor order."""
 import argparse
 from contextlib import closing
 import sqlite3
@@ -14,7 +14,7 @@ import stat
 import sys
 import time
 from urllib.parse import urlsplit
-from uuid import UUID, uuid4
+from uuid import UUID
 
 
 reconcile = runpy.run_path(str(Path(__file__).with_name('media-custody-reconcile.py')))
@@ -246,16 +246,12 @@ def save(path, state):
         os.close(parent)
 
 
-def policies(api, state, undo):
-    for user, before in state['users'].items():
+def undo_policies(api, state):
+    for user in state['users']:
         current = policy(api, user)
-        expected = dict(before, BlockedTags=[*before['BlockedTags'], state['tag']])
-        if undo:
-            if state['tag'] not in current['BlockedTags']:
-                continue
-            expected = dict(current, BlockedTags=[t for t in current['BlockedTags'] if t != state['tag']])
-        else:
-            require(current == before, 'policy drift')
+        if state['tag'] not in current['BlockedTags']:
+            continue
+        expected = dict(current, BlockedTags=[t for t in current['BlockedTags'] if t != state['tag']])
         api('/Users/' + UUID(user).hex + '/Policy', expected)
         require(policy(api, user) == expected, 'policy verification')
 
@@ -265,32 +261,19 @@ def metadata(row):
     return {k: v for k, v in row.items() if k not in ('Etag', 'UserData')}
 
 
-def episode(api, state, receipt, root, database, undo):
+def undo_episode(api, state, receipt, root, database):
     original = receipt['original']
     current = item(api, original['Id'], state['admin'])
     tag = state['tag']
     path = Path(original['Path'])
     require(identity(current) == identity(original), 'item drift')
-    if undo:
-        if tag not in current['Tags']:
-            return
-        tags = [t for t in current['Tags'] if t != tag]
-    else:
-        require(current == original, 'metadata drift')
-        new = receipt['new']
-        require(identity(item(api, new['item'], state['admin'])) == new, 'replacement drift')
-        real = Path(new['path'])
-        info = real.stat()
-        require(real.resolve(strict=True) == real and stat.S_ISREG(info.st_mode)
-                and info.st_size == receipt['binding']['bytes']
-                and [info.st_dev, info.st_ino, info.st_mtime_ns] == receipt['inode'], 'replacement changed')
-        tags = [*current['Tags'], tag]
+    if tag not in current['Tags']:
+        return
+    tags = [t for t in current['Tags'] if t != tag]
     safe_to_edit(api, path, Path(receipt['new']['path']), root)
     require(item(api, current['Id'], state['admin']) == current, 'metadata drift')
     absent(path)
     before = snapshot(database, current)
-    if not undo:
-        require(before == receipt['snapshot'], 'storage drift')
     expected = dict(current, Tags=tags)
     api('/Items/' + UUID(current['Id']).hex, expected)
     actual = item(api, current['Id'], state['admin'])
@@ -349,9 +332,10 @@ def main(argv, root=Path('/srv/range/media/tv')):
     parser.add_argument('--item', action='append')
     parser.add_argument('--backup', required=True, type=Path)
     action = parser.add_mutually_exclusive_group()
-    action.add_argument('--apply', metavar='DIGEST')
+    action.add_argument('--apply', help=argparse.SUPPRESS)
     action.add_argument('--undo', action='store_true')
     args = parser.parse_args(argv)
+    require(args.apply is None, 'metadata POST disabled: actor sort order loss')
     with private(args.config) as stream:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         api = connect(json.load(stream))
@@ -368,29 +352,19 @@ def main(argv, root=Path('/srv/range/media/tv')):
             for receipt in receipts:
                 identity(receipt['original'])
                 require(state['tag'] not in receipt['original']['Tags'], 'invalid receipt')
-            policies(api, state, True)  # Restore admin visibility before fetching the DTO.
+            print('WARNING: legacy undo can change actor sort order.', file=sys.stderr)
+            undo_policies(api, state)  # Restore admin visibility before fetching the DTO.
             for receipt in receipts:
-                episode(api, state, receipt, root, args.database, True)
+                undo_episode(api, state, receipt, root, args.database)
             scope(api, args.database, state)
             return dict(undone=True)
         state = plan(api, args, root, info['Id'])
         if args.series:
             state['series'] = [args.series.hex]
-        if args.apply is None:
-            scope(api, args.database, state)
-            return dict(digest=digest(state), users=len(state['users']),
-                        items=[dict(path=r['original']['Path'], replacement=r['new']['path'])
-                               for r in state['receipts']])
-        require(args.apply == digest(state), 'plan changed')
-        # A new marker for every run prevents a stale receipt undoing a later application.
-        state['tag'] = 'custody-sunny-' + uuid4().hex
         scope(api, args.database, state)
-        save(args.backup, state)
-        for receipt in state['receipts']:
-            episode(api, state, receipt, root, args.database, False)
-        scope(api, args.database, state, applied=True)
-        policies(api, state, False)
-        return dict(applied=True)
+        return dict(digest=digest(state), users=len(state['users']),
+                    items=[dict(path=r['original']['Path'], replacement=r['new']['path'])
+                           for r in state['receipts']])
 
 
 if __name__ == '__main__':

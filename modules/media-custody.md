@@ -125,80 +125,10 @@ to bypass this check. For an isolated, fully covered disposable library:
    A nonzero exit means stop and review. Repeat playback checks. The fixture
    tests the DTO and catalog postcondition, not actual rescan behavior.
 
-### Optional Sunny visibility, one tag per reviewed batch
+### Sunny: no metadata edits
 
-`media-custody-sunny.py` is not installed or scheduled. It does not repair
-history, change paths or stop a scan from dropping a stale record. Use it only
-in an exclusive maintenance window with scans, metadata writers and imports
-quiescent. It locks the retained connection file against other runs, not
-against independent Jellyfin clients. Jellyfin item and policy POSTs are not
-an atomic transaction. Reserve the `custody-sunny-` tag prefix for this tool.
-
-Run alongside `media-custody-reconcile.py` on the host that sees the real
-`/srv/range/media/tv` mount. Check that the mount is healthy first. Supply a
-fresh private custody **audit**, not a reconciliation plan (15-minute mtime
-limit). Use an unused receipt path in a private directory. The audit and
-`/var/lib/media-migration/credentials/library-refresh.json` must be owned by
-the caller with mode 0600. No token goes on the command line. Use a trusted
-connection; the tool honors the configured URL, including HTTP.
-
-```bash
-args=(--database "$jellyfin_db" --series "$series_id"
-      --audit "$audit" --admin "$admin_id" --item "$old_id" --item "$other_old_id"
-      --user "$viewer_id" --user "$admin_id" --backup "$receipt")
-python3 modules/media-custody-sunny.py "${args[@]}"                  # GET only
-# Only after reviewing all paths, users and digest:
-python3 modules/media-custody-sunny.py "${args[@]}" --apply "$digest"
-# Reverse only this run's marker, including after an interrupted apply:
-python3 modules/media-custody-sunny.py --database "$jellyfin_db" --backup "$receipt" --undo
-```
-
-`--admin` supplies the item read context. Only explicit `--user` IDs get
-the policy, including administrators. The planner requires an absent legacy
-file, owned single primary replacement, matching episode number and shared
-provider identity. A missing provider match is not permission to tag. Existing
-NFO/XML sidecars and configured metadata savers block the edit. The API writes
-a full DTO, not an individual tag. Keep receipts private. If verification
-fails after a POST, inspect the before-image and current state; undo removes
-only this marker, not unexpected changes to other metadata. Never rescan to
-recover. Run `python3 tests/media-custody-sunny.py` for the isolated test with
-the dependencies described in `tests/media-custody-history.py`.
-
-Repeat `--item` for each explicit stale ID. One unsafe pair rejects the plan.
-Use the full report with `savedUserData` and `destinationUserData`. One private
-file contains the policy before-images and a `receipts` entry per item with
-both sets of audit rows. These rows reflect audit time, not an atomic snapshot.
-Apply verifies the entire tagged set before adding one block per user. Undo
-works on the whole batch. If a scan removed an item, do not expect undo to
-recreate it. The tag does **not** stop a scheduled library scan. The test
-restores overlapping history by starting an isolated server from a stopped
-server's data and config copy. This is whole-server rollback, not selective
-history import. It would lose newer changes. The receipt is not that backup.
-
-Detached paths have a stricter rule. When no active root contains the stale
-file, its entire legacy Sunny directory must be absent. No root may overlap
-that directory. The real replacement must be under exactly one active TV
-location at the verified owner root. Every configured library must have no
-metadata savers. Do not move anything or change any library to satisfy this
-check. `tests/media-custody-orphan.py` removes a synthetic root without a
-refresh and checks media paths, sizes and change times through apply,
-restart and undo. This test does not establish safety across a later scan.
-
-Use the **current** 10.11.6 Jellyfin database on the same host, with its WAL,
-not a backup. SQLite opens it in read-only mode. Supply the displayed merged
-series ID with `--series`; without it, the tool checks the backing series IDs.
-Both plan and apply require all targets in the admin Shows/Episodes listing
-and matching database paths. Before policy writes the marker must match the
-exact target set in Shows, BaseItems and the ItemValuesMap/ItemValues join.
-Recursive Items is not authoritative for detached records. A lost response or
-failed scope check can leave tags applied. Use that run's private receipt for
-`--undo`; the tool checks marker absence after restoring admin visibility.
-
-Artwork guard (`tests/media-custody-art.py`): a POST can change the Primary
-cache key when Jellyfin truncates a fractional database timestamp to the
-JPEG's exact whole-second mtime. Accept that re-key only with identical blur
-hash, path, dimensions, type, device/inode, size, timestamps and SHA-256.
-The receipt binds the planned proof. Apply and undo verify the file on both
-sides of each edit. Missing artwork, multiple images or unrelated changes
-block verification. A cache key and save timestamp are not restored by undo.
-The guard detects unexpected POST effects; it cannot make them atomic.
+`media-custody-sunny.py --apply` is disabled. Jellyfin 10.11.6 rewrites
+PeopleBaseItemMap.SortOrder even when a POST changes only Tags. Neither the
+item DTO nor a compensating POST restores that order. Only legacy recovery
+retains `--undo --backup RECEIPT --database CURRENT_DB`; it can also change
+actor order. It is not a lossless rollback. Never rescan to recover history.

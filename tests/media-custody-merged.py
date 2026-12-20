@@ -25,6 +25,8 @@ def verify(client, process, a, b):
     control, unrestricted = helpers['viewer'](client, 'control', {})
     sibling = b.with_name('Local Signals S01E02.mp4')
     shutil.copyfile(b, sibling)
+    nfo = a.with_suffix('.nfo')
+    nfo.write_text(nfo.read_text().replace('</episodedetails>', '<tag>stale-fixture</tag></episodedetails>'))
     sibling.with_suffix('.nfo').write_text('<episodedetails><title>First followup</title></episodedetails>')
     client.api('/Library/VirtualFolders?name=Both&collectionType=tvshows&paths=/probe/before&paths=/probe/after&refreshLibrary=false',
                dict(LibraryOptions=dict(EnableRealtimeMonitor=False, EnableAutomaticSeriesGrouping=True)))
@@ -71,7 +73,6 @@ def verify(client, process, a, b):
     a.parent.parent.rename('/probe/retired')
     check('detached', False)
     tag = 'stale-fixture'
-    client.api('/Items/' + old, dict(metadata[old], Tags=[*metadata[old]['Tags'], tag]))
     check('tag only', False)
     for uid, policy in policies.items():
         client.api('/Users/' + uid + '/Policy', dict(policy, BlockedTags=[*policy['BlockedTags'], tag]))
@@ -82,7 +83,6 @@ def verify(client, process, a, b):
         check('restart', True)
         for uid, policy in policies.items():
             client.api('/Users/' + uid + '/Policy', policy)
-        client.api('/Items/' + old, metadata[old])
         check('undo', False)
 
 

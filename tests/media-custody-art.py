@@ -42,9 +42,12 @@ def verify(client, process, a, b):
     expected = dict(original, Tags=['fixture'])
     before = snapshot(database, original)
     assert before['image']['DateModified'] == '2026-10-15 18:19:39.1499758'
-    client.api(path, expected)
-    actual = client.api(path)
-    after = snapshot(database, actual)
+    # Replay the previously observed normalization in memory. Never edit an item.
+    prior = original['ImageTags']['Primary']
+    current = 'b' * 32
+    actual = dict(expected, ImageTags={'Primary': current},
+                  ImageBlurHashes={'Primary': {current: before['image']['Blurhash']}})
+    after = dict(before, image=dict(before['image'], DateModified=before['disk']))
     assert original['ImageTags'] != actual['ImageTags'] and before['proof'] == after['proof']
     assert after['image']['DateModified'] == '2026-10-15 18:19:39'
     verify_edit(expected, actual, before, after)
@@ -77,20 +80,10 @@ def verify(client, process, a, b):
     refused(lambda: verify_edit(expected, actual, before, dict(after, base='different')))
     for field in ('Overview', 'ImageBlurHashes', 'ProviderIds'):
         refused(lambda: verify_edit(expected, {**actual, field: 'different'}, before, after))
-    client.api(path, dict(actual, Tags=[]))
-    restored = client.api(path)
-    verify_edit(dict(actual, Tags=[]), restored, after, snapshot(database, restored))
     assert saved == history()
-    print('Verified Primary cache re-key, unchanged JPEG and history, narrow undo and negative checks.')
-
-    # Synthetic negative control: a missing file must block even the first POST.
     cover.rename('/probe/retired.jpg')
-    refused(lambda: snapshot(database, restored))
-    client.api(path, dict(restored, Tags=['fixture']))
-    lost = client.api(path)
-    client.api(path, dict(lost, Tags=[]))
-    assert not client.api(path)['ImageTags']
-    print('Bypassing the missing-file guard lost Primary even after undo.')
+    refused(lambda: snapshot(database, original))
+    print('Verified simulated Primary cache re-key and missing file refusal.')
 
 
 if __name__ == '__main__':

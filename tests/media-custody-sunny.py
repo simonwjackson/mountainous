@@ -1,4 +1,4 @@
-"""Offline tag, admin visibility, restart and undo through the retained API key interface."""
+"""Offline tag, admin visibility, restart and refused apply through the retained API key interface."""
 from contextlib import contextmanager
 import fcntl
 import json
@@ -94,68 +94,35 @@ def verify(client, process, a, b):
         call(fail=True)  # directory still exists
         old.parent.parent.rename('/probe/retired-series')
         unchanged = orphan['snapshot'](tv)
-        orphan['scope_checks'](tool, call, before, config, [x, w])
     plan = call()
     assert not before.exists()
-    call('--apply', 'bad-digest', fail=True)
+    call('--apply', plan['digest'], fail=True)
     with config.open() as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        call('--apply', plan['digest'], fail=True)
-    assert not before.exists()
-    posts = []
-    original_connect = tool['main'].__globals__['connect']
-
-    def count_writes(settings):
-        request = original_connect(settings)
-
-        def counted(path, body=None):
-            if body is not None:
-                posts.append(path)
-            return request(path, body)
-        return counted
-
-    tool['main'].__globals__['connect'] = count_writes
-    call('--apply', plan['digest'])
-    assert posts == ['/Items/' + x, '/Items/' + w, '/Users/' + admin + '/Policy', '/Users/' + user + '/Policy']
-    image = json.loads(before.read_text())
-    assert before.stat().st_mode & 0o777 == 0o600 and token not in before.read_text()
-    assert len(image['receipts']) == 2
-    for receipt, stale in zip(image['receipts'], audit['stale']):
-        assert receipt['savedUserData'] == stale['savedUserData']
-        assert receipt['destinationUserData'] == stale['destinationUserData']
+        call(fail=True)
+    assert not before.exists() and helpers['snapshot']() == history
     live = {'new', 'sibling', 'new3'}
 
-    def hidden():
+    def unchanged_listing():
         for viewer in (client, observer):
-            helpers['check']('filtered', viewer, keys, live, live)
-        for key, original in image['users'].items():
-            assert client.api('/Users/' + key)['Policy'] == dict(original, BlockedTags=[*original['BlockedTags'], image['tag']])
+            helpers['check']('unchanged', viewer, keys, set(keys.values()), live)
         assert helpers['snapshot']() == history
-        assert not old.with_suffix('.nfo').exists()
 
-    hidden()
+    unchanged_listing()
     if orphan:
         assert orphan['snapshot'](tv) == unchanged
         process.terminate()
         process.wait(10)
     else:
-        scan_and_restore(client, process, hidden, records, (x, w), (y, v, z))
+        scan_and_restore(client, process, unchanged_listing, records, (x, w), (y, v, z))
     with server(client, process.args):
-        hidden()
-        current = client.api('/Users/' + user)['Policy']
-        client.api('/Users/' + user + '/Policy', dict(current, BlockedTags=[*current['BlockedTags'], 'later']))
-        call('--undo')
-        call('--undo')
+        unchanged_listing()
         for key in keys:
             assert tool['metadata'](client.api('/Items/' + key)) == tool['metadata'](metadata[key]), key
-        for viewer in (client, observer):
-            helpers['check']('restored', viewer, keys, set(keys.values()), live)
-        assert helpers['snapshot']() == history
-        assert len(posts) == 8
         if orphan:
             assert orphan['snapshot'](tv) == unchanged
-        assert client.api('/Users/' + user)['Policy']['BlockedTags'] == ['existing', 'later']
-        print('PASS: admin + viewer restart and undo; all 20 history rows stable')
+        assert client.api('/Users/' + user)['Policy']['BlockedTags'] == ['existing']
+        print('PASS: admin + viewer restart and refused apply; all 20 history rows stable')
 
 
 def scan_and_restore(client, process, hidden, records, stale, valid):
@@ -174,7 +141,7 @@ def scan_and_restore(client, process, hidden, records, stale, valid):
                 break
         assert not any(map(records, stale))
         assert all(len(records(k)) == 4 for k in valid)
-        print('RefreshLibrary removed 8/8 stale rows despite the blocked tag', flush=True)
+        print('RefreshLibrary removed 8/8 stale rows on scan', flush=True)
     for name in ('data', 'config'):
         Path(name).rename('scanned-' + name)
         shutil.copytree('archive/' + name, name)

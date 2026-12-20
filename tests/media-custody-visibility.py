@@ -58,6 +58,8 @@ def verify(client, process, a, b):
     client.setup(process)
     sibling = a.with_name('Local Signals S01E02.mp4')
     shutil.copyfile(a, sibling)
+    nfo = a.with_suffix('.nfo')
+    nfo.write_text(nfo.read_text().replace('</episodedetails>', '<tag>stale-fixture</tag></episodedetails>'))
     sibling.with_suffix('.nfo').write_text('<episodedetails><title>First followup</title></episodedetails>')
     for name in ('before', 'after'):
         client.api(f'/Library/VirtualFolders?name={name}&collectionType=tvshows&paths=/probe/{name}&refreshLibrary=false', {})
@@ -79,9 +81,6 @@ def verify(client, process, a, b):
     a.rename('/probe/retired.mp4')
     check('missing', regular, keys, all_items, live)
     check('library exclusion', restricted, keys, {'new'}, live, resume=False)
-    item = client.api('/Items/' + old)
-    item['Tags'] = [*item.get('Tags', []), 'stale-fixture']
-    client.api('/Items/' + old, item)
     check('episode tag', blocked, keys, live, live)
     check('unfiltered', regular, keys, all_items, live)
     assert 'stale-fixture' in client.api('/Items/' + old)['Tags']
