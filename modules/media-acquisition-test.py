@@ -51,6 +51,7 @@ class Catalog:
         self.link_session = None
         self.run_sources = None
         self.searches = []
+        self.limits = []
         self.queued = []
         self.now = int(time.time())
 
@@ -67,6 +68,7 @@ class Catalog:
     def graphql(self, query, variables):
         n = variables['i']['episode']
         self.searches.append(n)
+        self.limits.append(variables['i'].get('limit'))
         for i in range(1, 4):
             data = dict(tvdbId='123', queryType='tvsearch', season='1', episode=n,
                         cached=self.cache if i == 3 else '0')
@@ -345,6 +347,35 @@ class Walk(unittest.TestCase):
         self.assertNotEqual(result['attemptId'], error['attemptId'])
         self.assertEqual(result['decisions'], ['no_results'])
 
+
+    def test_measures_links_even_when_api_count_differs(self):
+        candidate = dict(indexerId='1', source='NZBGeek (newznab)', title='Cat', sizeBytes=101,
+                         autoEligible=False, autoDecisionCode='quality_blocked')
+        self.api.raw_count = 2  # per provider
+        self.api.results = [dict(candidate, title=str(n)) for n in range(5)]
+        self.api.run_sources = [candidate]
+        proof = self.cycle([self.api.add(1)])['1']
+        self.assertEqual(proof['candidateCounts'], dict(declared=6, api=5, persisted=1))
+        self.assertNotIn('sources', proof['indexers'][INDEXERS[0]]['runs'][0])
+        self.assertIn('api-count-gap: 1', self.bad['partial-search'])
+        self.api.results.append(candidate)
+        self.api.run_sources = []
+        proof = self.cycle([self.api.add(2)])['2']
+        self.assertEqual(proof['candidateCounts'], dict(declared=6, api=6, persisted=0))
+        self.assertIn('run-link-gap: 1', self.bad['partial-search'])
+        self.assertFalse(acquisition.unavailable(proof, self.api.now))
+        self.assertEqual(self.api.searches, ['1', '2'])
+
+    def test_full_window_still_requires_every_identity(self):
+        self.api.results = [dict(indexerId='1', source='NZBGeek (newznab)', title=str(n), sizeBytes=101,
+                                 autoEligible=True, autoDecisionCode='eligible') for n in range(51)]
+        proof = self.cycle([self.api.add(1)])['1']
+        self.assertEqual(self.api.limits, [200])
+        self.assertTrue(proof_complete(proof, self.api.now))
+        del proof['candidates'][0]['indexerId']
+        self.assertEqual(acquisition.unknown_reason(proof), 'missing-indexer-id')
+        self.assertEqual(acquisition.report_state(proof, self.api.now), 'unknown')
+        self.assertEqual(acquisition.unknown_reason(dict(error='count-mismatch')), 'counts-unmeasured')
 
     def test_truncated_corpus_is_not_unavailable(self):
         self.api.raw_count = 100

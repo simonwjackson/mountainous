@@ -1,5 +1,6 @@
 """Bounded exact-scope searches. Only Scryer evaluates and queues releases."""
 
+from collections import Counter
 from datetime import datetime, timezone
 import json
 import math
@@ -26,6 +27,8 @@ def release_key(candidate):
     size = candidate['sizeBytes']
     if type(size) is not int or size <= 0:
         raise EvidenceError('identity-mismatch')
+    if not candidate.get('indexerId'):
+        raise EvidenceError('missing-indexer-id')
     return candidate['indexerId'], candidate['source'], candidate['title'], size
 
 
@@ -37,13 +40,16 @@ def decision(candidates, receipts, session):
     providers = set()
     runs = set()
     for name, receipt in receipts.items():
-        provider = receipt['indexerId']
-        if not provider or provider in providers or not receipt['runs']:
+        provider = receipt.get('indexerId')
+        if not provider:
+            raise EvidenceError('missing-indexer-id')
+        if provider in providers or not receipt['runs']:
             raise EvidenceError('identity-mismatch')
         providers.add(provider)
         total = 0
         for run in receipt['runs']:
-            if type(run['count']) is not int or run['count'] != len(run['sources']):
+            if (type(run['count']) is not int or run['count'] != len(run['sources'])
+                    or run.get('persisted', run['count']) != run['count']):
                 raise EvidenceError('count-mismatch')
             if run['session'] != session or not run['id'] or run['id'] in runs:
                 raise EvidenceError('identity-mismatch')
@@ -100,6 +106,28 @@ def report_state(proof, now):
     return 'unknown'
 
 
+def unknown_reason(proof):
+    # Only observed gaps, not guesses about filtering, dedup or retention.
+    if not proof:
+        return 'not-searched'
+    receipts = proof.get('indexers') or {}
+    candidates = proof.get('candidates') or []
+    if (isinstance(receipts, dict) and isinstance(candidates, list)
+            and any(isinstance(item, dict) and not item.get('indexerId')
+                    for item in (*receipts.values(), *candidates))):
+        return 'missing-indexer-id'
+    if proof.get('error') == 'count-mismatch':
+        counts = proof.get('candidateCounts')
+        if not isinstance(counts, dict):
+            return 'counts-unmeasured'
+        if counts.get('api') != counts.get('declared'):
+            if counts.get('api') == 200:
+                return 'api-at-limit'
+            return 'api-count-gap'
+        return 'run-link-gap'
+    return 'other'
+
+
 def unavailable(proof, now):
     return report_state(proof, now) == 'unavailable'
 
@@ -150,10 +178,12 @@ def matches(data, target, external, name):
 def search(api, query, row, entry):
     target, prefix, external, name = scope(query, row)
     [(last,)] = query('prowlarr', 'SELECT coalesce(max(Id),0) FROM History')
+    # Request the full one-shot window (default 50); never page by searching again.
     candidates = api.graphql('''query($i:SearchReleasesInput!){searchReleases(input:$i){
-        indexerId source title sizeBytes autoDecisionCode autoEligible}}''', {'i': target})['searchReleases']
+        indexerId source title sizeBytes autoDecisionCode autoEligible}}''', {'i': dict(target, limit=200)})['searchReleases']
     runs = query('scryer', '''SELECT i.name,r.result_count,r.completion_state,r.search_session_id,
-          unixepoch(r.retry_at),r.id,CAST(i.id AS TEXT)
+          unixepoch(r.retry_at),r.id,CAST(i.id AS TEXT),
+          (SELECT count(*) FROM indexer_search_run_candidate_sources m WHERE m.run_id=r.id)
         FROM indexer_search_runs r LEFT JOIN indexers i ON i.id=r.indexer_id
         WHERE unixepoch(r.created_at)>=? AND substr(r.scope_key,1,length(?))=?''',
         (entry['attempt'], prefix, prefix))
@@ -168,12 +198,14 @@ def search(api, query, row, entry):
     if len(sessions) != 1:
         raise EvidenceError('competing-sessions')
     receipts = {}
-    for indexer, count, state, session, _, run_id, provider in runs:
+    persisted_total = 0
+    for indexer, count, state, session, _, run_id, provider, persisted in runs:
         receipt = receipts.setdefault(indexer, dict(results=0, complete=True, states=[],
                                                      indexerId=provider, runs=[]))
         if not indexer or receipt['indexerId'] != provider:
             raise EvidenceError('identity-mismatch')
-        receipt['runs'].append(dict(id=run_id, session=session, count=count, sources=[]))
+        receipt['runs'].append(dict(id=run_id, session=session, count=count, persisted=persisted))
+        persisted_total += persisted
         receipt['results'] += count
         receipt['complete'] &= state == 'complete'
         receipt['states'].append(state)
@@ -188,7 +220,13 @@ def search(api, query, row, entry):
             receipts[indexer].update(contact=stamp, historyId=event)
     entry.update(searched=entry['attempt'], session=sessions.pop(), indexers=receipts,
                  candidates=candidates)
-    if len(candidates) != sum(r['results'] for r in receipts.values()):
+    # 0.21.15 counts raw strategy hits, returns ranked decisions and retains
+    # links only for reusable fingerprints. Count links even on early exit;
+    # absent sources means not read, not an observed empty corpus.
+    declared = sum(r['results'] for r in receipts.values())
+    entry['candidateCounts'] = dict(declared=declared, api=len(candidates),
+                                    persisted=persisted_total)
+    if len(candidates) != declared:
         raise EvidenceError('count-mismatch')
     for receipt in receipts.values():
         for run in receipt['runs']:
@@ -306,7 +344,11 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
     states = [report_state(evidence.get(r['id'], {}), observed) for r in rows]
     incomplete = states.count('unknown')
     if incomplete:
-        bad['partial-search'] = f'{incomplete} items have unknown eligibility. Inspect evidence.json.'
+        reasons = Counter(unknown_reason(evidence.get(row['id']))
+                          for row, state in zip(rows, states) if state == 'unknown')
+        summary = ', '.join(f'{key}: {value}' for key, value in sorted(reasons.items()))
+        bad['partial-search'] = (f'{incomplete} items have unknown eligibility ({summary}). '
+                                 'Inspect evidence.json.')
     conflicts = [r for r in rows if evidence.get(r['id'], {}).get('hold') in (
         'scope-conflict', 'completed-unmapped', 'multiple-owners', 'invalid-deletion-holds')]
     if conflicts:

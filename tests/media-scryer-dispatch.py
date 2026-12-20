@@ -5,16 +5,20 @@
 With the signed portable binary first on PATH, in a private copy on aka:
   timeout 50 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-dispatch.py'
 
+Append --counts for independent one-shot searches with synthetic Newznab results.
+
 wanted_views.rs routes a row (or a movie title) to queue_best_release in
 catalog/workflow/queueing.rs. That calls search_and_evaluate_subject again.
 The separate candidate-token path calls queue_manual_release_for_title;
 never use it to simulate automatic dispatch.
 """
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 import os
+import runpy
 import shutil
 import socket
+import sqlite3
 import sys
 import tempfile
 import time
@@ -54,6 +58,14 @@ class Indexer(daily.BaseHTTPRequestHandler):
             </item></channel></rss>'''
             if 'q' in params:
                 self.server.searches.append(params['q'])
+                if hasattr(self.server, 'items'):
+                    prefix, item = body.split('<item>')
+                    template, suffix = item.split('</item>')
+                    body = prefix + ''.join(
+                        '<item>' + template.replace('TEST', f'TEST{i}').replace('unique-fixture', f'id{i}')
+                        .replace('file.nzb', f'{i}.nzb').replace('Unzen.Signals', name)
+                        .replace('1080p.WEB-DL', quality) + '</item>'
+                        for i, (name, quality) in enumerate(self.server.items)) + suffix
             if 'q' not in params or not self.server.offer:
                 body = body.replace('Unzen.Signals', 'Other.Movie').replace('unique-fixture', 'other')
                 body = body.replace('file.nzb', 'other.nzb')
@@ -61,6 +73,50 @@ class Indexer(daily.BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json' if 'mode' in params else 'application/xml')
         self.end_headers()
         self.wfile.write(body.encode())
+
+
+def counts(root, server, query, title):
+    acquisition = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'modules/media-acquisition.py'))
+    good = ('Unzen.Signals', '1080p.WEB-DL')
+    bad = ('Unzen.Signals', 'CAM')
+    other = ('Other.Movie', '1080p.WEB-DL')
+    server.offer = True
+    with closing(sqlite3.connect(f'file:{root}/scryer/scryer.db?mode=ro', uri=True)) as db:
+        for items, limit, expected in [
+            ([bad] * 6, 200, (6, 6, 0)),
+            ([bad] * 5 + [other], 200, (6, 5, 0)),
+            ([good, other], 200, (2, 1, 1)),
+            ([good] * 20 + [bad] * 3 + [other] * 19, 200, (42, 23, 20)),
+            ([good] * 51, None, (51, 50, 51)),
+            ([good] * 51, 200, (51, 51, 51)),
+        ]:
+            server.items = items
+            before = len(server.searches)
+            result = query('query($i:SearchReleasesInput!){searchReleases(input:$i){indexerId source title '
+                           'sizeBytes autoDecisionCode autoEligible}}', dict(i=dict(titleId=title, limit=limit)))['searchReleases']
+            rid, session, provider, raw, state = db.execute('''SELECT id,search_session_id,indexer_id,
+                result_count,completion_state FROM indexer_search_runs ORDER BY rowid DESC LIMIT 1''').fetchone()
+            links = db.execute('''SELECT m.search_session_id,s.indexer_id,s.source,c.id,c.title,c.size_bytes
+                FROM indexer_search_run_candidate_sources m JOIN indexer_search_candidate_sources s ON s.id=m.source_id
+                JOIN indexer_search_candidates c ON c.id=s.candidate_id WHERE m.run_id=?''', (rid,)).fetchall()
+            observed = raw, len(result), len(links)
+            print('limit', limit, 'declared/api/persisted', observed)
+            assert state == 'complete' and observed == expected
+            assert sum(c['autoDecisionCode'] == 'quality_blocked' for c in result) == items.count(bad)
+            sources = [dict(session=sid, indexerId=pid, source=name, candidateId=cid, title=t, sizeBytes=size)
+                       for sid, pid, name, cid, t, size in links]
+            run = dict(id=rid, session=session, count=raw, sources=sources)
+            receipts = {'Fixture': dict(indexerId=provider, results=raw, runs=[run])}
+            try:
+                decision = acquisition['decision'](result, receipts, session)
+            except acquisition['EvidenceError']:
+                assert observed != (51, 51, 51)
+            else:
+                assert observed == (51, 51, 51) and decision == (['eligible'], True)
+            # A one-shot session is not a pollable interactive search job.
+            poll = query('query($id:ID!){interactiveReleaseSearch(id:$id){id}}', dict(id=session))
+            assert poll['interactiveReleaseSearch'] is None
+            assert len(server.searches) == before + 1 and not server.unexpected
 
 
 def drill(stack, root):
@@ -75,6 +131,9 @@ def drill(stack, root):
     config = [dict(key='base_url', stringValue=f'http://127.0.0.1:{port}'), dict(key='api_key', secretValue='fixture')]
     mutate('createIndexerConfig', 'CreateIndexerConfigInput', dict(name='Fixture', providerType='newznab',
            isEnabled=True, config=config, enableInteractiveSearch=True, enableAutoSearch=True), 'id')
+
+    if sys.argv[1:] == ['--counts']:
+        return counts(root, server, query, title)
 
     def wanted():
         [row] = query('{wantedItems{items{id titleId}}}')['wantedItems']['items']
