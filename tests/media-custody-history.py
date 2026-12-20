@@ -17,7 +17,7 @@ import time
 import uuid
 
 
-def sandbox(scenario=None):
+def sandbox(scenario=None, support=()):
     with tempfile.TemporaryDirectory(dir='/var/tmp') as tmp:
         root = Path(tmp)
         if shutil.disk_usage(root).free < 3 * 1024**3:
@@ -25,6 +25,8 @@ def sandbox(scenario=None):
         shutil.copy(__file__, root / 'probe.py')
         if scenario:
             shutil.copy(scenario, root / 'scenario.py')
+        for source in support:
+            shutil.copy(source, root)
         (root / "passwd").write_text(f"fixture:x:{os.getuid()}:{os.getgid()}:Test:/probe:/bin/sh\n")
         subprocess.run([
             'bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',

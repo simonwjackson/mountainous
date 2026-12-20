@@ -124,3 +124,41 @@ to bypass this check. For an isolated, fully covered disposable library:
    and every destination row unchanged, including destination-only keys.
    A nonzero exit means stop and review. Repeat playback checks. The fixture
    tests the DTO and catalog postcondition, not actual rescan behavior.
+
+### Optional Sunny visibility, one episode per receipt
+
+`media-custody-sunny.py` is not installed or scheduled. It does not repair
+history, change paths or stop a scan from dropping a stale record. Use it only
+in an exclusive maintenance window with scans, metadata writers and imports
+quiescent. It locks the retained connection file against other runs, not
+against independent Jellyfin clients. Jellyfin item and policy POSTs are not
+an atomic transaction. Reserve the `custody-sunny-` tag prefix for this tool.
+
+Run alongside `media-custody-reconcile.py` on the host that sees the real
+`/srv/range/media/tv` mount. Check that the mount is healthy first. Supply a
+fresh private custody **audit**, not a reconciliation plan (15-minute mtime
+limit). Use an unused receipt path in a private directory. The audit and
+`/var/lib/media-migration/credentials/library-refresh.json` must be owned by
+the caller with mode 0600. No token goes on the command line. Use a trusted
+connection; the tool honors the configured URL, including HTTP.
+
+```bash
+args=(--audit "$audit" --admin "$admin_id" --item "$old_id"
+      --user "$viewer_id" --user "$admin_id" --backup "$receipt")
+python3 modules/media-custody-sunny.py "${args[@]}"                  # GET only
+# Only after reviewing both paths, users and digest:
+python3 modules/media-custody-sunny.py "${args[@]}" --apply "$digest"
+# Reverse only this run's marker, including after an interrupted apply:
+python3 modules/media-custody-sunny.py --backup "$receipt" --undo
+```
+
+`--admin` supplies the item read context. Only explicit `--user` IDs get
+the policy, including administrators. The planner requires an absent legacy
+file, owned single primary replacement, matching episode number and shared
+provider identity. A missing provider match is not permission to tag. Existing
+NFO/XML sidecars and configured metadata savers block the edit. The API writes
+a full DTO, not an individual tag. Keep receipts private. If verification
+fails after a POST, inspect the before-image and current state; undo removes
+only this marker, not unexpected changes to other metadata. Never rescan to
+recover. Run `python3 tests/media-custody-sunny.py` for the isolated test with
+the dependencies described in `tests/media-custody-history.py`.

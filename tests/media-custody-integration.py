@@ -1,7 +1,7 @@
-"""Run with python3 SCRIPT /nix/store/...-media-custody-plugin on a disposable test host.
+"""Run on aka with python3 SCRIPT PLUGIN modules/media-custody.py scripts/media-scryer-common.py.
 
-PATH: bubblewrap, jellyfin, ffmpeg. Requires unprivileged user namespaces.
-The outer process exposes only the store and fresh scratch to the server.
+Keep media_custody_native.py beside this script. PATH needs bubblewrap,
+ffmpeg, pinned Jellyfin and official Scryer. Requires user namespaces.
 """
 import http.client
 import json
@@ -24,6 +24,9 @@ def sandbox(plugin):
         if shutil.disk_usage(root).free < 3 * 1024**3:
             raise RuntimeError('need 3 GiB free')
         shutil.copy(__file__, root / 'probe.py')
+        for source, name in zip(sys.argv[2:], ('custody.py', 'common.py')):
+            shutil.copy(source, root / name)
+        shutil.copy(Path(__file__).with_name('media_custody_native.py'), root)
         (root / "passwd").write_text(f"fixture:x:{os.getuid()}:{os.getgid()}:Test:/probe:/bin/sh\n")
         destination = root / 'data/plugins/MediaCustody'
         destination.mkdir(parents=True)
@@ -31,16 +34,20 @@ def sandbox(plugin):
         subprocess.run([
             'bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',
             '--ro-bind', '/nix/store', '/nix/store', '--proc', '/proc', '--dev', '/dev',
+            '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
             '--ro-bind', str(root / 'passwd'), '/etc/passwd', '--tmpfs', '/run', '--bind', tmp, '/probe', '--chdir', '/probe',
             '--setenv', 'USER', 'fixture', '--setenv', 'HOME', '/probe', '--setenv', 'TMPDIR', '/probe',
             '--setenv', 'DOTNET_PROCESSOR_COUNT', '2', '--setenv', 'PATH',
-            ':'.join(str(Path(shutil.which(tool)).parent) for tool in ('ffmpeg', 'jellyfin')),
+            ':'.join(str(Path(shutil.which(tool)).parent) for tool in ('ffmpeg', 'jellyfin', 'scryer')),
             sys.executable, '/probe/probe.py', '--inside',
         ], timeout=110, check=True)
 
 
 class Custody(socketserver.StreamRequestHandler):
     def handle(self):
+        if hasattr(self.server, "api"):
+            from media_custody_native import handle
+            return handle(self.connection, self.server)
         self.connection.settimeout(3)
         actor, item, operation = self.rfile.readline(128).decode().split()
         token = str(uuid.uuid4())
@@ -52,9 +59,6 @@ class Custody(socketserver.StreamRequestHandler):
             return
         self.server.events.append(('confirm', self.server.path.exists()))
         self.wfile.write(self.server.reply)
-        if self.server.reply == b'ready\n':
-            self.server.events.append((self.rfile.readline(64).decode().strip(), self.server.path.exists()))
-            self.wfile.write(b'ok\n')
 
 
 class Jellyfin:
@@ -126,13 +130,32 @@ def verify(client, server, item, file):
     preview, confirmation = server.events
     assert preview[:3] == ('preview', client.actor, identity) and confirmation == ('confirm', True)
     print('DeleteItem: 503 on socket error response, file retained')
-    server.reply = b'ready\n'
-    status = api(batch, delete=True)
-    assert status == 204 and not file.exists(), status
-    new, confirmation, result = server.events[2:]
-    assert new[:3] == preview[:3] and new[3] != preview[3]
-    assert confirmation == ('confirm', True) and result == ('success', False)
-    print('DeleteItems: 204 single episode, matching preview, confirmation and success, file removed')
+    from media_custody_native import running, NEXT, readback
+    with running(NEXT) as native:
+        assert readback(native) is True
+        server.api = native
+        server.events.clear()
+        policy = api("/Users/Me")["Policy"]
+        endpoint = f"/Users/{client.actor}/Policy"
+        denied = dict(policy, EnableContentDeletion=False, EnableContentDeletionFromFolders=[])
+        server.revoke = lambda: api(endpoint, denied)
+        status = api(single, delete=True)
+        assert status == 401 and file.exists(), (status, server.events)
+        assert readback(native) is True and server.events == ["suspended"]
+        assert not json.loads(Path("deletion-holds.json").read_text())
+        print("DeleteItem 401 after suspension: file retained, monitoring restored, hold released")
+        api(endpoint, policy)
+        server.revoke = None
+        server.events.clear()
+        status = api(single, delete=True)
+        assert status == 204 and not file.exists(), (status, server.events)
+        assert server.events == ["suspended"] and readback(native) is False
+        [hold] = json.loads(Path("deletion-holds.json").read_text())
+        assert hold["episodeId"] == "episode" and hold["titleId"] == "fixture"
+        entries = json.loads(Path("deletion-events.json").read_text())
+        assert entries[hold["eventId"]] == ["done", hold]
+        assert sorted(state for state, _ in entries.values()) == ["done", "failure"]
+        print("DeleteItem 204: file removed, monitoring off, hold retained")
 
 
 def exercise():
@@ -140,7 +163,10 @@ def exercise():
     episode.parent.mkdir(parents=True)
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=12',
                     '-t', '3', '-threads', '1', '-c:v', 'mpeg4', episode], check=True, timeout=10)
-    with socketserver.UnixStreamServer('/run/media-custody.sock', Custody) as server:
+    from media_custody_native import seed
+    seed(episode)
+    episode.with_suffix(".nfo").write_text("<episodedetails><title>Signals</title><season>1</season><episode>1</episode><uniqueid type=\"tvdb\">987654321</uniqueid></episodedetails>")
+    with socketserver.UnixStreamServer("/run/media-custody.sock", Custody) as server:
         server.events = []
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -161,6 +187,8 @@ def exercise():
 
 
 if __name__ == '__main__':
+    if len(sys.argv) != 4 and sys.argv[1:] != ["--inside"]:
+        raise SystemExit(__doc__)
     if not __debug__:
         raise RuntimeError('assertions required')
     if sys.argv[1] == '--inside' and Path(__file__) == Path('/probe/probe.py'):
