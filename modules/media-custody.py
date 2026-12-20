@@ -212,12 +212,85 @@ def report(db, jellyfin):
     return result
 
 
+def jellyfin_target(db, jellyfin, item):
+    row = jellyfin.execute('SELECT Path,Type FROM BaseItems WHERE Id=?', (item,)).fetchone()
+    if not row:
+        raise ValueError('unknown Jellyfin item')
+    path, kind = row
+    file = Path(path)
+    if file.resolve(strict=True) != file or not file.is_file():
+        raise ValueError('stale or aliased file')
+    rows = db.execute('''SELECT t.library_id,t.id,t.facet,t.folder_path,m.size_bytes,f.episode_id
+        FROM media_files m JOIN titles t ON t.id=m.title_id
+        LEFT JOIN file_episode_map f ON f.file_id=m.id
+        WHERE t.deleted_at IS NULL AND m.file_path=?''', (path,)).fetchall()
+    if len(rows) != 1:
+        raise ValueError('ambiguous, missing or multi-episode mapping')
+    owner, title, facet, folder, size, episode = rows[0]
+    if kind == 'MediaBrowser.Controller.Entities.TV.Episode':
+        if not episode or facet not in ('series', 'anime'):
+            raise ValueError('not an exact episode')
+    elif kind != 'MediaBrowser.Controller.Entities.Movies.Movie' or facet != 'movie' or episode:
+        raise ValueError('not an exact movie')
+    roots = {Path(p): key for p, key in db.execute('SELECT path,library_id FROM library_roots')}
+    root = next((p for p in Path(folder).parents if p in roots), None)
+    stat = file.stat()
+    if (not root or roots[root] != owner or Path(folder) not in file.parents
+            or not size or size != stat.st_size):
+        raise ValueError('file or ownership changed')
+    return dict(item=item, path=path, root=str(root), device=stat.st_dev, inode=stat.st_ino,
+                scope=dict(libraryId=owner, titleId=title, episodeId=episode))
+
+
+def jellyfin_event(root, db, jellyfin, api, action, item, event):
+    from uuid import UUID
+    item, event = (str(UUID(value)).upper() for value in (item, event))
+    receipt = root / ('jellyfin-' + event + '.json')
+    if action == 'begin':
+        if receipt.exists():
+            raise ValueError('duplicate operation')
+        target = jellyfin_target(db, jellyfin, item)
+        publish(receipt, dict(target=target, history=history_snapshot(jellyfin, item)))
+        action = 'intent'
+    else:
+        target = json.loads(receipt.read_text())['target']
+        if target['item'] != item:
+            raise ValueError('event identity changed')
+        if action == 'failure':
+            if jellyfin_target(db, jellyfin, item) != target:
+                raise ValueError('ambiguous failure')
+        elif action == 'success':
+            # A controller response alone does not prove that deletion finished.
+            if (Path(target['root']).stat().st_dev != target['device']
+                    or jellyfin.execute('SELECT 1 FROM BaseItems WHERE Id=? OR Path=?',
+                                        (item, target['path'])).fetchone()):
+                raise ValueError('unconfirmed removal')
+            try:
+                Path(target['path']).lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError('payload still present')
+        else:
+            raise ValueError('invalid action')
+    deletion(root, db, api, action, dict(target['scope'], eventId=event))
+
+
 if __name__ == '__main__':
     if os.geteuid() != 0:
         raise PermissionError('root required')
     os.umask(0o077)
     db = database('scryer/scryer')
     _, common, action = sys.argv
+    if action == "jellyfin":
+        message = sys.stdin.buffer.readline(256)
+        if not message.endswith(b"\n"):
+            raise ValueError("invalid message")
+        verb, item, event = message.decode("ascii").split()
+        jellyfin_event(ROOT, db, database("jellyfin/data/jellyfin"),
+                       runpy.run_path(common)["Scryer"].saved(), verb, item, event)
+        print("ok", flush=True)
+        sys.exit(0)
     if action == 'audit':
         json.dump(report(db, database('jellyfin/data/jellyfin')), sys.stdout)
     else:

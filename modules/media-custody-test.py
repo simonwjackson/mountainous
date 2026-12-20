@@ -7,6 +7,44 @@ from pathlib import Path
 
 
 class Custody(unittest.TestCase):
+    def test_verified_jellyfin_intent_and_result(self):
+        import uuid
+        item, event = (str(uuid.uuid4()).upper() for _ in range(2))
+        media = self.root / 'tv/simon/Show/S01E01.mkv'
+        media.parent.mkdir(parents=True)
+        media.write_bytes(b'video')
+        self.db.executescript('''
+          ALTER TABLE titles ADD COLUMN folder_path;
+          CREATE TABLE library_roots(library_id,path);
+          CREATE TABLE media_files(id,title_id,file_path,size_bytes);
+          CREATE TABLE file_episode_map(file_id,episode_id);
+          INSERT INTO file_episode_map VALUES('f','e');
+          CREATE TABLE BaseItems(Id,Path,Type);
+          CREATE TABLE UserData(ItemId,UserId,PlayCount);
+        ''')
+        self.db.execute('UPDATE titles SET folder_path=?', (str(media.parent),))
+        self.db.execute('INSERT INTO library_roots VALUES(?,?)', ('l',str(media.parent.parent)))
+        self.db.execute('INSERT INTO media_files VALUES(?,?,?,?)', ('f','t',str(media),5))
+        self.db.execute('INSERT INTO BaseItems VALUES(?,?,?)', (item,str(media),'MediaBrowser.Controller.Entities.TV.Episode'))
+        self.db.execute('INSERT INTO UserData VALUES(?,?,?)', (item,'user',4))
+        def send(action):
+            self.module['jellyfin_event'](self.root, self.db, self.db, self, action, item, event)
+        send('begin')
+        holds = self.root / 'deletion-holds.json'
+        self.assertEqual(json.loads(holds.read_text())[0]['episodeId'], 'e')
+        with self.assertRaises(ValueError):
+            send('success')
+        send('failure')
+        self.assertEqual(json.loads(holds.read_text()), [])
+        event = str(uuid.uuid4()).upper()
+        send('begin')
+        media.unlink()
+        self.db.execute('DELETE FROM BaseItems')
+        send('success')
+        send('success')
+        self.assertEqual(self.db.execute('select sum(monitored) from episodes').fetchone(), (1,))
+        self.assertEqual(len(json.loads(holds.read_text())), 1)
+
     def test_watch_history_survives_jellyfin_foreign_key_cascade(self):
         self.db.executescript('''
           PRAGMA foreign_keys=ON;
