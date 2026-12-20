@@ -56,7 +56,7 @@
       };
     };
   perSystem = { pkgs, ... }: {
-    checks.media-reliability = pkgs.runCommand "media-reliability-tests" { } ''
+    checks.media-reliability = pkgs.runCommand "media-reliability-tests" { nativeBuildInputs = [ pkgs.ffmpeg-headless ]; } ''
       cd ${./media-reliability}
       ${pkgs.python3}/bin/python3 -B -m unittest -v
       touch $out
