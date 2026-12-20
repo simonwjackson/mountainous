@@ -75,7 +75,7 @@ public sealed class CustodyFilter(ILibraryManager library, IUserManager users,
         if (result.Exception != null || result.Canceled) return;
         if (result.Result is NoContentResult)
             await Notify("success", id, operation);
-        else if (result.Result is ForbidResult or BadRequestResult or NotFoundResult)
+        else if (result.Result is ForbidResult or UnauthorizedResult or UnauthorizedObjectResult or BadRequestResult or NotFoundResult)
             await Notify("failure", id, operation);
         else
             logger.LogWarning("Unconfirmed Jellyfin deletion {EventId}; hold retained", operation);
