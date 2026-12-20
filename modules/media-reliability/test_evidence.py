@@ -7,6 +7,7 @@ from evidence import Evidence
 class EvidenceTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(':memory:')
+        self.addCleanup(self.db.close)
         self.events = Evidence(self.db)
 
     def test_publication_is_not_receipt_and_overdue_survives_resolution(self):
@@ -38,3 +39,8 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(self.events.sample(7 * day + 60, set()), 2)
         self.db.execute('delete from requests where day=?', (6 * day,))
         self.assertEqual(self.events.sample(7 * day + 120, set()), 0)
+
+    def test_real_publication_before_next_monitor_tick_is_receivable(self):
+        self.events.faults(110, {'import'}, {'import': 'agent-123'})
+        self.events.receive(115, [dict(sequence_id='agent-123', time=105)])
+        self.assertFalse(self.events.pending())

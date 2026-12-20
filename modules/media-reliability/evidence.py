@@ -48,13 +48,13 @@ class Evidence:
         with self.db:
             for message in messages:
                 self.db.execute('''update incidents set server_time=?,receipt=?
-                    where seq=? and receipt is null and onset<=? and ?<=?''',
+                    where seq=? and receipt is null and onset-540<=? and ?<=?''',
                                 (message['time'], now, message.get('sequence_id'),
                                  message['time'], message['time'], now))
 
     def breaches(self, now):
         return {link for link, in self.db.execute('''select link from incidents
-            where coalesce(receipt,?)-onset>900 and (resolved is null or resolved>?)''', (now, now - DAY))}
+            where coalesce(receipt,?)-min(onset,coalesce(server_time,onset))>900 and (resolved is null or resolved>?)''', (now, now - DAY))}
 
     def sample(self, now, faults):
         with self.db:

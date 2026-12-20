@@ -9,6 +9,7 @@ from refresh import observe
 class Schedule(unittest.TestCase):
     def test_restart_cannot_hide_a_missed_or_failed_library(self):
         source = sqlite3.connect(':memory:')
+        self.addCleanup(source.close)
         source.executescript('''
             create table libraries(id, facet);
             insert into libraries values ('anime_default_library','anime'),('a','movie'),('b','movie'),('s','series');

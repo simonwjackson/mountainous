@@ -1,0 +1,119 @@
+"""Read-only checks except for starting inactive monitor timers and publishing incidents."""
+import http.client
+import json
+import os
+import runpy
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import refresh
+from evidence import DAY, Evidence
+
+ROOT = Path('/var/lib/media-pipeline')
+
+
+def pipeline(root, now):
+    with (root / 'history.jsonl').open('rb') as history:
+        history.seek(max(0, os.fstat(history.fileno()).st_size - 262144))
+        last = json.loads(history.read().splitlines()[-1])
+    faults = set(last['problems'].keys())
+    if type(last['missing']) is not int or last['missing'] < 0:
+        faults.add('inventory-unknown')
+    if not all(0 <= now - at < 540 for at in (last['at'], (root / 'completed').stat().st_mtime)):
+        faults.add('worker')
+    published = {}
+    for name in ('alerts.json', 'supervisor.json'):
+        path = root / name
+        if path.exists():
+            published.update(json.loads(path.read_text()))
+    return faults, published
+
+
+def poll(events, now):
+    directory = Path(os.environ['CREDENTIALS_DIRECTORY'])
+    token = (directory / 'subscriber').read_text().strip()
+    url = urlsplit(os.environ['NOTIFY_URL'])
+    if not token or token == (directory / 'token').read_text().strip() or url.scheme != 'https':
+        raise ValueError('independent HTTPS subscriber required')
+    # Never forward the credential on a redirect or persist unrelated messages.
+    client = http.client.HTTPSConnection(url.hostname, url.port, timeout=5)
+    try:
+        client.request('GET', f'/notify/json?poll=1&since={now - 1800}',
+                       headers={'Authorization': 'Bearer ' + token})
+        response = client.getresponse()
+        if response.status != 200:
+            raise ValueError('subscriber rejected')
+        pending = events.pending()
+        for line in response:
+            item = json.loads(line)
+            if (item.get('topic') == 'notify' and item.get('event') == 'message'
+                    and item.get('sequence_id') in pending and type(item.get('time')) is int):
+                events.receive(int(time.time()), [item])
+    finally:
+        client.close()
+
+
+def active(unit):
+    return subprocess.check_output(['systemctl', 'show', '-p', 'ActiveState', '--value', unit],
+                                   text=True, timeout=3).strip() == 'active'
+
+
+def monitor(events, now, common, notifier):
+    db = events.db
+    complete = True
+    try:
+        faults, published = pipeline(ROOT, now)
+    except Exception:
+        faults, published, complete = {'ledger'}, {}, False
+    last, = db.execute('select max(at) from samples').fetchone()
+    if last and not 0 < now - last <= 180:
+        faults.add('monitor-gap')
+    for timer in ('media-pipeline.timer', 'media-pipeline-supervisor.timer', 'media-reliability.timer'):
+        try:
+            if not active(timer):
+                faults.add('timer' if timer == 'media-pipeline.timer' else timer)
+                if events.reserve(timer, now):
+                    subprocess.run(['systemctl', '--no-block', 'start', timer], check=True, timeout=3)
+        except (OSError, subprocess.SubprocessError):
+            faults.add('systemd')
+    try:
+        jobs = runpy.run_path(common)['Scryer'].saved().graphql('{jobs{key schedule{nextRunAt}}}')['jobs']
+        source = sqlite3.connect('file:/var/lib/scryer/scryer.db?mode=ro', uri=True, timeout=2)
+        with db:
+            failures = refresh.observe(db, source, jobs, now)
+        faults.update(f'refresh:{library}:{cause}' for library, cause in failures.items())
+    except Exception:
+        faults.add('refresh-unknown')
+        complete = False
+    try:
+        poll(events, now)
+    except Exception:
+        faults.add('subscriber-unavailable')
+    day = now // DAY * DAY
+    if now - day >= 900 and not db.execute('select 1 from requests where day=? and proof is not null', (day,)).fetchone():
+        faults.add('daily-request')
+    # Existing worker publications take precedence. Reserve before send so a
+    # timeout or restart cannot cause an unbounded retry loop.
+    events.faults(now, faults, published, complete=complete)
+    for link, onset in db.execute('''select link,onset from incidents where resolved is null
+            and seq is null order by onset''').fetchall():
+        if link in faults and events.reserve('publish:' + link, now):
+            seq = notifier.send('unzen media: ' + link, f'Fault since {onset} UTC epoch. Inspect media-reliability and media-pipeline journals.')
+            if seq:
+                events.faults(now, {link}, {link: seq}, complete=False)
+            break
+    breaches = events.breaches(now)
+    faults.update('receipt-overdue:' + link for link in breaches)
+    clean = events.sample(now, faults)
+    print(json.dumps(dict(at=now, problems=sorted(faults), clean_days=clean)), flush=True)
+    return bool(breaches or 'subscriber-unavailable' in faults)
+
+
+if __name__ == '__main__':
+    events = Evidence(sqlite3.connect('/var/lib/media-reliability/evidence.db'))
+    notifier = runpy.run_path(sys.argv[2])['Notifier'](sys.argv[3], 'media-reliability', 6)
+    sys.exit(int(monitor(events, int(time.time()), sys.argv[1], notifier)))
