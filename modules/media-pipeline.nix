@@ -72,6 +72,7 @@
     checks.media-scryer-payload = (import ../lib/media-scryer-package.nix { inherit inputs pkgs; }).overrideAttrs (old: {
       postPatch = old.postPatch + ''
         cat ${../tests/scryer-payload.rs} >> crates/scryer-application/src/import/workflow/results.rs
+        cat ${../tests/scryer-sab-history.rs} >> crates/scryer-infrastructure-acquisition/src/downloads/clients/sabnzbd.rs
       '';
       buildPhase = ''
         set -o pipefail
@@ -80,8 +81,13 @@
         export CARGO_PROFILE_DEV_DEBUG=0
         cargo check --offline --locked -j 2 -p scryer-infrastructure-library -p scryer-infrastructure-workflow
         cargo test --offline --locked -j 2 -p scryer-application -p scryer-infrastructure-acquisition --lib nzbfast_ | tee result
-        grep -q 'nzbfast_inventory_preserves_unknown_and_interrupted_work ... ok' result
-        grep -q 'nzbfast_failed_history_is_never_importable ... ok' result
+        for test in nzbfast_inventory_preserves_unknown_and_interrupted_work \
+          nzbfast_failed_history_is_never_importable \
+          nzbfast_restored_inventory_cannot_remove_recovery_donors \
+          nzbfast_no_failed_or_unclaimed_payload_authority \
+          nzbfast_retry_exhaustion_preserves_work_for_manual_review; do
+          grep -Fq "::$test ... ok" result || { echo "Missing successful test: $test" >&2; exit 1; }
+        done
       '';
       doCheck = false;
       installPhase = "cp result $out";
