@@ -13,7 +13,7 @@ class Operations(unittest.TestCase):
         self.db = sqlite3.connect(':memory:')
         self.addCleanup(self.db.close)
         self.db.executescript('''
-            CREATE TABLE workflow_operations(operation_type,created_at,status,error_text,trigger_source);
+            CREATE TABLE workflow_operations(operation_type,created_at,status,error_text,trigger_source,started_at,completed_at);
             CREATE TABLE pending_releases(status,delay_until);
             CREATE TABLE imports(status,created_at);
             CREATE TABLE download_submissions(tracked_state,tracked_state_at);
@@ -28,7 +28,24 @@ class Operations(unittest.TestCase):
 
     def run_job(self, key, age, status='failed', trigger='scheduled_interval'):
         self.db.execute('''INSERT INTO workflow_operations VALUES
-            (?,datetime('now',?),?,?,?)''', (key, age, status, '401 Unauthorized private', trigger))
+            (?,datetime('now',?),?,?,?,datetime('now',?),datetime('now',?))''',
+            (key, age, status, '401 Unauthorized private' if status == 'failed' else None, trigger, age, age))
+
+    def test_completion_needs_clean_chronological_evidence(self):
+        key = 'background_library_refresh_series:family'
+        self.run_job(key, '-3 hours')
+        self.run_job(key, '-1 hour', 'completed')
+        for change in ('completed_at=NULL', 'started_at=NULL', "error_text='failure'",
+                       "completed_at=datetime('now','+1 hour')", "started_at=datetime('now','-2 hours')",
+                       "completed_at=datetime('now','-2 hours')"):
+            with self.subTest(change=change):
+                self.db.execute('SAVEPOINT damaged')
+                self.db.execute(f"UPDATE workflow_operations SET {change} WHERE status='completed'")
+                bad = {}
+                pipeline.operations(self.api, bad)
+                self.assertIn('refresh', bad)
+                self.db.execute('ROLLBACK TO damaged')
+                self.db.execute('RELEASE damaged')
 
     def test_later_scan_is_history_not_auth_proof(self):
         for i in range(7):
@@ -56,12 +73,17 @@ class Operations(unittest.TestCase):
         self.run_job(key, '-1 day', 'running')
         self.run_job(key, '+1 day', 'completed')
         self.db.execute("INSERT INTO workflow_operations SELECT operation_type,created_at,'completed',"
-                        "NULL,trigger_source FROM workflow_operations WHERE status='failed'")
+                        "NULL,trigger_source,created_at,created_at FROM workflow_operations WHERE status='failed'")
         bad = {}
         history = pipeline.operations(self.api, bad)
         self.assertIn('family', bad['refresh'])
         self.assertIsNone(history[0]['laterScheduledRunUtc'])
         self.run_job(key, '-2 hours', 'completed')
+        # A future record remains invalid even after a genuine recovery.
+        remaining = pipeline.operations(self.api, {})
+        self.assertEqual(len(remaining), 1)
+        self.assertIsNone(remaining[0]['laterScheduledRunUtc'])
+        self.db.execute("DELETE FROM workflow_operations WHERE created_at>datetime('now')")
         self.assertEqual(pipeline.operations(self.api, {}), [])
         self.run_job(key, '-1 hour')
         bad = {}
