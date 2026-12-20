@@ -23,7 +23,7 @@ def journal(start, end):
     return [json.loads(line) for line in result.stdout.splitlines()]
 
 
-def record(db, row):
+def record(db, row, through):
     link = row['UNIT'].removesuffix('.service')
     if row['_PID'] != '1' or link not in SERVICES:
         return
@@ -46,7 +46,7 @@ def record(db, row):
         # A pipeline publication can precede this replay. Keep its sequence
         # and publish time while replacing the poll times with manager evidence.
         existing = db.execute('''select onset from incidents where link=? and
-            (resolved is null or resolved>=?) order by onset limit 1''', (link, at)).fetchone()
+            (resolved is null or resolved>=?) and onset<=? order by onset limit 1''', (link, at, through)).fetchone()
         if existing:
             db.execute('update incidents set onset=?,resolved=null where link=? and onset=?',
                        (at, link, *existing))
@@ -64,10 +64,12 @@ def collect(db, now, read=journal):
     if len(rows) > LIMIT or (last and now < last):
         raise ValueError('journal overflow or clock regression')
     with db:
-        for row in rows:
+        for index, row in enumerate(rows):
             if not start <= int(row['__REALTIME_TIMESTAMP']) // 1000000 <= now:
                 raise ValueError('invalid journal timestamp')
-            record(db, row)
+            through = next((int(r['__REALTIME_TIMESTAMP']) // 1000000 for r in rows[index + 1:]
+                            if r['UNIT'] == row['UNIT'] and r['MESSAGE_ID'] == STARTED and r['_PID'] == '1'), now)
+            record(db, row, through)
         db.execute('insert or replace into journal_progress values(1,?)', (now,))
     return bool(last and now - last > DAY)
 

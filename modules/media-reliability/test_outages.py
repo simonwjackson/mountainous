@@ -94,3 +94,9 @@ class Outages(unittest.TestCase):
         self.assertFalse(hasattr(self, 'sent'))
         self.assertEqual(self.events.db.execute('select onset,resolved,seq from incidents').fetchall(),
                          [(100,130,'agent-worker')])
+
+    def test_backfill_must_not_borrow_a_later_incident_publication(self):
+        self.events.faults(400, {'transmission'}, {'transmission': 'later'})
+        collect(self.events.db, 410, lambda *_: [event(100, FAILED), event(130, STARTED)])
+        self.assertEqual(self.events.db.execute('select onset,resolved,seq from incidents order by onset').fetchall(),
+                         [(100,130,None), (400,None,'later')])
