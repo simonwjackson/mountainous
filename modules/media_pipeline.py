@@ -599,6 +599,9 @@ def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False, onset=
     for link in sorted(set(active) | set(bad)):
         if link.startswith('routing:') and 'native-read' in bad:
             continue
+        if link == 'orphan-imports' and 'movie-holds' in bad and link not in bad:
+            # A failed hold check may not have read the import snapshot.
+            continue
         if incomplete and link not in bad:
             continue
         if link in bad:

@@ -28,17 +28,21 @@ class MovieHolds(unittest.TestCase):
             CREATE TABLE wanted_items(id,title_id,created_at,status,media_type,episode_id,
                 collection_id,series_movie_link_id,grabbed_release);
             CREATE TABLE download_submissions(id,title_id,submitted_at,tracked_state,facet,
-                episode_id,collection_id,series_movie_link_id);
+                episode_id,collection_id,series_movie_link_id,download_client_id,download_client_type,download_id);
+            CREATE TABLE episodes(id,title_id);
             CREATE TABLE download_submission_episode_links(download_id,episode_id);
             CREATE TABLE domain_events(event_id,title_id,occurred_at,facet,event_type);
             CREATE TABLE pending_releases(title_id,wanted_item_id,status,role);
             CREATE TABLE media_files(title_id);
-            CREATE TABLE workflow_operations(title_id,status);
-            CREATE TABLE imports(status);
+            CREATE TABLE workflow_operations(title_id,status,job_key,operation_type,trigger_source,completed_at);
+            CREATE TABLE imports(status,import_type,source_client_id,source_system,download_id,
+                canonical_download_id,payload_json);
             INSERT INTO titles VALUES('t','l','movie',1,NULL);
             INSERT INTO libraries VALUES('l','movie');
             INSERT INTO wanted_items VALUES('w','t','2020-01-01T00:00:00Z','paused','movie',NULL,NULL,NULL,NULL);
-            INSERT INTO download_submissions VALUES('s','t','2020-01-02T00:00:00Z','imported','movie',NULL,NULL,NULL);
+            INSERT INTO download_submissions VALUES('s','t','2020-01-02T00:00:00Z','imported','movie',
+                NULL,NULL,NULL,'client','system','token');
+            INSERT INTO imports VALUES('completed','movie_download','client','system','token','s','{}');
             INSERT INTO domain_events VALUES('e','t','2020-01-03T00:00:00Z','movie','import_completed');
         ''')
         self.hold = dict(libraryId='l', titleId='t', wantedId='w', episodeId=None,
@@ -49,10 +53,13 @@ class MovieHolds(unittest.TestCase):
         self.path.write_text(json.dumps([self.hold]))
         self.path.chmod(0o600)
 
-    def check(self, alert=False):
+    def check(self, alert=False, orphan=False):
         bad = {}
         media_movie_holds.check(self.root, self.uri, bad)
-        self.assertEqual(set(bad), {'movie-holds'} if alert else set())
+        expected = {'movie-holds'} if alert else set()
+        if orphan:
+            expected.add('orphan-imports')
+        self.assertEqual(set(bad), expected)
 
     def test_no_registration_no_access_or_files(self):
         with patch.object(sqlite3, 'connect') as connect:
@@ -115,9 +122,11 @@ class MovieHolds(unittest.TestCase):
             'INSERT INTO domain_events SELECT * FROM domain_events',
             "INSERT INTO pending_releases VALUES('t','other','standby','fallback')",
             "INSERT INTO pending_releases VALUES('other','w','waiting','primary')",
-            "INSERT INTO media_files VALUES('t')", "INSERT INTO imports VALUES(NULL)",
-            "INSERT INTO workflow_operations VALUES(NULL,'running')",
-            "INSERT INTO workflow_operations VALUES('t','queued')", 'DROP TABLE media_files',
+            "INSERT INTO media_files VALUES('t')", "INSERT INTO imports(status) VALUES(NULL)",
+            "UPDATE imports SET download_id='s'", "UPDATE imports SET source_client_id='wrong'",
+            "UPDATE imports SET canonical_download_id='wrong'", 'INSERT INTO imports SELECT * FROM imports',
+            "INSERT INTO workflow_operations(title_id,status) VALUES(NULL,'running')",
+            "INSERT INTO workflow_operations(title_id,status) VALUES('t','queued')", 'DROP TABLE media_files',
         ):
             with self.subTest(sql=sql):
                 snapshot.backup(self.db)
@@ -125,6 +134,81 @@ class MovieHolds(unittest.TestCase):
                 self.check(True)
         snapshot.backup(self.db)
         self.check()
+
+    def test_terminal_and_scheduled_work(self):
+        self.install()
+        self.db.executescript('''
+            INSERT INTO imports(status) VALUES('skipped'),('failed');
+            INSERT INTO workflow_operations VALUES
+                (NULL,'warning','prowlarr_sync','prowlarr_sync','scheduled_interval','2020-01-01'),
+                (NULL,'running','prowlarr_sync','prowlarr_sync','scheduled_interval',NULL),
+                (NULL,'running','library_scan_series','library_scan_series:other','scheduled_startup',NULL),
+                ('other','running',NULL,NULL,NULL,NULL);
+        ''')
+        self.check()
+        for key in ('acquisition_search', 'pending_release_processing', 'unknown', 'library_scan_movies'):
+            self.db.execute('''UPDATE workflow_operations SET job_key=?,operation_type=?
+                WHERE job_key IS NOT NULL AND status='running' ''', (key, key))
+            self.check(True)
+        self.db.execute("DELETE FROM workflow_operations WHERE status='running'")
+        self.db.execute('UPDATE workflow_operations SET completed_at=NULL')
+        self.check(True)
+
+    def episode_import(self, **changes):
+        evidence = dict(title_id='series-owner', facet='series', scope={'Episode': {'episode_id': 'episode'}})
+        payload = dict(target_title_id=None, release_evidence={'ScryerSubmission': evidence})
+        payload.update(changes)
+        self.db.execute('''INSERT INTO imports VALUES('processing','series_download',
+            'client','system','other-token',NULL,?)''', (json.dumps(payload),))
+
+    def test_distinct_episode_unresolved_then_confirmed_then_conflicting(self):
+        self.install()
+        self.episode_import()
+        self.check(orphan=True)
+        self.db.execute("INSERT INTO imports(status) VALUES('processing')")
+        self.check(True, orphan=True)
+        self.db.execute('DELETE FROM imports WHERE download_id IS NULL')
+        self.db.execute("INSERT INTO titles VALUES('series-owner','other','series',1,NULL)")
+        self.check(orphan=True)
+        self.db.execute("INSERT INTO episodes VALUES('episode','series-owner')")
+        self.check()
+        self.db.execute("UPDATE episodes SET title_id='other'")
+        self.check(True)
+
+    def test_orphan_evidence_never_overrides_client_or_canonical_identity(self):
+        self.install()
+        self.episode_import()
+        for change in ("download_id='token'", "canonical_download_id='s'", "source_client_id=NULL",
+                       "payload_json='{}'", "payload_json='?'", "import_type='movie_download'",
+                       "status='unknown'"):
+            self.db.execute(f"UPDATE imports SET {change} WHERE status='processing'")
+            self.check(True)
+            self.db.execute("DELETE FROM imports WHERE status<>'completed'")
+            self.episode_import()
+        self.db.execute("UPDATE imports SET source_client_id='different',download_id='token' WHERE status='processing'")
+        self.check(orphan=True)
+        self.db.execute("DELETE FROM imports WHERE status='processing'")
+        self.episode_import(target_title_id='t')
+        self.check(True)
+
+    def test_unrelated_live_submission_requires_exact_client_binding(self):
+        self.install()
+        self.db.executescript('''
+            INSERT INTO titles VALUES('other','l','movie',1,NULL);
+            INSERT INTO download_submissions(id,title_id,download_client_id,download_client_type,download_id)
+                VALUES('other-key','other','client','system','other-token');
+            INSERT INTO imports VALUES('processing','movie_download','client','system','other-token',NULL,'{}');
+        ''')
+        self.check()
+        self.db.execute("UPDATE imports SET source_client_id='wrong' WHERE status='processing'")
+        self.check(True)
+
+    def test_failed_check_does_not_clear_orphan_alert(self):
+        notifier = Mock()
+        path = self.root / 'alerts.json'
+        path.write_text(json.dumps({'orphan-imports': 1, 'movie-holds': 2}))
+        media_pipeline.alerts(notifier, {'movie-holds': 'incomplete'}, path)
+        notifier.clear.assert_not_called()
 
     def test_pipeline_alert_without_missing_or_api(self):
         self.install()
