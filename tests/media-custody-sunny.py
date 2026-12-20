@@ -63,9 +63,10 @@ def verify(client, process, a, b):
 
     def call(*args, fail=False):
         Path('audit').write_text(json.dumps(audit))
-        options = ['--config', 'connection', '--backup', str(before)]
+        options = ['--database', '/probe/data/data/jellyfin.db', '--config', 'connection', '--backup', str(before)]
         if '--undo' not in args:
-            options += ['--audit', 'audit', '--admin', admin, '--item', x, '--item', w, '--user', admin, '--user', user]
+            options += ['--series', metadata[x]['SeriesId'], '--audit', 'audit', '--admin', admin,
+                        '--item', x, '--item', w, '--user', admin, '--user', user]
         try:
             result = tool["main"](options + list(args), tv)
         except (ValueError, BlockingIOError):
@@ -93,6 +94,7 @@ def verify(client, process, a, b):
         call(fail=True)  # directory still exists
         old.parent.parent.rename('/probe/retired-series')
         unchanged = orphan['snapshot'](tv)
+        orphan['scope_checks'](tool, call, before, config, [x, w])
     plan = call()
     assert not before.exists()
     call('--apply', 'bad-digest', fail=True)

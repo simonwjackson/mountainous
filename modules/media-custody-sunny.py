@@ -1,5 +1,7 @@
 """Opt-in, explicit absent Sunny episodes. Default GET-only. Require exclusive maintenance for writes."""
 import argparse
+from contextlib import closing
+import sqlite3
 import fcntl
 import hashlib
 import http.client
@@ -221,9 +223,51 @@ def episode(api, state, receipt, root, undo):
     require(metadata(actual) == metadata(expected), 'metadata verification')
 
 
+def scope(api, database, state, applied=False):
+    # /Items?Recursive=true can silently omit detached records. Independently
+    # verify the controller view and the complete, unfiltered DB linkage.
+    receipts = state.get('receipts', [state])
+    expected = {UUID(r['original']['Id']).hex: r['original']['Path'] for r in receipts}
+    require(len(expected) == len(receipts), 'duplicate receipt')
+    tag = state.get('tag')
+    wanted = set(expected) if applied else set()
+    shown = set()
+    tagged = set()
+    for series in state.get('series') or {r['original']['SeriesId'] for r in receipts}:
+        response = api(f"/Shows/{UUID(series).hex}/Episodes?userId={UUID(state['admin']).hex}&fields=Tags,Path")
+        require(len(response['Items']) == response['TotalRecordCount'], 'incomplete episode listing')
+        for row in response['Items']:
+            key = UUID(row['Id']).hex
+            if key in expected:
+                require(row['Path'] == expected[key], 'controller path drift')
+                shown.add(key)
+            if tag and tag in row['Tags']:
+                tagged.add(key)
+    require(shown == set(expected) and tagged == wanted, 'controller scope mismatch')
+
+    with closing(sqlite3.connect(database.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=3)) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('BEGIN')
+        for key, path in expected.items():
+            rows = db.execute('SELECT Path,Type FROM BaseItems WHERE Id=?', (str(UUID(key)).upper(),)).fetchall()
+            require(rows == [(path, reconcile['EPISODE'])], 'database path drift')
+        if tag:
+            # 10.11.6 stores tag values as type 4. Check both representations;
+            # a substring collision in the serialized list is a conservative veto.
+            mapped = [UUID(key).hex for key, in db.execute('''
+                SELECT m.ItemId FROM ItemValues v JOIN ItemValuesMap m USING(ItemValueId)
+                WHERE v.Type=4 AND v.Value=? COLLATE NOCASE''', (tag,))]
+            direct = {UUID(key).hex for key, in db.execute(
+                'SELECT Id FROM BaseItems WHERE instr(lower(Tags),?) > 0', (tag,))}
+            require(len(mapped) == len(wanted) and set(mapped) == direct == wanted, 'database tag scope mismatch')
+
+
 def main(argv, root=Path('/srv/range/media/tv')):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=CONFIG, type=Path)
+    parser.add_argument('--database', type=Path, required=True)
+    parser.add_argument('--series', type=UUID)
     parser.add_argument('--audit', type=Path)
     parser.add_argument('--admin')
     parser.add_argument('--user', action='append')
@@ -252,23 +296,24 @@ def main(argv, root=Path('/srv/range/media/tv')):
             policies(api, state, True)  # Restore admin visibility before fetching the DTO.
             for receipt in receipts:
                 episode(api, state, receipt, root, True)
+            scope(api, args.database, state)
             return dict(undone=True)
         state = plan(api, args, root, info['Id'])
+        if args.series:
+            state['series'] = [args.series.hex]
         if args.apply is None:
+            scope(api, args.database, state)
             return dict(digest=digest(state), users=len(state['users']),
                         items=[dict(path=r['original']['Path'], replacement=r['new']['path'])
                                for r in state['receipts']])
         require(args.apply == digest(state), 'plan changed')
         # A new marker for every run prevents a stale receipt undoing a later application.
         state['tag'] = 'custody-sunny-' + uuid4().hex
-        require(not api('/Items?Recursive=true&Tags=' + state['tag'])['TotalRecordCount'], 'tag in use')
+        scope(api, args.database, state)
         save(args.backup, state)
         for receipt in state['receipts']:
             episode(api, state, receipt, root, False)
-        tagged = api('/Items?Recursive=true&Tags=' + state['tag'])
-        expected = {r['original']['Id'] for r in state['receipts']}
-        require(tagged['TotalRecordCount'] == len(expected) and {row['Id'] for row in tagged['Items']} == expected,
-                'scope verification')
+        scope(api, args.database, state, applied=True)
         policies(api, state, False)
         return dict(applied=True)
 

@@ -143,13 +143,14 @@ the caller with mode 0600. No token goes on the command line. Use a trusted
 connection; the tool honors the configured URL, including HTTP.
 
 ```bash
-args=(--audit "$audit" --admin "$admin_id" --item "$old_id" --item "$other_old_id"
+args=(--database "$jellyfin_db" --series "$series_id"
+      --audit "$audit" --admin "$admin_id" --item "$old_id" --item "$other_old_id"
       --user "$viewer_id" --user "$admin_id" --backup "$receipt")
 python3 modules/media-custody-sunny.py "${args[@]}"                  # GET only
 # Only after reviewing all paths, users and digest:
 python3 modules/media-custody-sunny.py "${args[@]}" --apply "$digest"
 # Reverse only this run's marker, including after an interrupted apply:
-python3 modules/media-custody-sunny.py --backup "$receipt" --undo
+python3 modules/media-custody-sunny.py --database "$jellyfin_db" --backup "$receipt" --undo
 ```
 
 `--admin` supplies the item read context. Only explicit `--user` IDs get
@@ -182,3 +183,13 @@ metadata savers. Do not move anything or change any library to satisfy this
 check. `tests/media-custody-orphan.py` removes a synthetic root without a
 refresh and checks media paths, sizes and change times through apply,
 restart and undo. This test does not establish safety across a later scan.
+
+Use the **current** 10.11.6 Jellyfin database on the same host, with its WAL,
+not a backup. SQLite opens it in read-only mode. Supply the displayed merged
+series ID with `--series`; without it, the tool checks the backing series IDs.
+Both plan and apply require all targets in the admin Shows/Episodes listing
+and matching database paths. Before policy writes the marker must match the
+exact target set in Shows, BaseItems and the ItemValuesMap/ItemValues join.
+Recursive Items is not authoritative for detached records. A lost response or
+failed scope check can leave tags applied. Use that run's private receipt for
+`--undo`; the tool checks marker absence after restoring admin visibility.
