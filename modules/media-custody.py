@@ -434,7 +434,7 @@ def recover_sessions(root, db, jellyfin, api, now):
                 continue
             record['phase'] = 'failure'
             publish(receipt, record)
-        publish(root / 'session-alerts.json', alerts)
+        publish(root / 'custody-alerts.json', alerts)
     return alerts
 
 
