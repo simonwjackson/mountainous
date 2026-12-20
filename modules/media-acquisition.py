@@ -95,16 +95,32 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
     path = root / 'evidence.json'
     evidence = json.loads(path.read_text()) if path.exists() else {}
     start = time.monotonic()
-    for row in rows[:5]:
-        stamp = now + int(time.monotonic() - start)
-        evidence[row['id']] = entry = dict(attempt=stamp)
+    def clock():
+        return now + int(time.monotonic() - start)
+
+    def priority(row):
+        old = evidence.get(row['id'], {})
+        return (old.get('attempt', 0), row.get('lastSearchAt') or '', row['id'])
+
+    count = 0
+    for row in sorted(rows, key=priority):
+        if count >= 5 or time.monotonic() - start >= 55:
+            break
+        stamp = clock()
+        old = evidence.get(row['id'], {})
+        if stamp < old.get('retryAt', 0):
+            continue
+        count += 1
+        evidence[row['id']] = entry = dict(attempt=stamp, retryAt=stamp + HOUR)
         save(path, evidence)
         try:
             search(api, query, row, entry)
+            if proof_complete(entry, clock()):
+                entry['retryAt'] = max(entry['retryAt'], stamp + 18 * HOUR)
         except Exception as error:
             entry['error'] = type(error).__name__
         save(path, evidence)
-    incomplete = sum(not proof_complete(evidence.get(r['id'], {}), now + int(time.monotonic()-start))
+    incomplete = sum(not proof_complete(evidence.get(r['id'], {}), clock())
                      for r in rows)
     if incomplete:
         bad['partial-search'] = f'{incomplete} items lack fresh per-indexer contacts. Inspect evidence.json.'

@@ -75,6 +75,7 @@ class Walk(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.api = Catalog()
+        self.addCleanup(self.api.db.close)
         self.bad = {}
 
     def cycle(self, rows, allow=False):
@@ -90,6 +91,17 @@ class Walk(unittest.TestCase):
         partial = self.cycle([self.api.add(2)])['2']
         self.assertFalse(proof_complete(partial, self.api.now))
         self.assertIn('partial-search', self.bad)
+
+
+    def test_restart_with_partial_receipts_walks_555_before_retry(self):
+        rows = [self.api.add(n) for n in range(1, 556)]
+        self.api.cache = '1'
+        initial = self.api.now
+        for _ in range(111):
+            self.cycle(rows)
+            self.api.now += 120
+        self.assertEqual(len(set(self.api.searches)), 555)
+        self.assertLess(self.api.now - initial, 86400)
 
 
 if __name__ == '__main__':
