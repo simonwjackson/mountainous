@@ -1,0 +1,203 @@
+#!/usr/bin/env nix-shell
+#!nix-shell -i python3 -p python3
+"""Native acquisition walk in a fresh namespace on aka.
+
+Use the signed portable binary first on PATH and a private TMPDIR:
+  timeout 410 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-background.py'
+Add --wake to exercise resumeWantedItem instead of waiting for the default walk.
+SQL only seeds synthetic metadata/history in the new instance. The worker owns
+fingerprints, search, arbitration, dispatch and all post-seed state transitions.
+"""
+from contextlib import ExitStack, closing
+from pathlib import Path
+import os
+import shutil
+import socket
+import sqlite3
+import sys
+import tempfile
+import time
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'modules/media-reliability'))
+import daily
+
+
+OFFICIAL = '/nix/store/k9d6hb7dn2lys8bpjq6q7a20p8iv0lav-scryer-0.21.15/bin/scryer'
+
+
+class Provider(daily.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        self.server.adds.append((parse_qs(urlsplit(self.path).query), data))
+        self.reply('{"status":true,"nzo_ids":["fixture-id"]}', 'application/json')
+
+    def reply(self, body, mime='application/xml'):
+        self.send_response(200)
+        self.send_header('Content-Type', mime)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        params = parse_qs(urlsplit(self.path).query)
+        port = self.server.server_port
+        if 'mode' in params:
+            return self.reply('{"queue":{"slots":[]},"history":{"slots":[]}}', 'application/json')
+        if self.path.startswith('/file.nzb'):
+            return self.reply(self.server.nzb, 'application/x-nzb')
+        if params.get('t') == ['caps']:
+            return self.reply('''<caps><searching><search available="yes" supportedParams="q"/>
+            <tv-search available="yes" supportedParams="q,season,ep"/></searching>
+            <categories><category id="5000" name="TV"/></categories></caps>''')
+        if 'q' in params:
+            self.server.searches.append(params)
+        name = 'Other.Movie'
+        if self.server.offer and params.get('ep') == ['3']:
+            name = 'Unzen.Signals.S01E03'
+        self.reply(f'''<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+            <channel><title>Fixture</title><item><title>{name}.1080p.WEB-DL.DDP5.1.H264-TEST</title>
+            <guid>{name}</guid><link>http://127.0.0.1:{port}/file.nzb</link>
+            <pubDate>Tue, 03 Nov 2026 12:00:00 GMT</pubDate>
+            <enclosure url="http://127.0.0.1:{port}/file.nzb" length="2147483648" type="application/x-nzb"/>
+            <newznab:attr name="category" value="5040"/><newznab:attr name="size" value="2147483648"/>
+            </item></channel></rss>''')
+
+
+def drill(stack, root):
+    movies = root / 'movies'
+    movies.mkdir()
+    file = root / 'Unzen.Signals.S01E03.1080p.WEB-DL.DDP5.1.H264-TEST.mkv'
+    file.write_bytes(b'fixture')
+    source = stack.enter_context(daily.Source(file))
+    servers = []
+    for i in range(4):
+        server = daily.ThreadingHTTPServer((daily.HOST, 0), Provider)
+        server.searches, server.adds, server.offer = [], [], False
+        stack.enter_context(daily.serving(server))
+        server.nzb = source.nzb
+        servers.append(server)
+    query, mutate, _, _ = daily.setup_scryer(stack, root, movies, servers[0].server_port, 'fixture')
+    fields = ('enabled sameTierMinDelta pollIntervalSeconds walkIntervalSeconds '
+              'longTailBackfillMaxScopesPerCycle longTailReconvergeDays')
+    settings = query('{acquisitionSettings{' + fields + '}}')['acquisitionSettings']
+    print('Initial', settings)
+
+    def reconverge(days):
+        values = dict(settings, longTailReconvergeDays=days)
+        assert mutate('updateAcquisitionSettings', 'UpdateAcquisitionSettingsInput', values, fields) == values
+
+    assert settings['enabled'] and settings['longTailReconvergeDays'] == 0
+    series = root / 'series'
+    series.mkdir()
+    mutate('updateMediaSettings', 'UpdateMediaSettingsInput', dict(scope='SERIES', libraryPath=str(series)), 'libraryPath')
+    [lib] = [x for x in query('{libraries{id facet roots{id}}}')['libraries'] if x['facet'] == 'SERIES']
+    title = mutate('addTitle', 'AddTitleInput', dict(name='Unzen Signals', year=2020, libraryId=lib['id'],
+                   facet='SERIES', monitored=True, tags=[], options=dict(rootFolderId=lib['roots'][0]['id'])), 'title{id}')['title']['id']
+    for i, server in enumerate(servers):
+        config = [dict(key='base_url', stringValue=f'http://127.0.0.1:{server.server_port}'),
+                  dict(key='api_key', secretValue=f'fixture{i}')]
+        values = dict(name=f'Fixture{i}', providerType='newznab', isEnabled=True, config=config,
+                      enableInteractiveSearch=True, enableAutoSearch=i < 3)
+        server.indexer = mutate('createIndexerConfig', 'CreateIndexerConfigInput', values, 'id')['id']
+    db = stack.enter_context(closing(sqlite3.connect(root / 'scryer/scryer.db')))
+    old = '2020-01-01T00:00:00Z'
+
+    def seed(numbers):
+        for n in numbers:
+            db.execute("""INSERT INTO episodes(id,title_id,collection_id,episode_type,season_number,
+                       episode_number,created_at,air_date) VALUES(?,?,'s','standard','1',?,?,?)""",
+                       (f'e{n}', title, n, old, '2020-01-01'))
+            db.execute("""INSERT INTO wanted_items(id,title_id,episode_id,media_type,created_at,updated_at)
+                       VALUES(?,?,?,'episode',?,?)""", (f'w{n}', title, f'e{n}', old, old))
+
+    def receipts():
+        return {(key, provider): (fingerprint, stamp) for key, provider, fingerprint, stamp in db.execute(
+            'SELECT scope_key,indexer_id,fingerprint,searched_at FROM scope_indexer_coverage')}
+
+    def states():
+        return {key: (status, stamp) for key, status, stamp in db.execute(
+            'SELECT id,status,last_search_at FROM wanted_items')}
+
+    def cursor():
+        return db.execute('''SELECT v.value_json,v.updated_at FROM settings_values v
+            JOIN settings_definitions d ON d.id=v.setting_definition_id
+            WHERE d.key_name='acquisition.convergence_resume_after' ''').fetchone()
+
+    def requests():
+        return [[p['ep'][0] if 'ep' in p else 'season' if 'season' in p else 'series'
+                 for p in server.searches] for server in servers]
+
+    with db:
+        db.execute('UPDATE titles SET created_at=? WHERE id=?', (old, title))  # cold lane
+        db.execute("""INSERT INTO collections(id,title_id,collection_type,collection_index,created_at)
+                   VALUES('s',?,'season','1',?)""", (title, old))
+        seed([1, 2, 4])
+    query('mutation{resumeWantedItem(id:"w1"){id}}')
+    wait(lambda: len(receipts()) == 15, 30)
+    assert all(status == 'wanted' and stamp for status, stamp in states().values())
+    assert {provider for key, provider in receipts()} == {server.indexer for server in servers[:3]}
+    with db:
+        seed([3])
+        db.execute("""DELETE FROM scope_indexer_coverage WHERE scope_key IN ('episode:e2','collection:s')
+                   AND indexer_id<>?""", (servers[0].indexer,))
+        db.execute("UPDATE scope_indexer_coverage SET searched_at=? WHERE scope_key IN ('episode:e2','collection:s')",
+                   (old,))
+        db.execute("UPDATE wanted_items SET last_search_at=CASE WHEN id IN ('w1','w2') THEN ? END", (old,))
+        # Age the strategy history too: recent results can be reused for 24 hours without HTTP.
+        db.execute('UPDATE indexer_search_runs SET created_at=?', (old,))
+    position = cursor()
+    print('Cold cursor', position)
+    assert position and position[0] == '"episode:e4"'
+    initial = receipts()
+    assert len(initial) == 11 and states()['w3'] == states()['w4'] == ('wanted', None)
+    for server in servers:
+        server.searches.clear()
+    servers[1].offer = True
+    wake = '--wake' in sys.argv
+    if wake:
+        query('mutation{resumeWantedItem(id:"w4"){id}}')
+    wait(lambda: states()['w3'][0] == 'grabbed', 30 if wake else 345)
+    filled = receipts()
+    print('0 days', states(), 'requests', requests())
+    assert requests() == [['3'], ['season', '2', '3'], ['season', '2', '3'], []]
+    assert cursor() == position  # unchanged position is not rewritten, even after a full walk
+    assert len(filled) == 18 and initial.items() <= filled.items()
+    assert states()['w1'] == ('wanted', old) and states()['w4'] == ('wanted', None)
+    assert states()['w2'][1] not in (None, old)
+    [submission] = servers[0].adds
+    assert submission[0]['mode'] == ['addfile'] and submission[0]['nzbname'] == [file.stem]
+    assert source.nzb.encode() in submission[1]
+    for server in servers:
+        server.searches.clear()
+    reconverge(1)
+    wait(lambda: all(stamp != old for _, stamp in receipts().values()), 25)
+    print('1 day', states(), 'requests', requests())
+    assert requests() == [['season', '2'], [], [], []]
+    assert {k for k, v in receipts().items() if filled[k] != v} == {
+        (key, servers[0].indexer) for key in ('collection:s', 'episode:e2')}
+    assert sum(len(s.adds) for s in servers) == 1
+
+
+def wait(done, seconds):
+    for _ in range(4 * seconds):
+        if done():
+            return
+        time.sleep(0.25)
+    raise AssertionError('background walk timed out')
+
+
+if __name__ == '__main__':
+    if not __debug__ or socket.gethostname() != 'aka' or socket.if_nameindex() != [(1, 'lo')]:
+        raise SystemExit('requires aka in a disposable loopback-only namespace with assertions enabled')
+    if shutil.which('scryer') != OFFICIAL:
+        raise SystemExit('put ' + OFFICIAL + ' first on PATH')
+    with ExitStack() as stack:
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        with patch.dict(os.environ, dict(PATH=os.environ['PATH'], HOME=str(root), TMPDIR=str(root),
+                                         TOKIO_WORKER_THREADS='2'), clear=True):
+            drill(stack, root)
