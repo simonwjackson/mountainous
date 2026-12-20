@@ -159,6 +159,7 @@
   "osk": {
     "autocorrect": true,
     "keyPopup": true,
+    "landscapeStrip": "halves",
     "predictionLanguages": [
       "en"
     ],
