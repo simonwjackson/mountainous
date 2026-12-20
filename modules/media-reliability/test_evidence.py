@@ -12,7 +12,7 @@ class EvidenceTest(unittest.TestCase):
 
     def test_publication_is_not_receipt_and_overdue_survives_resolution(self):
         self.events.faults(100, {'worker'}, {})
-        self.events.faults(120, {'worker'}, {'worker': 'agent-abc'})
+        self.events.faults(120, {'worker'}, {'worker': 'agent-abc'}, onsets={'agent-abc': 100})
         self.assertEqual(self.events.pending(), {'agent-abc'})
         self.events.faults(160, set(), {})
         self.events.receive(999, [{'sequence_id': 'agent-other', 'time': 120}])
@@ -41,6 +41,19 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(self.events.sample(7 * day + 120, set()), 0)
 
     def test_real_publication_before_next_monitor_tick_is_receivable(self):
-        self.events.faults(110, {'import'}, {'import': 'agent-123'})
+        self.events.faults(110, {'import'}, {'import': 'agent-123'}, onsets={'agent-123': 103})
         self.events.receive(115, [dict(sequence_id='agent-123', time=105)])
         self.assertFalse(self.events.pending())
+
+    def test_message_before_fault_is_not_a_receipt(self):
+        self.events.faults(1000, {'worker'}, {'worker': 'agent-old'})
+        self.events.receive(1010, [dict(sequence_id='agent-old', time=500)])
+        self.assertEqual(self.events.pending(), {'agent-old'})
+
+    def test_missing_publication_onset_cannot_credit_receipt_or_reset_deadline(self):
+        publication = {'import': 'agent-xyz'}
+        self.events.faults(1100, {'import'}, publication, onsets={})
+        self.events.receive(1110, [dict(sequence_id='agent-xyz', time=1105)])
+        self.assertEqual(self.events.pending(), {'agent-xyz'})
+        self.events.faults(1120, {'import'}, publication, onsets={'agent-xyz': 200})
+        self.assertEqual(self.events.breaches(1120), {'import'})

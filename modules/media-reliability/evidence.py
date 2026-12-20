@@ -27,7 +27,7 @@ class Evidence:
             self.db.execute('insert into attempts values(?,?)', (action, now))
             return True
 
-    def faults(self, now, links, publications, *, complete=True):
+    def faults(self, now, links, publications, *, onsets=None, complete=True):
         with self.db:
             active = dict(self.db.execute('select link,onset from incidents where resolved is null'))
             if complete:
@@ -38,8 +38,15 @@ class Evidence:
                 if link not in active:
                     self.db.execute('insert into incidents(link,onset) values(?,?)', (link, now))
                 if link in publications:
-                    self.db.execute('''update or ignore incidents set seq=?, published=?
-                        where link=? and resolved is null and seq is null''', (publications[link], now, link))
+                    seq = publications[link]
+                    # External sequences need their own producer timestamp. A
+                    # missing stamp keeps the incident open but cannot earn receipt.
+                    stamp = now if onsets is None else onsets.get(seq)
+                    if type(stamp) is not int or not 0 < stamp <= now:
+                        stamp = None
+                    self.db.execute("""update or ignore incidents set seq=?, published=?, onset=min(onset,?)
+                        where link=? and resolved is null and published is null and (seq is null or seq=?)""",
+                                    (seq, stamp, stamp or now, link, seq))
 
     def pending(self):
         return {seq for seq, in self.db.execute('select seq from incidents where receipt is null and seq is not null')}
@@ -48,13 +55,13 @@ class Evidence:
         with self.db:
             for message in messages:
                 self.db.execute('''update incidents set server_time=?,receipt=?
-                    where seq=? and receipt is null and onset-540<=? and ?<=?''',
+                    where seq=? and receipt is null and published is not null and onset<=? and published<=? and ?<=?''',
                                 (message['time'], now, message.get('sequence_id'),
-                                 message['time'], message['time'], now))
+                                 message["time"], message["time"], message["time"], now))
 
     def breaches(self, now):
         return {link for link, in self.db.execute('''select link from incidents
-            where coalesce(receipt,?)-min(onset,coalesce(server_time,onset))>900 and (resolved is null or resolved>?)''', (now, now - DAY))}
+            where coalesce(receipt,?)-onset>900 and (resolved is null or resolved>?)''', (now, now - DAY))}
 
     def sample(self, now, faults):
         with self.db:

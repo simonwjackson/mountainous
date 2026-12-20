@@ -30,7 +30,11 @@ def pipeline(root, now):
         path = root / name
         if path.exists():
             published.update(json.loads(path.read_text()))
-    return faults, published
+    path = root / "publications.json"
+    onsets = json.loads(path.read_text()) if path.exists() else {}
+    if any(type(onsets.get(seq)) is not int or not 0 < onsets[seq] <= now for seq in published.values()):
+        faults.add("publication-unknown")
+    return faults, published, onsets
 
 
 def poll(events, now):
@@ -82,9 +86,9 @@ def monitor(events, now, common, notifier):
     db = events.db
     complete = True
     try:
-        faults, published = pipeline(ROOT, now)
+        faults, published, onsets = pipeline(ROOT, now)
     except Exception:
-        faults, published, complete = {'ledger'}, {}, False
+        faults, published, onsets, complete = {"ledger"}, {}, {}, False
     last, = db.execute('select max(at) from samples').fetchone()
     if last and not 0 < now - last <= 180:
         faults.add('monitor-gap')
@@ -115,19 +119,20 @@ def monitor(events, now, common, notifier):
         faults.add('invalid-request-proof')
     # Existing worker publications take precedence. Reserve before send so a
     # timeout or restart cannot cause an unbounded retry loop.
-    events.faults(now, faults, published, complete=complete)
+    events.faults(now, faults, published, onsets=onsets, complete=complete)
     for link, onset in db.execute('''select link,onset from incidents where resolved is null
             and seq is null order by onset''').fetchall():
         if link in faults and events.reserve('publish:' + link, now):
+            sending = int(time.time())
             seq = notifier.send('unzen media: ' + link, f'Fault since {onset} UTC epoch. Inspect media-reliability and media-pipeline journals.')
             if seq:
-                events.faults(now, {link}, {link: seq}, complete=False)
+                events.faults(sending, {link}, {link: seq}, complete=False)
             break
     breaches = events.breaches(now)
     faults.update('receipt-overdue:' + link for link in breaches)
     clean = events.sample(now, faults)
     print(json.dumps(dict(at=now, problems=sorted(faults), clean_days=clean)), flush=True)
-    return bool(breaches or 'subscriber-unavailable' in faults)
+    return bool(breaches or faults & {"subscriber-unavailable", "publication-unknown", "ledger"})
 
 
 if __name__ == '__main__':

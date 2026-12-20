@@ -15,5 +15,7 @@ class Pipeline(unittest.TestCase):
             os.utime(root / 'completed', (100, 100))
             (root / 'history.jsonl').write_text(json.dumps(dict(at=100, missing=None, problems={'import': 'bad'})))
             (root / 'alerts.json').write_text('{"import":"agent-123"}')
-            self.assertEqual(pipeline(root, 110), ({'inventory-unknown', 'import'}, {'import': 'agent-123'}))
+            self.assertIn("publication-unknown", pipeline(root, 110)[0])
+            (root / "publications.json").write_text('{"agent-123":100}')
+            self.assertEqual(pipeline(root, 110), ({"inventory-unknown", "import"}, {"import": "agent-123"}, {"agent-123": 100}))
             self.assertIn('worker', pipeline(root, 650)[0])
