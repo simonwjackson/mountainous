@@ -213,3 +213,25 @@ ordinary in-place GraphQL remap here. Catalog-only `deleteMediaFile` with
 removes dependent records, may promote other files and may recreate the
 wrong links. Test on an isolated copy only. Never use a Jellyfin rescan for
 this. Keep disputed pairs out of the manifest.
+
+### Offline role rehearsal only
+
+In a disposable offline directory on aka, put the pinned Scryer 0.21.15
+`crates/scryer/src/db/baselines/0254_baseline.sql` and
+`crates/scryer-infrastructure-library/src/media/search/media_file_store.rs`
+next to `tests/media-custody-rehearsal.py` and `tests/scryer_fixture.py`.
+Run `timeout 28 python3 -B media-custody-rehearsal.py` with rustc and a C
+linker on PATH. The tests verify both source hashes. They accept no database
+argument. Byte markers stand in for independently verified episode contents.
+They are not media detection. The comparison covers all synthetic table rows,
+not SQLite page layout. No service, real files, or current schema migrations
+are involved.
+
+The isolated native predicate accepts a superset on destination reuse.
+Both the import and title-scan link inserts can add wrong secondary links.
+`library/filename_parser.rs` uses a stored episode on a matching snapshot;
+fresh parsing and `import/workflow/series.rs` can expand season-pack metadata
+without explicit numbers. These paths do not prove which writer ran or which
+metadata it saw. Verify member-level identity before accepting expansion.
+The test-only temporary trigger freezes known synthetic pairs. It would block
+legitimate new associations too and is not a supported production control.
