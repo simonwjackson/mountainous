@@ -101,6 +101,7 @@
       "media-scryer"
       "media-pipeline"
       "media-reliability"
+      "media-custody"
       "media-runtime"
       "media-identities"
       "media-placement-unzen"
