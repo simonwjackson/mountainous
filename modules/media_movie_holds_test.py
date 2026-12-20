@@ -34,7 +34,8 @@ class MovieHolds(unittest.TestCase):
             CREATE TABLE domain_events(event_id,title_id,occurred_at,facet,event_type);
             CREATE TABLE pending_releases(title_id,wanted_item_id,status,role);
             CREATE TABLE media_files(title_id);
-            CREATE TABLE workflow_operations(title_id,status,job_key,operation_type,trigger_source,completed_at);
+            CREATE TABLE workflow_operations(title_id,status,job_key,operation_type,trigger_source,completed_at,
+                collection_id,episode_id,series_movie_link_id,release_id,media_file_id);
             CREATE TABLE imports(status,import_type,source_client_id,source_system,download_id,
                 canonical_download_id,payload_json);
             INSERT INTO titles VALUES('t','l','movie',1,NULL);
@@ -139,7 +140,7 @@ class MovieHolds(unittest.TestCase):
         self.install()
         self.db.executescript('''
             INSERT INTO imports(status) VALUES('skipped'),('failed');
-            INSERT INTO workflow_operations VALUES
+            INSERT INTO workflow_operations(title_id,status,job_key,operation_type,trigger_source,completed_at) VALUES
                 (NULL,'warning','prowlarr_sync','prowlarr_sync','scheduled_interval','2020-01-01'),
                 (NULL,'running','prowlarr_sync','prowlarr_sync','scheduled_interval',NULL),
                 (NULL,'running','library_scan_series','library_scan_series:other','scheduled_startup',NULL),
@@ -153,6 +154,33 @@ class MovieHolds(unittest.TestCase):
         self.db.execute("DELETE FROM workflow_operations WHERE status='running'")
         self.db.execute('UPDATE workflow_operations SET completed_at=NULL')
         self.check(True)
+
+    def test_running_periodic_rss_only_after_verified_pause(self):
+        self.install()
+        self.db.execute('''INSERT INTO workflow_operations(status,job_key,operation_type,trigger_source)
+            VALUES('running','rss_sync','rss_sync','scheduled_interval')''')
+        with self.assertRaisesRegex(ValueError, 'possible movie workflow'):
+            media_movie_holds.verify_workflows(self.db, self.hold)
+        self.check()
+        snapshot = sqlite3.connect(':memory:')
+        self.addCleanup(snapshot.close)
+        self.db.backup(snapshot)
+        for sql in (
+            "UPDATE workflow_operations SET status='queued'",
+            "UPDATE workflow_operations SET trigger_source='manual'",
+            "UPDATE workflow_operations SET title_id='t'",
+            "UPDATE workflow_operations SET release_id='release'",
+            "UPDATE workflow_operations SET operation_type='unknown'",
+            "INSERT INTO workflow_operations(title_id,status) VALUES('t','queued')",
+            "INSERT INTO workflow_operations(status,job_key) VALUES('running','unknown')",
+            "UPDATE wanted_items SET status='completed'",
+            "INSERT INTO pending_releases VALUES('t','w','standby','fallback')",
+            "INSERT INTO download_submissions(id,title_id) VALUES('new','t')",
+        ):
+            with self.subTest(sql=sql):
+                snapshot.backup(self.db)
+                self.db.execute(sql)
+                self.check(True)
 
     def episode_import(self, **changes):
         evidence = dict(title_id='series-owner', facet='series', scope={'Episode': {'episode_id': 'episode'}})

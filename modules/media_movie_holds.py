@@ -81,17 +81,25 @@ def registered(root):
     return holds
 
 
-def verify_workflows(db, h):
+def verify_workflows(db, h, *, verified_paused=False):
+    """Strict idle preflight by default. Only the passive check has verified a pause."""
     # JobRunStatus::Warning is terminal. Require a finish stamp for warnings.
     # A scheduler trigger alone does not exclude acquisition or import work.
-    work = db.execute('''SELECT title_id,status,job_key,operation_type,trigger_source
+    work = db.execute('''SELECT title_id,status,job_key,operation_type,trigger_source,
+            collection_id IS NULL AND episode_id IS NULL AND series_movie_link_id IS NULL
+            AND release_id IS NULL AND media_file_id IS NULL AND completed_at IS NULL
         FROM workflow_operations WHERE (title_id=:titleId OR coalesce(trim(title_id),'')='')
         AND coalesce(status,'') NOT IN ('completed','failed','cancelled')
         AND NOT (status IS 'warning' AND julianday(completed_at) IS NOT NULL)''', h)
-    for title, status, key, operation, trigger in work:
+    for title, status, key, operation, trigger, unscoped in work:
         if (title is not None or status not in ('queued', 'running', 'discovering')
                 or trigger not in ('scheduled_startup', 'scheduled_interval', 'scheduled_daily')):
             raise ValueError('unresolved workflow')
+        # The movie-offers control matches RSS without grabbing a paused movie.
+        # Keep inspecting sibling rows; queued or scoped work is not exempt.
+        if (verified_paused and unscoped and status == 'running' and trigger == 'scheduled_interval'
+                and key == operation == 'rss_sync'):
+            continue
         if key == operation and key in ('prowlarr_sync', 'health_checks', 'plugin_registry_refresh', 'auto_backup'):
             continue
         if key in ('background_library_refresh_series', 'background_library_refresh_anime',
@@ -238,7 +246,7 @@ def check(root, uri, bad):
                 verify_imports(db, holds, bad)
                 for hold in holds:
                     verify(db, hold)
-                    verify_workflows(db, hold)
+                    verify_workflows(db, hold, verified_paused=True)
     except Exception as error:
         bad['movie-holds'] = (f'Cannot confirm historical movie holds ({type(error).__name__}). '
                               'Review private registrations and native work. Do not resume automatically.')
