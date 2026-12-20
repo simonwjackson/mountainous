@@ -5,10 +5,8 @@
     let
       media = import inputs.nixpkgs-media { inherit system; };
       inherit (inputs.nix-extras.packages.${system}) scryer nzbfast;
-    in
-    inputs.nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-      checks.media-import-drill = pkgs.testers.runNixOSTest {
-        name = "media-import-drill";
+      drill = name: script: pkgs.testers.runNixOSTest {
+        inherit name;
         nodes.machine = {
           environment.etc."import-drill-vm".text = "disposable";
           networking.useDHCP = false;
@@ -32,11 +30,22 @@
           machine.start()
           machine.wait_for_unit("multi-user.target")
           machine.succeed("ip netns add vpn; ip -n vpn link set lo up")
-          for fault in ("mid-copy", "full", "interrupt"):
-              print(machine.succeed(
-                  f"ulimit -c 0; PYTHONPATH=${./media-reliability} timeout 225 ip netns exec vpn python3 -u ${../tests/media-import-drill.py} {fault} </dev/null >&2",
-                  timeout=250))
+          ${script}
+          machine.succeed('test -z "$(ip netns pids vpn)" && ip netns del vpn')
         '';
       };
+    in
+    inputs.nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+      checks.media-import-drill = drill "media-import-drill" ''
+        for fault in ("mid-copy", "full", "interrupt"):
+            print(machine.succeed(
+                f"ulimit -c 0; PYTHONPATH=${./media-reliability} timeout 225 ip netns exec vpn python3 -u ${../tests/media-import-drill.py} {fault} </dev/null >&2",
+                timeout=250))
+      '';
+      checks.media-auto-playback = drill "media-auto-playback" ''
+        machine.succeed(
+            "PYTHONPATH=${./media-reliability} timeout 540 ip netns exec vpn python3 -u ${../tests/media-auto-playback.py} </dev/null >&2",
+            timeout=565)
+      '';
     };
 }
