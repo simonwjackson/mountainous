@@ -20,6 +20,12 @@
     # The Camera app's braun client matches the braun daemon nixos-nx809j
     # runs: the Reixo0 fork, which alone has braun-loopback.
     nx809j-phonewave-camera.follows = "nixos-nx809j/nx809j-phonewave-camera";
+    # Check-only Scryer candidate: integration/2026-12-20-18de6a843858.
+    # Production keeps the signed release until the client migration passes.
+    scryer-integration = {
+      url = "github:recompithecus/speculum/18de6a843858de1acb702f1bcf662245607dcdfa";
+      flake = false;
+    };
     nx809j-denial-apps-upstream = {
       url = "github:denialwm/denial-apps/8a1c4bef5354effdbcd8de344e75aca5fc839c1a";
       flake = false;

@@ -96,6 +96,14 @@
       installPhase = "cp result $out";
     });
     checks.media-pipeline = pkgs.runCommand "media-pipeline-tests" { } ''
+      # Test the immutable hub source separately from the installed release.
+      candidate=${inputs.scryer-integration}
+      ${pkgs.python3}/bin/python3 "$candidate/scripts/test_pending_expiry.py"
+      for module in import/workflow/payload_guard integration/retry_budget; do
+        ${pkgs.rustc}/bin/rustc --edition 2024 --test -C linker=${pkgs.stdenv.cc}/bin/cc \
+          "$candidate/crates/scryer-application/src/$module.rs" -o policy-test
+        ./policy-test --test-threads=1
+      done
       cp ${./media-custody.py} media-custody.py
       cp ${./media-custody-test.py} media-custody-test.py
       ${pkgs.python3}/bin/python3 media-custody-test.py

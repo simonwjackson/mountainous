@@ -3664,6 +3664,7 @@
         "pyxamp": "pyxamp",
         "pyxis": "pyxis",
         "retrosmart-cursors-src": "retrosmart-cursors-src",
+        "scryer-integration": "scryer-integration",
         "simon-denial-plugins": "simon-denial-plugins",
         "sops-nix": "sops-nix",
         "sparkyfitness": "sparkyfitness",
@@ -3805,6 +3806,23 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "scryer-integration": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797781323,
+        "narHash": "sha256-LBxIfw1CClEyqrToLRrkjg70zUpKJ6mjWXNREmHHw0w=",
+        "owner": "recompithecus",
+        "repo": "speculum",
+        "rev": "18de6a843858de1acb702f1bcf662245607dcdfa",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "speculum",
+        "rev": "18de6a843858de1acb702f1bcf662245607dcdfa",
         "type": "github"
       }
     },
