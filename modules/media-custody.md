@@ -37,27 +37,35 @@ snapshot. Do not use a missing path or an old report to authorize deletion.
 
 ## Jellyfin deletion boundary
 
-**Disabled.** The check compiles the prototype, but the layer does not install
-it or start a socket. The CLI refuses Jellyfin requests. A pipeline hold cannot
-suspend native Scryer acquisition. Do not activate before proving native scope
-suspension before deletion, restoration on failure, and durable retries and alerts.
+**Check only.** No plugin installation, listener, recovery timer or CLI route.
+Run `checks.x86_64-linux.media-custody` to compile both controller signatures
+and exercise the single-episode session against disposable fixtures.
 
-The prototype uses `IPluginServiceRegistrator` and an MVC action filter, not
-library change notifications. It admits authenticated non-API-key users with
-`CanDelete` permission, for one mapped local episode or movie at a time.
-LibraryController.DeleteItem and DeleteItems share this gate. A bulk action,
-folder, pack, stale path or ambiguous ownership is refused, not passed through.
-A single scope is held before the controller runs. After NoContent the helper
-requires unchanged primary file and episode bindings, confirmed provider and
-episode numbers, and an open descriptor proving the original inode was unlinked.
-The socket prototype cannot supply this descriptor. Missing evidence retains
-the hold; do not enable it.
-An explicit controller refusal releases only an unchanged target. A timeout,
-exception, restart or uncertain result keeps the hold for review. The event ID
-in the journal identifies `jellyfin-<ID>.json` in the pipeline state directory.
-This private receipt contains every UserData key before the cascading delete.
-Keep the receipt with the backups. The audit also exports source and candidate
-history separately. Neither silently assigns progress to another library.
+The MVC filter requires an authenticated non-API-key user with delete rights,
+one episode and one delete path. The helper checks primary roles, provider ID,
+numbering, library, current file and monitored parents. It pins the inode on
+one connection, returns a one-use preview, saves every UserData key, publishes
+a hold, then calls `setEpisodeMonitored(false)` and verifies the persisted
+state. The controller may run only after `ready`. This is a machine preview,
+not a user-facing confirmation dialog.
+
+On NoContent, require the original descriptor to report zero links and both
+path and Jellyfin item to be absent. A rename, interrupted connection, changed
+mapping or lost suspension keeps the hold. Never replay deletion. A confirmed
+refusal with the original target intact restores the previous episode setting.
+Recheck parents: Scryer `apply_episode_monitoring_change` can enable a title
+and collection when enabling an episode. `recover_sessions` retries only
+verified restorations, at most five times. Supply Unix seconds and inspect
+`custody-alerts.json` for `retry` and `review`. Lost pre-admission responses
+require review. Keep `session-<ID>.json` and `jellyfin-<ID>.json` private.
+
+Block activation until a disposable native Scryer service proves acquisition
+and outstanding job behavior, and a Jellyfin host proves the complete MVC
+path and exact delete paths. Monitoring alone is not a transaction with queue
+dispatch. The descriptor detects same-filesystem renames, not copy-and-unlink
+moves. A path replacement race remains between preview and Jellyfin's own
+path-based delete. A production listener needs trusted peer enforcement,
+a recovery scheduler and alert delivery. The fixture does not provide them.
 
 ## Operator recovery and non-Jellyfin requests
 
