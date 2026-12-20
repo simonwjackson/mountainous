@@ -26,6 +26,8 @@ let
       ${runtime}/bin/dotnet test.dll
       cp ${./media-custody.py} media-custody.py
       cp ${./media-custody-test.py} media-custody-test.py
+      cp ${./media-custody-reconcile.py} media-custody-reconcile.py
+      ${pkgs.python3}/bin/python3 ${./media-custody-reconcile-test.py}
       ${pkgs.python3}/bin/python3 media-custody-test.py
       ${pkgs.python3}/bin/python3 ${./media-custody-session-test.py} ${runtime}/bin/dotnet test.dll
     '';

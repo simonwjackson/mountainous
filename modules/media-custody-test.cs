@@ -24,6 +24,14 @@ class Regression
             return;
         }
         var services = new ServiceCollection();
+        var report = typeof(LibraryController).GetMethod(nameof(LibraryController.PostUpdatedMedia))!;
+        var route = report.GetCustomAttributes(typeof(HttpPostAttribute), true)
+            .Cast<HttpPostAttribute>().Single().Template;
+        if (route != "Library/Media/Updated") throw new Exception("changed media report route");
+        var update = System.Text.Json.JsonSerializer.Deserialize<Jellyfin.Api.Models.LibraryDtos.MediaUpdateInfoDto>(
+            """{"Updates":[{"Path":"/tv/fixture.mkv","UpdateType":"Deleted"}]}""")!.Updates.Single();
+        if (update.Path != "/tv/fixture.mkv" || update.UpdateType?.ToString() != "Deleted")
+            throw new Exception("changed media report payload");
         services.AddOptions();
         var registration = typeof(Regression).Assembly.GetTypes()
             .Single(t => typeof(IPluginServiceRegistrator).IsAssignableFrom(t));

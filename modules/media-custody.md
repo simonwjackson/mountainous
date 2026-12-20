@@ -85,3 +85,42 @@ on confirmed failure and `request` only for an explicit new request. Ambiguous
 results stay held. After interruption replay the same event. Pending and
 successful holds are published atomically to `/var/lib/media-pipeline/deletion-holds.json`.
 Releasing a hold does not itself enable monitoring or start acquisition.
+
+## Offline Jellyfin reconciliation
+
+The planner accepts a **complete** custody audit on stdin and a standalone,
+consistent Jellyfin SQLite backup from the same point in time. Never give it
+a running database, a filtered report or an untrusted plan. Output includes
+private history fields. Use a private directory and umask 077.
+
+```sh
+python3 media-custody-reconcile.py before.db /srv/range/media/tv <before.json >plan.json
+python3 media-custody-reconcile.py after.db /srv/range/media/tv --verify plan.json <after.json
+```
+
+It opens the backup read-only and immutable. It never calls Jellyfin. Exact
+owner-path insertion, season, episode, a matching TVDB or TMDB episode ID,
+no conflicting provider ID, and a unique primary binding are required.
+A season/episode-only match is protected. For each `(UserId, CustomDataKey)`,
+compare every column except `ItemId`. Preserve both complete rows. A missing
+or different destination row blocks the item. No maximum play count, newest
+resume position, or favorite flag is silently selected. There is no supported
+lossless per-key import in this plan.
+
+**Operations are proposals only.** Any protected item or incomplete TV audit
+blocks the whole batch. Jellyfin can rescan siblings. Do not trim the report
+to bypass this check. For an isolated, fully covered disposable library:
+
+1. Keep both backups. Check each replacement with `GET /Items/{itemId}`
+   under each affected user's permissions. Verify playback, identity and
+   visibility. Stop on any difference. Confirm the old path is absent and
+   both the media volume and owner roots are mounted.
+2. `POST /Library/Media/Updated` with the proposed `Updates` reports already
+   absent paths to `ILibraryMonitor`. A 204 acknowledges the report, not
+   removal. Do not use `DELETE /Items`, write user state, edit SQLite, or
+   fall back to a global scan. If the report does not work, stop.
+3. Wait for monitoring to settle. Take fresh matching snapshots. `--verify`
+   requires old IDs and paths gone, unchanged replacement identity, binding
+   and every destination row unchanged, including destination-only keys.
+   A nonzero exit means stop and review. Repeat playback checks. The fixture
+   tests the DTO and catalog postcondition, not actual rescan behavior.
