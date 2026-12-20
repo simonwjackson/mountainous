@@ -38,6 +38,11 @@
       };
     in
     {
+      environment.systemPackages = [ (pkgs.writeShellScriptBin "media-custody" ''
+        set -eu
+        umask 077
+        exec ${pkgs.python3}/bin/python3 ${./media-custody.py} ${../scripts/media-scryer-common.py} "$@"
+      '') ];
       systemd.timers.media-pipeline-supervisor = {
         wantedBy = [ "timers.target" ];
         timerConfig = {
@@ -71,14 +76,19 @@
         set -o pipefail
         ${pkgs.python3}/bin/python3 ${./media-acquisition-expiry-test.py} crates/scryer-infrastructure-library/src/media/libraries/state_store/expire_completed.sql
         export CARGO_PROFILE_TEST_DEBUG=0
-        cargo check --offline --locked -j 2 -p scryer-infrastructure-library
-        cargo test --offline --locked -j 2 -p scryer-application --lib nzbfast_inventory_preserves_unknown_and_interrupted_work | tee result
-        grep -q '1 passed' result
+        export CARGO_PROFILE_DEV_DEBUG=0
+        cargo check --offline --locked -j 2 -p scryer-infrastructure-library -p scryer-infrastructure-workflow
+        cargo test --offline --locked -j 2 -p scryer-application -p scryer-infrastructure-acquisition --lib nzbfast_ | tee result
+        grep -q 'nzbfast_inventory_preserves_unknown_and_interrupted_work ... ok' result
+        grep -q 'nzbfast_failed_history_is_never_importable ... ok' result
       '';
       doCheck = false;
       installPhase = "cp result $out";
     });
     checks.media-pipeline = pkgs.runCommand "media-pipeline-tests" { } ''
+      cp ${./media-custody.py} media-custody.py
+      cp ${./media-custody-test.py} media-custody-test.py
+      ${pkgs.python3}/bin/python3 media-custody-test.py
       cp ${./media_pipeline.py} media_pipeline.py
       cp ${./media-acquisition.py} media_acquisition.py
       cp ${./media-acquisition-test.py} test_acquisition.py
