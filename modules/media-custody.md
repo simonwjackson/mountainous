@@ -174,3 +174,15 @@ shared providers. The planner also checks the real file size against Jellyfin
 and the audit. The plugin keeps the old item visible if the unpaged response
 lacks the exact pair or has a competing episode in its slot. Run the same
 plugin test with `--alternate` after the DLL path for exception coverage.
+
+**Replacing an active manifest:** the connection field `api_key` can hold an
+admin session. `/Users/Me` identifies that case. The admin's filtered listing
+is not a complete controller result. Do not bypass the scope check. Keep the
+old file private. Atomically rename it aside in the same directory, verify the
+full listing, then plan and export all pairs to a **different** file. Restore
+the original on exit, including failure. Review the staged file against the
+old pairs. Before activating it, verify the running DLL supports `Alternate`;
+the earlier DLL rejects unfamiliar fields and shows the unfiltered listing.
+Keep a rollback copy. Atomically replace the file with the reviewed 0600
+jellyfin-owned file, then check IDs and counts for the series and seasons.
+Test this sequence with `--alternate --transition` on the disposable fixture.

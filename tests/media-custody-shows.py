@@ -16,6 +16,7 @@ import uuid
 TV = Path('/srv/range/media/tv')
 TITLE = "It's Always Sunny in Philadelphia"
 ALT = Path('media-custody-alternate.py')
+TRANSITION = Path('media-custody-transition.py')
 FILE = Path('/probe/persistent/manifest.json')
 
 
@@ -32,7 +33,10 @@ def setup(client, source):
     if ALT.exists():
         new = TV / 'simon' / TITLE / 'Season 01/Renamed S01E01.mp4'
     sibling = new.with_name('First S01E02.mp4')
-    for file in (old, new, sibling):
+    files = [old, new, sibling]
+    if TRANSITION.exists():
+        files.append(old.with_name(sibling.name))
+    for file in files:
         file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, file)
         (file.parent.parent / 'tvshow.nfo').write_text(
@@ -46,9 +50,9 @@ def setup(client, source):
     legacy = quote(str(old.parent.parent))
     client.api(f'/Library/VirtualFolders?name=Both&collectionType=tvshows&paths={legacy}&paths={new.parents[2]}&refreshLibrary=false',
                dict(LibraryOptions=dict(EnableRealtimeMonitor=False, EnableAutomaticSeriesGrouping=True)))
-    client.scan(3)
+    client.scan(len(files))
     time.sleep(1)
-    rows = client.scan(3)
+    rows = client.scan(len(files))
     conn = http.client.HTTPConnection('127.0.0.1', 8096, timeout=8)
     try:
         conn.request('DELETE', f'/Library/VirtualFolders/Paths?name=Both&path={legacy}&refreshLibrary=false',
@@ -57,7 +61,7 @@ def setup(client, source):
     finally:
         conn.close()
     old.parent.parent.rename(TV / 'retired')
-    return old, new, [rows[str(f)] for f in (old, new, sibling)]
+    return old, new, [rows[str(f)] for f in files]
 
 
 def export(client, admin, series, old, new, ids):
@@ -103,6 +107,11 @@ def verify(client, process, a, b):
     all_ids = [r['Id'] for r in client.api(base)['Items']]
     assert sorted(all_ids) == sorted(ids)
     live = [key for key in all_ids if key != ids[0]]
+    if TRANSITION.exists():
+        before = snapshot()
+        runpy.run_path(str(TRANSITION))['transition'](client, admin, series, old, new, ids, FILE)
+        assert snapshot() == before
+        return
     manifest = export(client, admin, series, old, new, ids)
     before = snapshot()
     assert before['PeopleBaseItemMap'] and len(before['UserData']) == 12
@@ -149,6 +158,7 @@ if __name__ == '__main__':
     tests = Path(__file__).resolve().parent
     modules = tests.parent / 'modules'
     runpy.run_path(str(tests / 'media-custody-history.py'))['sandbox'](__file__, [
+        *([tests / TRANSITION] if '--transition' in sys.argv else []),
         *([tests / ALT] if '--alternate' in sys.argv else []),
         tests / 'media-custody-history.py', tests / 'media-custody-visibility.py',
         modules / 'media-custody-sunny.py', modules / 'media-custody-reconcile.py'], shows=Path(sys.argv[1]))
