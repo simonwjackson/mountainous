@@ -8,6 +8,7 @@ import runpy
 import shutil
 import sqlite3
 import subprocess
+import time
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -17,7 +18,7 @@ DB = Path('/probe/data/data/jellyfin.db')
 TITLE = "It's Always Sunny in Philadelphia"
 
 
-def fixture(client, source):
+def fixture(client, source, extended=False):
     legacy, owner = ROOT / TITLE, ROOT / 'simon' / TITLE
     files = []
     for folder in (legacy, owner):
@@ -30,16 +31,26 @@ def fixture(client, source):
         for n in range(4, 7 if folder == legacy else 8):
             file = season / f'Sunny S18E0{n}.mp4'
             files.append(file)
-            subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', source, '-t', str(590+n+(folder == owner)),
+            subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', source, '-t', str(590+n+(folder == owner and not extended)),
                             '-c', 'copy', file], timeout=10, check=True)
             file.with_suffix('.nfo').write_text(
                 f'<episodedetails><title>Show {n}</title><uniqueid type="tvdb">999993{n}</uniqueid></episodedetails>')
+    extra = []
+    if extended:
+        for n in range(10, 183):
+            for folder in (legacy, owner):
+                file = folder / 'Season 18' / f'Sunny S18E{n:03}.mp4'
+                file.hardlink_to(files[6])
+                file.with_suffix('.nfo').write_text(
+                    f'<episodedetails><title>Other {n}</title><uniqueid type="tvdb">8888{n}</uniqueid></episodedetails>')
+                extra.append(file)
     location = quote(str(legacy))
     client.api(f'/Library/VirtualFolders?name=Both&collectionType=tvshows&paths={location}&paths={owner.parent}'
                '&refreshLibrary=false', dict(LibraryOptions=dict(EnableRealtimeMonitor=False,
                                                                  EnableAutomaticSeriesGrouping=True)))
-    client.scan(len(files))
-    rows = client.scan(len(files))
+    deadline = time.monotonic() + 165 if extended else None
+    client.scan(len(files + extra), deadline=deadline)
+    rows = client.scan(len(files + extra), deadline=deadline)
     conn = http.client.HTTPConnection('127.0.0.1', 8096, timeout=8)
     try:
         conn.request('DELETE', f'/Library/VirtualFolders/Paths?name=Both&path={location}&refreshLibrary=false',
@@ -48,7 +59,7 @@ def fixture(client, source):
     finally:
         conn.close()
     legacy.rename(ROOT / 'retired')
-    return files, [rows[str(f)] for f in files]
+    return files + extra, [rows[str(f)] for f in files + extra]
 
 
 def history():

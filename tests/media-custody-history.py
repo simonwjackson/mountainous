@@ -17,7 +17,7 @@ import time
 import uuid
 
 
-def sandbox(scenario=None, support=(), shows=None, readonly_data=False):
+def sandbox(scenario=None, support=(), shows=None, readonly_data=False, timeout=110):
     with tempfile.TemporaryDirectory(dir='/var/tmp') as tmp:
         root = Path(tmp)
         if shutil.disk_usage(root).free < 3 * 1024**3:
@@ -26,7 +26,11 @@ def sandbox(scenario=None, support=(), shows=None, readonly_data=False):
         if scenario:
             shutil.copy(scenario, root / 'scenario.py')
         for source in support:
-            shutil.copy(source, root)
+            if isinstance(source, tuple):
+                file, name = source
+                shutil.copy(file, root / name)
+            else:
+                shutil.copy(source, root)
         extra = []
         if readonly_data:
             (root / "data").mkdir()
@@ -51,7 +55,7 @@ def sandbox(scenario=None, support=(), shows=None, readonly_data=False):
             '--setenv', 'DOTNET_PROCESSOR_COUNT', '2', '--setenv', 'PATH',
             ':'.join(str(Path(shutil.which(tool)).parent) for tool in ('ffmpeg', 'jellyfin')),
             *extra, sys.executable, '/probe/probe.py', '--inside',
-        ], timeout=110, check=True)
+        ], timeout=timeout, check=True)
 
 
 class Jellyfin:
@@ -96,15 +100,22 @@ class Jellyfin:
         other = self.api('/Users/New', dict(Name='viewer', Password=secrets.token_urlsafe(32)))
         return session['User']['Id'], other['Id']
 
-    def scan(self, count):
+    def scan(self, count, *, deadline=None):
         self.api('/Library/Refresh', {})
-        for _ in range(75):
+        started = time.monotonic()
+        attempts = 0
+        rows, states = [], []
+        while (attempts < 75 if deadline is None else time.monotonic() < deadline):
+            attempts += 1
             time.sleep(0.4)
             rows = self.api('/Items?Recursive=true&IncludeItemTypes=Episode&Fields=Path,ProviderIds')['Items']
-            if len(rows) == count and all(task['State'] == 'Idle' for task in self.api('/ScheduledTasks')
-                                          if task['Key'] == 'RefreshLibrary'):
-                return {row['Path']: row['Id'] for row in rows}
-        raise RuntimeError(f'expected {count} episodes; got {len(rows)}')
+            if len(rows) == count or (deadline is not None and attempts % 25 == 0):
+                states = [task['State'] for task in self.api('/ScheduledTasks') if task['Key'] == 'RefreshLibrary']
+                if deadline is not None and (attempts % 25 == 0 or states == ['Idle']):
+                    print(f'Scan {time.monotonic()-started:.1f}s: {len(rows)}/{count}, {states}', flush=True)
+                if len(rows) == count and states == ['Idle']:
+                    return {row['Path']: row['Id'] for row in rows}
+        raise RuntimeError(f'expected {count} episodes; got {len(rows)}, RefreshLibrary {states}')
 
     def history(self, item, user, body=None):
         return self.api(f'/UserItems/{item}/UserData?userId={user}', body)

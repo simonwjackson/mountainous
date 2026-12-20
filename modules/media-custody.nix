@@ -27,6 +27,9 @@ let
       cp ${./media-custody.py} media-custody.py
       cp ${./media-custody-activation.py} media-custody-activation.py
       ${pkgs.python3}/bin/python3 ${./media-custody-activation-test.py}
+      cp ${./media-custody-display.py} media-custody-display.py
+      cp ${./media-custody-display-test.py} media-custody-display-test.py
+      ${pkgs.python3}/bin/python3 media-custody-display-test.py
       cp ${./media-custody-test.py} media-custody-test.py
       cp ${./media-custody-pause.py} media-custody-pause.py
       ${pkgs.python3}/bin/python3 ${./media-custody-pause-test.py}

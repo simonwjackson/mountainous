@@ -1,4 +1,4 @@
-"""Check-only Sunny S18E4–6 display proof. No connection, export or apply path.
+"""Check-only Sunny S18E4–6 display proof. No connection, writes or apply path.
 
 Trusted inputs: a private, independently reviewed tuple of Pair records (including
 content hashes), its reviewed scope and the digest of a previous inspect call.
@@ -7,6 +7,7 @@ returned copy models filtering. On any exception keep the original response.
 This expensive point-in-time check neither locks media nor authorizes later use.
 """
 from contextlib import closing
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 import hashlib
 import json
@@ -181,7 +182,7 @@ def stored(database, review):
     return histories, identities
 
 
-def inspect(get, stream, database, root, review):
+def _inspect(get, stream, database, root, review):
     validate(review, root)
     states = [file_state(root, p) for p in review.pairs]
     require(len({s[:2] for s in states}) == 3, 'reused file')
@@ -194,7 +195,11 @@ def inspect(get, stream, database, root, review):
     require((original, identity) == (result, renewed) and before == stored(database, review), 'drift')
     require(states == [file_state(root, p) for p in review.pairs], 'media changed')
     proof = json.dumps([asdict(review), str(root), states, before], sort_keys=True)
-    return hashlib.sha256(proof.encode()).hexdigest(), result
+    return hashlib.sha256(proof.encode()).hexdigest(), result, states, before[0]
+
+
+def inspect(get, stream, database, root, review):
+    return _inspect(get, stream, database, root, review)[:2]
 
 
 def preview(get, stream, database, root, review, approved_digest, *, start=0, limit=None):
@@ -205,3 +210,51 @@ def preview(get, stream, database, root, review, approved_digest, *, start=0, li
     visible = [row for row in result['Items'] if row['Id'] not in hidden]
     return dict(result, Items=visible[start:None if limit is None else start + limit],
                 StartIndex=start, TotalRecordCount=len(visible))
+
+
+def _merge(review, baseline, states):
+    root = Path('/srv/range/media/tv')
+    require(set(baseline) == {'Version', 'Server', 'Admin', 'Series', 'Episodes'}
+            and type(baseline['Version']) is int and baseline['Version'] == 1
+            and baseline['Server'] == review.server and UUID(baseline['Admin']).hex == review.admin
+            and UUID(baseline['Series']).hex == review.displayed, 'baseline scope')
+    merged = deepcopy(baseline)
+    entries = merged['Episodes']
+    require(type(entries) is list and len(entries) == 173, 'baseline count')
+    fields = {'Old', 'New', 'Legacy', 'Replacement', 'Bytes', 'Season', 'Number'}
+    for entry in entries:
+        require(set(entry) in (fields, fields | {'Alternate'}) and type(entry['Bytes']) is int and entry['Bytes'] > 0
+                and all(type(entry[k]) is int and entry[k] >= 0 for k in ('Season', 'Number'))
+                and (entry['Season'] != 18 or entry['Number'] not in (4, 5, 6)), 'baseline slot')
+        if 'Alternate' in entry:
+            alt = entry['Alternate']
+            require(set(alt) == {'Tvdb', 'Name', 'Ticks', 'MissingScryerBinding'}
+                    and type(alt['MissingScryerBinding']) is bool and alt['Name'].strip()
+                    and type(alt['Ticks']) is int and alt['Ticks'] > 0 and re.fullmatch('[1-9][0-9]*', alt['Tvdb'])
+                    and all(p.tvdb != alt['Tvdb'] for p in review.pairs), 'baseline alternate')
+    for p, state in zip(review.pairs, states, strict=True):
+        title = Path(p.legacy).relative_to(root).parts[0]
+        require(p.old_ticks == p.new_ticks and root / 'simon' / title in Path(p.replacement).parents, 'display proof')
+        entries.append(dict(Old=str(UUID(p.old)), New=str(UUID(p.new)), Legacy=p.legacy, Replacement=p.replacement,
+                            Bytes=state[2], Season=18, Number=p.number,
+                            DisplayOnly=dict(Tvdb=p.tvdb, Name=p.name, Ticks=p.new_ticks, ScryerBinding='disputed')))
+    ids = [UUID(e[k]) for e in entries for k in ('Old', 'New')]
+    paths = [e[k] for e in entries for k in ('Legacy', 'Replacement')]
+    require(len(set(ids)) == len(set(paths)) == 352 and all(key.int for key in ids)
+            and all(root in Path(path).parents and str(Path(path)) == path and '..' not in Path(path).parts
+                    for path in paths), 'overlapping or invalid entries')
+    merged['Version'] = 2
+    return merged
+
+
+def export_digest(inspected_digest, baseline):
+    """Bind approval to the exact private v1 input as well as inspect's reviewed evidence."""
+    return hashlib.sha256(json.dumps(['display-v2', inspected_digest, baseline], sort_keys=True).encode()).hexdigest()
+
+
+def export(get, stream, database, review, baseline, approved_digest):
+    """Return data only. No v1 downgrade, installation, or custody authority."""
+    snapshot = deepcopy(baseline)
+    digest, _, states, history = _inspect(get, stream, database, Path('/srv/range/media/tv'), review)
+    require(not any(history) and export_digest(digest, snapshot) == approved_digest, 'history or approval')
+    return _merge(review, snapshot, states)

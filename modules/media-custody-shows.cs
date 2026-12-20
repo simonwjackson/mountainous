@@ -48,8 +48,9 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const string FilePath = DirectoryPath + "/manifest.json";
     private record Proof(string Tvdb, string Name, long Ticks, bool MissingScryerBinding);
+    private record DisplayProof(string Tvdb, string Name, long Ticks, string ScryerBinding);
     private record Pair(Guid Old, Guid New, string Legacy, string Replacement, long Bytes, int Season, int Number,
-        Proof? Alternate = null);
+        Proof? Alternate = null, DisplayProof? DisplayOnly = null);
     private record Manifest(int Version, string Server, Guid Admin, Guid Series, Pair[] Episodes);
 
     private static bool Missing(string path)
@@ -69,14 +70,17 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         var title = relative.Split('/')[0];
         if (title is not ("It's Always Sunny in Philadelphia" or "It's Always Sunny in Philadelphia (2005)") ||
             old.Path != Path.Combine(Root, relative) || !Missing(Path.Combine(Root, title))) return false;
-        if (pair.Alternate is { } proof)
+        if (pair.Alternate != null || pair.DisplayOnly != null)
         {
+            var name = pair.DisplayOnly?.Name ?? pair.Alternate?.Name;
+            var ticks = pair.DisplayOnly?.Ticks ?? pair.Alternate?.Ticks;
+            var provider = pair.DisplayOnly?.Tvdb ?? pair.Alternate?.Tvdb;
             if (!current.Path.StartsWith(Path.Combine(Root, "simon", title) + "/", StringComparison.Ordinal) ||
-                Path.GetFullPath(current.Path) != current.Path || string.IsNullOrWhiteSpace(proof.Name) ||
-                proof.Name != current.Name || proof.Name != old.Name || proof.Ticks <= 0 ||
-                proof.Ticks != current.RunTimeTicks || proof.Ticks != old.RunTimeTicks || pair.Number == 0 ||
-                !old.ProviderIds.TryGetValue("Tvdb", out var tvdb) || proof.Tvdb != tvdb ||
-                !current.ProviderIds.TryGetValue("Tvdb", out var match) || proof.Tvdb != match ||
+                Path.GetFullPath(current.Path) != current.Path || string.IsNullOrWhiteSpace(name) ||
+                name != current.Name || name != old.Name || ticks <= 0 ||
+                ticks != current.RunTimeTicks || ticks != old.RunTimeTicks || pair.Number == 0 ||
+                !old.ProviderIds.TryGetValue("Tvdb", out var tvdb) || provider != tvdb ||
+                !current.ProviderIds.TryGetValue("Tvdb", out var match) || provider != match ||
                 old.ProviderIds.Any(p => current.ProviderIds.TryGetValue(p.Key, out var other) && p.Value != other))
                 return false;
         }
@@ -101,6 +105,22 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         return shared;
     }
 
+    private static bool Schema(Manifest manifest)
+    {
+        var pairs = manifest.Episodes;
+        if (pairs.Any(p => p == null)) return false;
+        if (manifest.Version == 1) return pairs.All(p => p.DisplayOnly == null);
+        if (manifest.Version != 2 || pairs.Length != 176) return false;
+        var display = pairs.Where(p => p.DisplayOnly != null).ToArray();
+        return display.Length == 3 && display.All(p => p.Alternate == null &&
+            p.DisplayOnly!.ScryerBinding == "disputed" && p.Season == 18 && p.Number is >= 4 and <= 6) &&
+            display.Select(p => p.Number).Distinct().Count() == 3 &&
+            pairs.Count(p => p.Season == 18 && p.Number is >= 4 and <= 6) == 3 &&
+            pairs.SelectMany(p => new[] { p.Old, p.New }).Distinct().Count() == 2 * pairs.Length &&
+            pairs.SelectMany(p => new[] { p.Legacy, p.Replacement }).Distinct().Count() == 2 * pairs.Length &&
+            display.All(d => pairs.Count(p => (p.DisplayOnly?.Tvdb ?? p.Alternate?.Tvdb) == d.DisplayOnly!.Tvdb) == 1);
+    }
+
     private Pair[]? Read(Guid user, Guid series)
     {
         try
@@ -114,8 +134,8 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
             var manifest = JsonSerializer.Deserialize<Manifest>(stream, new JsonSerializerOptions {
                 UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true,
                 RespectNullableAnnotations = true });
-            if (manifest is not { Version: 1, Episodes.Length: > 0 and <= 512 } || manifest.Server != host.SystemId ||
-                manifest.Admin != user || manifest.Series != series) return null;
+            if (manifest is not { Episodes.Length: > 0 and <= 512 } || manifest.Server != host.SystemId ||
+                manifest.Admin != user || manifest.Series != series || !Schema(manifest)) return null;
             var locations = library.GetVirtualFolders().SelectMany(folder => folder.Locations)
                 .Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))).ToArray();
             var ids = new HashSet<Guid>();
@@ -164,7 +184,13 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         {
             // Never hide an alternate without its unique visible replacement on
             // this unpaged response, even when the query narrows the season.
-            var hidden = pairs.Where(p => p.Alternate == null || Unique(p, result.Items)).Select(p => p.Old).ToHashSet();
+            // Renew v2 after the controller call too. A changed file or rollback
+            // while the query was running must restore the unfiltered page.
+            if (pairs.Any(p => p.DisplayOnly != null) &&
+                (Read(user.GetUserId(), series) is not { } renewed || !pairs.SequenceEqual(renewed)))
+                pairs = Array.Empty<Pair>();
+            var hidden = pairs.Where(p => (p.Alternate == null && p.DisplayOnly == null) || Unique(p, result.Items))
+                .Select(p => p.Old).ToHashSet();
             var visible = result.Items.Where(item => !hidden.Contains(item.Id)).ToArray();
             response.Value = new QueryResult<BaseItemDto> {
                 Items = visible.Skip(start).Take(limit).ToArray(), TotalRecordCount = visible.Length, StartIndex = start };

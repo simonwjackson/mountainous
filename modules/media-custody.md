@@ -221,6 +221,29 @@ Keep a rollback copy. Atomically replace the file with the reviewed 0600
 jellyfin-owned file, then check IDs and counts for the series and seasons.
 Test this sequence with `--alternate --transition` on the disposable fixture.
 
+### Sunny S18E4–6: disputed binding, display only
+
+`media-custody-display.py` accepts private, reviewed Jellyfin identities and
+content hashes. `inspect` checks the full static streams against the files and
+returns an evidence digest and the episode response. Review the exact pairs
+and the trusted 173-entry v1 input together. `export_digest(inspected_digest,
+baseline)` binds both. Pass that approved digest to `export` with the same
+GET adapters, database, review and baseline. Export repeats inspection, requires
+exact runtimes and zero history on all six items, and returns a new v2 object.
+It does not write or install anything. The 173 entries are copied, not replanned.
+
+Each added pair has `DisplayOnly.ScryerBinding = "disputed"`, never `Alternate`.
+Neither value of `MissingScryerBinding` represents this case. This proof grants
+no mapping, scan, deletion, playback or history transfer authority. The plugin
+checks the manifest and files before and after the query and requires both
+items in a unique visible slot. It does not hash or stream video per request.
+A same-size substitution after export is not ruled out by the size check.
+The earlier plugin rejects v2 and returns the unfiltered listing.
+
+`checks.media-custody` runs the export contract tests. Run the isolated full
+fixture with `python3 tests/media-custody-display-plugin.py /path/to/CustodyShows.dll`
+and the separate preview fixture with `python3 tests/media-custody-display.py`.
+
 ### Scryer episode roles (0.21.15)
 
 `episodeRoleReview` is diagnostic only. A series file can be title-primary
