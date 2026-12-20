@@ -15,7 +15,7 @@ def prune_empty_titles(root):
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     removed = 0
 
-    def descendants(parent):
+    def descendants(parent, protected=()):
         nonlocal removed
         for name in os.listdir(parent):
             info = os.stat(name, dir_fd=parent, follow_symlinks=False)
@@ -26,6 +26,8 @@ def prune_empty_titles(root):
                 if os.fstat(child).st_dev != os.fstat(parent).st_dev:
                     raise ValueError('nested mount is outside cleanup scope')
                 descendants(child)
+                if name in protected:
+                    continue
                 # Do not delete an entry replaced while the original was open.
                 current = os.stat(name, dir_fd=parent, follow_symlinks=False)
                 if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
@@ -45,8 +47,11 @@ def prune_empty_titles(root):
         # Admit both physical roots before deleting any title directory.
         for name in ROOTS:
             libraries.append(os.open(name, flags, dir_fd=descriptor))
-        for library in libraries:
-            descendants(library)
+        for kind, library in zip(ROOTS, libraries):
+            owners = {'simon', 'laure', 'family'}
+            if kind == 'tv':
+                owners.add('anime')
+            descendants(library, owners)
     finally:
         for library in libraries:
             os.close(library)

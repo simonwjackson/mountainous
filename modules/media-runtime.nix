@@ -328,6 +328,12 @@
         ++ lib.optional (healthMounts != [ ]) health;
         systemd.tmpfiles.rules =
           map (directory: "d ${directory} 2775 root media -") rootDirectories
+          ++ lib.optionals (active "scryer") (
+            map (part: "d ${mediaRoot}/${part} 2775 root media -") (
+              [ "tv/anime" ]
+              ++ lib.concatMap (owner: [ "movies/${owner}" "tv/${owner}" ]) [ "family" "simon" "laure" ]
+            )
+          )
           # Upstream creates this root with d/2770. z adjusts only the root,
           # not existing payload ownership, and avoids duplicate d rules.
           ++ lib.optional (active "nzbfast") "z /srv/basin/downloads/usenet/nzbfast 2775 root media -"

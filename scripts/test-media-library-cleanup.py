@@ -22,6 +22,17 @@ class RootPreservation(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in root.iterdir()), ['movies', 'tv'])
             self.assertEqual(cleanup.prune_empty_titles(root), 0)
 
+    def test_empty_account_roots_survive_but_empty_titles_do_not(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            paths = ['tv/anime'] + [f'{kind}/{owner}' for kind in ('tv', 'movies')
+                                    for owner in ('simon', 'laure', 'family')]
+            for path in paths:
+                (root / path / 'empty title' / 'anime').mkdir(parents=True)
+            self.assertEqual(cleanup.prune_empty_titles(root), 2 * len(paths))
+            for path in paths:
+                self.assertEqual(list((root / path).iterdir()), [])
+
     def test_media_files_and_symlink_targets_survive(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
