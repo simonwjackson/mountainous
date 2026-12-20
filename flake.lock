@@ -3320,17 +3320,17 @@
     "polkit-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797739028,
-        "narHash": "sha256-n9G4OrRLlWc6qxXYIZLVwQGcEWdBHbbjs3mUmOIOmqM=",
+        "lastModified": 1797743444,
+        "narHash": "sha256-EX6Qtt/cr51YI2FpJaiMrXGpjXVLBC/YHBiXbkyW60Q=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "f45451000c17551a44440c6afab26337411eecd9",
+        "rev": "118c43d6672870b16e667bc8b6ea2a590ea20ccd",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "f45451000c17551a44440c6afab26337411eecd9",
+        "rev": "118c43d6672870b16e667bc8b6ea2a590ea20ccd",
         "type": "github"
       }
     },

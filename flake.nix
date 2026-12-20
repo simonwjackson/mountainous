@@ -220,11 +220,14 @@
     };
     # The Polkit agent and its dialogs alone
     # (lib/nx809j/system/denial/polkit.nix): recompithecus/nutus
-    # integration/2026-12-20-f45451000c17, denial-apps-source plus
-    # local/file-chooser (`--file-chooser`, Denial's file picker, which
-    # denial-portal starts). Built with gpui-source.
+    # integration/2026-12-20-118c43d66728: the nutus branches as they were
+    # that night with local/file-chooser (`--file-chooser`, Denial's file
+    # picker, which denial-portal starts; places, search, filters and
+    # choices, Save, tiles and thumbnails, UDisks2 drives). It may run ahead
+    # of denial-apps-source, which moves with Settings' lock. Built with
+    # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/f45451000c17551a44440c6afab26337411eecd9";
+      url = "github:recompithecus/nutus/118c43d6672870b16e667bc8b6ea2a590ea20ccd";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

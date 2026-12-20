@@ -155,6 +155,10 @@ in
   }
   // import ./denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
+  # Removable drives for Denial's file picker (nutus's local/file-chooser):
+  # it lists UDisks2's filesystems on drives that can be removed and mounts
+  # one when it is opened, under udisks2's own rule for the active session.
+  services.udisks2.enable = true;
   # System fonts: lib/nx809j/system/denial/fonts.nix. Adwaita Sans beside
   # them: the face of the design-language theme (settings-defaults.json
   # appearance.theme; denial's local/design-language-theme), which names
