@@ -11,11 +11,13 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError
 
 ROOT = Path('/var/lib/media-pipeline')
+SCRYER_DB = 'file:/var/lib/scryer/scryer.db?mode=ro'
 LEGACY_STAGING = Path('/srv/basin/downloads/usenet/completed')
 HOUR = 3600
 INDEXERS = ('NZBGeek', 'altHUB', 'NinjaCentral')
@@ -175,6 +177,85 @@ def backlog(api, bad, now):
             oldest = min(items, key=lambda r: epoch(r['lastSearchAt']))
             bad[key] = f"{len(items)} affected; oldest {oldest['id']} ({oldest['lastSearchAt'] or 'never'}). {actions[key]}"
     return rows
+
+
+def native_coverage(db, rows, now):
+    # One snapshot of configuration and ledger. These are scheduler timestamps,
+    # never Prowlarr contact receipts or evidence of release availability.
+    settings = db.execute('''SELECT id,is_enabled,enable_auto_search,disabled_until,
+        unixepoch(disabled_until) FROM indexers LIMIT 65''').fetchall()
+    if len(settings) > 64:
+        raise ValueError('indexer snapshot too large')
+    active = []
+    for provider, enabled, auto, until, expiry in settings:
+        if (not isinstance(provider, str) or not provider.strip() or enabled not in (0, 1)
+                or auto not in (0, 1) or (until is not None and expiry is None)):
+            raise ValueError('invalid indexer settings')
+        if enabled and auto and (until is None or expiry <= now):
+            active.append(provider)
+    if not active or len(set(active)) != len(active):
+        raise ValueError('unknown active auto indexers')
+
+    scopes = {}
+    for start in range(0, len(rows), 100):
+        batch = rows[start:start + 100]
+        ids = [r['id'] for r in batch]
+        result = db.execute('''SELECT x.key, w.id, w.status, w.title_id, w.episode_id,
+                t.library_id, t.facet, e.id, i.value, c.indexer_id, unixepoch(c.searched_at)
+            FROM json_each(?) x CROSS JOIN json_each(?) i
+            LEFT JOIN wanted_items w ON w.id=x.value
+            LEFT JOIN titles t ON t.id=w.title_id AND t.deleted_at IS NULL
+            LEFT JOIN episodes e ON e.id=w.episode_id AND e.title_id=t.id
+            LEFT JOIN scope_indexer_coverage c ON c.indexer_id=i.value AND c.facet=t.facet
+                AND c.scope_key=CASE WHEN w.episode_id IS NULL THEN 'title:' || t.id
+                                     ELSE 'episode:' || e.id END LIMIT ?''',
+            (json.dumps(ids), json.dumps(active), len(batch) * len(active) + 1))
+        for pos, item, status, title, episode, library, facet, bound, provider, hit, stamp in result:
+            row = batch[pos]
+            entry = scopes.setdefault(row['id'], dict(native='projection' if item is None else status,
+                                      lastSearchAt=row['lastSearchAt'], providers={}))
+            if item is None:
+                continue
+            if (status not in ('wanted', 'grabbed', 'paused', 'completed')
+                    or status != row['status'].lower() or library != row['libraryId']
+                    or title != row['titleId'] or episode != row['episodeId'] or bound != episode
+                    or facet not in (('series', 'anime') if episode else ('movie',))):
+                raise ValueError('inconsistent native scope')
+            if status != 'wanted':
+                continue
+            entry.update(facet=facet, scopeKey='episode:' + episode if episode else 'title:' + title)
+            if provider in entry['providers']:
+                raise ValueError('duplicate coverage')
+            if hit is None:
+                state = 'missing'
+            elif stamp is None or stamp > now:
+                state = 'invalid'
+            else:
+                state = 'recent' if now - stamp < 24 * HOUR else 'stale'
+            entry['providers'][provider] = dict(state=state, searchedAt=stamp)
+    if len(scopes) != len(rows) or any(s['native'] == 'wanted' and len(s['providers']) != len(active)
+                                       for s in scopes.values()):
+        raise ValueError('partial coverage snapshot')
+    return scopes
+
+
+def check_native_coverage(rows, bad, now):
+    try:
+        scopes = {}
+        if rows:
+            with closing(sqlite3.connect(SCRYER_DB, uri=True, timeout=3)) as db:
+                db.execute('BEGIN')
+                scopes = native_coverage(db, rows, now)
+        projected = sum(s['native'] == 'projection' for s in scopes.values())
+        gaps = sum(any(p['state'] != 'recent' for p in s['providers'].values())
+                   for s in scopes.values())
+        save(ROOT / 'native-coverage.json', dict(at=now, scopes=scopes))
+        if gaps or projected:
+            bad['native-coverage'] = (f'{gaps} wanted scopes lack recent native coverage; '
+                                      f'{projected} projections. Inspect native-coverage.json.')
+    except Exception as error:
+        bad['native-coverage'] = (f'Cannot verify native coverage: {type(error).__name__}. '
+                                  'Check Scryer settings and database; snapshot not updated.')
 
 
 def primary_files():
@@ -449,6 +530,7 @@ def monitor(notifier, connect, now):
         else:
             save(ROOT / 'missing.json', rows)
             missing_count = len(rows)
+            check_native_coverage(rows, bad, now)
         if ready and missing_count is not None and not {'acquisition', 'client', 'identity'} & bad.keys():
             capacity = enough_space()
             if not capacity:

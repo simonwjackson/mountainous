@@ -104,6 +104,8 @@
       ${pkgs.python3}/bin/python3 test_indexer.py
       cp ${./media_pipeline_test.py} test.py
       ${pkgs.python3}/bin/python3 test.py
+      cp ${./media_native_coverage_test.py} test_native_coverage.py
+      ${pkgs.python3}/bin/python3 test_native_coverage.py
       mkdir scripts modules
       cp ${../scripts/test-media-library-cleanup.py} scripts/test-media-library-cleanup.py
       cp ${./media-library-cleanup.py} modules/media-library-cleanup.py
