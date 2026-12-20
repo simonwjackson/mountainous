@@ -100,6 +100,8 @@
       cp ${./media-acquisition.py} media_acquisition.py
       cp ${./media-acquisition-test.py} test_acquisition.py
       ${pkgs.python3}/bin/python3 test_acquisition.py
+      cp ${./media_indexer_test.py} test_indexer.py
+      ${pkgs.python3}/bin/python3 test_indexer.py
       cp ${./media_pipeline_test.py} test.py
       ${pkgs.python3}/bin/python3 test.py
       mkdir scripts modules
