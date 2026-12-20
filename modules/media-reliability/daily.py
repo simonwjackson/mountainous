@@ -21,7 +21,7 @@ HOST = '127.0.0.1'
 
 
 def require_space(filesystem, free):
-    if filesystem not in {"ext4", "btrfs", "zfs", "xfs"} or free < 102 * 1024**3:
+    if filesystem not in {"bcachefs", "ext4", "btrfs", "zfs", "xfs"} or free < 102 * 1024**3:
         raise RuntimeError("fixture needs disk with 100 GiB reserve and 2 GiB for Jellyfin")
 
 

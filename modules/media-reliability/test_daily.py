@@ -16,3 +16,10 @@ class Daily(unittest.TestCase):
         for filesystem, free in [('tmpfs', 500), ('ext4', 99), ('ext4', 1)]:
             with self.assertRaises(RuntimeError):
                 require_space(filesystem, free * 1024**3)
+
+    def test_disk_backed_bcachefs_only_with_reserve(self):
+        from daily import require_space
+        require_space('bcachefs', 102 * 1024**3)
+        for fs, gib in [('tmpfs', 500), ('bcachefs', 101)]:
+            with self.assertRaises(RuntimeError):
+                require_space(fs, gib * 1024**3)
