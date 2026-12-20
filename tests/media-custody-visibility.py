@@ -69,10 +69,12 @@ def verify(client, process, a, b):
     folders = {f['Name']: f['ItemId'] for f in client.api('/Library/VirtualFolders')}
     regular, observer = viewer(client, 'regular', {})
     restricted, _ = viewer(client, 'restricted', dict(EnableAllFolders=False, EnabledFolders=[folders['after']]))
-    blocked, tagged = viewer(client, 'blocked', dict(BlockedTags=['stale-fixture']))
+    blocked, tagged = viewer(client, 'blocked', {})
     for user in (observer, tagged):
         for i, key in enumerate(keys, 1):
             client.history(key, user, dict(ItemId=key, PlayCount=i, PlaybackPositionTicks=i*900000000, Played=False))
+    policy = client.api('/Users/' + tagged)['Policy']
+    client.api('/Users/' + tagged + '/Policy', dict(policy, BlockedTags=['stale-fixture']))
     saved = snapshot()
     assert len(saved) == 12
     all_items = set(keys.values())
