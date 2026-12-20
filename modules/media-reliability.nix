@@ -10,6 +10,7 @@
     let
       notify = config.mountainous.features.storage-alerts;
       cfg = config.mountainous.features.media-reliability;
+      historyWatch = config.mountainous.features.media-jellyfin.historyWatch.enable or false;
     in
     {
       options.mountainous.features.media-reliability.subscriberTokenFile = lib.mkOption {
@@ -79,7 +80,9 @@
 
               description = "Observe Unzen media deadlines, worker completion and subscriber receipt";
               path = [ pkgs.systemd ];
+              after = lib.optional historyWatch "media-history-watch.service";
               environment = {
+                MEDIA_HISTORY_WATCH = lib.mkIf historyWatch "1";
                 NOTIFY_URL = notify.url;
                 NOTIFY_TOKEN_FILE = "%d/token";
                 NOTIFY_BUTTON_TOKEN_FILE = "%d/button";

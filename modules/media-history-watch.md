@@ -32,7 +32,8 @@ protect keys added later, or detect a loss reversed between checks.
    review. Do not replace a baseline to clear an alert.
 4. Only after checking the baseline, enable
    `mountainous.features.media-jellyfin.historyWatch.enable` on the Jellyfin
-   placement. No host enables it here. Requires SQLite WAL with existing
+   placement. Unzen opts in with `custodyShows` when Towada is local.
+   Requires SQLite WAL with existing
    readable DB, `-wal` and `-shm` files. The service uses a read-only mount,
    `mode=ro`, query-only and a single read transaction, **not** immutable
    mode on the live DB. Its UserData integrity check costs I/O and may delay
@@ -60,9 +61,18 @@ count as missing keys. New keys and changed playback fields do not alert.
 
 Treat absent, malformed, unsafe, future or stale (>35 minutes) results,
 inactive timer, timeout or failed publication as unknown, never healthy.
-An old file can survive a write failure. Poll after completion or retry a
-transient unknown. Latch notifications externally if needed. There is no
-monitor integration, automatic repair or Jellyfin API access.
+An old file can survive a write failure. On the opted-in placement,
+`media-reliability` polls independently. Only a fresh, private `ok` with
+an active timer and successful inactive service clears the fault. A poll
+before the first result can therefore fault. The monitor orders itself
+after concurrent checks without starting them.
+
+All failures share one `media-history-watch` incident. Its onset is the
+alert or unknown timestamp, the first stale second for an expired `ok`,
+or the observation time for invalid or unavailable evidence. Later polls
+do not reset it. Notifications and samples contain no status details.
+Investigate the private result locally. There is no automatic repair or
+Jellyfin API access.
 
 `checks.x86_64-linux.media-history-watch` runs the synthetic WAL tests.
 `tests/media-custody-guard.py` additionally requires bubblewrap, unprivileged

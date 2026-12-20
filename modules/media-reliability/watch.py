@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import history
 import refresh
 import outages
 from evidence import DAY, Evidence, automatic_proof
@@ -119,6 +120,13 @@ def monitor(events, now, common, notifier):
     except Exception:
         faults.add("service-journal")
         complete = False
+    if os.environ.get("MEDIA_HISTORY_WATCH") == "1":
+        since = history.fault_since(now, active)
+        if since is not None:
+            # One incident across alert, stale and unreadable results. Seed it
+            # before publication without moving an existing incident forward.
+            faults.add("media-history-watch")
+            events.faults(since, {"media-history-watch"}, {}, complete=False)
     last, = db.execute('select max(at) from samples').fetchone()
     if last and not 0 < now - last <= 180:
         faults.add('monitor-gap')
