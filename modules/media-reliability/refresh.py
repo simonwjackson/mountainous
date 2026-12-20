@@ -23,7 +23,7 @@ def observe(ledger, source, jobs, now):
     libraries = source.execute('select id,facet from libraries').fetchall()
     if {facet for _, facet in libraries} != KEYS.keys():
         raise ValueError('incomplete library list')
-    faults = {}
+    faults = set()
     for library, facet in libraries:
         key = KEYS[facet]
         upcoming = advertised[key]
@@ -36,13 +36,13 @@ def observe(ledger, source, jobs, now):
         if run and started > now:
             raise ValueError('future run')
         if status == 'failed':
-            faults[library] = failure(error)
+            faults.add((library, failure(error)))
         elif run and status != 'completed' and now - started >= 600:
-            faults[library] = 'stuck'
+            faults.add((library, 'stuck'))
         if run and started >= due - 1 and upcoming > started + 1:
             due = upcoming
         if now >= due + 300:
-            faults.setdefault(library, 'overdue')
+            faults.add((library, 'overdue'))
         ledger.execute('insert or replace into deadlines values(?,?,?,?,?)',
                        (library, due, upcoming, started, status))
     return faults

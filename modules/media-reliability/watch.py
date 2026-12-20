@@ -134,7 +134,7 @@ def monitor(events, now, common, notifier):
         source = sqlite3.connect('file:/var/lib/scryer/scryer.db?mode=ro', uri=True, timeout=2)
         with db:
             failures = refresh.observe(db, source, jobs, now)
-        faults.update(f'refresh:{library}:{cause}' for library, cause in failures.items())
+        faults.update(f'refresh:{library}:{cause}' for library, cause in failures)
     except Exception:
         faults.add('refresh-unknown')
         complete = False

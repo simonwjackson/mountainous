@@ -28,14 +28,19 @@ class Schedule(unittest.TestCase):
                 ledger.close()
                 return faults
 
-            self.assertEqual(tick(3000, 1), {})
-            self.assertEqual(tick(3200, 4), {})
+            self.assertFalse(tick(3000, 1))
+            self.assertFalse(tick(3200, 4))
             source.executescript('''
                 insert into workflow_operations values
-                ('background_library_refresh_movies:a','1970-01-01T01:00:00Z','completed',null,'scheduled_interval'),
+                ('background_library_refresh_anime:anime_default_library','1970-01-01T00:40:00Z','failed','not a directory','scheduled_interval'),
+                ('background_library_refresh_movies:a','1970-01-01T00:41:00Z','failed','enrollment','scheduled_interval'),
                 ('background_library_refresh_movies:b','1970-01-01T01:00:01Z','failed','metadata gateway instance auth rejected (401 Unauthorized)','scheduled_interval'),
                 ('background_library_refresh_series:s','1970-01-01T01:00:00Z','failed','gateway request failed (530 <unknown>)','scheduled_interval');
             ''')
-            self.assertEqual(tick(3900, 4), {'anime_default_library': 'overdue', 'b': 'auth-401', 's': 'gateway-530'})
+            prior = {('anime_default_library', 'path'), ('a', 'enrollment'), ('b', 'auth-401'), ('s', 'gateway-530')}
+            self.assertEqual(tick(3899, 4), prior)
+            overdue = prior | {('anime_default_library', 'overdue'), ('a', 'overdue')}
+            self.assertEqual(tick(3900, 4), overdue)
+            self.assertEqual(tick(3910, 4), overdue)
             source.execute("insert into workflow_operations values ('background_library_refresh_anime:anime_default_library','1970-01-01T01:06:00Z','completed',null,'scheduled_startup')")
-            self.assertNotIn('anime_default_library', tick(4100, 4))
+            self.assertEqual(tick(4100, 4), {('a', 'overdue'), ('a', 'enrollment'), ('b', 'auth-401'), ('s', 'gateway-530')})
