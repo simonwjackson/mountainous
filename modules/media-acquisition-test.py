@@ -1,5 +1,11 @@
+import json
+import sqlite3
+import tempfile
+import time
 import unittest
+from pathlib import Path
 
+import media_acquisition as acquisition
 from media_acquisition import INDEXERS, proof_complete
 
 
@@ -10,13 +16,6 @@ class Receipts(unittest.TestCase):
         self.assertFalse(proof_complete(legacy, 100000))
 
 
-import json
-import sqlite3
-import tempfile
-import time
-from pathlib import Path
-
-import media_acquisition as acquisition
 
 
 class Catalog:
@@ -151,6 +150,34 @@ class Walk(unittest.TestCase):
         self.api.retry = None
         self.cycle(rows)
         self.assertEqual(self.api.searches, ['1', '2', '1'])
+
+
+    def test_malformed_holds_and_shared_catalog_identity_block_queue_only(self):
+        rows = [self.api.add(1)]
+        self.api.results = [dict(source='Geek', title='Cat', autoEligible=True,
+                                 autoDecisionCode='eligible')]
+        path = self.root / 'deletion-holds.json'
+        path.write_text('[{}]')
+        self.assertEqual(self.cycle(rows, True)['1']['hold'], 'invalid-deletion-holds')
+        path.write_text('[]')
+        self.api.db.executescript('''
+            INSERT INTO titles VALUES ('other','simon','Cat','series',1,NULL,NULL);
+            INSERT INTO title_external_ids VALUES ('other','tvdb','123');
+            INSERT INTO file_episode_map VALUES ('e1','wrong-owner');
+            INSERT INTO media_files VALUES ('wrong-owner','other');
+        ''')
+        self.api.now += 19 * 3600
+        self.assertEqual(self.cycle(rows, True)['1']['hold'], 'multiple-owners')
+        self.assertEqual(len(self.api.searches), 2)
+        self.assertEqual(self.api.queued, [])
+
+    def test_rejection_retains_source_and_decision_without_queue(self):
+        self.api.results = [dict(source='Geek', title='Dog', autoEligible=False,
+                                 autoDecisionCode='title_mismatch')]
+        proof = self.cycle([self.api.add(1)], True)['1']
+        self.assertEqual(proof['candidates'], self.api.results)
+        self.assertTrue(acquisition.unavailable(proof, self.api.now))
+        self.assertEqual(self.api.queued, [])
 
 
 if __name__ == '__main__':
