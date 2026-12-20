@@ -34,8 +34,8 @@ class Catalog:
                 completion_state,result_count,retry_at);
             CREATE TABLE pending_releases(wanted_item_id,status);
             CREATE TABLE download_submissions(title_id,episode_id,submitted_at,tracked_state);
-            CREATE TABLE file_episode_map(episode_id,file_id);
-            CREATE TABLE media_files(id,title_id);
+            CREATE TABLE file_episode_map(episode_id,file_id,role);
+            CREATE TABLE media_files(id,title_id,role);
         ''')
         self.db.executemany('INSERT INTO indexers(name) VALUES (?)', [(n,) for n in INDEXERS])
         self.cache = '0'
@@ -163,8 +163,6 @@ class Walk(unittest.TestCase):
         self.api.db.executescript('''
             INSERT INTO titles VALUES ('other','simon','Cat','series',1,NULL,NULL);
             INSERT INTO title_external_ids VALUES ('other','tvdb','123');
-            INSERT INTO file_episode_map VALUES ('e1','wrong-owner');
-            INSERT INTO media_files VALUES ('wrong-owner','other');
         ''')
         self.api.now += 19 * 3600
         self.assertEqual(self.cycle(rows, True)['1']['hold'], 'multiple-owners')
@@ -178,6 +176,20 @@ class Walk(unittest.TestCase):
         self.assertEqual(proof['candidates'], self.api.results)
         self.assertTrue(acquisition.unavailable(proof, self.api.now))
         self.assertEqual(self.api.queued, [])
+
+
+    def test_foreign_or_nonprimary_mapping_is_a_conflict_without_shared_ids(self):
+        rows = [self.api.add(n) for n in range(1, 5)]
+        self.api.db.executescript('''
+            INSERT INTO media_files VALUES ('a','other','primary'), ('b','s','primary'),
+                ('c','s','extra'), ('d','s','primary');
+            INSERT INTO file_episode_map VALUES ('e1','a','primary'), ('e2','b','additional'),
+                ('e3','c','primary'), ('e4','d','primary');
+        ''')
+        evidence = self.cycle(rows, True)
+        self.assertEqual([evidence[r['id']]['hold'] for r in rows],
+                         ['scope-conflict'] * 3 + ['already-mapped'])
+        self.assertIn('scope-hold', self.bad)
 
 
 if __name__ == '__main__':

@@ -189,8 +189,12 @@ def hold_reason(root, query, row):
     facts = query('scryer', '''SELECT w.status, t.monitored,
         CASE WHEN t.facet='movie' THEN date(t.digital_release_date)<=date('now')
              ELSE e.monitored AND date(e.air_date)<=date('now') END,
+        EXISTS (SELECT 1 FROM file_episode_map m LEFT JOIN media_files f ON f.id=m.file_id
+                WHERE m.episode_id=e.id AND (f.title_id IS NOT t.id
+                    OR m.role IS NOT 'primary' OR f.role IS NOT 'primary')),
         EXISTS (SELECT 1 FROM media_files f LEFT JOIN file_episode_map m ON m.file_id=f.id
-                WHERE f.title_id=t.id AND (t.facet='movie' OR m.episode_id=e.id)),
+                WHERE f.title_id=t.id AND f.role='primary'
+                  AND (t.facet='movie' OR (m.episode_id=e.id AND m.role='primary'))),
         EXISTS (SELECT 1 FROM title_external_ids x JOIN title_external_ids y
                 ON x.source=y.source AND x.external_id=y.external_id
                 JOIN titles other ON other.id=y.title_id AND other.facet=t.facet
@@ -212,7 +216,9 @@ def hold_reason(root, query, row):
         (row['id'], row['libraryId'], row['titleId'], row['episodeId']))
     if len(facts) != 1:
         return 'scope-conflict'
-    status, monitored, released, mapped, ambiguous, pending, download = facts[0]
+    status, monitored, released, conflict, mapped, ambiguous, pending, download = facts[0]
+    if conflict:
+        return 'scope-conflict'
     if mapped:
         return 'already-mapped'
     if status == 'completed' or row['status'] == 'COMPLETED':
