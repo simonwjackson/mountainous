@@ -32,7 +32,7 @@ class Daily(unittest.TestCase):
             private.mkdir()
             alias = Path(tmp) / 'state'
             alias.symlink_to(private)
-            with patch('daily.generate', side_effect=InterruptedError) as generate:
+            with patch('acquisition.generate', side_effect=InterruptedError) as generate:
                 with self.assertRaises(InterruptedError):
                     exercise(alias, alias / 'claim')
                 generate.assert_called_once_with(private)
