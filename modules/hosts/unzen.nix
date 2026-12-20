@@ -279,6 +279,7 @@
           libraryMediaGid = 390;
         };
         mountainous.features.media-jellyfin.enable = towadaHere;
+        mountainous.features.media-jellyfin.custodyShows.enable = towadaHere;
         # Vela's routing server. The tiles live on the root NVMe pool (2 TB,
         # three devices), not Towada: the first build's writes stalled
         # media-storage-health past its 20 s deadline, and the guard stopped the
