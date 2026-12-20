@@ -15,7 +15,7 @@ import uuid
 
 TV = Path('/srv/range/media/tv')
 TITLE = "It's Always Sunny in Philadelphia"
-FILE = Path('/run/custody-shows/manifest.json')
+FILE = Path('/probe/persistent/manifest.json')
 
 
 def snapshot():
@@ -99,7 +99,8 @@ def verify(client, process, a, b):
     manifest = export(client, admin, series, old, new, ids)
     before = snapshot()
     assert before['PeopleBaseItemMap'] and len(before['UserData']) == 12
-    FILE.parent.mkdir(mode=0o700)
+    assert os.statvfs('/run/custody-shows').f_flag & os.ST_RDONLY
+    assert os.statvfs('/probe/data/plugins/CustodyShows/CustodyShows.dll').f_flag & os.ST_RDONLY
     pair, = manifest['Episodes']
     for bad in (dict(manifest, Admin=str(uuid.UUID(user))), dict(manifest, Server='wrong'),
                 dict(manifest, Episodes=[pair, pair]), dict(manifest, Episodes=[dict(pair, Legacy=str(new))]),
@@ -124,6 +125,10 @@ def verify(client, process, a, b):
             assert [r['Id'] for r in page['Items']] == live[offset:offset+1]
             assert page['TotalRecordCount'] == 2 and page['StartIndex'] == offset
     assert client.api(base.split('?')[0])['TotalRecordCount'] == 2
+    connection = json.loads(Path('connection').read_text())
+    key_api = runpy.run_path('media-custody-sunny.py')['connect'](connection)
+    assert key_api(base)['TotalRecordCount'] == 3
+    print('Admin session: 2; API key with admin userId: 3')
     assert viewer.api(base.replace(admin, user))['TotalRecordCount'] == 3
     assert client.api('/Items?Recursive=true&IncludeItemTypes=Episode')['TotalRecordCount'] == 3
     FILE.unlink()

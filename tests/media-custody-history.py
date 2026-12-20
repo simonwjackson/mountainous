@@ -29,11 +29,16 @@ def sandbox(scenario=None, support=(), shows=None):
             shutil.copy(source, root)
         extra = []
         if shows:
-            plugin = root / 'data/plugins/CustodyShows'
+            plugin = root / 'package'
             plugin.mkdir(parents=True)
             shutil.copy(shows, plugin / 'CustodyShows.dll')
             (root / 'tv').mkdir()
-            extra = ['--bind', str(root / 'tv'), '/srv/range/media/tv']
+            (root / 'persistent').mkdir(mode=0o700)
+            (root / 'plugin-runtime').mkdir(mode=0o700)
+            extra = ['--bind', str(root / 'tv'), '/srv/range/media/tv',
+                     '--bind', str(root / 'plugin-runtime'), '/probe/data/plugins/CustodyShows',
+                     '--ro-bind', str(plugin / 'CustodyShows.dll'), '/probe/data/plugins/CustodyShows/CustodyShows.dll',
+                     '--ro-bind', str(root / 'persistent'), '/run/custody-shows']
         (root / "passwd").write_text(f"fixture:x:{os.getuid()}:{os.getgid()}:Test:/probe:/bin/sh\n")
         subprocess.run([
             'bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',

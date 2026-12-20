@@ -7,6 +7,27 @@
 # storage guard like every other library consumer.
 { inputs, ... }:
 {
+  perSystem = { pkgs, ... }: {
+    packages.custody-shows =
+      let
+        media = import inputs.nixpkgs-media { system = pkgs.stdenv.hostPlatform.system; };
+        sdk = pkgs.dotnetCorePackages.sdk_10_0;
+        runtime = media.dotnetCorePackages.aspnetcore_9_0;
+      in
+      pkgs.runCommand "custody-shows" { } ''
+        export DOTNET_PROCESSOR_COUNT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 HOME=$TMPDIR
+        j=${media.jellyfin}/lib/jellyfin
+        refs=()
+        for file in ${runtime}/share/dotnet/shared/*/*/*.dll "$j"/{Jellyfin.*,MediaBrowser.*,Emby.*}.dll; do
+          refs+=("-r:$file")
+        done
+        mkdir "$out"
+        ${sdk}/bin/dotnet ${sdk}/share/dotnet/sdk/*/Roslyn/bincore/csc.dll \
+          -nologo -nullable:enable -deterministic+ "''${refs[@]}" -target:library \
+          -out:"$out/CustodyShows.dll" ${./media-custody-shows.cs}
+      '';
+  };
+
   nixos.modules.media-jellyfin =
     {
       config,
@@ -18,6 +39,8 @@
       cfg = config.mountainous.features.media-jellyfin;
       media = import inputs.nixpkgs-media { system = pkgs.stdenv.hostPlatform.system; };
       identities = config.mountainous.features.media-identities;
+      shows = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.custody-shows;
+      plugin = "${config.services.jellyfin.dataDir}/plugins/CustodyShows";
       proxy = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.media-tsnet-proxy;
       ready = "/var/lib/media-migration/ready/jellyfin";
       directory = "/var/lib/tsnet-proxy-jellyfin";
@@ -26,6 +49,7 @@
     {
       options.mountainous.features.media-jellyfin = {
         enable = lib.mkEnableOption "Jellyfin on the library host";
+        custodyShows.enable = lib.mkEnableOption "read-only detached Sunny episode visibility for the selected admin";
         hostname = lib.mkOption {
           type = lib.types.str;
           default = "watch";
@@ -91,7 +115,22 @@
           "video"
         ];
 
+        systemd.tmpfiles.rules = lib.optionals cfg.custodyShows.enable [
+          "d /var/lib/custody-shows 0700 jellyfin media -"
+        ];
         systemd.services.jellyfin = {
+          serviceConfig = lib.mkIf cfg.custodyShows.enable {
+            # Jellyfin writes meta.json during plugin discovery. Keep just this
+            # plugin's directory volatile, with the DLL mounted read-only.
+            RuntimeDirectory = [ "custody-shows-plugin" ];
+            RuntimeDirectoryMode = "0700";
+            BindPaths = [ "/run/custody-shows-plugin:${plugin}" ];
+            BindReadOnlyPaths = [
+              "${shows}/CustodyShows.dll:${plugin}/CustodyShows.dll"
+              "/var/lib/custody-shows:/run/custody-shows"
+              "/var/lib/custody-shows"
+            ];
+          };
           requires = [ "media-storage-ready.service" ];
           after = [ "media-storage-ready.service" ];
           bindsTo = [ "media-storage-ready.service" ];

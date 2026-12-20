@@ -133,10 +133,17 @@ item DTO nor a compensating POST restores that order. Only legacy recovery
 retains `--undo --backup RECEIPT --database CURRENT_DB`; it can also change
 actor order. It is not a lossless rollback. Never rescan to recover history.
 
-`media-custody-shows.cs` is a separate, uninstalled Jellyfin 10.11.6 test
-plugin. Compile it alone as `CustodyShows.dll` with the compiler and references
-from `media-custody.nix`, then run `python3 tests/media-custody-shows.py
-/path/to/CustodyShows.dll` on the disposable host. No production wiring.
+`packages.x86_64-linux.custody-shows` contains only `CustodyShows.dll`.
+`mountainous.features.media-jellyfin.custodyShows.enable` defaults off. The
+opt-in unit uses a private runtime directory for the plugin's writable
+meta.json and mounts only the DLL read-only. Other plugin paths are unchanged.
+The service sees `/var/lib/custody-shows` as read-only at `/run/custody-shows`.
+The directory is 0700 jellyfin:media; provision manifest.json privately with
+mode 0600 owned by jellyfin. No manifest means no filtering. Test with
+`python3 tests/media-custody-shows.py /path/to/CustodyShows.dll`.
+An API key plus userId is an unfiltered control, not an admin login. Compare
+with the same GET in the designated admin's existing authenticated web UI.
+Never export that session's credentials or substitute an API key for it.
 
 For a GET-only review use `media-custody-sunny.py --audit AUDIT --database DB
 --admin ADMIN --series DISPLAYED_SERIES --item OLD_ID` and repeat `--item`
