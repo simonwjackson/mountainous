@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import refresh
 import outages
-from evidence import DAY, Evidence
+from evidence import DAY, Evidence, automatic_proof
 
 ROOT = Path('/var/lib/media-pipeline')
 
@@ -69,8 +69,7 @@ def collect_request(db, day, now):
     with path.open('rb') as stream:
         result = json.loads(stream.read(4096))
     if not (day <= result['started'] <= result['finished'] <= now < day + DAY
-            and result['size'] > 0 and len(bytes.fromhex(result['sha256'])) == 32
-            and all(result[k] for k in ('item', 'job', 'title'))):
+            and automatic_proof(result)):
         return False
     with db:
         db.execute('insert or ignore into requests values(?,?,?,?)',

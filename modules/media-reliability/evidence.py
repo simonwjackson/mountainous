@@ -4,6 +4,14 @@ import json
 DAY = 86400
 
 
+def automatic_proof(result):
+    return (result.get('monitored') is True and result.get('importStatus') == 'COMPLETED'
+            and all(type(result.get(k)) is int for k in ('searches', 'fetches', 'grabs', 'size'))
+            and result['searches'] > 0 and result['fetches'] == result['grabs'] == 1
+            and result['size'] > 0 and len(bytes.fromhex(result['sha256'])) == 32
+            and all(result.get(k) for k in ('provider', 'item', 'job', 'title')))
+
+
 class Evidence:
     def __init__(self, db):
         self.db = db
@@ -100,11 +108,11 @@ class Evidence:
         for days in range(7):
             end = (now // DAY - days) * DAY
             start = end - DAY
-            request = self.db.execute('''select 1 from requests where day=? and started>=?
+            request = self.db.execute('''select proof from requests where day=? and started>=?
                 and finished between started and ? and proof is not null''', (start, start, end - 1)).fetchone()
             if self.db.execute("select 1 from outages where onset>=? and onset<? limit 1", (start, end)).fetchone():
                 return days
-            if not request:
+            if not request or not automatic_proof(json.loads(request[0])):
                 return days
             last = start
             for at, issues in self.db.execute('select * from samples where at>=? and at<? order by at', (start, end)):

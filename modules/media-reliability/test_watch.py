@@ -52,3 +52,18 @@ class Pipeline(unittest.TestCase):
             (root / "publications.json").write_text('{"agent-123":100}')
             self.assertEqual(pipeline(root, 110), ({"inventory-unknown", "import"}, {"import": "agent-123"}, {"agent-123": 100}))
             self.assertIn('worker', pipeline(root, 650)[0])
+
+    def test_direct_submission_cannot_earn_automatic_credit(self):
+        from watch import collect_request
+        from unittest.mock import patch
+        from evidence import Evidence
+        import sqlite3
+        db = Evidence(sqlite3.connect(':memory:')).db
+        direct = dict(started=60, finished=460, size=100, sha256='ab'*32, item='i', job='j', title='t')
+        with tempfile.TemporaryDirectory() as directory, patch('watch.Path', return_value=Path(directory)):
+            path = Path(directory) / '0.json'
+            path.write_text(json.dumps(direct))
+            self.assertFalse(collect_request(db, 0, 500))
+            path.write_text(json.dumps(dict(direct, monitored=True, searches=1, fetches=1, grabs=1,
+                                            provider='local', importStatus='COMPLETED')))
+            self.assertTrue(collect_request(db, 0, 500))
