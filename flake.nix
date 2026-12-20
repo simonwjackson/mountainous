@@ -161,7 +161,8 @@
     # local/recents-stats-action (the recents load panel opens Tasks),
     # local/rotation-suggestion (rotation locked and the phone turned: a
     # round button at the holder's bottom right for 5 s; a tap turns the
-    # screen and the lock holds the new way),
+    # screen and the lock holds the new way; the app under it gets no
+    # touch),
     # local/screen-record, local/screenshot-preview, local/settings-lock
     # (Settings locked to nutus integration/2026-12-20-6e99e39ef35a),
     # local/shade-clock-room (the open shade's clock and date stop before
