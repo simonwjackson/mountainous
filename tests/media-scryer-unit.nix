@@ -14,8 +14,10 @@ pkgs.runCommand "media-scryer-unit" { nativeBuildInputs = [ pkgs.python3 ]; } ''
   cp ${../modules/media-arr-state-ready.py} fixture/modules/media-arr-state-ready.py
   cp ${../scripts/media-scryer-connect.py} fixture/scripts/media-scryer-connect.py
   cp ${../scripts/test-media-scryer-connect.py} fixture/scripts/test-media-scryer-connect.py
+  cp ${../scripts/test-media-scryer-routing.py} fixture/scripts/test-media-scryer-routing.py
   export PYTHONDONTWRITEBYTECODE=1
   python3 fixture/scripts/test-media-scryer-connect.py
+  python3 fixture/scripts/test-media-scryer-routing.py
   python3 fixture/scripts/test-media-scryer.py
   touch "$out"
 ''

@@ -1,5 +1,6 @@
 """Protected local API boundaries shared by the media migration commands."""
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -34,7 +35,101 @@ ROUTE_OVERRIDES = {'indexerRouting': INDEXER_ROUTE, 'downloadClientRouting': CLI
 
 def library_overrides(current):
     return {name: current[name + 'Override'] for name in SCALAR_OVERRIDES + tuple(ROUTE_OVERRIDES)
-            if current.get(name + 'Override') is not None}
+            if current[name + 'Override'] is not None}
+
+
+# 0.21.15 has no per-key mutation or revision precondition. Serialize writers
+# externally. graphql must return data, raise on errors and never retry a POST.
+ROUTABLE = {'Simon Series': 'SERIES', 'Simon Movies': 'MOVIE', 'Anime': 'ANIME',
+            'Family Series': 'SERIES', 'Family Movies': 'MOVIE'}
+OVERRIDE_KEYS = (*SCALAR_OVERRIDES, *ROUTE_OVERRIDES)
+INPUT_KEYS = {*OVERRIDE_KEYS, 'searchLanguages'}
+READ_KEYS = set(SCALAR_OVERRIDES) | {'searchLanguages'} | {key + 'Override' for key in OVERRIDE_KEYS}
+SETTINGS_FIELDS = ('searchLanguages '
+                   + ' '.join(f'{key} {key}Override' for key in SCALAR_OVERRIDES)
+                   + ''.join(f' {key}Override{{{fields}}}' for key, fields in ROUTE_OVERRIDES.items()))
+
+
+def routing_state(graphql, name):
+    """Read one exact target and the inherited route, without projecting defaults into inputs."""
+    if name not in ROUTABLE:
+        raise ValueError('not a routing target')
+    data = graphql('''query($scope:ContentScopeValue!){
+        schema:__type(name:"LibrarySettingsInput"){inputFields{name}}
+        libraries(facet:$scope){id name facet roots{id path isDefault}
+            qualityProfileId requestQualityProfileIds requestQualityProfileDefaultId
+            settings{''' + SETTINGS_FIELDS + '''}}
+        users{id libraryPermissions{libraryId permissions}}
+        indexers{id isEnabled enableInteractiveSearch enableAutoSearch}
+        indexerRouting(scope:$scope){''' + INDEXER_ROUTE + '}}', dict(scope=ROUTABLE[name]))
+    if {f['name'] for f in data['schema']['inputFields']} != INPUT_KEYS:
+        raise ValueError('unexpected LibrarySettingsInput')
+    [library] = [row for row in data['libraries'] if row['name'] == name and row['facet'] == ROUTABLE[name]]
+    settings = library['settings']
+    if set(settings) != READ_KEYS:
+        raise ValueError('incomplete library settings')
+    # Both routes are stored as maps. Their iteration order is not stable.
+    for rows, key in [(settings['indexerRoutingOverride'], 'indexerId'),
+                      (settings['downloadClientRoutingOverride'], 'clientId'),
+                      (data['indexerRouting'], 'indexerId'), (data['indexers'], 'id')]:
+        if rows is not None:
+            rows.sort(key=lambda row: row[key])
+    grants = {user['id']: sorted(g['permissions']) for user in data['users']
+              for g in user['libraryPermissions'] if g['libraryId'] == library['id']}
+    return dict(library=library, grants=grants, providers=data['indexers'], facet=data['indexerRouting'])
+
+
+def _write_route(graphql, before, expected):
+    library = expected['library']
+    values = dict(libraryId=library['id'], settings=library_overrides(library['settings']))
+    try:
+        saved = graphql('mutation($input:UpdateLibraryInput!){updateLibrary(input:$input){id}}',
+                        dict(input=values))['updateLibrary']
+        if saved['id'] != library['id']:
+            raise ValueError('wrong library response')
+    except Exception as error:
+        # A timeout can follow a commit. Observe once, never retry or undo blindly.
+        observed = routing_state(graphql, library['name'])
+        status = 'expected' if observed == expected else 'unchanged' if observed == before else 'unexpected'
+        raise RuntimeError('updateLibrary failed; readback ' + status) from error
+    if routing_state(graphql, library['name']) != expected:
+        raise RuntimeError('unexpected library readback; do not retry')
+
+
+def add_indexers(graphql, name, entries):
+    """Append enabled automatic providers, retaining every existing route. Return undo receipt or None."""
+    before = routing_state(graphql, name)
+    current = before['library']['settings']['indexerRoutingOverride']
+    inherited_or_explicit = before['facet'] if current is None else current
+    routes = {r['indexerId']: r for r in inherited_or_explicit}
+    if len(routes) != len(inherited_or_explicit):
+        raise ValueError('duplicate existing route')
+    automatic = {p['id'] for p in before['providers'] if p['isEnabled'] and p['enableAutoSearch']}
+    for entry in entries:
+        key = entry['indexerId']
+        if (set(entry) != set(INDEXER_ROUTE.split()) or entry['enabled'] is not True
+                or key not in automatic or routes.get(key, entry) != entry):
+            raise ValueError('invalid or conflicting automatic route')
+        routes[key] = deepcopy(entry)
+    if len(routes) == len(inherited_or_explicit):
+        return None
+    expected = deepcopy(before)
+    expected['library']['settings']['indexerRoutingOverride'] = [routes[k] for k in sorted(routes)]
+    _write_route(graphql, before, expected)
+    return dict(before=before, expected=expected)
+
+
+def rollback_indexers(graphql, receipt):
+    """Restore only the original route, including absence, after a full fresh-state match."""
+    before = receipt['before']
+    current = routing_state(graphql, before['library']['name'])
+    if current != receipt['expected']:
+        raise ValueError('library changed; refusing rollback')
+    restored = deepcopy(current)
+    restored['library']['settings']['indexerRoutingOverride'] = before['library']['settings']['indexerRoutingOverride']
+    if restored != before:
+        raise ValueError('inconsistent rollback receipt')
+    _write_route(graphql, current, restored)
 
 
 class ArgumentParser(argparse.ArgumentParser):

@@ -1,5 +1,11 @@
 """Library routing regression for the isolated media-scryer-background fixture."""
+import importlib.util
+from pathlib import Path
 import time
+
+spec = importlib.util.spec_from_file_location('common', Path(__file__).resolve().parents[1] / 'scripts/media-scryer-common.py')
+common = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(common)
 
 
 def routing(query, mutate, library, servers, db, seed, cursor, requests, receipts, states, wait):
@@ -28,14 +34,27 @@ def routing(query, mutate, library, servers, db, seed, cursor, requests, receipt
     mutate('updateIndexerRouting', 'UpdateIndexerRoutingInput',
            dict(scope='SERIES', entries=entries(servers[3:])), 'indexerId enabled')
     default = [dict(indexerId=servers[3].indexer, enabled=True)]
+    name = 'Simon Series'
+    seven = dict(useSeasonFolders=False, qualityProfileId='4k', requestQualityProfileIds=['1080p', '4k'],
+                 nfoWriteOnImport=False, importMode='HARDLINK_OR_COPY', setPermissionsLinux=True, folderChmod='775')
+    mutate('updateLibrary', 'UpdateLibraryInput', dict(libraryId=library, name=name, settings=seven), 'id')
+
+    def stored():
+        return dict(db.execute('''SELECT d.key_name,v.value_json FROM settings_values v
+            JOIN settings_definitions d ON d.id=v.setting_definition_id WHERE v.scope_id=?''', (library,)))
+
+    initial = stored()
+    assert set(initial) == {'rename.use_season_folders', 'quality.profile_id', 'quality.request_profile_ids',
+                            'nfo.write_on_import.series', 'import.mode', 'permissions.set_linux', 'permissions.folder_chmod'}, initial
     inherited(1)
     assert not receipts() and not db.execute('SELECT 1 FROM indexer_search_runs LIMIT 1').fetchone()
 
-    # updateLibrary replaces settings. This fresh library has no other overrides.
-    mutate('updateLibrary', 'UpdateLibraryInput', dict(libraryId=library,
-           settings=dict(indexerRouting=entries(servers[:3]))), 'id')
+    receipt = common.add_indexers(query, name, entries(servers[:3]))
+    assert common.library_overrides(receipt['before']['library']['settings']) == seven
+    applied = stored()
+    assert set(applied) == set(initial) | {'indexer.routing'} and applied.items() >= initial.items()
     automatic = {p.indexer for p in servers[:3]}
-    assert {p['indexerId'] for p in override() if p['enabled']} == automatic and facet() == default
+    assert {p['indexerId'] for p in override() if p['enabled']} == automatic | {servers[3].indexer} and facet() == default
     query('mutation{resumeWantedItem(id:"w1"){id}}')
     wait(lambda: states()['w1'][1] is not None, 30)
     assert {provider for key, provider in receipts() if key == 'episode:e1'} == automatic
@@ -43,7 +62,59 @@ def routing(query, mutate, library, servers, db, seed, cursor, requests, receipt
     print('Override', requests(), states())
     for server in servers:
         server.searches.clear()
-    mutate('updateLibrary', 'UpdateLibraryInput', dict(libraryId=library, settings={}), 'id')
+    common.rollback_indexers(query, receipt)
+    assert stored() == initial
+    print('Restored', initial)
     # A full wrap would leave the cursor at e1. Retire it to witness the next walk.
     query('mutation{pauseWantedItem(id:"w1"){id}}')
     inherited(2)
+    other_libraries(query, mutate, entries(servers[:3]), entries(servers[3:]), seven)
+
+
+def other_libraries(query, mutate, automatic, interactive, seven):
+    # updateIndexerRouting has no libraryId. updateLibrary is the replacement API.
+    schema = query('''{routing:__type(name:"UpdateIndexerRoutingInput"){inputFields{name}}
+        mutation:__type(name:"MutationRoot"){fields(includeDeprecated:true){name}}}''')
+    assert {f['name'] for f in schema['routing']['inputFields']} == {'scope', 'entries'}
+    assert {f['name'] for f in schema['mutation']['fields'] if 'Library' in f['name'] and
+            f['name'].startswith(('set', 'update'))} == {'updateLibrary', 'updateLibraryPaths', 'setUserLibraryPermissions'}
+    [client] = query('{downloadClientConfigs{id}}')['downloadClientConfigs']
+    download = [dict(clientId=client['id'], enabled=True, category='fixture', removeCompleted=False, removeFailed=True)]
+    libraries = {row['facet']: row['id'] for row in query('{libraries{id facet}}')['libraries']}
+    for scope in ('MOVIE', 'ANIME'):
+        mutate('updateIndexerRouting', 'UpdateIndexerRoutingInput', dict(scope=scope, entries=interactive), 'indexerId')
+    movie = seven.copy()
+    del movie['useSeasonFolders']
+    for scope, name, settings in [('MOVIE', 'Simon Movies', movie), ('ANIME', 'Anime', dict(downloadClientRouting=download))]:
+        mutate('updateLibrary', 'UpdateLibraryInput', dict(libraryId=libraries[scope], name=name, settings=settings), 'id')
+        receipt = common.add_indexers(query, name, automatic)
+        assert common.add_indexers(query, name, automatic) is None
+        common.rollback_indexers(query, receipt)
+        print(name, 'round trip', list(common.library_overrides(receipt['before']['library']['settings'])))
+
+    for scope, name in [('MOVIE', 'Family Movies'), ('SERIES', 'Family Series')]:
+        root = Path.home() / name
+        root.mkdir()
+        mutate('createLibrary', 'CreateLibraryInput', dict(facet=scope, name=name,
+               roots=[dict(path=str(root), isDefault=True)], settings=dict(indexerRouting=automatic,
+               downloadClientRouting=download)), 'id')
+        assert common.add_indexers(query, name, automatic) is None
+        print(name, 'already routed')
+
+    # Negative control in a throwaway library: a route-only input is not a patch.
+    root = Path.home() / 'control'
+    root.mkdir()
+    control = mutate('createLibrary', 'CreateLibraryInput', dict(facet='SERIES', name='Control',
+                     roots=[dict(path=str(root), isDefault=True)], settings=dict(seven, searchLanguages=['fr'])), 'id')
+
+    def read_control():
+        return query('query($id:ID!){librarySettings(libraryId:$id){' + common.SETTINGS_FIELDS + '}}',
+                     dict(id=control['id']))['librarySettings']
+
+    original = read_control()
+    assert common.library_overrides(original) == seven and original['searchLanguages']
+    mutate('updateLibrary', 'UpdateLibraryInput', dict(libraryId=control['id'], settings=dict(indexerRouting=automatic)), 'id')
+    saved = read_control()
+    assert set(common.library_overrides(saved)) == {'indexerRouting'}
+    assert saved['searchLanguages'] == original['searchLanguages']
+    print('Control: route-only replacement lost all seven overrides; kept searchLanguages')
