@@ -34,16 +34,12 @@ snapshot. Do not use a missing path or an old report to authorize deletion.
 
 ## Jellyfin deletion boundary
 
-Add `media-custody` beside `media-jellyfin` in Unzen's layers. It builds the
-plugin against pinned Jellyfin 10.11.6 assemblies and binds it into the service
-namespace. Before admitting traffic verify that Media Custody loaded and that
-`media-custody.socket` is listening. Use a disposable library for testing.
-No HTTP credentials cross the socket; the trusted caller is the Jellyfin UID.
-A compromised Jellyfin process can impersonate the plugin. Disable untrusted
-plugins. The helper has read-only access to the two databases and contacts
-Scryer over loopback. It never deletes or moves files itself.
+**Disabled.** The check compiles the prototype, but the layer does not install
+it or start a socket. The CLI refuses Jellyfin requests. A pipeline hold cannot
+suspend native Scryer acquisition. Do not activate before proving native scope
+suspension before deletion, restoration on failure, and durable retries and alerts.
 
-The plugin uses `IPluginServiceRegistrator` and an MVC action filter, not
+The prototype uses `IPluginServiceRegistrator` and an MVC action filter, not
 library change notifications. It admits authenticated non-API-key users with
 `CanDelete` permission, for one mapped local episode or movie at a time.
 LibraryController.DeleteItem and DeleteItems share this gate. A bulk action,

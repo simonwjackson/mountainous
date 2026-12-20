@@ -283,14 +283,7 @@ if __name__ == '__main__':
     db = database('scryer/scryer')
     _, common, action = sys.argv
     if action == "jellyfin":
-        message = sys.stdin.buffer.readline(256)
-        if not message.endswith(b"\n"):
-            raise ValueError("invalid message")
-        verb, item, event = message.decode("ascii").split()
-        jellyfin_event(ROOT, db, database("jellyfin/data/jellyfin"),
-                       runpy.run_path(common)["Scryer"].saved(), verb, item, event)
-        print("ok", flush=True)
-        sys.exit(0)
+        raise SystemExit("Jellyfin deletion interception disabled: no native pre-delete suspension")
     if action == 'audit':
         json.dump(report(db, database('jellyfin/data/jellyfin')), sys.stdout)
     else:
