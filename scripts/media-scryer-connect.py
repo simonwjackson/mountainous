@@ -30,18 +30,8 @@ SERVER_FIELDS = ('id provider displayName baseUrl enabled loginEnabled linkingEn
                  'pathMappings{sourcePath destinationPath}')
 TRANSMISSION_ENABLED = False
 SUB_FIELDS = 'id channelId targetKind targetId eventType scope scopeId isEnabled'
-INDEXER_ROUTE = 'indexerId enabled categories priority'
-CLIENT_ROUTE = 'clientId enabled category recentQueuePriority olderQueuePriority removeCompleted removeFailed seedingProfileId'
-# updateLibrary REPLACES library settings: an omitted field deletes that
-# library-scoped override (scryer-application/src/settings/runtime/library.rs:
-# 1775-1807). searchLanguages is the one exception (kept when omitted, :1498).
-# Every override is therefore read and written back unchanged.
-SCALAR_OVERRIDES = ('requiredAudioLanguages', 'metadataLanguage', 'useSeasonFolders', 'qualityProfileId',
-                    'requestQualityProfileIds', 'scoringPersona', 'fillerPolicy', 'recapPolicy',
-                    'monitorSpecials', 'interSeasonMovies', 'monitorFillerMovies', 'nfoWriteOnImport',
-                    'plexmatchWriteOnImport', 'importMode', 'setPermissionsLinux', 'fileChmod',
-                    'folderChmod', 'chownGroup')
-ROUTE_OVERRIDES = {'indexerRouting': INDEXER_ROUTE, 'downloadClientRouting': CLIENT_ROUTE}
+SCALAR_OVERRIDES = common.SCALAR_OVERRIDES
+ROUTE_OVERRIDES = common.ROUTE_OVERRIDES
 LIBRARY_FIELDS = ('id facet roots{path} settings{'
                   + ' '.join(name + 'Override' for name in SCALAR_OVERRIDES)
                   + ''.join(f' {name}Override{{{fields}}}' for name, fields in ROUTE_OVERRIDES.items()) + '}')
@@ -266,8 +256,7 @@ def library_routes(client, library, key, entries):
         raise ValueError('invalid routing key')
     # Read fresh: an earlier step may have written other overrides.
     current = next(row for row in libraries(client) if row['id'] == library['id'])['settings']
-    settings = {name: current[name + 'Override'] for name in SCALAR_OVERRIDES + tuple(ROUTE_OVERRIDES)
-                if current.get(name + 'Override') is not None}
+    settings = common.library_overrides(current)
     settings[key] = entries
     client.mutate('updateLibrary', 'UpdateLibraryInput', {'libraryId': library['id'], 'settings': settings}, 'id')
     saved = next(row for row in libraries(client) if row['id'] == library['id'])

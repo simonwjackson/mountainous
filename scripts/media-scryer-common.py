@@ -18,6 +18,25 @@ ARR = {'sonarr': (8989, Path('/var/lib/sonarr/.config/NzbDrone/config.xml')),
        'radarr': (7878, Path('/var/lib/radarr/.config/Radarr/config.xml'))}
 
 
+INDEXER_ROUTE = 'indexerId enabled categories priority'
+CLIENT_ROUTE = 'clientId enabled category recentQueuePriority olderQueuePriority removeCompleted removeFailed seedingProfileId'
+# updateLibrary REPLACES library settings: an omitted field deletes that
+# library-scoped override (scryer-application/src/settings/runtime/library.rs:
+# 1775-1807). searchLanguages is the one exception (kept when omitted, :1498).
+# Every override is therefore read and written back unchanged.
+SCALAR_OVERRIDES = ('requiredAudioLanguages', 'metadataLanguage', 'useSeasonFolders', 'qualityProfileId',
+                    'requestQualityProfileIds', 'scoringPersona', 'fillerPolicy', 'recapPolicy',
+                    'monitorSpecials', 'interSeasonMovies', 'monitorFillerMovies', 'nfoWriteOnImport',
+                    'plexmatchWriteOnImport', 'importMode', 'setPermissionsLinux', 'fileChmod',
+                    'folderChmod', 'chownGroup')
+ROUTE_OVERRIDES = {'indexerRouting': INDEXER_ROUTE, 'downloadClientRouting': CLIENT_ROUTE}
+
+
+def library_overrides(current):
+    return {name: current[name + 'Override'] for name in SCALAR_OVERRIDES + tuple(ROUTE_OVERRIDES)
+            if current.get(name + 'Override') is not None}
+
+
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message):
         # argparse's default error echoes untrusted input. CLI errors must not.
