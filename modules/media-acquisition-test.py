@@ -41,6 +41,7 @@ class Catalog:
         self.cache = '0'
         self.retry = None
         self.results = []
+        self.raw_count = None
         self.searches = []
         self.queued = []
         self.now = int(time.time())
@@ -65,7 +66,7 @@ class Catalog:
                             (i, self.now, json.dumps(data)))
             self.db.execute("""INSERT INTO indexer_search_runs VALUES
                 (?,datetime(?,'unixepoch'),?,?,'complete',?,NULL)""",
-                (i, self.now, f's:series:episode:1:{n}:3', str(len(self.searches)), len(self.results)))
+                (i, self.now, f's:series:episode:1:{n}:3', str(len(self.searches)), len(self.results) if self.raw_count is None else self.raw_count))
         if self.retry:
             self.db.execute("""UPDATE indexer_search_runs SET retry_at=datetime(?, 'unixepoch'),
                 completion_state='quota' WHERE indexer_id=3""", (self.retry,))
@@ -176,6 +177,25 @@ class Walk(unittest.TestCase):
         self.assertEqual([evidence[r['id']]['hold'] for r in rows],
                          ['scope-conflict'] * 3 + ['already-mapped'])
         self.assertIn('scope-hold', self.bad)
+
+
+    def test_inconsistent_or_unassessed_candidates_are_not_decisions(self):
+        for n, (code, eligible) in enumerate([('title_mismatch', True), ('eligible', False),
+                                               ('new_code', False), ('title_mismatch', None),
+                                               (None, False)], 1):
+            with self.subTest(code=code, eligible=eligible):
+                self.api.results = [dict(source='Geek', title='Dog', autoEligible=eligible,
+                                         autoDecisionCode=code)]
+                proof = self.cycle([self.api.add(n)])[str(n)]
+                self.assertFalse(proof_complete(proof, self.api.now))
+                self.assertFalse(acquisition.unavailable(proof, self.api.now))
+                self.assertIn('error', proof)
+
+    def test_nonempty_runs_without_candidates_do_not_prove_no_results(self):
+        self.api.raw_count = 1
+        proof = self.cycle([self.api.add(1)])['1']
+        self.assertFalse(acquisition.unavailable(proof, self.api.now))
+        self.assertNotIn('no_results', proof.get('decisions', []))
 
 
 if __name__ == '__main__':

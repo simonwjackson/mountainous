@@ -7,9 +7,36 @@ INDEXERS = ('NZBGeek', 'altHUB', 'NinjaCentral')
 HOUR = 3600
 
 
+REJECTIONS = {'quality_blocked', 'episode_mismatch', 'title_mismatch', 'db_blocklisted'}
+
+
+def decision(candidates, receipts):
+    counts = [r.get('results') for r in receipts.values()]
+    if (not isinstance(candidates, list) or not counts
+            or any(type(n) is not int or n < 0 for n in counts)
+            or bool(candidates) != any(counts)):
+        raise ValueError('candidate count conflicts with indexer results')
+    codes = set()
+    for candidate in candidates:
+        code = candidate.get('autoDecisionCode')
+        if (code not in REJECTIONS | {'eligible', 'ambiguous_identity'}
+                or candidate.get('autoEligible') is not (code == 'eligible')
+                or not all(isinstance(candidate.get(k), str) and candidate[k].strip()
+                           for k in ('source', 'title'))):
+            raise ValueError('unverified decision')
+        codes.add(code)
+    return sorted(codes) or ['no_results'], 'eligible' in codes
+
+
 def proof_complete(proof, now):
     receipts = proof.get('indexers', {})
-    return (bool(proof.get('session')) and set(receipts) == set(INDEXERS)
+    try:
+        codes, eligible = decision(proof.get('candidates'), receipts)
+    except (AttributeError, ValueError, TypeError):
+        return False
+    return (not proof.get('error') and proof.get('eligible') is eligible
+            and proof.get('decisions') == codes and bool(proof.get('session'))
+            and set(receipts) == set(INDEXERS)
             and all(r.get('complete') is True and r.get('historyId')
                     and 0 <= now - r['contact'] < 24 * HOUR for r in receipts.values()))
 
@@ -17,9 +44,7 @@ def proof_complete(proof, now):
 def unavailable(proof, now):
     return (proof_complete(proof, now) and proof.get('eligible') is False
             and not proof.get('error') and not proof.get('hold')
-            and bool(proof.get('decisions')) and set(proof['decisions']) <= {
-                'quality_blocked', 'episode_mismatch', 'title_mismatch', 'db_blocklisted',
-                'no_results'})
+            and set(proof['decisions']) <= REJECTIONS | {'no_results'})
 
 
 def save(path, value):
@@ -89,11 +114,9 @@ def search(api, query, row, entry):
         AND h.Successful=1 AND unixepoch(h.Date)>=? ORDER BY h.Id''', (last, entry['attempt'])):
         if indexer in receipts and matches(json.loads(raw), target, external, name):
             receipts[indexer].update(contact=stamp, historyId=event)
-    codes = sorted({c['autoDecisionCode'] or 'unknown' for c in candidates})
     entry.update(searched=entry['attempt'], session=sessions.pop(), indexers=receipts,
-                 decisions=codes or ['no_results'], candidates=candidates,
-                 eligible=any(c['autoEligible'] is True and c['autoDecisionCode'] == 'eligible'
-                              for c in candidates))
+                 candidates=candidates)
+    entry['decisions'], entry['eligible'] = decision(candidates, receipts)
 
 
 def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity):
