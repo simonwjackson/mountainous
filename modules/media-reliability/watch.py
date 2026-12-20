@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import refresh
+import outages
 from evidence import DAY, Evidence
 
 ROOT = Path('/var/lib/media-pipeline')
@@ -93,7 +94,8 @@ def replay_resolved(events, root, now):
                 raise ValueError('invalid publication chronology')
             with events.db:
                 events.db.execute('''insert into incidents(link,onset,resolved,seq,published)
-                    values(?,?,?,?,?) on conflict(seq) do update set resolved=excluded.resolved''',
+                    values(?,?,?,?,?) on conflict(seq) do update set resolved=excluded.resolved
+                    where not exists(select 1 from outages o where o.link=incidents.link and o.onset=incidents.onset)''',
                                   (link, onset, resolved, seq, onset))
 
 
@@ -112,6 +114,12 @@ def monitor(events, now, common, notifier):
         replay_resolved(events, ROOT, now)
     except Exception:
         faults, published, onsets, complete = {"ledger"}, {}, {}, False
+    try:
+        if outages.collect(db, now):
+            faults.add("journal-gap")
+    except Exception:
+        faults.add("service-journal")
+        complete = False
     last, = db.execute('select max(at) from samples').fetchone()
     if last and not 0 < now - last <= 180:
         faults.add('monitor-gap')
@@ -131,6 +139,7 @@ def monitor(events, now, common, notifier):
         faults.add('refresh-unknown')
         complete = False
     events.faults(now, faults, published, onsets=onsets, complete=False)
+    outages.deliver(events, int(time.time()), notifier)
     try:
         poll(events, now)
     except Exception:
@@ -145,7 +154,8 @@ def monitor(events, now, common, notifier):
     # timeout or restart cannot cause an unbounded retry loop.
     events.faults(now, faults, published, onsets=onsets, complete=complete)
     for link, onset in db.execute('''select link,onset from incidents where resolved is null
-            and seq is null order by onset''').fetchall():
+            and seq is null and not exists(select 1 from outages o
+                where o.link=incidents.link and o.onset=incidents.onset) order by onset''').fetchall():
         if link in faults and events.reserve('publish:' + link, now):
             sending = int(time.time())
             seq = notifier.send('unzen media: ' + link, f'Fault since {onset} UTC epoch. Inspect media-reliability and media-pipeline journals.')
@@ -154,11 +164,12 @@ def monitor(events, now, common, notifier):
             break
     breaches = events.breaches(now)
     faults.update('receipt-overdue:' + link for link in breaches)
+    faults.update(link for link, in db.execute('select link from outages where restart is null'))
     clean = events.sample(now, faults)
     print(json.dumps(dict(at=now, problems=sorted(faults), clean_days=clean)), flush=True)
     # A recorded breach or an unprovable historical publication blocks the
     # clean-day counter. Neither means that this collection run crashed.
-    return bool(faults & {'subscriber-unavailable', 'ledger', 'systemd', 'refresh-unknown'})
+    return bool(faults & {'service-journal', 'subscriber-unavailable', 'ledger', 'systemd', 'refresh-unknown'})
 
 
 if __name__ == '__main__':

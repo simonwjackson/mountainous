@@ -11,6 +11,9 @@ class Evidence:
             create table if not exists incidents(
               link text, onset integer, resolved integer, seq text unique, published integer,
               server_time integer, receipt integer, primary key(link,onset));
+            create table if not exists service_events(cursor text primary key, boot text, micros integer, link text, kind text);
+            create table if not exists outages(link text, onset integer, failure text, restart text, primary key(link,onset));
+            create table if not exists journal_progress(id integer primary key, through integer);
             create table if not exists attempts(action text, at integer);
             create table if not exists samples(at integer primary key, faults text);
             create table if not exists requests(day integer primary key, started integer,
@@ -30,8 +33,22 @@ class Evidence:
     def faults(self, now, links, publications, *, onsets=None, complete=True):
         with self.db:
             active = dict(self.db.execute('select link,onset from incidents where resolved is null'))
+            # A worker can publish during a crash, with the old fault still in
+            # its snapshot after systemd has already restarted the service.
+            covered = set()
+            for link, seq in publications.items():
+                stamp = (onsets or {}).get(seq)
+                if type(stamp) is not int or not 0 < stamp <= now:
+                    continue
+                outage = self.db.execute('''select onset from incidents join outages using(link,onset)
+                    where link=? and onset<=? and resolved>=?''', (link, stamp, stamp)).fetchone()
+                if outage:
+                    self.db.execute('''update or ignore incidents set seq=?,published=?
+                        where link=? and onset=? and seq is null''', (seq, stamp, link, *outage))
+                    covered.add(link)
+            links = links - covered
             # A supervisor may have repaired a timer before the first poll.
-            for link in publications.keys() - links:
+            for link in publications.keys() - links - covered:
                 seq = publications[link]
                 stamp = (onsets or {}).get(seq)
                 if type(stamp) is int and 0 < stamp <= now:
@@ -42,6 +59,8 @@ class Evidence:
                                     (link, stamp, now, seq, stamp))
             if complete:
                 for link in active.keys() - links:
+                    if self.db.execute("select 1 from outages where link=? and restart is null", (link,)).fetchone():
+                        continue
                     self.db.execute('update incidents set resolved=? where link=? and resolved is null',
                                     (now, link))
             for link in links:
@@ -83,6 +102,8 @@ class Evidence:
             start = end - DAY
             request = self.db.execute('''select 1 from requests where day=? and started>=?
                 and finished between started and ? and proof is not null''', (start, start, end - 1)).fetchone()
+            if self.db.execute("select 1 from outages where onset>=? and onset<? limit 1", (start, end)).fetchone():
+                return days
             if not request:
                 return days
             last = start
