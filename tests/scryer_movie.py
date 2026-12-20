@@ -1,5 +1,8 @@
 """Check-only Simon Movies analogue in the private background fixture."""
 import time
+from unittest.mock import patch
+
+import acquisition
 from scryer_routing import common, entries
 
 
@@ -79,8 +82,9 @@ def missing_movie(root, query, mutate, library, folder, servers, db, restart, wa
     empty()
     prior = coverage()
     stamp = state()[1]
-    expected = ('completed' if case == 'control' else 'paused', stamp)
-    if case != 'control':
+    paused = not case.endswith('control')
+    expected = ('paused' if paused else 'completed', stamp)
+    if paused:
         query('mutation{pauseWantedItem(id:"lost"){id}}')
     assert state() == expected
     restart()
@@ -93,10 +97,27 @@ def missing_movie(root, query, mutate, library, folder, servers, db, restart, wa
     servers[1].offer = 'Unzen.Signals.2020'
     receipt = common.add_indexers(query, name, entries(servers[:3]))
     check_settings(True)
+    if case.startswith(('rss-', 'auto-')):
+        offer(case, title, servers, query, mutate, wait, paused)
+        if paused:
+            assert state() == expected and coverage() == prior and not any(searches())
+            empty()
+            assert not db.execute('SELECT 1 FROM downloads').fetchone()
+            assert not db.execute('SELECT 1 FROM download_queue_commands').fetchone()
+            assert not query('{downloadQueue(includeAllActivity:true){__typename}}')['downloadQueue']
+        else:
+            assert [p['nzbname'] for s in servers for p, _ in s.adds] == [[stem]]
+            assert list(db.execute('SELECT title_id FROM download_submissions')) == [(title,)]
+            assert list(db.execute('SELECT origin FROM downloads')) == [('scryer_submission',)]
+        print(case, state(), searches())
+        check_settings(True)
+        common.rollback_indexers(query, receipt)
+        check_settings(False)
+        return
     query('mutation{resumeWantedItem(id:"other"){id}}')
     if not prior:
         wait(lambda: db.execute("SELECT last_search_at FROM wanted_items WHERE id='other'").fetchone()[0], 25)
-    if case != 'control':
+    if paused:
         time.sleep(3)  # allow the asynchronous walk to finish
         assert searches() == ([[]] * 4 if prior else [['Island Beacon']] * 3 + [[]])
         assert state() == expected and coverage() == prior
@@ -122,3 +143,46 @@ def missing_movie(root, query, mutate, library, folder, servers, db, restart, wa
     common.rollback_indexers(query, receipt)
     check_settings(False)
     assert list(db.execute('SELECT title_id FROM download_submissions')) == [(title,)]
+
+
+def offer(case, title, servers, query, mutate, wait, paused):
+    if case.startswith('rss-'):
+        # Only a subset of providers may be due. Serve one matching item total.
+        feed = dict(offer=servers[1].offer)
+        for server in servers[:3]:
+            server.rss = feed
+        result = query('mutation{triggerRssSync{releasesFetched releasesMatched releasesGrabbed releasesHeld}}')['triggerRssSync']
+        assert result.pop('releasesFetched') and not feed, 'no matching fixture feed polled'
+        print(result)
+        assert result == dict(releasesMatched=1, releasesGrabbed=int(not paused), releasesHeld=0), result
+        assert not any(s.searches for s in servers)
+        return
+
+    def trigger():
+        return mutate('triggerAcquisitionSearch', 'TriggerAcquisitionSearchInput',
+                      dict(titleId=title, intent='AUTOMATIC'), 'id')['id']
+
+    if paused:
+        # setup_scryer hides GraphQL error details. Observe this single response
+        # without retrying the mutation or accepting an unrelated refusal.
+        request = acquisition.request
+
+        def observe(*args, **kwargs):
+            result = request(*args, **kwargs)
+            [error] = result['errors']
+            assert error['extensions']['code'] == 'VALIDATION_ERROR' and 'paused' in error['message']
+            print(error['message'])
+            return result
+
+        with patch.object(acquisition, 'request', observe):
+            try:
+                trigger()
+            except ValueError as error:
+                assert str(error) == 'Scryer refused mutation triggerAcquisitionSearch'
+                return
+            raise AssertionError('automatic search accepted while paused')
+
+    job = trigger()
+    wait(lambda: query('query($id:ID!){acquisitionSearchJob(id:$id){state grabbedCount}}',
+         dict(id=job))['acquisitionSearchJob'] == dict(state='COMPLETED', grabbedCount=1), 30)
+    assert [[p['q'][0] for p in s.searches] for s in servers] == [['Unzen Signals']] * 3 + [[]]

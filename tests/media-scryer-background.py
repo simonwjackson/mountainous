@@ -5,7 +5,7 @@
 Use the signed portable binary first on PATH and a private TMPDIR:
   timeout 410 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-background.py'
 Add --wake to exercise resumeWantedItem instead of waiting for the default walk.
-Use --movies to test missing completed movies and exact resume.
+Use --movies for missing movies and resume; --movie-offers for AUTOMATIC and RSS.
 Use --protect for fresh searches or --recovery for retained standby and alternate packs.
 Use --routing for a separate inherited / library override / inherited drill.
 SQL only seeds synthetic metadata/history in the new instance. The worker owns
@@ -64,6 +64,8 @@ class Provider(daily.BaseHTTPRequestHandler):
         if 'q' in params:
             self.server.searches.append(params)
         name = 'Other.Movie'
+        if hasattr(self.server, 'rss') and params.get('t') == ['movie'] and 'q' not in params:
+            name = self.server.rss.pop('offer', name)
         if isinstance(self.server.offer, str) and 'q' in params:
             if not self.server.movie or params['q'] == ['Unzen Signals']:
                 name = self.server.offer
@@ -82,7 +84,7 @@ class Provider(daily.BaseHTTPRequestHandler):
 def drill(stack, root, protection=None):
     movies = root / 'movies'
     movies.mkdir()
-    movie = '--movies' in sys.argv
+    movie = '--movies' in sys.argv or '--movie-offers' in sys.argv
     release = 'Unzen.Signals.2020' if movie else 'Unzen.Signals.' + (protection[1] if protection else 'S01E03')
     file = root / f'{release}.1080p.WEB-DL.DDP5.1.H264-TEST.mkv'
     file.write_bytes(b'fixture')
@@ -243,7 +245,9 @@ if __name__ == '__main__':
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         with patch.dict(os.environ, dict(PATH=os.environ['PATH'], HOME=str(root), TMPDIR=str(root),
                                          TOKIO_WORKER_THREADS='2'), clear=True):
-            if '--movies' in sys.argv:
+            if '--movie-offers' in sys.argv:
+                cases = [(f'{kind}-{mode}', '') for kind in ('rss', 'auto') for mode in ('control', 'pause')]
+            elif '--movies' in sys.argv:
                 cases = [(s, '') for s in ('control', 'pause', 'covered')]
             elif '--recovery' in sys.argv:
                 forms = ('S01E01-E03', 'S01.COMPLETE', 'S01-S02', 'Complete.Series')
