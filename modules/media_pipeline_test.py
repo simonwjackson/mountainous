@@ -29,4 +29,18 @@ class Pipeline(unittest.TestCase):
         self.assertIsNone(due([dict(self.item,libraryId=None)], {}, self.now))
 
 
+    def test_never_treat_a_partial_or_stale_search_as_unavailable(self):
+        from media_pipeline import unavailable, INDEXERS
+        proof = dict(searched=self.now, decisions=['quality_blocked'],
+                     indexers={k: dict(complete=True, results=1) for k in INDEXERS})
+        self.assertTrue(unavailable(proof, self.now))
+        self.assertFalse(unavailable(proof, self.now+24*HOUR))
+        self.assertFalse(unavailable(dict(proof, eligible=True), self.now))
+        self.assertFalse(unavailable(dict(proof, decisions=[]), self.now))
+        proof['indexers']['altHUB']['complete'] = False
+        self.assertFalse(unavailable(proof, self.now))
+        del proof['indexers']['altHUB']
+        self.assertFalse(unavailable(proof, self.now))
+
+
 unittest.main()

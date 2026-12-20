@@ -132,6 +132,8 @@ def backlog(api, bad, now):
         'scryer', 'SELECT title_id, source_title, tracked_state FROM download_submissions '
         'WHERE source_title IS NOT NULL ORDER BY submitted_at')}
     groups = classify(rows, submissions, now)
+    evidence = read(ROOT / 'evidence.json')
+    groups['search'] = [r for r in groups['search'] if not proof_complete(evidence.get(r['id'], {}), now)]
     actions = dict(search='Inspect automatic searches and indexer coverage.',
                    decision='Check empty results and routing in Scryer.',
                    grab='Inspect eligibility and pending delays before retrying.',
@@ -166,16 +168,134 @@ def inventory(rows, bad):
     if unseen:
         bad['jellyfin-scan'] = f'{len(unseen)} imported paths absent from Jellyfin. Check mounts and rescan.'
     current = {r['id']: r for r in rows}
+    evidence = read(ROOT / 'evidence.json')
     ledger = []
     for r in original:
         hit = visible.get((r['libraryId'], r['titleId'], r['episodeId']))
         present = bool(hit and Path(hit[0]).is_file())
-        ledger.append(dict(id=r['id'], libraryId=r['libraryId'],
+        proof = evidence.get(r['id'], {})
+        state = 'visible' if present else 'unresolved'
+        if not present and r['id'] in current and unavailable(proof, int(time.time())):
+            state = 'unavailable'
+        ledger.append(dict(id=r['id'], libraryId=r['libraryId'], evidence=proof,
                            jellyfinId=hit[1] if present else None,
-                           state='visible' if present else 'unresolved',
+                           state=state,
                            current=current.get(r['id'])))
     save(ROOT / 'ledger.json', ledger)
     print('cohort', len(ledger), 'visible', sum(bool(r['jellyfinId']) for r in ledger))
+
+
+def proof_complete(proof, now):
+    return (0 <= now - proof.get('searched', 0) < 24 * HOUR
+            and set(proof.get('indexers', {})) == set(INDEXERS)
+            and all(x['complete'] for x in proof['indexers'].values()))
+
+
+def unavailable(proof, now):
+    return (proof_complete(proof, now) and not proof.get('eligible')
+            and bool(proof.get('decisions')) and not proof.get('error')
+            and set(proof['decisions']) <= {'quality_blocked', 'episode_mismatch',
+                'title_mismatch', 'db_blocklisted', 'ambiguous_identity'})
+
+
+def exact_search(api, row, now):
+    title, episode = row['titleId'], row['episodeId']
+    target = {'titleId': title}
+    prefix = title + ':movie:title:-:-:-'
+    if episode:
+        season, number = query('scryer', 'SELECT season_number,episode_number FROM episodes '
+                               'WHERE id=? AND title_id=?', (episode, title))[0]
+        if not season or not number:
+            raise ValueError('missing episode numbers')
+        target.update(season=season, episode=number)
+        prefix = f'{title}:series:episode:{season}:{number}:'
+    elif row['seasonNumber'] is not None or not query('scryer',
+            "SELECT 1 FROM titles WHERE id=? AND facet='movie'", (title,)):
+        raise ValueError('unresolved scope')
+    candidates = api.graphql('''query($i:SearchReleasesInput!){searchReleases(input:$i){
+        autoDecisionCode autoEligible}}''', {'i': target})['searchReleases']
+    runs = query('scryer', '''SELECT i.name,r.result_count,r.completion_state,r.search_session_id
+        FROM indexer_search_runs r JOIN indexers i ON i.id=r.indexer_id
+        WHERE unixepoch(r.created_at)>=? AND substr(r.scope_key,1,length(?))=?
+        ORDER BY r.created_at DESC''', (now, prefix, prefix))
+    indexers = {}
+    for name, count, state, session in runs:
+        if not session or session != runs[0][3]:
+            continue
+        entry = indexers.setdefault(name, dict(results=0, complete=True))
+        entry['results'] += count or 0
+        entry['complete'] &= state == 'complete'
+    codes = sorted({c['autoDecisionCode'] or 'unknown' for c in candidates})
+    return dict(searched=now, indexers=indexers, decisions=codes,
+                session=runs[0][3] if runs else None,
+                eligible=any(c['autoEligible'] and c['autoDecisionCode']=='eligible'
+                             for c in candidates))
+
+
+def can_submit(row):
+    # Never substitute an episode owned by a different library, even if the
+    # show shares its TVDB identity. Scryer evaluates the actual release.
+    if not row['episodeId'] or not row['libraryId']:
+        return False
+    return bool(query('scryer', '''SELECT 1 FROM episodes e JOIN titles t ON t.id=e.title_id
+        JOIN wanted_items w ON w.episode_id=e.id AND w.title_id=t.id
+        WHERE w.id=? AND w.status IN ('wanted','completed') AND t.library_id=?
+          AND t.monitored AND e.monitored AND t.deleted_at IS NULL
+          AND t.id=? AND e.id=? AND date(e.air_date)<=date('now')
+          AND NOT EXISTS (SELECT 1 FROM file_episode_map WHERE episode_id=e.id)
+          AND NOT EXISTS (SELECT 1 FROM pending_releases WHERE wanted_item_id=w.id
+              AND status IN ('waiting','processing'))
+          AND NOT EXISTS (SELECT 1 FROM download_submissions WHERE title_id=t.id
+              AND (episode_id=e.id OR episode_id IS NULL)
+              AND (tracked_state IS NULL OR tracked_state NOT IN ('failed','imported')))
+          AND NOT EXISTS (SELECT 1 FROM download_submissions WHERE episode_id=e.id
+              AND unixepoch(submitted_at)>unixepoch()-86400)''',
+        (row['id'], row['libraryId'], row['titleId'], row['episodeId'])))
+
+
+def follow_up(api, rows, bad, now, allow_download):
+    path = ROOT / 'evidence.json'
+    evidence = read(path)
+    # Work oldest-first, including rows marked completed but still MISSING.
+    # A timed-out attempt moves to the back, not into the evidence column.
+    def priority(row):
+        proof = evidence.get(row['id'], {})
+        return (epoch(row['lastSearchAt']) >= now - 18*HOUR,
+                proof.get('attempt', 0), epoch(row['lastSearchAt']))
+    submitted = False
+    deadline = time.monotonic()+55
+    count = 0
+    for row in sorted(rows, key=priority):
+        key = row['id']
+        old = evidence.get(key, {})
+        if now - old.get('attempt', 0) < (18*HOUR if proof_complete(old, now) else HOUR):
+            continue
+        if count >= 5 or time.monotonic() >= deadline:
+            break
+        count += 1
+        entry = dict(attempt=int(time.time()))
+        evidence[key] = entry
+        save(path, evidence)
+        try:
+            entry.update(exact_search(api, row, entry['attempt']))
+            save(path, evidence)
+            if (not submitted and allow_download and entry['eligible']
+                    and proof_complete(entry, int(time.time())) and can_submit(row) and not active_search()
+                    and isolation() and shutil.disk_usage('/srv').free >= 100 * 1024**3):
+                submitted = True
+                entry['submission'] = 'verify'
+                save(path, evidence)
+                entry['submission'] = api.mutate('queueBestRelease', 'QueueBestReleaseInput', {
+                    'titleId': row['titleId'], 'scope': {'episode': row['episodeId']},
+                    'replaceInProgress': False}, 'status jobId')
+        except Exception as exc:
+            entry['error'] = type(exc).__name__
+        save(path, evidence)
+    incomplete = [r for r in rows if r['id'] in evidence and not proof_complete(
+        evidence[r['id']], int(time.time()))]
+    if incomplete:
+        bad['partial-search'] = f"{len(incomplete)} incomplete indexer receipts. Check evidence.json."
+    return evidence
 
 
 def operations(api, bad):
@@ -202,13 +322,15 @@ def operations(api, bad):
         bad['staging'] = f'{len(leftovers)} legacy folders. Reconcile against imports; require Preview before cleanup.'
 
 
+def active_search():
+    return bool(query('scryer', "SELECT 1 FROM workflow_operations WHERE job_key='acquisition_search' AND status IN ('queued','running') LIMIT 1"))
+
+
 def search(api, rows, bad, now):
     path = ROOT / 'attempts.json'
     attempts = {k: v for k, v in read(path).items() if now - v < 24 * HOUR}
     selected = due(rows, attempts, now)
     if not selected or not isolation():
-        return
-    if query('scryer', "SELECT 1 FROM workflow_operations WHERE job_key LIKE 'acquisition_search%' AND status IN ('queued','running') LIMIT 1"):
         return
     key, target = selected
     # Write before the mutation: a lost response must not resubmit the job.
@@ -267,7 +389,12 @@ def main():
         except Exception as error:
             bad['jellyfin-scan'] = f'Check library ledger and Jellyfin DB: {type(error).__name__}.'
         if ready and not {'acquisition', 'client'} & bad.keys():
-            search(api, rows, bad, now)
+            capacity = shutil.disk_usage('/srv').free >= 100 * 1024**3
+            if not capacity:
+                bad['capacity'] = 'Under 100 GiB staging space. New backlog grabs paused; inspect downloads.'
+            elif not active_search():
+                search(api, rows, bad, now)
+            follow_up(api, rows, bad, now, capacity and not active_search())
     except Exception as error:
         bad['scryer-api'] = f'Check missing list, credentials and acquisition jobs: {type(error).__name__}.'
     sample = dict(at=now, missing=len(rows), problems=bad)
