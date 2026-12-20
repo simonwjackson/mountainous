@@ -207,6 +207,17 @@ stdenvNoCC.mkDerivation {
         "$out/share/xdg-desktop-portal/portals/denial.portal"
       install -m644 ${denialSource}/packaging/arch/denial-portals.conf \
         "$out/share/xdg-desktop-portal/denial-portals.conf"
+      # The second FileChooser backend, Denial Files (`denial-portal
+      # --denial-files`, through the wrapper above), which the tree has
+      # since denial's local/file-chooser-provider. The unit's and D-Bus
+      # file's /usr/bin is replaced below with the others'.
+      install -m644 ${denialSource}/packaging/arch/denial-files.portal \
+        "$out/share/xdg-desktop-portal/portals/denial-files.portal"
+      install -m644 ${denialSource}/packaging/arch/denial-files-portal.service \
+        "$out/lib/systemd/user/denial-files-portal.service"
+      install -m644 \
+        ${denialSource}/packaging/arch/org.freedesktop.impl.portal.desktop.denial-files.service \
+        "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial-files.service"
     ''}${lib.optionalString (settings != null) ''
       # A link, as upstream's Nix package does: autoPatchelf leaves it as built.
       ln -sf ${settings}/lib/denial-apps/settings "$out/lib/denial-apps/settings"
@@ -224,7 +235,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace "$out"/lib/systemd/system/denial-protect@.service \
       --replace-fail /usr/lib/denial "$out/lib/denial"
     substituteInPlace "$out"/lib/systemd/user/*.service \
-      "$out"/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial.service \
+      "$out"/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial*.service \
       --replace-fail /usr/bin "$out/bin"
     # Arch keeps the Settings app at /usr/lib/denial-apps/settings; the
     # package's own copy is bin/denial-settings.
@@ -258,6 +269,11 @@ stdenvNoCC.mkDerivation {
         "$out/bin/denial-plugins.installation.json"
       grep -qF -- "--dialog $out/lib/denial-apps/polkit" "$out/bin/denial-portal"
       cmp "$out/share/xdg-desktop-portal/portals/denial.portal" ${denialSource}/packaging/arch/denial.portal
+      cmp "$out/share/xdg-desktop-portal/portals/denial-files.portal" ${denialSource}/packaging/arch/denial-files.portal
+      grep -qxF "Exec=$out/bin/denial-portal --denial-files" \
+        "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial-files.service"
+      grep -qxF "ExecStart=$out/bin/denial-portal --denial-files" \
+        "$out/lib/systemd/user/denial-files-portal.service"
     ''}${lib.optionalString (polkitAgent != null) ''
       test "$(readlink -f "$out/bin/denial-polkit-agent")" = ${polkitAgent}/lib/denial-apps/polkit
     ''}${lib.optionalString (settings != null) ''

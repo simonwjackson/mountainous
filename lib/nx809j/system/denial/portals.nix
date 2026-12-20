@@ -33,12 +33,19 @@
       "denial"
       "gtk"
     ];
-    # Denial's own file picker (denial's local/file-chooser, drawn by the
-    # Polkit agent's --file-chooser from nutus's local/file-chooser). An
-    # Arch denial-portal, whose denial.portal does not list FileChooser,
-    # leaves it to GTK.
+    # The file picker apps get by default: Denial Files, the second
+    # FileChooser backend (denial-files.portal,
+    # org.freedesktop.impl.portal.desktop.denial-files, `denial-portal
+    # --denial-files`, from denial's local/file-chooser-provider), drawn by
+    # the Polkit agent's --denial-files (nutus's local/file-chooser); GTK
+    # when it is missing. Upstream's own picker stays installed as
+    # `denial`. Settings > Apps > File picker writes the user's choice over
+    # this line in ~/.config/xdg-desktop-portal/denial-portals.conf
+    # (nutus's local/file-picker-choice); xdg-desktop-portal 1.21.1 and
+    # later take each interface from the first file that routes it, so the
+    # other lines here still apply.
     "org.freedesktop.impl.portal.FileChooser" = [
-      "denial"
+      "denial-files"
       "gtk"
     ];
     "org.freedesktop.impl.portal.RemoteDesktop" = [ "denial" ];
