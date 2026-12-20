@@ -286,3 +286,25 @@ These checks do not serialize with native dispatch. Manual submissions can
 race a check. An enabled acquisition service is not supported. Full service
 manager execution, runtime credential visibility, plugin bind mounts, and
 operator notification still require isolated verification before rollout.
+
+## Check-only alternative: hold this episode, do not delete it
+
+Run the offline integration probe with `quarantine` appended. The disposable
+fixture reads the signed-in user's `CanDelete` for the exact item, verifies
+provider, file, episode, library, active work and parent monitoring, and pins
+the original inode. A separate authorized operator is needed for native
+monitoring and user policy changes. Jellyfin rights do not grant Scryer rights.
+
+The probe keeps a private independent copy from the descriptor, suspends the
+exact Scryer episode, and hides the tagged episode in one user's catalog via
+Jellyfin's `BlockedTags`. An explicit request for that scope turns monitoring
+back on and restores catalog visibility. No delete, rename or library unlink
+is involved. The other user retains visibility. Monitoring is shared, not a
+per-user preference. The snapshot consumes another file's worth of space.
+
+This is **not playback isolation**. Jellyfin 10.11.6 returned 404 for playback
+information but 200 for the existing stream. No disk space is reclaimed. The
+test uses disposable single-writer policy and metadata snapshots. It does not
+validate crash recovery, concurrent edits or persistence across rescans. Do
+not connect this experiment to DELETE, install it, or replay full policy or
+metadata snapshots on a live service.

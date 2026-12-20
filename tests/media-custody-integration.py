@@ -1,5 +1,8 @@
 """Run on aka with python3 SCRIPT PLUGIN modules/media-custody.py scripts/media-scryer-common.py.
 
+Append quarantine to verify a non-destructive snapshot and catalog hold.
+Keep media_custody_quarantine.py and media-custody-visibility.py alongside it.
+
 Append copy-unlink or replace to arm a safety probe. A refused action must
 leave the probe untriggered, the file intact and monitoring unchanged.
 
@@ -31,6 +34,9 @@ def sandbox(plugin, mode):
         for source, name in zip(sys.argv[2:], ('custody.py', 'common.py')):
             shutil.copy(source, root / name)
         shutil.copy(Path(__file__).with_name('media_custody_native.py'), root)
+        if mode == "quarantine":
+            for name in ("media_custody_quarantine.py", "media-custody-visibility.py"):
+                shutil.copy(Path(__file__).with_name(name), root)
         (root / "passwd").write_text(f"fixture:x:{os.getuid()}:{os.getgid()}:Test:/probe:/bin/sh\n")
         destination = root / 'data/plugins/MediaCustody'
         destination.mkdir(parents=True)
@@ -163,6 +169,11 @@ def verify(client, server, item, file, mode):
         assert readback(native) is True
         server.api = native
         server.before_controller = None
+        if mode == "quarantine":
+            from media_custody_quarantine import verify_hold
+            verify_hold(client, native, file, item["Id"])
+            assert not server.events
+            return
         if mode != 'normal':
             return check_race(mode, client, server, item, native)
         original = file.read_bytes()
@@ -210,7 +221,7 @@ if __name__ == '__main__':
         exercise(sys.argv[2])
     elif len(sys.argv) == 4:
         sandbox(Path(sys.argv[1]), 'normal')
-    elif len(sys.argv) == 5 and sys.argv[4] in ('copy-unlink', 'replace'):
+    elif len(sys.argv) == 5 and sys.argv[4] in ('copy-unlink', 'replace', 'quarantine'):
         sandbox(Path(sys.argv[1]), sys.argv[4])
     else:
         raise SystemExit(__doc__)
