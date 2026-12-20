@@ -378,8 +378,8 @@ def episode_session(root, db, jellyfin, api, actor, item, event):
             if response != token or monitored(db, scope) != record['original']:
                 raise ValueError('stale preview')
             verify_session(db, jellyfin, record)
-            jellyfin_event(root, db, jellyfin, api, 'begin', item, event)
             publish(receipt, record)
+            jellyfin_event(root, db, jellyfin, api, "begin", item, event)
             set_monitor(db, jellyfin, api, record, False)
             # Persist the uncertainty before sending permission. On disconnect or
             # crash no worker can safely infer the result from a missing path.
@@ -397,6 +397,45 @@ def episode_session(root, db, jellyfin, api, actor, item, event):
             record['phase'] = outcome
             publish(receipt, record)
         yield 'ok'
+
+
+def recover_sessions(root, db, jellyfin, api, now):
+    """Retry verified refusals only. A lost controller response is never replayed."""
+    alerts = {}
+    with (root / 'session.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for receipt in root.glob('session-*.json'):
+            record = json.loads(receipt.read_text())
+            phase = record['phase']
+            if phase in ('success', 'failure'):
+                continue
+            scope = record['scope']
+            event = scope['eventId']
+            delays = (30, 120, 300, 900, 1800)
+            attempts = record.get('attempts', 0)
+            if phase != 'restoring' or attempts >= len(delays):
+                alerts[event] = 'review'
+                continue
+            if record.get('due', 0) > now:
+                alerts[event] = 'retry'
+                continue
+            # Charge a retry before the mutation. On restart always read back
+            # first, including after losing the response to a successful write.
+            record.update(attempts=attempts + 1, due=now + delays[attempts])
+            publish(receipt, record)
+            try:
+                events = json.loads((root / 'deletion-events.json').read_text())
+                if events.get(event) != ['intent', scope]:
+                    raise ValueError('hold changed')
+                set_monitor(db, jellyfin, api, record, record['original'])
+                jellyfin_event(root, db, jellyfin, api, 'failure', record['target']['item'], event)
+            except (ValueError, OSError, sqlite3.Error):
+                alerts[event] = 'review' if attempts + 1 == len(delays) else 'retry'
+                continue
+            record['phase'] = 'failure'
+            publish(receipt, record)
+        publish(root / 'session-alerts.json', alerts)
+    return alerts
 
 
 if __name__ == '__main__':

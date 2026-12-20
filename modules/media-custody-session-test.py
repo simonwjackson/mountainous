@@ -6,6 +6,43 @@ import uuid
 
 
 class Session(unittest.TestCase):
+    def recover(self, now):
+        recovered = runpy.run_path('media-custody.py')
+        return recovered['recover_sessions'](self.root, self.db, self.db, self, now)
+
+    def test_restore_retry_survives_restart_and_respects_backoff(self):
+        session, token = self.start()
+        self.assertEqual(session.send(token), 'ready')
+        self.fail = True
+        with self.assertRaises(TimeoutError):
+            session.send('failure')
+        self.assertEqual(len(self.holds()), 1)
+        self.assertEqual(self.recover(100)[self.event], 'retry')
+        self.fail = None
+        self.assertEqual(self.recover(101)[self.event], 'retry')
+        self.assertEqual(self.calls, [False, True, True])
+        self.assertEqual(self.recover(131), {})
+        self.assertEqual(self.holds(), [])
+        self.assertEqual(self.recover(200), {})
+        self.assertEqual(self.calls, [False, True, True, True])
+
+    def test_crash_after_ready_does_not_infer_deletion_or_restore(self):
+        session, token = self.start()
+        self.assertEqual(session.send(token), 'ready')
+        session.close()
+        self.assertEqual(self.recover(100)[self.event], 'review')
+        self.assertEqual(self.calls, [False])
+        self.assertEqual(len(self.holds()), 1)
+
+    def test_suspension_timeout_no_permission_or_delete_replay(self):
+        session, token = self.start()
+        self.fail = False
+        with self.assertRaises(TimeoutError):
+            session.send(token)
+        self.assertEqual(self.recover(100)[self.event], 'review')
+        self.assertEqual(self.calls, [False])
+        self.assertEqual(len(self.holds()), 1)
+
     fixture = runpy.run_path('media-custody-test.py')['Custody']
 
     def setUp(self):
