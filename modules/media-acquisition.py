@@ -12,12 +12,46 @@ HOUR = 3600
 REJECTIONS = {'quality_blocked', 'episode_mismatch', 'title_mismatch', 'db_blocklisted'}
 
 
-def decision(candidates, receipts):
-    counts = [r.get('results') for r in receipts.values()]
-    if (not isinstance(candidates, list) or not counts
-            or any(type(n) is not int or n < 0 for n in counts)
-            or bool(candidates) != any(counts)):
-        raise ValueError('candidate count conflicts with indexer results')
+def release_key(candidate):
+    size = candidate['sizeBytes']
+    if type(size) is not int or size <= 0:
+        raise ValueError('unknown release size')
+    return candidate['indexerId'], candidate['source'], candidate['title'], size
+
+
+def decision(candidates, receipts, session):
+    # GraphQL can truncate, merge or reuse results. Only accept a bijection
+    # with the candidate sources persisted for these precise runs.
+    expected = set()
+    ids = set()
+    providers = set()
+    runs = set()
+    for name, receipt in receipts.items():
+        provider = receipt['indexerId']
+        if not provider or provider in providers or not receipt['runs']:
+            raise ValueError('ambiguous provider')
+        providers.add(provider)
+        total = 0
+        for run in receipt['runs']:
+            if (run['session'] != session or not run['id'] or run['id'] in runs
+                    or type(run['count']) is not int or run['count'] != len(run['sources'])):
+                raise ValueError('incomplete run')
+            runs.add(run['id'])
+            total += run['count']
+            for source in run['sources']:
+                key = release_key(source)
+                if (source['session'] != session or source['indexerId'] != provider
+                        or source['source'] not in (name, name + ' (newznab)')
+                        or not source['candidateId'] or source['candidateId'] in ids
+                        or key in expected):
+                    raise ValueError('ambiguous candidate source')
+                ids.add(source['candidateId'])
+                expected.add(key)
+        if total != receipt['results']:
+            raise ValueError('conflicting result count')
+    if (not isinstance(candidates, list) or len(candidates) != len(expected)
+            or {release_key(c) for c in candidates} != expected):
+        raise ValueError('unverified search corpus')
     codes = set()
     for candidate in candidates:
         code = candidate.get('autoDecisionCode')
@@ -33,8 +67,8 @@ def decision(candidates, receipts):
 def proof_complete(proof, now):
     receipts = proof.get('indexers', {})
     try:
-        codes, eligible = decision(proof.get('candidates'), receipts)
-    except (AttributeError, ValueError, TypeError):
+        codes, eligible = decision(proof.get('candidates'), receipts, proof.get('session'))
+    except (AttributeError, KeyError, ValueError, TypeError):
         return False
     return (not proof.get('error') and proof.get('eligible') is eligible
             and proof.get('decisions') == codes and bool(proof.get('session'))
@@ -98,17 +132,22 @@ def search(api, query, row, entry):
     target, prefix, external, name = scope(query, row)
     [(last,)] = query('prowlarr', 'SELECT coalesce(max(Id),0) FROM History')
     candidates = api.graphql('''query($i:SearchReleasesInput!){searchReleases(input:$i){
-        source title autoDecisionCode autoEligible}}''', {'i': target})['searchReleases']
+        indexerId source title sizeBytes autoDecisionCode autoEligible}}''', {'i': target})['searchReleases']
     runs = query('scryer', '''SELECT i.name,r.result_count,r.completion_state,r.search_session_id,
-          unixepoch(r.retry_at) FROM indexer_search_runs r JOIN indexers i ON i.id=r.indexer_id
+          unixepoch(r.retry_at),r.id,CAST(i.id AS TEXT)
+        FROM indexer_search_runs r LEFT JOIN indexers i ON i.id=r.indexer_id
         WHERE unixepoch(r.created_at)>=? AND substr(r.scope_key,1,length(?))=?''',
         (entry['attempt'], prefix, prefix))
     sessions = {run[3] for run in runs}
     if len(sessions) != 1 or not all(sessions):
         raise ValueError('missing or competing search sessions')
     receipts = {}
-    for indexer, count, state, _, retry in runs:
-        receipt = receipts.setdefault(indexer, dict(results=0, complete=True, states=[]))
+    for indexer, count, state, session, retry, run_id, provider in runs:
+        receipt = receipts.setdefault(indexer, dict(results=0, complete=True, states=[],
+                                                     indexerId=provider, runs=[]))
+        if not indexer or receipt['indexerId'] != provider:
+            raise ValueError('conflicting provider identity')
+        receipt['runs'].append(dict(id=run_id, session=session, count=count, sources=[]))
         receipt['results'] += count
         receipt['complete'] &= state == 'complete'
         receipt['states'].append(state)
@@ -126,7 +165,19 @@ def search(api, query, row, entry):
             receipts[indexer].update(contact=stamp, historyId=event)
     entry.update(searched=entry['attempt'], session=sessions.pop(), indexers=receipts,
                  candidates=candidates)
-    entry['decisions'], entry['eligible'] = decision(candidates, receipts)
+    if len(candidates) != sum(r['results'] for r in receipts.values()):
+        raise ValueError('truncated or merged search results')
+    for receipt in receipts.values():
+        for run in receipt['runs']:
+            links = query('scryer', '''SELECT m.search_session_id,CAST(s.indexer_id AS TEXT),
+                s.source,c.id,c.title,c.size_bytes FROM indexer_search_run_candidate_sources m
+                LEFT JOIN indexer_search_candidate_sources s ON s.id=m.source_id
+                LEFT JOIN indexer_search_candidates c ON c.id=s.candidate_id
+                WHERE m.run_id=? LIMIT ?''', (run['id'], run['count'] + 1))
+            run['sources'] = [dict(session=session, indexerId=provider, source=source,
+                                   candidateId=cid, title=title, sizeBytes=size)
+                              for session, provider, source, cid, title, size in links]
+    entry['decisions'], entry['eligible'] = decision(candidates, receipts, entry['session'])
 
 
 def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity):

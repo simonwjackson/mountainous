@@ -31,7 +31,10 @@ class Catalog:
             CREATE TABLE indexers(id INTEGER PRIMARY KEY,name);
             CREATE TABLE History(Id INTEGER PRIMARY KEY,IndexerId,Date,Data,EventType,Successful);
             CREATE TABLE indexer_search_runs(indexer_id,created_at,scope_key,search_session_id,
-                completion_state,result_count,retry_at);
+                completion_state,result_count,retry_at,id INTEGER PRIMARY KEY);
+            CREATE TABLE indexer_search_run_candidate_sources(run_id,source_id,search_session_id);
+            CREATE TABLE indexer_search_candidate_sources(id,candidate_id,indexer_id,source);
+            CREATE TABLE indexer_search_candidates(id,title,size_bytes);
             CREATE TABLE pending_releases(wanted_item_id,status);
             CREATE TABLE download_submissions(title_id,episode_id,submitted_at,tracked_state);
             CREATE TABLE file_episode_map(episode_id,file_id,role);
@@ -42,6 +45,8 @@ class Catalog:
         self.retry = None
         self.results = []
         self.raw_count = None
+        self.link_session = None
+        self.run_sources = None
         self.searches = []
         self.queued = []
         self.now = int(time.time())
@@ -64,9 +69,21 @@ class Catalog:
                         cached=self.cache if i == 3 else '0')
             self.db.execute("INSERT INTO History VALUES(NULL,?,datetime(?,'unixepoch'),?,2,1)",
                             (i, self.now, json.dumps(data)))
-            self.db.execute("""INSERT INTO indexer_search_runs VALUES
-                (?,datetime(?,'unixepoch'),?,?,'complete',?,NULL)""",
-                (i, self.now, f's:series:episode:1:{n}:3', str(len(self.searches)), len(self.results) if self.raw_count is None else self.raw_count))
+            sources = self.results if self.run_sources is None else self.run_sources
+            sources = [c for c in sources if c.get('indexerId', '1') == str(i)]
+            session = str(len(self.searches))
+            run = self.db.execute("""INSERT INTO indexer_search_runs VALUES
+                (?,datetime(?,'unixepoch'),?,?,'complete',?,NULL,NULL)""",
+                (i, self.now, f's:series:episode:1:{n}:3', session,
+                 len(sources) if self.raw_count is None else self.raw_count)).lastrowid
+            for j, c in enumerate(sources):
+                key = f'{run}-{j}'
+                self.db.execute('INSERT INTO indexer_search_candidates VALUES (?,?,?)',
+                                (key, c['title'], c.get('sizeBytes', 101)))
+                self.db.execute('INSERT INTO indexer_search_candidate_sources VALUES (?,?,?,?)',
+                                (key, key, i, INDEXERS[i-1] + ' (newznab)'))
+                self.db.execute('INSERT INTO indexer_search_run_candidate_sources VALUES (?,?,?)',
+                                (run, key, self.link_session or session))
         if self.retry:
             self.db.execute("""UPDATE indexer_search_runs SET retry_at=datetime(?, 'unixepoch'),
                 completion_state='quota' WHERE indexer_id=3""", (self.retry,))
@@ -115,7 +132,7 @@ class Walk(unittest.TestCase):
 
     def test_eligible_decision_cannot_authorize_a_second_search(self):
         rows = [self.api.add(1, 'completed'), self.api.add(2), self.api.add(3)]
-        self.api.results = [dict(source='Geek', title='Cat', autoEligible=True,
+        self.api.results = [dict(indexerId='1', sizeBytes=101, source='NZBGeek (newznab)', title='Cat', autoEligible=True,
                                  autoDecisionCode='eligible')]
         hold = dict(libraryId='family', titleId='s', episodeId='e2', eventId='confirmed')
         (self.root / 'deletion-holds.json').write_text(json.dumps([hold]))
@@ -141,7 +158,7 @@ class Walk(unittest.TestCase):
 
     def test_malformed_holds_and_shared_catalog_identity_block_queue_only(self):
         rows = [self.api.add(1)]
-        self.api.results = [dict(source='Geek', title='Cat', autoEligible=True,
+        self.api.results = [dict(indexerId='1', sizeBytes=101, source='NZBGeek (newznab)', title='Cat', autoEligible=True,
                                  autoDecisionCode='eligible')]
         path = self.root / 'deletion-holds.json'
         path.write_text('[{}]')
@@ -157,7 +174,7 @@ class Walk(unittest.TestCase):
         self.assertEqual(self.api.queued, [])
 
     def test_rejection_retains_source_and_decision_without_queue(self):
-        self.api.results = [dict(source='Geek', title='Dog', autoEligible=False,
+        self.api.results = [dict(indexerId='1', sizeBytes=101, source='NZBGeek (newznab)', title='Dog', autoEligible=False,
                                  autoDecisionCode='title_mismatch')]
         proof = self.cycle([self.api.add(1)], True)['1']
         self.assertEqual(proof['candidates'], self.api.results)
@@ -184,7 +201,7 @@ class Walk(unittest.TestCase):
                                                ('new_code', False), ('title_mismatch', None),
                                                (None, False)], 1):
             with self.subTest(code=code, eligible=eligible):
-                self.api.results = [dict(source='Geek', title='Dog', autoEligible=eligible,
+                self.api.results = [dict(indexerId='1', sizeBytes=101, source='NZBGeek (newznab)', title='Dog', autoEligible=eligible,
                                          autoDecisionCode=code)]
                 proof = self.cycle([self.api.add(n)])[str(n)]
                 self.assertFalse(proof_complete(proof, self.api.now))
@@ -215,6 +232,48 @@ class Walk(unittest.TestCase):
         self.assertEqual(retry['attemptId'], result['attemptId'])
         self.assertNotEqual(result['attemptId'], error['attemptId'])
         self.assertEqual(result['decisions'], ['no_results'])
+
+
+    def test_truncated_corpus_is_not_unavailable(self):
+        self.api.raw_count = 100
+        self.api.results = [dict(source='unrelated', title='Dog', autoEligible=False,
+                                 autoDecisionCode='title_mismatch')]
+        proof = self.cycle([self.api.add(1)])['1']
+        self.assertFalse(acquisition.unavailable(proof, self.api.now))
+
+
+    def test_equal_totals_do_not_prove_identity(self):
+        original = dict(indexerId='1', source='NZBGeek (newznab)', sizeBytes=101,
+                        title='Dog', autoEligible=False, autoDecisionCode='title_mismatch')
+        other = dict(original, indexerId='2', source='altHUB (newznab)', title='Cat')
+        self.api.run_sources = [original, other]
+        for n, replacement in enumerate([dict(original, source='Unknown'), dict(original, title='Pig'),
+                                         dict(original, sizeBytes=102), dict(original, indexerId='2'),
+                                         other, original], 1):
+            with self.subTest(replacement=replacement):
+                self.api.results = [replacement, other]
+                if replacement == original:
+                    self.api.link_session = 'different'
+                proof = self.cycle([self.api.add(n)])[str(n)]
+                self.assertFalse(acquisition.unavailable(proof, self.api.now))
+
+
+    def test_duplicate_identity_is_not_proof_even_when_counts_match(self):
+        release = dict(indexerId='1', source='NZBGeek (newznab)', sizeBytes=101,
+                       title='Dog', autoEligible=False, autoDecisionCode='title_mismatch')
+        self.api.results = [release, release]
+        proof = self.cycle([self.api.add(1)])['1']
+        self.assertFalse(acquisition.unavailable(proof, self.api.now))
+
+    def test_saved_multi_provider_proof_rechecks_identity(self):
+        release = dict(indexerId='1', source='NZBGeek (newznab)', sizeBytes=101,
+                       title='Dog', autoEligible=False, autoDecisionCode='title_mismatch')
+        self.api.results = [release, dict(release, indexerId='2', source='altHUB (newznab)', title='Cat')]
+        self.cycle([self.api.add(1)])
+        proof = json.loads((self.root / 'evidence.json').read_text())['1']
+        self.assertTrue(acquisition.unavailable(proof, self.api.now))
+        proof['candidates'][0]['title'] = 'Changed'
+        self.assertFalse(acquisition.unavailable(proof, self.api.now))
 
 
 if __name__ == '__main__':
