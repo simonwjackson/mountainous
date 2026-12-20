@@ -5,6 +5,7 @@
 Use the signed portable binary first on PATH and a private TMPDIR:
   timeout 410 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-background.py'
 Add --wake to exercise resumeWantedItem instead of waiting for the default walk.
+Use --movies to test missing completed movies and exact resume.
 Use --protect for fresh searches or --recovery for retained standby and alternate packs.
 Use --routing for a separate inherited / library override / inherited drill.
 SQL only seeds synthetic metadata/history in the new instance. The worker owns
@@ -52,6 +53,10 @@ class Provider(daily.BaseHTTPRequestHandler):
             return self.reply('{"queue":{"slots":[]},"history":{"slots":[]}}', 'application/json')
         if self.path.startswith('/file.nzb'):
             return self.reply(self.server.nzb, 'application/x-nzb')
+        if self.server.movie and params.get('t') == ['caps']:
+            return self.reply('''<caps><searching><search available="yes" supportedParams="q"/>
+            <movie-search available="yes" supportedParams="q"/></searching>
+            <categories><category id="2000" name="Movies"/></categories></caps>''')
         if params.get('t') == ['caps']:
             return self.reply('''<caps><searching><search available="yes" supportedParams="q"/>
             <tv-search available="yes" supportedParams="q,season,ep"/></searching>
@@ -60,7 +65,8 @@ class Provider(daily.BaseHTTPRequestHandler):
             self.server.searches.append(params)
         name = 'Other.Movie'
         if isinstance(self.server.offer, str) and 'q' in params:
-            name = self.server.offer
+            if not self.server.movie or params['q'] == ['Unzen Signals']:
+                name = self.server.offer
         elif self.server.offer is True and params.get('ep') == ['3']:
             name = 'Unzen.Signals.S01E03'
         size = 8589934592 if name.endswith(('.S01', '.Series', 'E01-E03', '.COMPLETE', 'S02')) else 2147483648
@@ -69,14 +75,15 @@ class Provider(daily.BaseHTTPRequestHandler):
             <guid>{name}</guid><link>http://127.0.0.1:{port}/file.nzb</link>
             <pubDate>Tue, 03 Nov 2026 12:00:00 GMT</pubDate>
             <enclosure url="http://127.0.0.1:{port}/file.nzb" length="{size}" type="application/x-nzb"/>
-            <newznab:attr name="category" value="5040"/><newznab:attr name="size" value="{size}"/>
+            <newznab:attr name="category" value="{2040 if self.server.movie else 5040}"/><newznab:attr name="size" value="{size}"/>
             </item></channel></rss>''')
 
 
 def drill(stack, root, protection=None):
     movies = root / 'movies'
     movies.mkdir()
-    release = 'Unzen.Signals.' + (protection[1] if protection else 'S01E03')
+    movie = '--movies' in sys.argv
+    release = 'Unzen.Signals.2020' if movie else 'Unzen.Signals.' + (protection[1] if protection else 'S01E03')
     file = root / f'{release}.1080p.WEB-DL.DDP5.1.H264-TEST.mkv'
     file.write_bytes(b'fixture')
     source = stack.enter_context(daily.Source(file))
@@ -85,11 +92,12 @@ def drill(stack, root, protection=None):
         server = daily.ThreadingHTTPServer((daily.HOST, 0), Provider)
         server.searches, server.adds, server.offer = [], [], False
         stack.enter_context(daily.serving(server))
+        server.movie = movie
         server.nzb = source.nzb
         servers.append(server)
     service = stack.enter_context(ExitStack())
     with patch.object(daily.acquisition, 'service', wraps=daily.acquisition.service) as launch:
-        query, mutate, _, _ = daily.setup_scryer(service, root, movies, servers[0].server_port, 'fixture')
+        query, mutate, library, folder = daily.setup_scryer(service, root, movies, servers[0].server_port, 'fixture')
 
     def restart():
         service.close()
@@ -107,12 +115,6 @@ def drill(stack, root, protection=None):
         assert mutate('updateAcquisitionSettings', 'UpdateAcquisitionSettingsInput', values, fields) == values
 
     assert settings['enabled'] and settings['longTailReconvergeDays'] == 0
-    series = root / 'series'
-    series.mkdir()
-    mutate('updateMediaSettings', 'UpdateMediaSettingsInput', dict(scope='SERIES', libraryPath=str(series)), 'libraryPath')
-    [lib] = [x for x in query('{libraries{id facet roots{id}}}')['libraries'] if x['facet'] == 'SERIES']
-    title = mutate('addTitle', 'AddTitleInput', dict(name='Unzen Signals', year=2020, libraryId=lib['id'],
-                   facet='SERIES', monitored=True, tags=[], options=dict(rootFolderId=lib['roots'][0]['id'])), 'title{id}')['title']['id']
     for i, server in enumerate(servers):
         config = [dict(key='base_url', stringValue=f'http://127.0.0.1:{server.server_port}'),
                   dict(key='api_key', secretValue=f'fixture{i}')]
@@ -120,6 +122,15 @@ def drill(stack, root, protection=None):
                       enableInteractiveSearch=True, enableAutoSearch=i < 3)
         server.indexer = mutate('createIndexerConfig', 'CreateIndexerConfigInput', values, 'id')['id']
     db = stack.enter_context(closing(sqlite3.connect(root / 'scryer/scryer.db')))
+    if movie:
+        from scryer_movie import missing_movie
+        return missing_movie(root, query, mutate, library, folder, servers, db, restart, wait, protection[0], file.stem)
+    series = root / 'series'
+    series.mkdir()
+    mutate('updateMediaSettings', 'UpdateMediaSettingsInput', dict(scope='SERIES', libraryPath=str(series)), 'libraryPath')
+    [lib] = [x for x in query('{libraries{id facet roots{id}}}')['libraries'] if x['facet'] == 'SERIES']
+    title = mutate('addTitle', 'AddTitleInput', dict(name='Unzen Signals', year=2020, libraryId=lib['id'],
+                   facet='SERIES', monitored=True, tags=[], options=dict(rootFolderId=lib['roots'][0]['id'])), 'title{id}')['title']['id']
     old = '2020-01-01T00:00:00Z'
 
     def seed(numbers):
@@ -232,7 +243,9 @@ if __name__ == '__main__':
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         with patch.dict(os.environ, dict(PATH=os.environ['PATH'], HOME=str(root), TMPDIR=str(root),
                                          TOKIO_WORKER_THREADS='2'), clear=True):
-            if '--recovery' in sys.argv:
+            if '--movies' in sys.argv:
+                cases = [(s, '') for s in ('control', 'pause', 'covered')]
+            elif '--recovery' in sys.argv:
                 forms = ('S01E01-E03', 'S01.COMPLETE', 'S01-S02', 'Complete.Series')
                 cases = [('standby', 'S01')] + [(s, f) for f in forms for s in ('control', 'pause')]
             elif '--protect' in sys.argv:
