@@ -16,19 +16,42 @@ class Custody(unittest.TestCase):
         self.db.executescript('''
           ALTER TABLE titles ADD COLUMN folder_path;
           CREATE TABLE library_roots(library_id,path);
-          CREATE TABLE media_files(id,title_id,file_path,size_bytes);
-          CREATE TABLE file_episode_map(file_id,episode_id);
-          INSERT INTO file_episode_map VALUES('f','e');
-          CREATE TABLE BaseItems(Id,Path,Type);
+          CREATE TABLE media_files(id,title_id,file_path,size_bytes,role);
+          CREATE TABLE file_episode_map(file_id,episode_id,role);
+          INSERT INTO file_episode_map VALUES('f','e','primary');
+          CREATE TABLE BaseItems(Id,Path,Type,ParentIndexNumber,IndexNumber);
+          CREATE TABLE BaseItemProviders(ItemId,ProviderId,ProviderValue);
           CREATE TABLE UserData(ItemId,UserId,PlayCount);
         ''')
         self.db.execute('UPDATE titles SET folder_path=?', (str(media.parent),))
         self.db.execute('INSERT INTO library_roots VALUES(?,?)', ('l',str(media.parent.parent)))
-        self.db.execute('INSERT INTO media_files VALUES(?,?,?,?)', ('f','t',str(media),5))
-        self.db.execute('INSERT INTO BaseItems VALUES(?,?,?)', (item,str(media),'MediaBrowser.Controller.Entities.TV.Episode'))
+        self.db.execute('INSERT INTO media_files VALUES(?,?,?,?,\'primary\')', ('f','t',str(media),5))
+        self.db.execute('INSERT INTO BaseItems VALUES(?,?,?,1,1)', (item,str(media),'MediaBrowser.Controller.Entities.TV.Episode'))
         self.db.execute('INSERT INTO UserData VALUES(?,?,?)', (item,'user',4))
-        def send(action):
-            self.module['jellyfin_event'](self.root, self.db, self.db, self, action, item, event)
+        self.db.execute("INSERT INTO BaseItemProviders VALUES(?,'Tvdb','42')", (item,))
+        pinned = media.open('rb')
+        self.addCleanup(pinned.close)
+        def send(action, fd=pinned.fileno()):
+            self.module['jellyfin_event'](self.root, self.db, self.db, self, action, item, event, original_fd=fd)
+        for sql in [
+            "UPDATE media_files SET role='additional'",
+            "UPDATE file_episode_map SET role='additional'",
+            "UPDATE BaseItems SET IndexNumber=2",
+            "UPDATE BaseItems SET ParentIndexNumber=2",
+            "UPDATE BaseItemProviders SET ProviderValue='999'",
+            "INSERT INTO file_episode_map VALUES('other-file','e','additional')",
+            "INSERT INTO file_episode_map VALUES('f','other','primary')",
+            "INSERT INTO BaseItems SELECT 'other',Path,Type,1,1 FROM BaseItems",
+            "UPDATE titles SET library_id='other'",
+            "UPDATE episodes SET title_id='other'",
+        ]:
+            self.db.execute('SAVEPOINT refusal')
+            self.db.execute(sql)
+            with self.subTest(sql=sql), self.assertRaises(ValueError):
+                send('begin')
+            self.db.execute('ROLLBACK TO refusal')
+            self.db.execute('RELEASE refusal')
+            event = str(uuid.uuid4()).upper()
         send('begin')
         holds = self.root / 'deletion-holds.json'
         self.assertEqual(json.loads(holds.read_text())[0]['episodeId'], 'e')
@@ -40,6 +63,20 @@ class Custody(unittest.TestCase):
         send('begin')
         media.unlink()
         self.db.execute('DELETE FROM BaseItems')
+        with self.assertRaises(ValueError):
+            send('success', None)
+        with tempfile.TemporaryFile() as unrelated, self.assertRaises(ValueError):
+            send('success', unrelated.fileno())
+        for sql in ["UPDATE titles SET library_id='other'", "UPDATE media_files SET id='new'",
+                    "UPDATE file_episode_map SET role='additional'", "UPDATE episodes SET season_number=2"]:
+            self.db.execute('SAVEPOINT changed')
+            self.db.execute(sql)
+            with self.subTest(sql=sql), self.assertRaises(ValueError):
+                send('success')
+            self.db.execute('ROLLBACK TO changed')
+            self.db.execute('RELEASE changed')
+            self.assertEqual(self.db.execute('select sum(monitored) from episodes').fetchone(), (2,))
+            self.assertEqual(len(json.loads(holds.read_text())), 1)
         send('success')
         send('success')
         self.assertEqual(self.db.execute('select sum(monitored) from episodes').fetchone(), (1,))
@@ -89,9 +126,9 @@ class Custody(unittest.TestCase):
         self.db.executescript('''
           ALTER TABLE titles ADD COLUMN folder_path;
           ALTER TABLE titles ADD COLUMN name;
-          CREATE TABLE media_files(id,title_id,file_path,size_bytes);
-          CREATE TABLE file_episode_map(file_id,episode_id);
-          INSERT INTO file_episode_map VALUES('f','e');
+          CREATE TABLE media_files(id,title_id,file_path,size_bytes,role);
+          CREATE TABLE file_episode_map(file_id,episode_id,role);
+          INSERT INTO file_episode_map VALUES('f','e','primary');
           CREATE TABLE library_roots(library_id,path);
           CREATE TABLE BaseItems(Id,Path,ParentIndexNumber,IndexNumber,Type);
           CREATE TABLE UserData(ItemId,UserId,PlayCount);
@@ -99,13 +136,20 @@ class Custody(unittest.TestCase):
         ''')
         self.db.execute('UPDATE titles SET folder_path=?', (str(live.parent),))
         self.db.execute('INSERT INTO library_roots VALUES(?,?)', ('l', str(live.parent.parent)))
-        self.db.execute('INSERT INTO media_files VALUES(?,?,?,?)', ('f','t',str(live),4))
+        self.db.execute('INSERT INTO media_files VALUES(?,?,?,?,\'primary\')', ('f','t',str(live),4))
         for key,path in [('old',stale),('live',live)]:
             self.db.execute('INSERT INTO BaseItems VALUES(?,?,1,1,"TV.Episode")', (key,str(path)))
         audit = self.module['audit']
         result = audit(self.db, self.db, media)
         self.assertEqual(result['stale'][0]['candidate'], 'live')
         self.assertEqual(result['stale'][0]['history'], 1)
+        for table in ('media_files', 'file_episode_map'):
+            self.db.execute(f"UPDATE {table} SET role='additional'")
+            with self.subTest(table=table):
+                review = audit(self.db, self.db, media)
+                self.assertFalse(review['episodes']['e']['files'])
+                self.assertIsNone(review['stale'][0]['candidate'])
+            self.db.execute(f"UPDATE {table} SET role='primary'")
         self.db.execute("UPDATE titles SET library_id='family'")
         self.assertIsNone(audit(self.db, self.db, media)['stale'][0]['candidate'])
         self.assertEqual(self.db.execute('SELECT PlayCount FROM UserData').fetchone(), (3,))
@@ -119,8 +163,8 @@ class Custody(unittest.TestCase):
         self.db.executescript('''
             CREATE TABLE titles(id,library_id,facet,monitored,deleted_at);
             INSERT INTO titles VALUES('t','l','series',1,NULL);
-            CREATE TABLE episodes(id,title_id,monitored);
-            INSERT INTO episodes VALUES('e','t',1),('other','t',1);
+            CREATE TABLE episodes(id,title_id,monitored,season_number,episode_number,tvdb_id,tmdb_id);
+            INSERT INTO episodes VALUES('e','t',1,'1','1','42',NULL),('other','t',1,'1','2','43',NULL);
         ''')
         self.scope = dict(titleId='t', libraryId='l', episodeId='e', eventId='receipt')
         self.module = runpy.run_path('media-custody.py')

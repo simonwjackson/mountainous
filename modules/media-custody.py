@@ -107,20 +107,21 @@ def audit(db, jellyfin, media):
             disk[str(file)] = None if file.is_symlink() else file.stat().st_size
     roots = {Path(p): owner for owner, p in db.execute('SELECT library_id,path FROM library_roots')}
     titles = {}
-    for key, owner, name, path in db.execute('SELECT id,library_id,name,folder_path FROM titles WHERE deleted_at IS NULL'):
+    for key, owner, name, path, facet in db.execute('SELECT id,library_id,name,folder_path,facet FROM titles WHERE deleted_at IS NULL'):
         folder = Path(path) if path else None
         root = next((p for p in folder.parents if p in roots), None) if path else None
         valid = path in folders and root is not None and roots[root] == owner
-        titles[key] = dict(name=name, library=owner, folder=path, owned=valid)
+        titles[key] = dict(name=name, library=owner, folder=path, owned=valid, facet=facet)
     episodes = {key: dict(title=title, monitored=monitored, files=[]) for key, title, monitored
                 in db.execute('SELECT id,title_id,monitored FROM episodes')}
     links = defaultdict(list)
-    for file, episode in db.execute('SELECT file_id,episode_id FROM file_episode_map'):
+    for file, episode in db.execute('SELECT file_id,episode_id FROM file_episode_map WHERE role=\'primary\''):
         links[file].append(episode)
     files = {}
-    for key, title, path, size in db.execute('SELECT id,title_id,file_path,size_bytes FROM media_files'):
+    for key, title, path, size, role in db.execute('SELECT id,title_id,file_path,size_bytes,role FROM media_files'):
         t = titles.get(title)
-        valid = bool(t and t['owned'] and Path(t['folder']) in Path(path).parents
+        valid = bool(role == 'primary' and t and t['owned']
+                     and (t['facet'] == 'movie' or links[key]) and Path(t['folder']) in Path(path).parents
                      and size and disk.get(path) == size)
         for episode in links[key]:
             if episode not in episodes or episodes[episode]['title'] != title:
@@ -128,7 +129,7 @@ def audit(db, jellyfin, media):
         if valid:
             for episode in links[key]:
                 episodes[episode]['files'].append(key)
-        files[path] = dict(id=key, title=title, valid=valid, episodes=links[key], jellyfin=[])
+        files[path] = dict(id=key, title=title, role=role, valid=valid, episodes=links[key], jellyfin=[])
     history = dict(jellyfin.execute('SELECT ItemId,count(*) FROM UserData GROUP BY ItemId'))
     missing = []
     candidates = defaultdict(list)
@@ -207,42 +208,74 @@ def report(db, jellyfin):
         FROM download_submissions WHERE tracked_state='import_blocked' '''))
     result['missingMappings'] = list(db.execute('''SELECT id,title_id,episode_id FROM wanted_items w
         WHERE status='completed' AND NOT EXISTS (SELECT 1 FROM media_files m
-        LEFT JOIN file_episode_map f ON f.file_id=m.id WHERE m.title_id=w.title_id
+        LEFT JOIN file_episode_map f ON f.file_id=m.id AND f.role='primary'
+        WHERE m.title_id=w.title_id AND m.role='primary'
         AND (w.episode_id IS NULL OR w.episode_id=f.episode_id))'''))
     return result
 
 
-def jellyfin_target(db, jellyfin, item):
-    row = jellyfin.execute('SELECT Path,Type FROM BaseItems WHERE Id=?', (item,)).fetchone()
-    if not row:
-        raise ValueError('unknown Jellyfin item')
-    path, kind = row
-    file = Path(path)
-    if file.resolve(strict=True) != file or not file.is_file():
-        raise ValueError('stale or aliased file')
-    rows = db.execute('''SELECT t.library_id,t.id,t.facet,t.folder_path,m.size_bytes,f.episode_id
+def file_binding(db, path):
+    rows = db.execute('''SELECT t.library_id,t.id,t.facet,t.folder_path,m.size_bytes,
+        f.episode_id,m.id,m.role,f.role,e.season_number,e.episode_number,e.tvdb_id,e.tmdb_id
         FROM media_files m JOIN titles t ON t.id=m.title_id
         LEFT JOIN file_episode_map f ON f.file_id=m.id
+        LEFT JOIN episodes e ON e.id=f.episode_id AND e.title_id=t.id
         WHERE t.deleted_at IS NULL AND m.file_path=?''', (path,)).fetchall()
     if len(rows) != 1:
         raise ValueError('ambiguous, missing or multi-episode mapping')
-    owner, title, facet, folder, size, episode = rows[0]
-    if kind == 'MediaBrowser.Controller.Entities.TV.Episode':
-        if not episode or facet not in ('series', 'anime'):
-            raise ValueError('not an exact episode')
-    elif kind != 'MediaBrowser.Controller.Entities.Movies.Movie' or facet != 'movie' or episode:
-        raise ValueError('not an exact movie')
-    roots = {Path(p): key for p, key in db.execute('SELECT path,library_id FROM library_roots')}
-    root = next((p for p in Path(folder).parents if p in roots), None)
-    stat = file.stat()
-    if (not root or roots[root] != owner or Path(folder) not in file.parents
-            or not size or size != stat.st_size):
-        raise ValueError('file or ownership changed')
-    return dict(item=item, path=path, root=str(root), device=stat.st_dev, inode=stat.st_ino,
+    owner, title, facet, folder, size, episode, key, role, link, season, number, tvdb, tmdb = rows[0]
+    if role != 'primary' or not folder or not size:
+        raise ValueError('not a primary file')
+    if facet in ('series', 'anime'):
+        count, = db.execute('SELECT count(*) FROM file_episode_map WHERE episode_id=?',
+                            (episode,)).fetchone()
+        if count != 1 or link != 'primary' or season is None or number is None:
+            raise ValueError('missing or competing episode binding')
+    elif (facet != 'movie' or episode or link or
+          db.execute('SELECT count(*) FROM media_files WHERE title_id=?', (title,)).fetchone()[0] != 1):
+        raise ValueError('not a unique primary movie')
+    roots = [(Path(p), lib) for p, lib in db.execute('SELECT path,library_id FROM library_roots')
+             if Path(p) in Path(folder).parents]
+    if not roots or Path(folder) not in Path(path).parents:
+        raise ValueError('unowned file')
+    root = max((p for p, _ in roots), key=lambda p: len(p.parts))
+    if [lib for p, lib in roots if p == root] != [owner]:
+        raise ValueError('ambiguous library')
+    return dict(fileId=key, folder=folder, facet=facet, root=str(root), size=size,
+                season=season, number=number, tvdb=tvdb, tmdb=tmdb,
                 scope=dict(libraryId=owner, titleId=title, episodeId=episode))
 
 
-def jellyfin_event(root, db, jellyfin, api, action, item, event):
+def jellyfin_target(db, jellyfin, item):
+    row = jellyfin.execute('''SELECT Path,Type,ParentIndexNumber,IndexNumber
+                              FROM BaseItems WHERE Id=?''', (item,)).fetchone()
+    if not row:
+        raise ValueError('unknown Jellyfin item')
+    path, kind, season, number = row
+    if jellyfin.execute('SELECT count(*) FROM BaseItems WHERE Path=?', (path,)).fetchone()[0] != 1:
+        raise ValueError('ambiguous Jellyfin path')
+    file = Path(path)
+    if file.resolve(strict=True) != file or not file.is_file():
+        raise ValueError('stale or aliased file')
+    binding = file_binding(db, path)
+    if binding['scope']['episodeId']:
+        if (kind != 'MediaBrowser.Controller.Entities.TV.Episode' or
+                str(season) != str(binding['season']) or str(number) != str(binding['number'])):
+            raise ValueError('Jellyfin episode numbering mismatch')
+        ids = list(jellyfin.execute('''SELECT lower(ProviderId),ProviderValue FROM BaseItemProviders
+            WHERE ItemId=? AND lower(ProviderId) IN ('tvdb','tmdb')''', (item,)))
+        if not ids or any(not value or str(value) != str(binding[key]) for key, value in ids):
+            raise ValueError('unconfirmed provider identity')
+    elif kind != 'MediaBrowser.Controller.Entities.Movies.Movie':
+        raise ValueError('not a Jellyfin movie')
+    stat = file.stat()
+    if stat.st_nlink != 1 or stat.st_size != binding['size']:
+        raise ValueError('shared or changed file')
+    return dict(item=item, path=path, binding=binding, device=stat.st_dev, inode=stat.st_ino,
+                modified=stat.st_mtime_ns)
+
+
+def jellyfin_event(root, db, jellyfin, api, action, item, event, *, original_fd=None):
     from uuid import UUID
     item, event = (str(UUID(value)).upper() for value in (item, event))
     receipt = root / ('jellyfin-' + event + '.json')
@@ -260,8 +293,15 @@ def jellyfin_event(root, db, jellyfin, api, action, item, event):
             if jellyfin_target(db, jellyfin, item) != target:
                 raise ValueError('ambiguous failure')
         elif action == 'success':
-            # A controller response alone does not prove that deletion finished.
-            if (Path(target['root']).stat().st_dev != target['device']
+            # Missing paths cannot distinguish unlink from a move. Only the
+            # original descriptor, pinned across the operation, can prove it.
+            if original_fd is None or file_binding(db, target['path']) != target['binding']:
+                raise ValueError('unverified original or changed binding')
+            stat = os.fstat(original_fd)
+            if (stat.st_nlink or stat.st_dev != target['device'] or stat.st_ino != target['inode']
+                    or stat.st_mtime_ns != target['modified'] or stat.st_size != target['binding']['size']):
+                raise ValueError('original file not removed unchanged')
+            if (Path(target['binding']['root']).stat().st_dev != target['device']
                     or jellyfin.execute('SELECT 1 FROM BaseItems WHERE Id=? OR Path=?',
                                         (item, target['path'])).fetchone()):
                 raise ValueError('unconfirmed removal')
@@ -273,7 +313,7 @@ def jellyfin_event(root, db, jellyfin, api, action, item, event):
                 raise ValueError('payload still present')
         else:
             raise ValueError('invalid action')
-    deletion(root, db, api, action, dict(target['scope'], eventId=event))
+    deletion(root, db, api, action, dict(target['binding']['scope'], eventId=event))
 
 
 if __name__ == '__main__':
