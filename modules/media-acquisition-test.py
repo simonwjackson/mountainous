@@ -28,7 +28,10 @@ class Catalog:
             INSERT INTO title_external_ids VALUES ('s','tvdb','123');
             CREATE TABLE episodes(id,title_id,season_number,episode_number,monitored,air_date);
             CREATE TABLE wanted_items(id,title_id,episode_id,status);
-            CREATE TABLE indexers(id INTEGER PRIMARY KEY,name);
+            CREATE TABLE indexers(id INTEGER PRIMARY KEY,name,is_enabled DEFAULT 1,
+                enable_auto_search DEFAULT 1,disabled_until);
+            CREATE TABLE indexer_system_backoffs(indexer_id,disabled_until);
+            CREATE TABLE IndexerStatus(ProviderId,DisabledTill);
             CREATE TABLE History(Id INTEGER PRIMARY KEY,IndexerId,Date,Data,EventType,Successful);
             CREATE TABLE indexer_search_runs(indexer_id,created_at,scope_key,search_session_id,
                 completion_state,result_count,retry_at,id INTEGER PRIMARY KEY);
@@ -192,6 +195,65 @@ class Walk(unittest.TestCase):
         self.assertEqual(proof['retryAt'], self.api.retry)
         self.assertEqual(self.api.searches, ['1'])
         self.assertNotIn('private', (self.root / 'acquisition.jsonl').read_text())
+
+    def test_system_backoff_prevents_even_the_first_attempt(self):
+        rows = [self.api.add(1), self.api.add(2)]
+        until = self.api.now + 90
+        self.api.db.execute("INSERT INTO indexer_system_backoffs VALUES(2,datetime(?,'unixepoch'))", (until,))
+        self.cycle(rows)
+        self.assertEqual(self.api.searches, [])
+        self.assertFalse((self.root / 'acquisition.jsonl').exists())
+        self.assertFalse((self.root / 'evidence.json').exists())
+        self.assertIn(str(until), self.bad['indexer-backoff'])
+        self.api.now = until
+        self.bad['altHUB'] = 'No recent contact'
+        self.cycle(rows)
+        self.assertEqual(self.api.searches, ['1', '2'])
+
+    def test_lost_reply_rechecks_both_services_before_next_title(self):
+        rows = [self.api.add(1), self.api.add(2)]
+        until = self.api.now + 120
+        original = self.api.graphql
+
+        def lost(*args):
+            original(*args)
+            self.api.db.execute("UPDATE indexers SET disabled_until=datetime(?,'unixepoch') WHERE id=1",
+                                (until - 30,))
+            self.api.db.execute("INSERT INTO IndexerStatus VALUES(2,datetime(?,'unixepoch'))", (until,))
+            raise TimeoutError()
+
+        self.api.graphql = lost
+        evidence = self.cycle(rows)
+        self.assertEqual(self.api.searches, ['1'])
+        self.assertEqual(evidence['1']['error'], 'search-failed')
+        self.assertIn(str(until), self.bad['indexer-backoff'])
+        self.api.graphql = original
+        self.api.db.execute('DELETE FROM IndexerStatus')
+        self.bad.clear()
+        self.cycle(rows)
+        self.assertIn(str(until - 30), self.bad['indexer-backoff'])
+        self.api.db.execute('UPDATE indexers SET enable_auto_search=0 WHERE id=1')
+        self.api.db.execute("INSERT INTO IndexerStatus VALUES(1,'2099-01-01 00:00:00')")
+        self.cycle(rows)
+        self.assertEqual(self.api.searches, ['1', '2'])
+
+    def test_unknown_cooldown_has_one_safe_snapshot_not_attempts(self):
+        rows = [self.api.add(1)]
+        snapshot = self.root / 'indexer-backoff.json'
+        for sql in ["UPDATE indexers SET enable_auto_search=NULL WHERE id=1",
+                    "UPDATE indexers SET enable_auto_search=1; INSERT INTO IndexerStatus VALUES(1,'private')",
+                    'DELETE FROM IndexerStatus; DROP TABLE indexer_system_backoffs']:
+            self.api.db.executescript(sql)
+            self.bad.clear()
+            self.assertEqual(self.cycle(rows), {})
+            self.assertIn('unknown', self.bad['indexer-backoff'])
+            self.assertIn('partial-search', self.bad)
+            self.assertEqual(json.loads(snapshot.read_text()),
+                             {'at': self.api.now, 'error': 'cooldown-unknown'})
+            self.assertNotIn('private', str(self.bad))
+            self.assertEqual(list(self.root.iterdir()), [snapshot])
+            self.api.now += 120
+        self.assertEqual(self.api.searches, [])
 
     def test_quota_gates_all_searches_until_reset(self):
         rows = [self.api.add(1), self.api.add(2)]

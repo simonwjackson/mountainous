@@ -1,6 +1,8 @@
 """Bounded exact-scope searches. Only Scryer evaluates and queues releases."""
 
+from datetime import datetime, timezone
 import json
+import math
 import os
 import time
 import uuid
@@ -201,6 +203,44 @@ def search(api, query, row, entry):
     entry['decisions'], entry['eligible'] = decision(candidates, receipts, entry['session'])
 
 
+def deadline(value):
+    # Prowlarr also stores UTC without an offset. Never round a retry down.
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return math.ceil(stamp.timestamp())
+
+
+def provider_deadline(query):
+    rows = query('scryer', '''SELECT i.name,i.is_enabled,i.enable_auto_search,
+        i.disabled_until,b.indexer_id,b.disabled_until FROM indexers i
+        LEFT JOIN indexer_system_backoffs b ON b.indexer_id=i.id LIMIT 65''')
+    names = []
+    deadlines = []
+    for name, enabled, auto, configured, backoff, system in rows:
+        if enabled not in (0, 1) or auto not in (0, 1):
+            raise EvidenceError('invalid-indexer-settings')
+        if not enabled or not auto:
+            continue
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise EvidenceError('invalid-indexer-name')
+        names.append(name)
+        if configured is not None:
+            deadlines.append(deadline(configured))
+        if backoff is not None:
+            deadlines.append(deadline(system))
+    if not names or len(rows) > 64:
+        raise EvidenceError('invalid-auto-indexers')
+    # IDs are local to each service. Match the same names as the contact receipts.
+    statuses = query('prowlarr', '''SELECT i.Name,s.DisabledTill FROM Indexers i
+        LEFT JOIN IndexerStatus s ON s.ProviderId=i.Id
+        WHERE i.Name IN (SELECT value FROM json_each(?)) LIMIT 65''', (json.dumps(names),))
+    if sorted(name for name, _ in statuses) != sorted(names):
+        raise EvidenceError('provider-mismatch')
+    deadlines.extend(deadline(value) for _, value in statuses if value is not None)
+    return max(deadlines, default=0)
+
+
 def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity):
     path = root / 'evidence.json'
     evidence = json.loads(path.read_text()) if path.exists() else {}
@@ -216,6 +256,7 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
     # The one-shot title query fans out to every indexer. Do not spend a
     # second request on a cooling provider by switching titles or restarting.
     resume = max((e.get('providerRetryAt', 0) for e in evidence.values()), default=0)
+    snapshot = root / 'indexer-backoff.json'
     for row in sorted(rows, key=priority):
         if clock() < resume:
             break
@@ -225,6 +266,20 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
         old = evidence.get(row['id'], {})
         if old.get('submission') == 'verify' or stamp < old.get('retryAt', 0):
             continue
+        # A lost GraphQL reply can still change either service's cooldown.
+        # Recheck before each attempt, independent of contact/health alerts.
+        try:
+            resume = max(resume, provider_deadline(query))
+        except Exception:
+            bad['indexer-backoff'] = 'Provider cooldown unknown. Check Scryer and Prowlarr status reads.'
+            save(snapshot, dict(at=clock(), error='cooldown-unknown'))
+            break
+        stamp = clock()
+        if stamp < resume:
+            break
+        snapshot.unlink(missing_ok=True)
+        if time.monotonic() - start >= 55:
+            break
         count += 1
         if old and 'attemptId' not in old:
             record_attempt(root, row, 'legacy', old)
@@ -245,6 +300,7 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
         save(path, evidence)
         resume = max(resume, entry.get('providerRetryAt', 0))
     if clock() < resume:
+        save(snapshot, dict(at=clock(), retryAt=resume))
         bad['indexer-backoff'] = f'Provider retry at epoch {resume}. Check quota in Prowlarr.'
     observed = clock()
     states = [report_state(evidence.get(r['id'], {}), observed) for r in rows]
