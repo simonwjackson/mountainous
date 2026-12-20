@@ -7,6 +7,37 @@ from pathlib import Path
 
 
 class Custody(unittest.TestCase):
+    def test_match_stale_paths_without_crossing_owners(self):
+        media = self.root / 'media'
+        relative = 'Show/S01E01.mkv'
+        stale = media / 'tv' / relative
+        live = media / 'tv/simon' / relative
+        live.parent.mkdir(parents=True)
+        live.write_bytes(b'file')
+        self.db.executescript('''
+          ALTER TABLE titles ADD COLUMN folder_path;
+          ALTER TABLE titles ADD COLUMN name;
+          CREATE TABLE media_files(id,title_id,file_path,size_bytes);
+          CREATE TABLE file_episode_map(file_id,episode_id);
+          INSERT INTO file_episode_map VALUES('f','e');
+          CREATE TABLE library_roots(library_id,path);
+          CREATE TABLE BaseItems(Id,Path,ParentIndexNumber,IndexNumber,Type);
+          CREATE TABLE UserData(ItemId,UserId,PlayCount);
+          INSERT INTO UserData VALUES('old','watcher',3);
+        ''')
+        self.db.execute('UPDATE titles SET folder_path=?', (str(live.parent),))
+        self.db.execute('INSERT INTO library_roots VALUES(?,?)', ('l', str(live.parent.parent)))
+        self.db.execute('INSERT INTO media_files VALUES(?,?,?,?)', ('f','t',str(live),4))
+        for key,path in [('old',stale),('live',live)]:
+            self.db.execute('INSERT INTO BaseItems VALUES(?,?,1,1,"TV.Episode")', (key,str(path)))
+        audit = self.module['audit']
+        result = audit(self.db, self.db, media)
+        self.assertEqual(result['stale'][0]['candidate'], 'live')
+        self.assertEqual(result['stale'][0]['history'], 1)
+        self.db.execute("UPDATE titles SET library_id='family'")
+        self.assertIsNone(audit(self.db, self.db, media)['stale'][0]['candidate'])
+        self.assertEqual(self.db.execute('SELECT PlayCount FROM UserData').fetchone(), (3,))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
