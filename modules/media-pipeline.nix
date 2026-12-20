@@ -78,7 +78,8 @@
       '';
       buildPhase = ''
         set -o pipefail
-        ${pkgs.python3}/bin/python3 ${./media-acquisition-expiry-test.py} crates/scryer-infrastructure-library/src/media/libraries/state_store/expire_completed.sql
+        # A completed wanted item can have no episode file. Never expire on status alone.
+        test ! -e crates/scryer-infrastructure-library/src/media/libraries/state_store/expire_completed.sql || exit 1
         export CARGO_PROFILE_TEST_DEBUG=0
         export CARGO_PROFILE_DEV_DEBUG=0
         cargo check --offline --locked -j 2 -p scryer-infrastructure-library -p scryer-infrastructure-workflow
