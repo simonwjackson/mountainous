@@ -7,6 +7,7 @@ import media_movie_holds
 from refresh_run import STATUS_SQL
 from media_acquisition import proof_complete, unavailable
 import os
+import re
 import runpy
 import shutil
 import sqlite3
@@ -14,7 +15,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -510,6 +511,56 @@ def workflow_failures(bad):
     return history
 
 
+def pending_delay(value):
+    # Accept Scryer's RFC3339 and SQLite's UTC datetime, not time-only or relative dates.
+    if not isinstance(value, str) or not re.fullmatch(
+            r'[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}'
+            r'(?:\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?', value):
+        return None
+    try:
+        delay = datetime.fromisoformat(value)
+        return delay.astimezone(timezone.utc) if delay.tzinfo else delay.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def pending_releases(bad):
+    rows = query('scryer', '''SELECT status, delay_until, unixepoch() FROM pending_releases
+        WHERE status IS NULL OR status NOT IN ('standby','grabbed','superseded','expired','dismissed')''')
+    review = invalid = unknown = 0
+    late = {'waiting': 0, 'processing': 0}
+    oldest = None
+    for status, value, now in rows:
+        if status not in late and status != 'needs_review':
+            unknown += 1
+            continue
+        # Scryer 0.21.15 parks review for a human. Processing can inherit a standby
+        # date. Neither delay_until nor wanted status proves time in state or import.
+        delay = pending_delay(value)
+        if delay is None:
+            invalid += 1
+        if status == 'needs_review':
+            review += 1
+        elif delay is not None and delay.timestamp() < now - HOUR:
+            late[status] += 1
+            if oldest is None or delay < oldest:
+                oldest = delay
+
+    issues = []
+    if oldest:
+        counts = ', '.join(f'{count} {status}' for status, count in late.items() if count)
+        issues.append(f'{counts} with delay_until over 1h ago (oldest {oldest.isoformat()})')
+    if review:
+        issues.append(f'{review} need human review')
+    if invalid:
+        issues.append(f'{invalid} missing or invalid delay_until')
+    if unknown:
+        issues.append(f'{unknown} unknown statuses')
+    if issues:
+        bad['pending'] = '; '.join(issues) + ('. Review coverage, delays and import evidence in Scryer. '
+                                             'Dismissal blocklists the release.')
+
+
 def operations(api, bad):
     counts = api.graphql('{pendingImportCounts{movie series anime} acquisitionSettings{enabled}}')
     enabled = counts['acquisitionSettings']['enabled']
@@ -522,8 +573,8 @@ def operations(api, bad):
     review = sum(pending.values())
     if review:
         bad['review'] = f'{review} pending imports. Review bindings in the owning libraries.'
+    pending_releases(bad)
     for link, table, where, date, action in [
-        ('pending', 'pending_releases', "status IN ('waiting','needs_review') AND unixepoch(delay_until)<=unixepoch()-3600", 'delay_until', 'Review coverage, delays and import evidence in Scryer. Dismissal blocklists the release.'),
         ('import', 'imports', "status='processing' AND unixepoch(created_at)<=unixepoch()-7200", 'created_at', 'Check blocked imports and staging.'),
         ('blocked', 'download_submissions', "tracked_state='import_blocked' AND unixepoch(tracked_state_at)<=unixepoch()-7200", 'tracked_state_at', 'Review failed import evidence.'),
         ('client', 'download_clients', "is_enabled AND status!='healthy'", 'updated_at', 'Check Scryer client connectivity.'),

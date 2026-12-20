@@ -112,6 +112,60 @@ class Operations(unittest.TestCase):
         self.assertEqual(journal.execute('SELECT seq,link,onset,resolved IS NOT NULL FROM sent').fetchall(),
                          [('seq', 'refresh', 100, 1)])
 
+    def test_only_delays_strictly_over_an_hour_old(self):
+        self.db.create_function('unixepoch', 0, lambda: 1735689600)  # 2025-01-01 00:00 UTC
+        for status in ('waiting', 'processing'):
+            self.db.executemany('INSERT INTO pending_releases VALUES (?,?)', [
+                (status, '2024-12-31T23:00:00Z'), (status, '2025-01-01T00:30:00+01:00'),
+                (status, '2025-01-01T01:00:00Z')])
+        for status in ('standby', 'grabbed', 'superseded', 'expired', 'dismissed'):
+            self.db.executemany('INSERT INTO pending_releases VALUES (?,?)',
+                                [(status, delay) for delay in (None, 'private', '2000-01-01T00:00:00Z')])
+        bad = {}
+        pipeline.operations(self.api, bad)
+        self.assertEqual(bad, {})
+        self.db.executemany('INSERT INTO pending_releases VALUES (?,?)', [
+            ('waiting', '2024-12-31T22:59:59.999Z'), ('processing', '2025-01-01T00:45:00+02:00')])
+        pipeline.operations(self.api, bad)
+        self.assertIn('1 waiting', bad['pending'])
+        self.assertIn('1 processing', bad['pending'])
+        self.assertIn('delay_until', bad['pending'])
+        self.assertIn('2024-12-31T22:45:00+00:00', bad['pending'])
+
+    def test_missing_delay_is_not_evidence_of_age(self):
+        self.db.executemany('INSERT INTO pending_releases VALUES (?,?)', [
+            ('waiting', None), ('processing', 'private'), ('waiting', 'now'),
+            ('processing', '2025-02-30T00:00:00Z'), ('waiting', ''), ('waiting', '12:00')])
+        bad = {}
+        pipeline.operations(self.api, bad)
+        self.assertIn('6 missing or invalid delay_until', bad['pending'])
+        for claim in ('private', 'oldest', 'overdue'):
+            self.assertNotIn(claim, bad['pending'])
+
+    def test_review_requires_a_decision_even_if_wanted_completed(self):
+        self.db.executescript('''
+            CREATE TABLE wanted_items(id,status);
+            INSERT INTO wanted_items VALUES ('w','completed');
+            ALTER TABLE pending_releases ADD COLUMN wanted_item_id;
+            ALTER TABLE pending_releases ADD COLUMN role;
+            INSERT INTO pending_releases VALUES ('needs_review','2000-01-01T00:00:00Z','w','primary'),
+                ('needs_review',NULL,'w','primary'), ('needs_review','2999-01-01T00:00:00Z','w','primary');
+        ''')
+        bad = {}
+        pipeline.operations(self.api, bad)
+        self.assertIn('3 need human review', bad['pending'])
+        self.assertIn('1 missing or invalid delay_until', bad['pending'])
+        self.assertIn('blocklists', bad['pending'])
+        for claim in ('oldest', 'overdue', 'expired'):
+            self.assertNotIn(claim, bad['pending'])
+
+    def test_unknown_pending_status_is_not_silently_terminal(self):
+        self.db.execute("INSERT INTO pending_releases VALUES (NULL,NULL),('private',NULL)")
+        bad = {}
+        pipeline.operations(self.api, bad)
+        self.assertIn('2 unknown statuses', bad['pending'])
+        self.assertNotIn('private', bad['pending'])
+
     def test_other_failures_and_pending_guidance(self):
         self.run_job('acquisition_search', '-1 hour')
         self.run_job('background_library_refresh_anime:a', '-1 hour', trigger='manual')
