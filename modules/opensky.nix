@@ -4,11 +4,12 @@
 # Upstream drives only X11 and Hyprland on Linux. opensky/denial.patch adds
 # a Denial driver: grim captures the output through wlr-screencopy, wtype
 # sends keys and text through virtual-keyboard, wlrctl moves, clicks and
-# scrolls through wlr-virtual-pointer (Denial's local/virtual-pointer), and
-# denialctl names the outputs. wlrctl moves only by a distance and Denial
-# has no IPC for the pointer position, so a move first pushes the pointer
-# far toward a corner where the target output sits alone, then moves from
-# that corner. A Denial without the virtual pointer refuses pointer actions
+# scrolls through wlr-virtual-pointer, and denialctl names the outputs.
+# Denial offers both only with automation.protocols on (upstream #466;
+# asama's settings-defaults.json sets it). wlrctl moves only by a
+# distance and Denial has no IPC for the pointer position, so a move first
+# pushes the pointer far toward a corner where the target output sits
+# alone, then moves from that corner. A Denial without the virtual pointer refuses pointer actions
 # with a message. Docked, the driver captures the lit output (the largest,
 # if several).
 #

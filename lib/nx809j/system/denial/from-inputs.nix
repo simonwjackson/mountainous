@@ -11,8 +11,8 @@
   inputs,
   fromSource,
   # The device has nixos-nx809j's fan mode service (asama): the shell takes
-  # Silent mode's tile and status-bar mark. It needs the fork's
-  # ShellStatusIndicator, so it needs fromSource.
+  # Silent mode's tile and status-bar mark. It needs ShellStatusMark,
+  # which no Denial release has yet, so it needs fromSource.
   fanMode ? false,
   # The device runs denial-dark-mode (denial-plugins' nixosModules.dark-mode,
   # ./dark-mode.nix): the shell takes Dark mode's tile and Settings page,
@@ -28,8 +28,8 @@ pkgs.callPackage ./package.nix {
   # From github.com/simonwjackson/denial-plugins (docs/asama.md): Caffeine,
   # a quick-settings tile that keeps the display awake, with a Settings
   # page; Silent mode, a tile and a status-bar mark for the fan mode
-  # (nixos-nx809j fan-mode.nix). Silent mode needs ShellStatusIndicator,
-  # which only the fork has (denial-source), so it joins only with it.
+  # (nixos-nx809j fan-mode.nix). Silent mode needs ShellStatusMark
+  # (upstream main since #474, in denial-source), so it joins only with it.
   # Dark mode, a tile that switches the look, and its schedule's page.
   localPlugins = [
     inputs.simon-denial-plugins.lib.localPlugins.caffeine

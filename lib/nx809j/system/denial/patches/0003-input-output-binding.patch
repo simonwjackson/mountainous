@@ -1,8 +1,8 @@
 diff --git a/compositor/src/bin/deniald/wayland_frontend.rs b/compositor/src/bin/deniald/wayland_frontend.rs
-index 83fd99be..d9abdcd2 100644
+index 940f3c80..63e87c74 100644
 --- a/compositor/src/bin/deniald/wayland_frontend.rs
 +++ b/compositor/src/bin/deniald/wayland_frontend.rs
-@@ -735,6 +735,7 @@ pub(super) struct WaylandFrontend {
+@@ -751,6 +751,7 @@ pub(super) struct WaylandFrontend {
      input_deck_output: Option<OutputId>,
      touch_bounds: smithay::utils::Rectangle<i32, Logical>,
      touch_transform: OutputTransform,
@@ -11,10 +11,10 @@ index 83fd99be..d9abdcd2 100644
      pointer_location: Point<f64, Logical>,
      /// The pointer's focus got relative motion in the frame being sent.
 diff --git a/compositor/src/bin/deniald/wayland_frontend/input.rs b/compositor/src/bin/deniald/wayland_frontend/input.rs
-index 00684455..bf2cb80c 100644
+index 964a5480..af47d86b 100644
 --- a/compositor/src/bin/deniald/wayland_frontend/input.rs
 +++ b/compositor/src/bin/deniald/wayland_frontend/input.rs
-@@ -124,10 +124,51 @@ pub(super) fn cancel_touch_for_surface(state: &mut RuntimeState, surface: &WlSur
+@@ -176,10 +176,51 @@ pub(super) fn cancel_touch_for_surface(state: &mut RuntimeState, surface: &WlSur
      affected
  }
  
@@ -66,7 +66,7 @@ index 00684455..bf2cb80c 100644
      if let Some(name) = device.output_name() {
          return frontend
              .outputs
-@@ -341,6 +382,35 @@ mod dark_panel_touch_tests {
+@@ -393,6 +434,35 @@ mod dark_panel_touch_tests {
  #[cfg(test)]
  mod absolute_touch_bounds_tests {
      use super::*;
@@ -102,7 +102,7 @@ index 00684455..bf2cb80c 100644
      #[test]
      fn edge_contacts_remain_on_their_associated_output_after_rotation() {
          let bounds = Rectangle::new((-800, 150).into(), (800, 600).into());
-@@ -2407,6 +2477,20 @@ fn process_input_event(
+@@ -2509,6 +2579,20 @@ fn process_input_event(
      mut event: InputEvent<LibinputInputBackend>,
      had_user_activity: &mut bool,
  ) -> bool {
@@ -159,10 +159,10 @@ index 1c65f4ce..ecf5dbda 100644
  
  fn tool_handle<E>(state: &mut RuntimeState, event: &E) -> TabletToolHandle<RuntimeState>
 diff --git a/compositor/src/bin/deniald/wayland_frontend/startup.rs b/compositor/src/bin/deniald/wayland_frontend/startup.rs
-index e38dcce0..c2aab664 100644
+index e9f32cf6..082f0e31 100644
 --- a/compositor/src/bin/deniald/wayland_frontend/startup.rs
 +++ b/compositor/src/bin/deniald/wayland_frontend/startup.rs
-@@ -260,6 +260,11 @@ impl WaylandFrontend {
+@@ -265,6 +265,11 @@ impl WaylandFrontend {
                  "loaded saved window placements"
              );
          }
@@ -174,7 +174,7 @@ index e38dcce0..c2aab664 100644
          let libinput = init_libinput(event_loop, session.clone(), seat_name)?;
          let input_rescan = super::input_hotplug::init(event_loop, &session)?;
          let mobile_profile =
-@@ -447,6 +452,7 @@ impl WaylandFrontend {
+@@ -460,6 +465,7 @@ impl WaylandFrontend {
              input_deck_output: None,
              touch_bounds,
              touch_transform,

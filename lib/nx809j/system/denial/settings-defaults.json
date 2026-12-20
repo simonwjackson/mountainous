@@ -64,6 +64,9 @@
   "apps": {
     "scale": 1.25
   },
+  "automation": {
+    "protocols": true
+  },
   "color": {
     "appGrades": {},
     "appLuts": {},

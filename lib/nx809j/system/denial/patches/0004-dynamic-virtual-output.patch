@@ -1,8 +1,8 @@
 diff --git a/compositor/src/bin/deniald/flutter_event_loop.rs b/compositor/src/bin/deniald/flutter_event_loop.rs
-index f4409128..ac96ce40 100644
+index 9ae28713..e5aafa1d 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop.rs
-@@ -22,6 +22,8 @@ mod reconfiguration;
+@@ -24,6 +24,8 @@ mod rotation_suggestion;
  mod screenshots;
  #[path = "flutter_event_loop/services.rs"]
  mod services;
@@ -11,7 +11,7 @@ index f4409128..ac96ce40 100644
  
  const BACKGROUND_SERVICE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
  const BACKGROUND_MAINTENANCE_INTERVAL: Duration = Duration::from_millis(100);
-@@ -193,7 +195,8 @@ fn create_frame_schedulers(
+@@ -199,7 +201,8 @@ fn create_frame_schedulers(
          flutter,
          events,
      )?;
@@ -21,7 +21,7 @@ index f4409128..ac96ce40 100644
      frame_scheduler.set_clock_by_motion(flutter.reports_scene_changes());
      Ok((scheduler, frame_scheduler))
  }
-@@ -321,6 +324,7 @@ struct Session<'a, 'event_loop> {
+@@ -331,6 +334,7 @@ struct Session<'a, 'event_loop> {
      output_config: Option<PathBuf>,
      output_control: output_control::OutputControlPublisher,
      output_configuration: RuntimeOutputConfiguration,
@@ -29,7 +29,7 @@ index f4409128..ac96ce40 100644
      policy_journal: output_policy::OutputPolicyJournal,
      ready_output_apply: Option<(PendingOutputApply, Vec<ConnectedConnector>)>,
      pending_output_success: Option<PendingOutputApply>,
-@@ -360,7 +364,8 @@ impl Session<'_, '_> {
+@@ -370,7 +374,8 @@ impl Session<'_, '_> {
              &self.volition_events,
              self.output_configuration
                  .virtual_output
@@ -39,7 +39,7 @@ index f4409128..ac96ce40 100644
              self.scanouts,
              self.swapchain,
              self.flutter,
-@@ -733,6 +738,10 @@ impl Session<'_, '_> {
+@@ -746,6 +751,10 @@ impl Session<'_, '_> {
                  continue;
              }
  
@@ -50,7 +50,7 @@ index f4409128..ac96ce40 100644
              if self.service_flutter_reload()? {
                  continue;
              }
-@@ -1229,7 +1238,8 @@ pub(super) fn run_flutter_event_loop(
+@@ -1266,7 +1275,8 @@ pub(super) fn run_flutter_event_loop(
          &volition_events,
          output_configuration
              .virtual_output
@@ -60,7 +60,7 @@ index f4409128..ac96ce40 100644
          scanouts,
          swapchain,
          flutter,
-@@ -1287,6 +1297,7 @@ pub(super) fn run_flutter_event_loop(
+@@ -1324,6 +1334,7 @@ pub(super) fn run_flutter_event_loop(
          output_control,
          output_configuration,
          policy_journal,
@@ -179,7 +179,7 @@ index 00000000..8180f8f3
 +    }
 +}
 diff --git a/compositor/src/bin/deniald/output_control.rs b/compositor/src/bin/deniald/output_control.rs
-index d653b9f7..909255f0 100644
+index 7e7f8e17..6a1ed2f0 100644
 --- a/compositor/src/bin/deniald/output_control.rs
 +++ b/compositor/src/bin/deniald/output_control.rs
 @@ -18,7 +18,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
@@ -200,7 +200,7 @@ index d653b9f7..909255f0 100644
  use super::ui_development::{
      CommandKind as UiDevelopmentCommandKind, UiDevelopmentCommand, UiDevelopmentState,
  };
-@@ -770,8 +770,48 @@ impl PendingSystemControlWait {
+@@ -814,8 +814,48 @@ impl PendingSystemControlWait {
      }
  }
  
@@ -249,8 +249,8 @@ index d653b9f7..909255f0 100644
      OutputApply(PendingOutputApply),
      OutputConfirmation(PendingOutputConfirmation),
      Shell(PendingShellControl),
-@@ -1888,6 +1928,10 @@ fn handle_connection(
-         return stream_settings_documents(&mut stream, request.id, publisher, stopping);
+@@ -2029,6 +2069,10 @@ fn handle_connection(
+         return record_shortcut(&mut stream, request.id, events);
      }
  
 +    if request.method == "outputs.virtual.lease" {
@@ -260,7 +260,7 @@ index d653b9f7..909255f0 100644
      let response = match request.method.as_str() {
          "outputs.get" => success_response(request.id, publisher.snapshot()),
          "windows.get" => windows_report(request.id, events),
-@@ -3036,6 +3080,131 @@ fn queue_ui_development(
+@@ -3177,6 +3221,131 @@ fn queue_ui_development(
      }
  }
  
@@ -446,7 +446,7 @@ index 3353aa71..4ea8b779 100644
              position.is_some(),
          ));
 diff --git a/compositor/src/bin/deniald/runtime_state.rs b/compositor/src/bin/deniald/runtime_state.rs
-index ddf006f8..78a0bf56 100644
+index 5eb3e025..e0e54082 100644
 --- a/compositor/src/bin/deniald/runtime_state.rs
 +++ b/compositor/src/bin/deniald/runtime_state.rs
 @@ -6,6 +6,7 @@ use std::collections::HashMap;
@@ -457,7 +457,7 @@ index ddf006f8..78a0bf56 100644
      pub(super) output_applies: VecDeque<PendingOutputApply>,
      pub(super) output_confirmations: VecDeque<PendingOutputConfirmation>,
      pub(super) settings: VecDeque<PendingSettingsControl>,
-@@ -196,6 +197,16 @@ impl RuntimeState {
+@@ -200,6 +201,16 @@ impl RuntimeState {
      pub(super) fn receive_control(&mut self, event: ControlEvent) {
          let control = &mut self.control;
          match event {
@@ -475,10 +475,10 @@ index ddf006f8..78a0bf56 100644
              ControlEvent::OutputConfirmation(request) => {
                  control.output_confirmations.push_back(request);
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index 20099338..a615b16b 100644
+index ea634016..49dbfbd4 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
-@@ -247,7 +247,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
+@@ -252,7 +252,10 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
              if options.flutter_bundle.is_none() {
                  return Err("DENIAL_VIRTUAL_OUTPUT requires the Flutter shell".into());
              }

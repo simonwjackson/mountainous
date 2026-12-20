@@ -215,14 +215,14 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/app-menu-stores`, `local/extra-dim`, `local/gamepad-idle`, `local/lock-portrait`, `local/monitor-only`, `local/orientation-before-wake`, `local/osk-refined-look`, `local/phone-fullscreen-survives-desktop`, `local/phone-split-layout`, `local/phone-split-shell`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/status-indicators`, `local/virtual-pointer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/app-info-page`, `local/clip`, `local/droidloom-unit-path`, `local/extra-dim`, `local/gamepad-idle`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/system-plugins`, `local/task-manager` |
+| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/app-menu-stores`, `local/design-language-theme`, `local/drawer-search`, `local/extra-dim`, `local/gamepad-idle`, `local/home-holds-placed-only`, `local/landscape-strip-halves`, `local/lock-portrait`, `local/monitor-only`, `local/osk-refined-look`, `local/overlay-own-entrance`, `local/phone-split-layout`, `local/phone-split-shell`, `local/phone-split-strip-halves`, `local/recents-stats-action`, `local/rotation-suggestion`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/split-cluster-gap`, `local/theme-layer`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/clip`, `local/extra-dim`, `local/file-chooser`, `local/gamepad-idle`, `local/look-theme-layer`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager` |
 | `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
 
-Both forks follow upstream's `main`: denial is on v0.7.5 (ea1385fe) and
-nutus on denial-apps 133dc4a (2026-12-18), with gpui f81e0d23. Upstream's
-own v0.7.5 lock names denial-apps d4481cb (133dc4a's parent) and gpui
-f81e0d23, the same GPUI.
+Both forks follow upstream's `main`: denial is on 15b033b1 (2026-12-20,
+dev after v0.7.5) and nutus on denial-apps 3e7dd7e, with gpui f81e0d23.
+Upstream's own lock names denial-apps 99c7945 (3e7dd7e's grandparent)
+and gpui f81e0d23, the same GPUI.
 
 Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 0.7.5's signed packages (Flutter 3.50.3, engine ABI
@@ -231,6 +231,30 @@ the source pins are denial integration/2026-12-19-ca7bd7f957e9 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
 the same commit). Markup and Clip take GPUI from fenestra
 integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+
+The move to upstream's dev (2026-12-20). Upstream's 86 commits after
+v0.7.5 (15b033b1, #481) do the job of seven fork branches; five more are
+rewritten as the part upstream does not do. The last commits of the
+retired and rewritten branches stay in integration/2026-12-20-5008926b3588
+(denial) and integration/2026-12-20-210f1d8e4923 (nutus).
+
+| Branch (old head) | Upstream | What the fork keeps |
+|---|---|---|
+| `local/phone-fullscreen-survives-desktop` (1acf3c9b) | f89147db (#463) | Nothing: retired |
+| `local/virtual-pointer` (fedf949b) | fd8b7f68, afb6aa75 (#466), only with `automation.protocols` on | Retired; asama's settings-defaults.json sets `automation.protocols`, so wlrctl, wtype and Opensky keep working |
+| `local/status-indicators` (1c4fc793) | 6e786221 (#474), `ShellStatusMark` | Retired; Silent mode uses `ShellStatusMark` (denial-plugins 5a67f889) |
+| `local/file-chooser` (01080d5a) | 3434e0f3 (#471) and denial-apps 99c7945 | Retired; the fork's dialog is nutus `local/file-chooser` on upstream's request |
+| `local/orientation-before-wake` (3babf71e) | 578bbea6 (#473) | Retired; steinerd's fresh reading on a claim (phonewave 6c3c29d) is a patch in nixos-nx809j until its phonewave pin has it |
+| nutus `local/app-info-page`, `local/droidloom-unit-path` | denial-apps 8077188, 4ceb423 (#10) | Nothing: retired |
+| `local/gamepad-idle` (5352d841) | d1be6de9 (#464): only home lights a dark screen | `power.gamepadWakesDisplay` (home, never, any) |
+| `local/x11-window-hints` (abdd69b7) | 34c5e17f (#467): no frame for a frameless-asking window with alpha | Dock, desktop and splash windows frameless; ICCCM No Input windows never focused |
+| `local/home-holds-placed-only` (633a668a) | 8692ceb1 (#472), f87799a6 (#452): `offHome`, `newAppsOnHome` | Reads the fork's `seen` and `addNewApps` as `offHome` and `newAppsOnHome`, so a home its user emptied stays empty; saves land whole |
+| `local/app-long-press-menu` (ffd546c5) | fd4a01bb, f87799a6, ecfe868c (#452): the hold menu with shortcuts, App info, Remove from home or folder | Hide app, Uninstall on a second tap, the Undo bar (Undo puts an app back in every orientation), the desk launcher's right-click menu. Upstream's drawer hold carries an app onto home, so Hide app is in home's hold menu |
+| `local/app-menu-stores`, `local/drawer-search` | none | Ported onto upstream's menu and drawer |
+
+`local/phone-split-strip-halves` is new: it holds `local/phone-split-shell`
+and `local/landscape-strip-halves` and passes layout C's taller keyboard
+to the split pair, which neither branch knows alone.
 
 ### Search in the app drawer
 

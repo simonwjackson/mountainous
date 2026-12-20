@@ -98,115 +98,52 @@
       url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # v0.7.5 (denialwm ea1385fe, 2026-12-18: the split keyboard in wide
-    # views (#441), system settings defaults under the user's
-    # ($XDG_CONFIG_DIRS/denial/settings.json, #443; the user's file holds
-    # only what differs), windows.get and `denialctl windows` (#449), sound
-    # holds sleep and full-screen motion holds the screen, with no setting
-    # (#446), a display dialog on a long press of the shade's brightness bar
-    # (#445), a tty login waits for its VT (#453)),
-    # plus Monitor only (Settings > Monitor > Phone
-    # screen; the panel turns off only after the monitor has shown a frame;
-    # a monitor that shows none is turned off and tried again twice, 3 s
-    # apart),
-    # only the home button wakes a dark screen on gamepad input
-    # (power.gamepadWakesDisplay: Settings > Power > Controller wakes the
-    # screen), extra dim on the brightness slider (the bar goes on below
-    # the backlight into upstream's software dimming; the display dialog's
-    # Extra dim bar shows the same level; lifted when the screen turns on
-    # in 1,000 lux or more), X11 window-manager hints (no frame for
-    # Motif decorations = 0, no focus for the ICCCM No Input model),
-    # wlr-virtual-pointer,
-    # the screenshot preview card (Edit and Share open denial-markup,
-    # lib/nx809j/system/denial/markup.nix; Delete) and screen recording
-    # (Record screen, Power plus Volume Up; needs screen-record and ffmpeg
-    # on the session PATH, lib/nx809j/system/denial/screen-record.nix; the
-    # card opens denial-clip, lib/nx809j/system/denial/clip.nix) and the
-    # long-press app menu on home (shortcuts, App info, Remove from
-    # home with Undo, Uninstall for Flatpak, Droidloom and AppImage apps,
-    # Open in store or Open website, Remove from folder), a hold in the
-    # drawer (Add to home, Hide app) and right-click in the desk launcher;
-    # home holds only what the user placed, and new apps go on it only
-    # with Add new apps to home (home's editor):
+    # denialwm/denial main 15b033b1 (2026-12-20, dev after v0.7.5: the
+    # hold menu on home with App info and Remove from home (#452), New apps
+    # on home (#472), a full-screen request survives Desktop view (#463),
+    # only the home button wakes a dark screen (#464), virtual pointers and
+    # keyboards behind automation.protocols (#466), frameless X11 windows
+    # that draw their own shape (#467), Denial's file chooser (#471), the
+    # wake in the way the phone is held (#473), plugin status-bar marks
+    # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-5008926b3588 (local/app-long-press-menu,
-    # local/app-menu-stores (an AppImage in the home goes to the trash
-    # with its entry and icons; store pages from Flatpak's remote or
-    # appstream handler, Droidloom's market handler, AppImage releases),
-    # local/drawer-search (a search field at the top of the phone's app
-    # drawer: name, generic name and keywords, through the launcher search
-    # the desk launcher shares; launcher sources under the apps; the drawer
-    # sits below the status bar, opaque with transparency off),
-    # local/extra-dim, local/file-chooser (denial-portal serves the
-    # FileChooser portal through the Polkit agent's --file-chooser,
-    # polkit-source; lib/nx809j/system/denial/portal.nix),
-    # local/gamepad-idle, local/home-holds-placed-only
-    # (the drawer and search list every app; layout.json v6 keeps the
-    # apps home has seen; Undo and Add to home put an item back where
-    # each orientation had it; saves land whole), local/lock-portrait (the
-    # opt-in lockScreen.portrait, off by default), local/monitor-only,
-    # local/orientation-before-wake (a dark panel claims the orientation
-    # sensor and wakes the way the phone is held, without the turn),
-    # local/overlay-own-entrance (a dev.denial.* overlay's namespace
-    # may say own-entrance, no fade of the shell's, and fills-screen,
-    # the whole screen and the taps around its card: the file picker's
-    # drawer), local/osk-refined-look (the sheet keyboard's refined look on
-    # upstream's split board: two tiers, no outlines, accent only on Shift,
-    # balloon popup, the layout's name on the space bar; only letters
-    # tick under a swipe, a long press clicks),
-    # local/phone-fullscreen-survives-desktop (a window keeps its own
-    # full-screen request across the desktop presentation: Korri),
-    # local/phone-split-layout and local/phone-split-shell (two apps
-    # from Recents share the phone. Desktops keep separate windows),
-    # local/recents-stats-action (the recents load panel opens Tasks),
-    # local/rotation-suggestion (rotation locked and the phone turned: a
-    # round button at the holder's bottom right for 5 s; a tap turns the
-    # screen and the lock holds the new way; the app under it gets no
-    # touch),
-    # local/screen-record, local/screenshot-preview, local/settings-lock
-    # (Settings locked to nutus integration/2026-12-20-6e99e39ef35a),
-    # local/shade-clock-room (the open shade's clock and date stop before
-    # the header buttons and shrink to fit; the shade fills screens under
-    # 1220/3 lp),
-    # local/theme-layer and local/design-language-theme (the shell's
-    # appearance.theme, design-language on asama),
-    # local/split-cluster-gap (the split board's number pad and shortcut
-    # keys stand a wing gap clear of the letter halves), local/status-indicators,
-    # local/virtual-pointer and local/x11-window-hints on denialwm
-    # ea1385fe, v0.7.5). local/auto-idle-inhibit, local/settings-defaults,
-    # local/split-keyboard and local/window-info are retired for
-    # upstream's #446, #443, #441 and #449 (docs/asama.md).
+    # integration/2026-12-20-09201817afcc: local/app-long-press-menu (Hide
+    # app, Uninstall, Undo in every orientation, the desk launcher's menu,
+    # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
+    # local/design-language-theme and local/theme-layer, local/extra-dim,
+    # local/gamepad-idle (power.gamepadWakesDisplay on upstream's watcher),
+    # local/home-holds-placed-only (the fork's layout.json keeps what it
+    # placed), local/landscape-strip-halves, local/lock-portrait,
+    # local/monitor-only, local/osk-refined-look,
+    # local/overlay-own-entrance, local/phone-split-layout,
+    # local/phone-split-shell, local/phone-split-strip-halves,
+    # local/recents-stats-action, local/rotation-suggestion,
+    # local/screen-record and local/screenshot-preview,
+    # local/settings-lock, local/shade-clock-room, local/split-cluster-gap
+    # and local/x11-window-hints (frameless docks and splashes, ICCCM No
+    # Input). local/file-chooser, local/orientation-before-wake,
+    # local/phone-fullscreen-survives-desktop, local/status-indicators and
+    # local/virtual-pointer are retired for upstream's #471, #473, #463,
+    # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/5008926b358853898f5794acea178668866bdfe4";
+      url = "github:recompithecus/denial/09201817afccb482fd200c1833a4b88d95c9aecf";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 6e99e39e is
-    # recompithecus/nutus integration/2026-12-20-6e99e39ef35a: denial-apps
-    # 133dc4a (d4481cb, v0.7.5's lock, plus the new logo) plus
-    # local/app-info-page (`settings android-app:<package>`,
-    # the app menu's App info for an Android app),
-    # local/clip (Clip, denial-clip,
-    # lib/nx809j/system/denial/clip.nix, built with gpui-markup-source),
-    # local/droidloom-unit-path,
-    # local/extra-dim, local/gamepad-idle, local/markup (Markup,
-    # denial-markup, lib/nx809j/system/denial/markup.nix, built with
-    # gpui-markup-source), local/monitor-only,
-    # local/process-data (reads 0.7.5's windows.get), local/recents-stats-action
-    # (Settings > Display > Recents), local/system-plugins and
-    # local/task-manager (Tasks, denial-tasks,
-    # lib/nx809j/system/denial/tasks.nix), local/look-theme-layer
-    # (denial-look's values are a theme, picked by appearance.theme; every
-    # GPUI app reads it) and local/settings-design-language (Settings in
-    # the design language: the theme design-language, home at rest without
-    # summaries, menus at the row, the accent picker, Display's Schedule
-    # row; a dialog's buttons answer it, so Keep keeps a display change).
-    # local/auto-idle-inhibit,
-    # local/settings-defaults and local/split-keyboard left with 0.7.5.
-    # denial-apps 6eb5c86 and later need gpui f81e0d23
+    # commits denial-source's settings/SOURCE_LOCK.json names. 1bcf61ac is
+    # recompithecus/nutus integration/2026-12-20-1bcf61acbf17: denial-apps
+    # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
+    # control, encryption state) plus local/clip, local/extra-dim,
+    # local/file-chooser, local/gamepad-idle, local/look-theme-layer,
+    # local/markup, local/monitor-only, local/process-data,
+    # local/recents-stats-action, local/settings-design-language,
+    # local/settings-slider-scroll (a scroll that starts on a slider
+    # scrolls the page), local/system-plugins and local/task-manager.
+    # local/app-info-page and local/droidloom-unit-path are retired for
+    # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/6e99e39ef35ad85cab3411961335afacd6a2a851";
+      url = "github:recompithecus/nutus/1bcf61acbf17ff7f6c0fed5017636b4f8b7501f1";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -238,17 +175,16 @@
       flake = false;
     };
     # The Polkit agent and its dialogs alone
-    # (lib/nx809j/system/denial/polkit.nix): recompithecus/nutus
-    # integration/2026-12-20-210f1d8e4923: the nutus branches as they were
-    # then with local/file-chooser (`--file-chooser`, Denial's file
-    # picker, which denial-portal starts; places, search, filters and
-    # choices, Save, tiles and thumbnails, UDisks2 drives; on the phone a
-    # drawer, a modal_sheet that rises and is dragged or tapped away, with
-    # denial-source's local/overlay-own-entrance; no close glyph). It may run ahead
-    # of denial-apps-source, which moves with Settings' lock. Built with
+    # (lib/nx809j/system/denial/polkit.nix): the same nutus tag as
+    # denial-apps-source, with local/file-chooser (`--file-chooser`,
+    # Denial's file picker on upstream's request, which denial-portal
+    # starts: places, search, filters and choices, Save, tiles and
+    # thumbnails, UDisks2 drives; on the phone a drawer, with
+    # denial-source's local/overlay-own-entrance). It may run ahead of
+    # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/210f1d8e492318a6b232da03ef2796b8e04effcc";
+      url = "github:recompithecus/nutus/1bcf61acbf17ff7f6c0fed5017636b4f8b7501f1";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
@@ -264,7 +200,7 @@
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (lib/nx809j/system/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/b50674606a3acf25c661ee16967f2c68e29f5777";
+      url = "github:simonwjackson/denial-plugins/5a67f889cde674c0306bed3ae014616b13f92074";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     denial-dart-sdk = {
