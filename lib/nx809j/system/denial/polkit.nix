@@ -86,7 +86,12 @@ rustPlatform.buildRustPackage {
       done
       [ -n "$found" ] || { echo "$program opens $library, not on its RUNPATH" >&2; exit 1; }
     done
-    "$program" --help | grep -qF -- --file-chooser
+    # Read whole first: grep -q stops at its first match, and the program
+    # then fails writing the rest of its help to a closed pipe.
+    "$program" --help >help.txt
+    grep -qF -- --file-chooser help.txt
+    # Denial Files, which denial-portal --denial-files starts.
+    grep -qF -- --denial-files help.txt
     runHook postInstallCheck
   '';
   meta = {
