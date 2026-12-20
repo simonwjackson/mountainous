@@ -1,133 +1,117 @@
 --- a/crates/scryer-application/src/import/workflow/results.rs
 +++ b/crates/scryer-application/src/import/workflow/results.rs
-@@ -760,6 +760,8 @@
+@@ -760,6 +760,7 @@
              .trim()
              .eq_ignore_ascii_case(crate::seeding_gate::TORRENT_BLACKHOLE_CLIENT_TYPE);
      let remove_data = match state {
-+        TrackedDownloadState::Failed if client_type == "sabnzbd" && record.is_some()
-+            && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast") => true,
++        TrackedDownloadState::Failed if download_client_item_id.starts_with("SABnzbd_nzo_nzbfast") => false,
          TrackedDownloadState::Imported | TrackedDownloadState::ImportedSeeding => {
              !is_torrent || torrent_data_removal_allowed
          }
-@@ -946,6 +948,7 @@
+@@ -946,6 +947,7 @@
                      == Some(true)
              });
          let client_remove_data = remove_data
-+            && !(client_type == "sabnzbd" && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast"))
++            && !download_client_item_id.starts_with("SABnzbd_nzo_nzbfast")
              && !payload_already_removed
              && (!host_managed_payload
                  || (client_type == "sabnzbd"
-@@ -1367,6 +1370,52 @@
+@@ -1367,6 +1369,45 @@
      inventory_for_client(target, false)
  }
  
-+fn nzbfast_job(target: &std::path::Path, id: &str, release: Option<&str>) -> bool {
-+    let Some(number) = id.strip_prefix("SABnzbd_nzo_nzbfast") else { return false };
-+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) { return false; }
-+    let Ok(relative) = target.strip_prefix("/srv/basin/downloads/usenet/nzbfast") else { return false };
-+    let mut parts = relative.iter().map(|s| s.to_str());
-+    matches!(parts.next(), Some(Some("Movies" | "Series" | "movie" | "series")))
-+        && release.is_some() && parts.next() == Some(release) && parts.next().is_none()
++// A terminal state or release name is not ownership evidence. This applies
++// equally to an old inventory replayed after the client entry vanished.
++fn nzbfast_payload_allowed(id: &str, state: Option<&str>) -> bool {
++    !id.starts_with("SABnzbd_nzo_nzbfast") || state == Some("imported")
++}
++
++fn recovery_donor(path: &std::path::Path) -> bool {
++    path.file_name().is_some_and(|name| {
++        let name = name.to_string_lossy().to_ascii_lowercase();
++        name.ends_with(".nzbfast-partial") || matches!(name.as_str(), ".nzbfast.journal" | ".nzbfast.manifest")
++    })
 +}
 +
 +#[test]
-+fn nzbfast_rejects_shared_or_reused_jobs() {
-+    let job = std::path::Path::new("/srv/basin/downloads/usenet/nzbfast/Series/Show");
++fn nzbfast_no_failed_or_unclaimed_payload_authority() {
 +    let id = "SABnzbd_nzo_nzbfast123";
-+    assert!(nzbfast_job(job, id, Some("Show")));
-+    assert!(!nzbfast_job(job, id, Some("show")));
-+    assert!(!nzbfast_job(job.parent().unwrap(), id, Some("Series")));
-+    assert!(!nzbfast_job(job, "SABnzbd_nzo_nzbfast", Some("Show")));
-+}
-+
-+fn nzbfast_recovery_file(relative: &str) -> bool {
-+    if matches!(relative, ".nzbfast.manifest" | ".nzbfast.journal") {
-+        return true;
++    for state in [None, Some("failed"), Some("import_blocked")] {
++        assert!(!nzbfast_payload_allowed(id, state));
 +    }
-+    // Donor files are job-root siblings, not arbitrary nested downloads.
-+    let Some(name) = relative.strip_suffix(".nzbfast-partial") else { return false };
-+    if name.contains(['/', '\\']) { return false; }
-+    let Some((stem, extension)) = name.rsplit_once('.') else { return false };
-+    let bytes = extension.as_bytes();
-+    !stem.is_empty() && (matches!(extension, "rar" | "par2" | "mkv" | "m2ts" | "mp4" | "avi")
-+        || (bytes.len() == 3 && bytes[1..].iter().all(u8::is_ascii_digit)
-+            && (bytes[0].is_ascii_digit() || matches!(bytes[0], b'r' | b's' | b'z'))))
++    assert!(nzbfast_payload_allowed(id, Some("imported")));
++    for path in ["x.rar.nzbfast-partial", "sub/x.mkv.nzbfast-partial", ".nzbfast.journal", ".nzbfast.manifest"] {
++        assert!(recovery_donor(std::path::Path::new(path)));
++    }
 +}
 +
 +#[test]
-+fn nzbfast_inventory_requires_ownership_and_preserves_unknown_jobs() {
-+    let dir = tempfile::tempdir().unwrap();
-+    let partial = "episode.part001.rar.nzbfast-partial";
-+    for name in [partial, ".nzbfast.journal"] {
-+        std::fs::write(dir.path().join(name), b"data").unwrap();
-+    }
-+    assert!(inventory_for_client(dir.path(), false).unwrap().entries.is_empty());
-+    assert_eq!(inventory_for_client(dir.path(), true).unwrap().entries.len(), 2);
-+    std::fs::write(dir.path().join("private.bin.nzbfast-partial"), b"protected").unwrap();
-+    assert_eq!(inventory_for_client(dir.path(), true).unwrap().retained.len(), 3);
++fn nzbfast_restored_inventory_cannot_remove_recovery_donors() {
++    let root = tempfile::tempdir().unwrap();
++    let file = root.path().join("x.rar");
++    std::fs::write(&file, b"only copy").unwrap();
++    let mut inventory = inventory_payload_directory_blocking(root.path()).unwrap();
++    let donor = "x.rar.nzbfast-partial";
++    std::fs::rename(file, root.path().join(donor)).unwrap();
++    inventory.entries[0].path = donor.into();
++    let result = remove_inventoried_payload_blocking(root.path(), &inventory, &[]).unwrap();
++    assert_eq!(result.removed, 0);
++    assert_eq!(std::fs::read(root.path().join(donor)).unwrap(), b"only copy");
 +}
 +
  fn inventory_for_client(target: &std::path::Path, nzbfast: bool) -> AppResult<PayloadInventory> {
      let mut inventory = PayloadInventory {
          target: target.to_string_lossy().into_owned(),
-@@ -1417,7 +1466,7 @@
-                 stack.push((path, depth + 1));
-                 continue;
-             }
--            let job_metadata = nzbfast && matches!(relative.as_str(), ".nzbfast.manifest" | ".nzbfast.journal");
-+            let job_metadata = nzbfast && nzbfast_recovery_file(&relative);
-             if !metadata.is_file() || (!job_metadata && !is_payload_class_file(&path)) {
-                 inventory.retained.push(relative);
-                 continue;
-@@ -1439,7 +1488,7 @@
-     // Keep recovery metadata with incomplete or unknown contents.
-     if nzbfast && !inventory.retained.is_empty() {
-         inventory.entries.retain(|entry| {
--            if matches!(entry.path.as_str(), ".nzbfast.manifest" | ".nzbfast.journal") {
-+            if nzbfast_recovery_file(&entry.path) {
-                 inventory.retained.push(entry.path.clone());
-                 return false;
-             }
-@@ -1908,6 +1957,12 @@
+@@ -1543,6 +1584,10 @@
+                 entry.path
+             )));
+         }
++        if recovery_donor(std::path::Path::new(&entry.path)) {
++            retained.push(entry.path.clone());
++            continue;
++        }
+         let path = target.join(&entry.path);
+         if !payload_file_location_is_verified(target, &canonical_target, &path, protected_roots) {
+             retained.push(entry.path.clone());
+@@ -1794,6 +1839,9 @@
+     revalidated_nzbget_download: Option<scryer_domain::CompletedDownload>,
+ ) -> AppResult<HostPayloadCleanupReport> {
+     let client_id = client_id.trim();
++    if !nzbfast_payload_allowed(download_client_item_id, record.map(|r| r.tracked_state.as_str())) {
++        return Err(AppError::Validation("no payload authority for this nzbfast job".into()));
++    }
+     if client_id.is_empty() {
+         return Err(AppError::Validation(
+             "download client payload cleanup requires a configured client id".to_string(),
+@@ -1908,6 +1956,9 @@
          .collect::<AppResult<Vec<_>>>()?;
  
      let target = std::path::PathBuf::from(completed.dest_dir.trim());
-+    let failed_nzbfast = client_type == "sabnzbd"
-+        && record.is_some_and(|r| r.tracked_state == "failed")
-+        && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast");
-+    if failed_nzbfast && !nzbfast_job(&target, download_client_item_id, record.and_then(|r| r.source_title.as_deref())) {
-+        return Err(AppError::Validation("unverified failed job path".into()));
++    if recovery_donor(&target) {
++        return Err(AppError::Validation("protected recovery payload".into()));
 +    }
      if !target.is_absolute() {
          return Err(AppError::Validation(format!(
              "download client payload path must be absolute: {}",
-@@ -2191,8 +2246,8 @@
-                     None => {
-                         let walk_target = target.clone();
-                         let nzbfast = client_type == "sabnzbd"
--                            && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast")
--                            && walk_target.starts_with("/srv/basin/downloads/usenet/nzbfast");
-+                            && record.is_some_and(|r| matches!(r.tracked_state.as_str(), "failed" | "imported")
-+                                && nzbfast_job(&walk_target, download_client_item_id, r.source_title.as_deref()));
-                         let inventory = tokio::task::spawn_blocking(move || {
-                             inventory_for_client(&walk_target, nzbfast)
-                         })
-@@ -2202,6 +2257,15 @@
-                                 "payload inventory task panicked: {error}"
-                             ))
-                         })??;
-+                        // A failed download may contain the only good members of a
-+                        // partial pack. Only donor-only sets with their journal qualify.
-+                        if failed_nzbfast && (!inventory.retained.is_empty()
-+                            || !inventory.directories.is_empty()
-+                            || !inventory.entries.iter().any(|e| e.path == ".nzbfast.journal")
-+                            || !inventory.entries.iter().all(|e| nzbfast_recovery_file(&e.path) || e.path.ends_with(".par2")))
-+                        {
-+                            return Err(AppError::Validation("failed job contains protected data".into()));
-+                        }
-                         persist_plan(serde_json::json!({
-                             "completed": authoritative_completed, "payload_removed": false,
-                             "target": target, "inventory": inventory,
+@@ -2178,7 +2229,7 @@
+                 .iter()
+                 .filter(|(source, _)| source.starts_with(&target) && source.as_path() != target)
+                 .collect();
+-            if name_matches_release {
++            if name_matches_release && !download_client_item_id.starts_with("SABnzbd_nzo_nzbfast") {
+                 // The release's own job directory: inventory it once, then
+                 // delete only what re-verifies.
+                 let inventory = match saved
+@@ -2252,6 +2303,9 @@
+                 let canonical_target = canonical_payload_directory(&target)?;
+                 let mut removed = 0usize;
+                 for (source, size) in imported_here {
++                    if recovery_donor(source) || (download_client_item_id.starts_with("SABnzbd_nzo_nzbfast") && size.is_none()) {
++                        continue;
++                    }
+                     if !payload_file_location_is_verified(
+                         &target,
+                         &canonical_target,
 --- a/crates/scryer-application/src/import/workflow/completed.rs
 +++ b/crates/scryer-application/src/import/workflow/completed.rs
 @@ -931,7 +931,8 @@
@@ -259,82 +243,6 @@
      let now = Utc::now().to_rfc3339();
  
      match app
---- a/crates/scryer-infrastructure-acquisition/src/downloads/clients/router.rs
-+++ b/crates/scryer-infrastructure-acquisition/src/downloads/clients/router.rs
-@@ -3653,7 +3653,8 @@
-         client_type: &str,
-         download_client_item_id: &str,
-     ) -> AppResult<Option<scryer_application::DownloadCleanupPayload>> {
--        if !client_type.trim().eq_ignore_ascii_case("nzbget") {
-+        let nzbfast = client_type == "sabnzbd" && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast");
-+        if !nzbfast && !client_type.trim().eq_ignore_ascii_case("nzbget") {
-             return Ok(self
-                 .get_completed_download_for_source(client_id, client_type, download_client_item_id)
-                 .await?
-@@ -3668,7 +3669,7 @@
-         }
-         let clients = self.list_enabled_clients_by_priority_excluding(&[]).await?;
-         let Some(config) = clients.iter().find(|config| {
--            config.id == client_id.trim() && config.client_type.eq_ignore_ascii_case("nzbget")
-+            config.id == client_id.trim() && config.client_type.eq_ignore_ascii_case(client_type.trim())
-         }) else {
-             return Ok(None);
-         };
---- a/crates/scryer-infrastructure-acquisition/src/downloads/clients/sabnzbd.rs
-+++ b/crates/scryer-infrastructure-acquisition/src/downloads/clients/sabnzbd.rs
-@@ -1423,6 +1423,22 @@
-         self.completed_downloads_page(limit).await
-     }
- 
-+    async fn get_cleanup_payload_for_source(
-+        &self, _client_id: &str, _client_type: &str, id: &str,
-+    ) -> AppResult<Option<scryer_application::DownloadCleanupPayload>> {
-+        let download = if id.starts_with("SABnzbd_nzo_nzbfast") {
-+            let json = self.api_get(&[("mode", "history"), ("nzo_ids", id), ("limit", "1")]).await?;
-+            let slots = Self::history_slots_from_response(&json)?;
-+            // Never expose a failed job through the completed/import APIs.
-+            sab_payloads(&slots, None, true).into_iter().find(|row| row.download_client_item_id == id)
-+        } else {
-+            self.completed_download_for_source(id).await?
-+        };
-+        Ok(download.map(|download| scryer_application::DownloadCleanupPayload {
-+            download, native_delete_paths: Vec::new(),
-+        }))
-+    }
-+
-     async fn get_completed_download_for_source(
-         &self,
-         _client_id: &str,
-@@ -2604,13 +2620,17 @@
-     slots: &[Value],
-     cutoff_ts: Option<i64>,
- ) -> Vec<CompletedDownload> {
-+    sab_payloads(slots, cutoff_ts, false)
-+}
-+
-+fn sab_payloads(slots: &[Value], cutoff_ts: Option<i64>, cleanup: bool) -> Vec<CompletedDownload> {
-     slots
-         .iter()
-         .filter_map(|slot| {
-             let slot = slot.as_object()?;
- 
-             let status = slot.get("status").and_then(Value::as_str).unwrap_or("");
--            if !status.eq_ignore_ascii_case("Completed") {
-+            if !status.eq_ignore_ascii_case("Completed") && !(cleanup && status.eq_ignore_ascii_case("Failed")) {
-                 return None;
-             }
- 
-@@ -4587,3 +4607,10 @@
-         }
-     }
- }
-+
-+#[test]
-+fn nzbfast_failed_history_is_never_importable() {
-+    let slots = [serde_json::json!({"status":"Failed", "storage":"/job", "nzo_id":"SABnzbd_nzo_nzbfast1"})];
-+    assert!(completed_downloads_from_sab_slots(&slots, None).is_empty());
-+    assert_eq!(sab_payloads(&slots, None, true).len(), 1);
-+}
 --- a/crates/scryer-infrastructure-workflow/src/workflow/stores/core.rs
 +++ b/crates/scryer-infrastructure-workflow/src/workflow/stores/core.rs
 @@ -981,7 +981,7 @@
