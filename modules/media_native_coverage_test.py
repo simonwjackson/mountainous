@@ -21,11 +21,17 @@ class NativeCoverage(unittest.TestCase):
         self.db = sqlite3.connect(path)
         self.addCleanup(self.db.close)
         self.db.executescript('''
+            CREATE TABLE libraries(id TEXT PRIMARY KEY,facet,name);
+            INSERT INTO libraries VALUES ('l','series','TV'),('idle','series','Idle'),
+                ('shared','series','Shared'),('movies','movie','Movies');
+            CREATE TABLE settings_definitions(id,scope,key_name,default_value_json);
+            INSERT INTO settings_definitions VALUES ('r','system','indexer.routing','{}');
+            CREATE TABLE settings_values(setting_definition_id,scope,scope_id,value_json);
             CREATE TABLE indexers(id TEXT PRIMARY KEY,is_enabled,enable_auto_search,disabled_until);
             INSERT INTO indexers VALUES ('a',1,1,NULL),('b',1,1,'2026-12-19'),('off',0,1,NULL),
                 ('manual',1,0,NULL),('backoff',1,1,'2026-12-20');
             CREATE TABLE titles(id TEXT PRIMARY KEY,library_id,facet,deleted_at);
-            INSERT INTO titles VALUES ('show','l','series',NULL),('film','l','movie',NULL);
+            INSERT INTO titles VALUES ('show','l','series',NULL),('film','movies','movie',NULL);
             CREATE TABLE episodes(id TEXT PRIMARY KEY,title_id);
             INSERT INTO episodes VALUES ('e','show');
             CREATE TABLE wanted_items(id TEXT PRIMARY KEY,title_id,episode_id,status);
@@ -42,11 +48,70 @@ class NativeCoverage(unittest.TestCase):
         patches.start()
         self.addCleanup(patches.stop)
 
+    def test_facet_blocks_two_libraries_even_without_wanted_items(self):
+        self.db.executescript('''
+            INSERT INTO settings_values VALUES
+                ('r','system','series','{"manual":{},"a":{"enabled":false}}'),
+                ('r','system','idle','{}'),
+                ('r','system','shared',json_quote('{"a":{},"b":{},"backoff":{},"off":{}}')),
+                ('r','system',NULL,'{"manual":{}}');
+        ''')
+        for rows in ([], [self.item]):
+            bad = {}
+            pipeline.check_native_coverage(rows, bad, self.now)
+            self.assertEqual({k for k in bad if k.startswith('routing:')}, {'routing:l', 'routing:idle'})
+            self.assertIn('facet', bad['routing:l'])
+            snapshot = pipeline.read(self.snapshot)
+            routing = snapshot['routing']
+            self.assertEqual(routing['idle']['automatic'], [])
+            self.assertEqual(routing['l']['enabled'], ['manual'])
+            self.assertEqual(routing['shared']['automatic'], ['a', 'b', 'backoff'])
+            self.assertEqual(routing['shared']['source'], 'library')
+            self.assertEqual(routing['movies']['source'], 'default')
+        self.assertIn('1 wanted scopes', bad['native-coverage'])
+        self.assertEqual(snapshot['scopes']['w']['providers']['b']['state'], 'stale')
+        self.assertEqual(snapshot['scopes']['w']['libraryId'], 'l')
+
+    def test_nonempty_disabled_override_never_falls_back_or_counts_as_covered(self):
+        self.db.executescript('''
+            INSERT INTO settings_values VALUES ('r','system','series','{"a":{}}'),
+                ('r','system','l','{"a":{"enabled":false},"off":{},"unknown":{}}');
+            UPDATE scope_indexer_coverage SET searched_at='2026-12-19';
+        ''')
+        bad = {}
+        pipeline.check_native_coverage([self.item], bad, self.now)
+        self.assertEqual(set(bad), {'routing:l', 'native-coverage'})
+        self.assertIn('library', bad['routing:l'])
+
+    def test_no_automatic_indexers_keeps_wanted_scope_and_alerts_every_library(self):
+        with self.db:
+            self.db.execute('UPDATE indexers SET enable_auto_search=0')
+        bad = {}
+        pipeline.check_native_coverage([self.item], bad, self.now)
+        self.assertEqual(set(bad), {'routing:l', 'routing:movies', 'routing:idle', 'routing:shared',
+                                    'native-coverage'})
+        self.assertIn('1 wanted scopes', bad['native-coverage'])
+        self.assertEqual(pipeline.read(self.snapshot)['scopes']['w']['providers'], {})
+
+    def test_routing_failure_keeps_last_snapshot_even_with_no_wanted_items(self):
+        pipeline.save(self.snapshot, {'prior': True})
+        self.db.execute('DROP TABLE settings_values')
+        bad = {}
+        pipeline.check_native_coverage([], bad, self.now)
+        self.assertIn('Cannot verify', bad['native-coverage'])
+        self.assertEqual(pipeline.read(self.snapshot), {'prior': True})
+        alerts = pipeline.ROOT / 'alerts.json'
+        pipeline.save(alerts, {'routing:l': 7})
+        notifier = Mock()
+        notifier.send.side_effect = [8, 9]
+        pipeline.alerts(notifier, bad, alerts)
+        notifier.clear.assert_not_called()
+
     def test_recent_search_and_complete_observer_do_not_cover_stale_provider(self):
         api = Mock()
         with self.db:
             self.db.execute("DELETE FROM scope_indexer_coverage WHERE scope_key='title:film'")
-        film = dict(self.item, id='m', episodeId=None, titleId='film', lastSearchAt=None)
+        film = dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', lastSearchAt=None)
         page = dict(items=[self.item, film], hasMore=False, totalCount=2)
         api.graphql.side_effect = [dict(wantedItems=page)]
         with patch.multiple(pipeline, infrastructure=Mock(), operations=Mock(), check_staging=Mock(),
@@ -74,7 +139,7 @@ class NativeCoverage(unittest.TestCase):
             self.assertEqual(pipeline.read(self.snapshot)['scopes']['w']['providers']['b']['state'], state)
 
     def test_fresh_movie_coverage_does_not_clear_search_or_inventory(self):
-        film = dict(self.item, id='m', episodeId=None, titleId='film', lastSearchAt=None)
+        film = dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', lastSearchAt=None)
         with self.db:
             self.db.execute("UPDATE wanted_items SET status='completed' WHERE id='w'")
         rows = [film, dict(self.item, status='COMPLETED')]
@@ -111,7 +176,7 @@ class NativeCoverage(unittest.TestCase):
         queries = []
         self.db.set_trace_callback(queries.append)
         rows = [dict(self.item, id=str(n)) for n in range(101)]
-        scopes = pipeline.native_coverage(self.db, rows, self.now)
+        scopes, _ = pipeline.native_coverage(self.db, rows, self.now)
         self.assertEqual(len(scopes), 101)
         self.assertTrue(all(s['native'] == 'projection' for s in scopes.values()))
         self.assertEqual(sum('scope_indexer_coverage' in q for q in queries), 2)

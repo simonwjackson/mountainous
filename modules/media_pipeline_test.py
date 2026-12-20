@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 import media_pipeline as pipeline
@@ -56,7 +56,9 @@ class Pipeline(unittest.TestCase):
 
                 api = SimpleNamespace(graphql=graphql, mutate=lambda *args: actions.append(args))
                 notifier = SimpleNamespace(send=lambda *args: 42, clear=lambda seq: actions.append(seq) or True)
+                coverage = Mock()
                 with patch.multiple(pipeline, ROOT=root, LEGACY_STAGING=root,
+                                    check_native_coverage=coverage,
                                     infrastructure=lambda *args: None, check_staging=lambda _: None,
                                     enough_space=lambda: True, isolation=lambda: True,
                                     active_search=lambda: False,
@@ -64,6 +66,7 @@ class Pipeline(unittest.TestCase):
                     pipeline.monitor(notifier, lambda: api, self.now)
                 sample = json.loads((root / 'history.jsonl').read_text())
                 if name == 'known empty':
+                    coverage.assert_called_once_with([], {}, self.now)
                     self.assertEqual(sample['missing'], 0)
                     self.assertEqual(sample['problems'], {})
                     self.assertEqual(actions, [17])

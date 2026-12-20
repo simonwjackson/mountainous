@@ -179,22 +179,71 @@ def backlog(api, bad, now):
     return rows
 
 
+def routing_plan(raw):
+    # System settings can store the object directly or as a JSON string.
+    if raw is None or raw.strip() in ('', '__inherit__'):
+        return {}
+    plan = json.loads(raw)
+    if isinstance(plan, str):
+        plan = json.loads(plan) if plan.strip() not in ('', '__inherit__') else {}
+    if plan is None:
+        return {}
+    if not isinstance(plan, dict):
+        raise ValueError('invalid indexer routing')
+    return plan
+
+
+def library_routing(db, automatic):
+    # Settings store uses exact scope IDs, not an unscoped system override.
+    rows = db.execute('''SELECT l.id,l.name,l.facet,
+            COALESCE(v.value_json,d.default_value_json), COALESCE(f.value_json,d.default_value_json)
+        FROM libraries l JOIN settings_definitions d ON d.scope='system' AND d.key_name='indexer.routing'
+        LEFT JOIN settings_values v ON v.setting_definition_id=d.id AND v.scope=d.scope AND v.scope_id=l.id
+        LEFT JOIN settings_values f ON f.setting_definition_id=d.id AND f.scope=d.scope AND f.scope_id=l.facet
+        LIMIT 257''')
+    routing = {}
+    for library, name, facet, override, inherited in rows:
+        if (not isinstance(library, str) or not library.strip() or library in routing
+                or facet not in ('movie', 'series', 'anime') or len(routing) >= 256):
+            raise ValueError('invalid library snapshot')
+        # resolve_indexer_routing_observed selects the first nonempty object
+        # BEFORE filtering entries. Even an all-disabled plan wins.
+        plan = routing_plan(override)
+        source = 'library'
+        if not plan:
+            plan = routing_plan(inherited)
+            source = 'facet' if plan else 'default'
+        enabled = sorted(key for key, entry in plan.items()
+                         if not isinstance(entry, dict) or entry.get('enabled') is not False)
+        routing[library] = dict(name=name, facet=facet, source=source, enabled=enabled,
+                                automatic=sorted(automatic.intersection(enabled) if plan else automatic))
+    if not routing:
+        raise ValueError('missing library routing')
+    return routing
+
+
 def native_coverage(db, rows, now):
     # One snapshot of configuration and ledger. These are scheduler timestamps,
     # never Prowlarr contact receipts or evidence of release availability.
     settings = db.execute('''SELECT id,is_enabled,enable_auto_search,disabled_until,
         unixepoch(disabled_until) FROM indexers LIMIT 65''').fetchall()
-    if len(settings) > 64:
-        raise ValueError('indexer snapshot too large')
+    if not settings or len(settings) > 64:
+        raise ValueError('invalid indexer snapshot size')
+    automatic = set()
     active = []
     for provider, enabled, auto, until, expiry in settings:
         if (not isinstance(provider, str) or not provider.strip() or enabled not in (0, 1)
                 or auto not in (0, 1) or (until is not None and expiry is None)):
             raise ValueError('invalid indexer settings')
-        if enabled and auto and (until is None or expiry <= now):
-            active.append(provider)
-    if not active or len(set(active)) != len(active):
-        raise ValueError('unknown active auto indexers')
+        if enabled and auto:
+            if provider in automatic:
+                raise ValueError('duplicate auto indexer')
+            # Convergence filters on these two flags only. Keep the existing
+            # backoff exclusion for the independent global receipt ledger.
+            automatic.add(provider)
+            if until is None or expiry <= now:
+                active.append(provider)
+    routing = library_routing(db, automatic)
 
     scopes = {}
     for start in range(0, len(rows), 100):
@@ -202,28 +251,31 @@ def native_coverage(db, rows, now):
         ids = [r['id'] for r in batch]
         result = db.execute('''SELECT x.key, w.id, w.status, w.title_id, w.episode_id,
                 t.library_id, t.facet, e.id, i.value, c.indexer_id, unixepoch(c.searched_at)
-            FROM json_each(?) x CROSS JOIN json_each(?) i
+            FROM json_each(?) x LEFT JOIN json_each(?) i ON TRUE
             LEFT JOIN wanted_items w ON w.id=x.value
             LEFT JOIN titles t ON t.id=w.title_id AND t.deleted_at IS NULL
             LEFT JOIN episodes e ON e.id=w.episode_id AND e.title_id=t.id
             LEFT JOIN scope_indexer_coverage c ON c.indexer_id=i.value AND c.facet=t.facet
                 AND c.scope_key=CASE WHEN w.episode_id IS NULL THEN 'title:' || t.id
                                      ELSE 'episode:' || e.id END LIMIT ?''',
-            (json.dumps(ids), json.dumps(active), len(batch) * len(active) + 1))
+            (json.dumps(ids), json.dumps(active), len(batch) * max(1, len(active)) + 1))
         for pos, item, status, title, episode, library, facet, bound, provider, hit, stamp in result:
             row = batch[pos]
             entry = scopes.setdefault(row['id'], dict(native='projection' if item is None else status,
-                                      lastSearchAt=row['lastSearchAt'], providers={}))
+                                      libraryId=row['libraryId'], lastSearchAt=row['lastSearchAt'], providers={}))
             if item is None:
                 continue
             if (status not in ('wanted', 'grabbed', 'paused', 'completed')
                     or status != row['status'].lower() or library != row['libraryId']
+                    or routing[library]['facet'] != facet
                     or title != row['titleId'] or episode != row['episodeId'] or bound != episode
                     or facet not in (('series', 'anime') if episode else ('movie',))):
                 raise ValueError('inconsistent native scope')
             if status != 'wanted':
                 continue
             entry.update(facet=facet, scopeKey='episode:' + episode if episode else 'title:' + title)
+            if provider is None:
+                continue
             if provider in entry['providers']:
                 raise ValueError('duplicate coverage')
             if hit is None:
@@ -236,24 +288,28 @@ def native_coverage(db, rows, now):
     if len(scopes) != len(rows) or any(s['native'] == 'wanted' and len(s['providers']) != len(active)
                                        for s in scopes.values()):
         raise ValueError('partial coverage snapshot')
-    return scopes
+    return scopes, routing
 
 
 def check_native_coverage(rows, bad, now):
     try:
-        scopes = {}
-        if rows:
-            with closing(sqlite3.connect(SCRYER_DB, uri=True, timeout=3)) as db:
-                db.execute('BEGIN')
-                scopes = native_coverage(db, rows, now)
+        with closing(sqlite3.connect(SCRYER_DB, uri=True, timeout=3)) as db:
+            db.execute('BEGIN')
+            scopes, routing = native_coverage(db, rows, now)
         projected = sum(s['native'] == 'projection' for s in scopes.values())
-        gaps = sum(any(p['state'] != 'recent' for p in s['providers'].values())
-                   for s in scopes.values())
-        save(ROOT / 'native-coverage.json', dict(at=now, scopes=scopes))
+        gaps = sum(not routing[s['libraryId']]['automatic'] or not s['providers']
+                   or any(p['state'] != 'recent' for p in s['providers'].values())
+                   for s in scopes.values() if s['native'] == 'wanted')
+        save(ROOT / 'native-coverage.json', dict(at=now, scopes=scopes, routing=routing))
+        for library, route in routing.items():
+            if not route['automatic']:
+                bad['routing:' + library] = (f"{route['name']} ({route['facet']}): no automatic providers. "
+                                             f"Check {route['source']} indexer.routing and auto-search flags.")
         if gaps or projected:
             bad['native-coverage'] = (f'{gaps} wanted scopes lack recent native coverage; '
                                       f'{projected} projections. Inspect native-coverage.json.')
     except Exception as error:
+        bad['native-read'] = 'Cannot verify library routing. Check Scryer settings and database.'
         bad['native-coverage'] = (f'Cannot verify native coverage: {type(error).__name__}. '
                                   'Check Scryer settings and database; snapshot not updated.')
 
@@ -460,6 +516,8 @@ def alerts(notifier, bad, path=ROOT / 'alerts.json', *, incomplete=False, onset=
     failures = []
     incomplete = incomplete or 'scryer-api' in bad or 'infrastructure' in bad
     for link in sorted(set(active) | set(bad)):
+        if link.startswith('routing:') and 'native-read' in bad:
+            continue
         if incomplete and link not in bad:
             continue
         if link in bad:
