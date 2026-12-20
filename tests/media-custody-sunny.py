@@ -66,7 +66,7 @@ def verify(client, process, a, b):
         options = ['--database', '/probe/data/data/jellyfin.db', '--config', 'connection', '--backup', str(before)]
         if '--undo' not in args:
             options += ['--series', metadata[x]['SeriesId'], '--audit', 'audit', '--admin', admin,
-                        '--item', x, '--item', w, '--user', admin, '--user', user]
+                        '--item', x, '--item', w, '--user', admin]
         try:
             result = tool["main"](options + list(args), tv)
         except (ValueError, BlockingIOError):
@@ -96,7 +96,12 @@ def verify(client, process, a, b):
         unchanged = orphan['snapshot'](tv)
     plan = call()
     assert not before.exists()
-    call('--apply', plan['digest'], fail=True)
+    try:
+        call('--apply', plan['digest'])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError('metadata apply not disabled')
     with config.open() as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         call(fail=True)

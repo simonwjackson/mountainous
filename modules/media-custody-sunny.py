@@ -119,14 +119,12 @@ def plan(api, args, root, server):
         audit = json.load(stream)
     admin = UUID(args.admin).hex
     require(policy(api, admin)['IsAdministrator'], 'admin')
-    users = {UUID(u).hex: policy(api, u) for u in args.user}
-    require(users and len(users) == len(args.user), 'explicit users')
+    require(not args.user or [UUID(u).hex for u in args.user] == [admin], 'only the selected admin')
+    users = [admin]
     ids = [UUID(key).hex for key in args.item]
     require(ids and len(set(ids)) == len(ids), 'unique episodes')
     receipts = [prepare(api, admin, audit, root, key) for key in ids]
     require(len({r['original']['Path'] for r in receipts}) == len(ids), 'duplicate path')
-    for receipt in receipts:
-        receipt['snapshot'] = snapshot(args.database, receipt['original'])
     return dict(server=server, admin=admin, users=users, receipts=receipts)
 
 
@@ -330,12 +328,15 @@ def main(argv, root=Path('/srv/range/media/tv')):
     parser.add_argument('--admin')
     parser.add_argument('--user', action='append')
     parser.add_argument('--item', action='append')
-    parser.add_argument('--backup', required=True, type=Path)
+    parser.add_argument('--backup', type=Path)
+    parser.add_argument('--digest')
     action = parser.add_mutually_exclusive_group()
+    action.add_argument('--manifest', type=Path)
     action.add_argument('--apply', help=argparse.SUPPRESS)
     action.add_argument('--undo', action='store_true')
     args = parser.parse_args(argv)
-    require(args.apply is None, 'metadata POST disabled: actor sort order loss')
+    if args.apply is not None:
+        parser.error('metadata POST disabled: actor sort order loss')
     with private(args.config) as stream:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         api = connect(json.load(stream))
@@ -362,6 +363,22 @@ def main(argv, root=Path('/srv/range/media/tv')):
         if args.series:
             state['series'] = [args.series.hex]
         scope(api, args.database, state)
+        if args.manifest:
+            require(args.series and args.digest == digest(state) and len(state['receipts']) <= 512,
+                    'review exact series plan')
+            episodes = []
+            for receipt in state['receipts']:
+                old, new = receipt['original'], receipt['new']
+                legacy = Path(old['Path'])
+                folder = legacy.relative_to(root).parts[0]
+                require(folder in ("It's Always Sunny in Philadelphia", "It's Always Sunny in Philadelphia (2005)"),
+                        'unsupported legacy folder')
+                absent(root / folder)
+                episodes.append(dict(Old=str(UUID(old['Id'])), New=str(UUID(new['item'])), Legacy=str(legacy),
+                                     Replacement=new['path'], Bytes=receipt['binding']['bytes'],
+                                     Season=new['season'], Number=new['episode']))
+            save(args.manifest, dict(Version=1, Server=state['server'], Admin=str(UUID(state['admin'])),
+                                     Series=str(args.series), Episodes=episodes))
         return dict(digest=digest(state), users=len(state['users']),
                     items=[dict(path=r['original']['Path'], replacement=r['new']['path'])
                            for r in state['receipts']])

@@ -132,3 +132,22 @@ PeopleBaseItemMap.SortOrder even when a POST changes only Tags. Neither the
 item DTO nor a compensating POST restores that order. Only legacy recovery
 retains `--undo --backup RECEIPT --database CURRENT_DB`; it can also change
 actor order. It is not a lossless rollback. Never rescan to recover history.
+
+`media-custody-shows.cs` is a separate, uninstalled Jellyfin 10.11.6 test
+plugin. Compile it alone as `CustodyShows.dll` with the compiler and references
+from `media-custody.nix`, then run `python3 tests/media-custody-shows.py
+/path/to/CustodyShows.dll` on the disposable host. No production wiring.
+
+For a GET-only review use `media-custody-sunny.py --audit AUDIT --database DB
+--admin ADMIN --series DISPLAYED_SERIES --item OLD_ID` and repeat `--item`
+for each exact target. Use the fresh private custody report, current local DB
+and retained connection. `--manifest UNUSED_FILE --digest REVIEWED_DIGEST`
+exports only server, admin, series and verified pairs. No item or policy POST.
+The test uses `/run/custody-shows/manifest.json` (0600, private 0700 parent).
+Protect this trusted input. Missing, invalid or stale scope leaves the listing
+unfiltered. Removing the file disables filtering on the next request.
+
+Only the named authenticated admin's own Shows/Episodes response changes.
+The filter requests the full controller result before paging. This costs more
+per request. It is not access control, does not change search or playback,
+and cannot prevent a library scan from removing stale history.

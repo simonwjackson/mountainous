@@ -17,7 +17,7 @@ import time
 import uuid
 
 
-def sandbox(scenario=None, support=()):
+def sandbox(scenario=None, support=(), shows=None):
     with tempfile.TemporaryDirectory(dir='/var/tmp') as tmp:
         root = Path(tmp)
         if shutil.disk_usage(root).free < 3 * 1024**3:
@@ -27,6 +27,13 @@ def sandbox(scenario=None, support=()):
             shutil.copy(scenario, root / 'scenario.py')
         for source in support:
             shutil.copy(source, root)
+        extra = []
+        if shows:
+            plugin = root / 'data/plugins/CustodyShows'
+            plugin.mkdir(parents=True)
+            shutil.copy(shows, plugin / 'CustodyShows.dll')
+            (root / 'tv').mkdir()
+            extra = ['--bind', str(root / 'tv'), '/srv/range/media/tv']
         (root / "passwd").write_text(f"fixture:x:{os.getuid()}:{os.getgid()}:Test:/probe:/bin/sh\n")
         subprocess.run([
             'bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',
@@ -35,7 +42,7 @@ def sandbox(scenario=None, support=()):
             '--setenv', 'USER', 'fixture', '--setenv', 'HOME', '/probe', '--setenv', 'TMPDIR', '/probe',
             '--setenv', 'DOTNET_PROCESSOR_COUNT', '2', '--setenv', 'PATH',
             ':'.join(str(Path(shutil.which(tool)).parent) for tool in ('ffmpeg', 'jellyfin')),
-            sys.executable, '/probe/probe.py', '--inside',
+            *extra, sys.executable, '/probe/probe.py', '--inside',
         ], timeout=110, check=True)
 
 
@@ -43,6 +50,8 @@ class Jellyfin:
     authorization = 'MediaBrowser Client="Custody", Device="Test", DeviceId="probe", Version="1"'
 
     def api(self, path, body=None):
+        if body is not None and path.startswith('/Items/'):
+            raise RuntimeError('metadata edits forbidden')
         client = http.client.HTTPConnection('127.0.0.1', 8096, timeout=12)
         try:
             method = 'POST' if body is not None else 'GET'

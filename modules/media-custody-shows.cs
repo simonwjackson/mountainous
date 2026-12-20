@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+using Jellyfin.Api.Controllers;
+using Jellyfin.Api.Extensions;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Plugins;
+using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Querying;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
+
+[assembly: System.Runtime.InteropServices.Guid("f46fa465-946b-4b40-aa64-d02112143d3a")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+
+namespace CustodyShows;
+
+public sealed class ShowsConfig : BasePluginConfiguration { }
+
+public sealed class Plugin(IApplicationPaths paths, IXmlSerializer serializer) : BasePlugin<ShowsConfig>(paths, serializer)
+{
+    public override string Name => "Custody Shows";
+    public override Guid Id => new("f46fa465-946b-4b40-aa64-d02112143d3a");
+}
+
+public sealed class Registration : IPluginServiceRegistrator
+{
+    public void RegisterServices(IServiceCollection services, IServerApplicationHost host) =>
+        services.Configure<MvcOptions>(options => options.Filters.Add<ShowsFilter>());
+}
+
+public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost host) : IAsyncActionFilter
+{
+    private const string Root = "/srv/range/media/tv";
+    private const string DirectoryPath = "/run/custody-shows";
+    private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const string FilePath = DirectoryPath + "/manifest.json";
+    private record Pair(Guid Old, Guid New, string Legacy, string Replacement, long Bytes, int Season, int Number);
+    private record Manifest(int Version, string Server, Guid Admin, Guid Series, Pair[] Episodes);
+
+    private static bool Missing(string path)
+    {
+        try { File.GetAttributes(path); return false; }
+        catch (FileNotFoundException) { return true; }
+    }
+
+    private bool Valid(Pair pair, string[] locations)
+    {
+        if (pair.Old == pair.New || pair.Bytes <= 0 || pair.Season < 0 || pair.Number < 0 ||
+            library.GetItemById(pair.Old) is not Episode old || library.GetItemById(pair.New) is not Episode current ||
+            old.Path != pair.Legacy || current.Path != pair.Replacement ||
+            old.ParentIndexNumber != pair.Season || current.ParentIndexNumber != pair.Season ||
+            old.IndexNumber != pair.Number || current.IndexNumber != pair.Number) return false;
+        var relative = Path.GetRelativePath(Root, old.Path);
+        var title = relative.Split('/')[0];
+        if (title is not ("It's Always Sunny in Philadelphia" or "It's Always Sunny in Philadelphia (2005)") ||
+            old.Path != Path.Combine(Root, relative) || !Missing(Path.Combine(Root, title)) ||
+            !new[] { "family", "simon", "laure" }.Any(owner => current.Path == Path.Combine(Root, owner, relative)))
+            return false;
+        var legacy = Path.Combine(Root, title);
+        if (locations.Any(loc => legacy == loc || legacy.StartsWith(loc + "/", StringComparison.Ordinal) ||
+            loc.StartsWith(legacy + "/", StringComparison.Ordinal))) return false;
+        var active = locations.Where(loc => current.Path.StartsWith(loc + "/", StringComparison.Ordinal)).ToArray();
+        if (active.Length != 1 || Path.GetDirectoryName(active[0]) != Root) return false;
+        var file = new FileInfo(current.Path);
+        if (!file.Exists || file.LinkTarget != null || file.Length != pair.Bytes) return false;
+        for (var dir = file.Directory; dir != null; dir = dir.Parent)
+            if (dir.LinkTarget != null) return false;
+        bool shared = false;
+        foreach (var id in new[] { "Tvdb", "Tmdb" })
+        {
+            if (!old.ProviderIds.TryGetValue(id, out var left) || !current.ProviderIds.TryGetValue(id, out var right)) continue;
+            if (left != right || !long.TryParse(left, out long n) || n <= 0) return false;
+            shared = true;
+        }
+        return shared;
+    }
+
+    private HashSet<Guid>? Read(Guid user, Guid series)
+    {
+        try
+        {
+            if (!OperatingSystem.IsLinux() || !File.Exists(FilePath) ||
+                new DirectoryInfo(DirectoryPath).LinkTarget != null || new FileInfo(FilePath).LinkTarget != null ||
+                File.GetUnixFileMode(DirectoryPath) != (Private | UnixFileMode.UserExecute) || File.GetUnixFileMode(FilePath) != Private)
+                return null;
+            using var stream = File.OpenRead(FilePath);
+            if (stream.Length is < 1 or > 1048576) return null;
+            var manifest = JsonSerializer.Deserialize<Manifest>(stream, new JsonSerializerOptions {
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true,
+                RespectNullableAnnotations = true });
+            if (manifest is not { Version: 1, Episodes.Length: > 0 and <= 512 } || manifest.Server != host.SystemId ||
+                manifest.Admin != user || manifest.Series != series) return null;
+            var locations = library.GetVirtualFolders().SelectMany(folder => folder.Locations)
+                .Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))).ToArray();
+            var ids = new HashSet<Guid>();
+            var destinations = new HashSet<Guid>();
+            foreach (var pair in manifest.Episodes)
+                if (pair == null || !ids.Add(pair.Old) || !destinations.Add(pair.New) || !Valid(pair, locations)) return null;
+            return ids;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var user = context.HttpContext.User;
+        var args = context.ActionArguments;
+        if (context.ActionDescriptor is not ControllerActionDescriptor descriptor ||
+            descriptor.MethodInfo.DeclaringType != typeof(TvShowsController) ||
+            descriptor.MethodInfo.Name != nameof(TvShowsController.GetEpisodes) ||
+            context.HttpContext.Request.Method != "GET" || user.Identity?.IsAuthenticated != true ||
+            user.GetIsApiKey() || !user.IsInRole("Administrator") ||
+            !args.TryGetValue("seriesId", out var id) || id is not Guid series ||
+            (args.TryGetValue("userId", out var uid) && uid is Guid viewer && viewer != user.GetUserId()) ||
+            Read(user.GetUserId(), series) is not { } hidden)
+        {
+            await next();
+            return;
+        }
+        // Keep Jellyfin's authorization, season resolution and ordering. Take
+        // the requested page only after filtering the complete controller result.
+        int start = args.TryGetValue("startIndex", out var index) && index is int i ? i : 0;
+        int limit = args.TryGetValue("limit", out var count) && count is int n ? n : int.MaxValue;
+        args["startIndex"] = null;
+        args["limit"] = null;
+        var executed = await next();
+        if (executed.Result is ObjectResult { Value: QueryResult<BaseItemDto> result } response)
+        {
+            var visible = result.Items.Where(item => !hidden.Contains(item.Id)).ToArray();
+            response.Value = new QueryResult<BaseItemDto> {
+                Items = visible.Skip(start).Take(limit).ToArray(), TotalRecordCount = visible.Length, StartIndex = start };
+        }
+    }
+}
