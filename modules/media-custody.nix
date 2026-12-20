@@ -37,6 +37,11 @@ in
 {
   perSystem = { pkgs, ... }: {
     checks.media-custody = plugin pkgs;
+    checks.media-custody-vm = import ../tests/media-custody-vm.nix {
+      inherit pkgs;
+      plugin = plugin pkgs;
+      scryer = inputs.nix-extras.packages.${pkgs.stdenv.hostPlatform.system}.scryer;
+    };
     checks.media-custody-activation =
       let
         fixture = inputs.nixpkgs.lib.nixosSystem {
