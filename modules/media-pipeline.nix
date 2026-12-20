@@ -1,3 +1,4 @@
+{ inputs, ... }:
 {
   nixos.modules.media-pipeline =
     { config, pkgs, lib, ... }:
@@ -57,6 +58,18 @@
       };
     };
   perSystem = { pkgs, ... }: {
+    checks.media-scryer-payload = (import ../lib/media-scryer-package.nix { inherit inputs pkgs; }).overrideAttrs (old: {
+      postPatch = old.postPatch + ''
+        cat ${../tests/scryer-payload.rs} >> crates/scryer-application/src/import/workflow/results.rs
+      '';
+      buildPhase = ''
+        export CARGO_PROFILE_TEST_DEBUG=0
+        cargo test --offline --locked -j 2 -p scryer-application --lib nzbfast_inventory_preserves_unknown_and_interrupted_work | tee result
+        grep -q '1 passed' result
+      '';
+      doCheck = false;
+      installPhase = "cp result $out";
+    });
     checks.media-pipeline = pkgs.runCommand "media-pipeline-tests" { } ''
       cp ${./media_pipeline.py} media_pipeline.py
       cp ${./media_pipeline_test.py} test.py

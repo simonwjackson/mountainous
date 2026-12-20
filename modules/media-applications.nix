@@ -187,7 +187,7 @@
         services = {
           scryer = {
             enable = present "scryer";
-            package = inputs.nix-extras.packages.${pkgs.stdenv.hostPlatform.system}.scryer;
+            package = import ../lib/media-scryer-package.nix { inherit inputs pkgs; };
             user = "scryer";
             group = "media";
             umask = "0002";

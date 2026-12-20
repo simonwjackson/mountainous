@@ -1,0 +1,53 @@
+--- a/crates/scryer-application/src/import/workflow/results.rs
++++ b/crates/scryer-application/src/import/workflow/results.rs
+@@ -1364,6 +1364,10 @@
+ pub(crate) fn inventory_payload_directory_blocking(
+     target: &std::path::Path,
+ ) -> AppResult<PayloadInventory> {
++    inventory_for_client(target, false)
++}
++
++fn inventory_for_client(target: &std::path::Path, nzbfast: bool) -> AppResult<PayloadInventory> {
+     let mut inventory = PayloadInventory {
+         target: target.to_string_lossy().into_owned(),
+         ..PayloadInventory::default()
+@@ -1413,7 +1417,8 @@
+                 stack.push((path, depth + 1));
+                 continue;
+             }
+-            if !metadata.is_file() || !is_payload_class_file(&path) {
++            let job_metadata = nzbfast && matches!(relative.as_str(), ".nzbfast.manifest" | ".nzbfast.journal");
++            if !metadata.is_file() || (!job_metadata && !is_payload_class_file(&path)) {
+                 inventory.retained.push(relative);
+                 continue;
+             }
+@@ -1430,6 +1435,16 @@
+                 sample_blake3,
+             });
+         }
++    }
++    // Keep recovery metadata with incomplete or unknown contents.
++    if nzbfast && !inventory.retained.is_empty() {
++        inventory.entries.retain(|entry| {
++            if matches!(entry.path.as_str(), ".nzbfast.manifest" | ".nzbfast.journal") {
++                inventory.retained.push(entry.path.clone());
++                return false;
++            }
++            true
++        });
+     }
+     Ok(inventory)
+ }
+@@ -2175,8 +2190,11 @@
+                     Some(inventory) => inventory,
+                     None => {
+                         let walk_target = target.clone();
++                        let nzbfast = client_type == "sabnzbd"
++                            && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast")
++                            && walk_target.starts_with("/srv/basin/downloads/usenet/nzbfast");
+                         let inventory = tokio::task::spawn_blocking(move || {
+-                            inventory_payload_directory_blocking(&walk_target)
++                            inventory_for_client(&walk_target, nzbfast)
+                         })
+                         .await
+                         .map_err(|error| {
