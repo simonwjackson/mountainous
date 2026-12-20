@@ -57,6 +57,22 @@ def poll(events, now):
         client.close()
 
 
+def collect_request(db, day, now):
+    path = Path('/var/lib/media-fixture') / f'{day}.json'
+    if not path.exists():
+        return False
+    with path.open('rb') as stream:
+        result = json.loads(stream.read(4096))
+    if not (day <= result['started'] <= result['finished'] <= now < day + DAY
+            and result['size'] > 0 and len(bytes.fromhex(result['sha256'])) == 32
+            and all(result[k] for k in ('item', 'job', 'title'))):
+        return False
+    with db:
+        db.execute('insert or ignore into requests values(?,?,?,?)',
+                   (day, result['started'], result['finished'], json.dumps(result)))
+    return True
+
+
 def active(unit):
     return subprocess.check_output(['systemctl', 'show', '-p', 'ActiveState', '--value', unit],
                                    text=True, timeout=3).strip() == 'active'
@@ -94,8 +110,11 @@ def monitor(events, now, common, notifier):
     except Exception:
         faults.add('subscriber-unavailable')
     day = now // DAY * DAY
-    if now - day >= 900 and not db.execute('select 1 from requests where day=? and proof is not null', (day,)).fetchone():
-        faults.add('daily-request')
+    try:
+        if not collect_request(db, day, now) and now - day >= 900:
+            faults.add('daily-request')
+    except Exception:
+        faults.add('invalid-request-proof')
     # Existing worker publications take precedence. Reserve before send so a
     # timeout or restart cannot cause an unbounded retry loop.
     events.faults(now, faults, published, complete=complete)

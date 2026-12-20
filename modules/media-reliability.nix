@@ -13,6 +13,45 @@
         description = "Path to an existing independent ntfy notify reader. Without one, receipt is unknown and acceptance fails.";
       };
       config = {
+        systemd.timers.media-fixture = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnCalendar = "*-*-* 00:01:00 UTC";
+            Persistent = true;
+          };
+        };
+        systemd.services.media-fixture = {
+          description = "Disposable local Scryer request through NZBFAST and Jellyfin";
+          after = [ "media-vpn.service" ];
+          requisite = [ "media-vpn.service" ];
+          path = [
+            pkgs.iproute2
+            pkgs.ffmpeg-headless
+            config.services.nzbfast.package
+            config.services.scryer.package
+            config.services.jellyfin.package
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.python3}/bin/python3 ${./media-reliability}/daily.py";
+            NetworkNamespacePath = "/run/netns/vpn";
+            IPAddressDeny = "any";
+            IPAddressAllow = "localhost";
+            InaccessiblePaths = [ "/srv" "-/run/nscd" "-/var/lib/media-migration" ];
+            DynamicUser = true;
+            StateDirectory = "media-fixture";
+            StateDirectoryMode = "0700";
+            UMask = "0077";
+            PrivateTmp = true;
+            ProtectHome = true;
+            ProtectSystem = "strict";
+            NoNewPrivileges = true;
+            TimeoutStartSec = "12min";
+            CPUQuota = "150%";
+            MemoryMax = "2G";
+            Nice = 19;
+          };
+        };
         systemd.timers.media-reliability = {
           wantedBy = [ "timers.target" ];
           timerConfig = {
