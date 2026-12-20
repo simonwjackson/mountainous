@@ -24,6 +24,19 @@ VETH_NS="veth-vpn-ns"
 VETH_HOST_IP="10.200.200.1/24"
 VETH_NS_IP="10.200.200.2/24"
 
+# This host rule outlives the namespace. Check the actual egress device,
+# not the main routing table: policy routing can select another default.
+# Load atomically and never remove it when the tunnel stops.
+if [[ "${1:-}" == "--guard" ]]; then
+  nft -f - <<EOF
+add table ip media_vpn
+add chain ip media_vpn output { type filter hook output priority 100; policy accept; }
+flush chain ip media_vpn output
+add rule ip media_vpn output ip daddr ${VETH_NS_IP%/*} oifname != "$VETH_HOST" counter reject
+EOF
+  exit 0
+fi
+
 usage() {
   cat <<EOF
 Usage: vpn-ns [--setup|--cleanup] <command> [args...]
@@ -308,7 +321,7 @@ shutdown_handler() {
 }
 
 # Only cleanup on exit if running a command (not setup-only/daemon mode)
-# In daemon mode, ExecStop handles cleanup
+# In daemon mode, ExecStopPost also covers startup failure before READY.
 if [[ "$SETUP_ONLY" == "false" ]]; then
   trap cleanup EXIT
 fi
@@ -319,8 +332,10 @@ else
   # Wait for DNS before attempting setup
   wait_for_dns
   setup_namespace
-  verify_vpn
 fi
+
+# Never notify readiness just because a previous setup left interfaces behind.
+verify_vpn
 
 # If setup-only (daemon) mode, notify systemd and enter health check loop
 if [[ "$SETUP_ONLY" == "true" ]]; then

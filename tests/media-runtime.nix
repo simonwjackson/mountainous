@@ -89,6 +89,10 @@ pkgs.testers.runNixOSTest {
           enable = true;
           minAgeMinutes = 0;
         };
+        networking.nftables.enable = true;
+        networking.nftables.flushRuleset = false;
+        networking.firewall.enable = lib.mkForce true;
+        networking.firewall.trustedInterfaces = [ "eth1" ];
         # Keep Prowlarr's real namespace/readiness dependencies, but use a
         # sleeping fixture instead of constructing application state here.
         systemd.services.prowlarr = {
@@ -458,10 +462,54 @@ pkgs.testers.runNixOSTest {
             assert recovered["paused"] and recovered["offline"], recovered
         unzen.wait_for_unit("prowlarr.service")
         original_pid = unzen.succeed("systemctl show prowlarr.service -p MainPID --value").strip()
+        # A synthetic LAN default must stay usable for unrelated addresses,
+        # but must never receive traffic meant for a stopped VPN consumer.
+        unzen.succeed("ip netns add sink && ip link add fixture-lan type veth peer name sink0 netns sink")
+        unzen.succeed("ip addr add 192.0.2.1/24 dev fixture-lan && ip link set fixture-lan up")
+        unzen.succeed("ip -n sink addr add 192.0.2.2/24 dev sink0 && ip -n sink link set sink0 up")
+        unzen.succeed("ip -n sink addr add 10.200.200.2/32 dev sink0")
+        unzen.succeed("ip route replace default via 192.0.2.2 dev fixture-lan")
+        unzen.succeed("ip rule add pref 5210 fwmark 0x80000/0xff0000 lookup main")
+        unzen.succeed("ip rule add pref 5270 lookup 52")
+        unzen.succeed("mkdir /run/lan-sink && systemd-run --unit=lan-sink ip netns exec sink ${pkgs.python3}/bin/python3 -m http.server 9696 --bind 0.0.0.0 --directory /run/lan-sink")
+        unzen.wait_until_succeeds("curl -fsS --max-time 2 http://192.0.2.2:9696/ >/dev/null")
+
+        def blocked_packets():
+            status, text = unzen.execute("nft -j list chain ip media_vpn output")
+            if status:
+                return 0
+            return sum(expr["counter"]["packets"] for item in json.loads(text)["nftables"]
+                       for expr in item.get("rule", {}).get("expr", []) if "counter" in expr)
+
+        def assert_host_isolated():
+            unzen.succeed("ping -m 524288 -c1 -W1 192.0.2.2")
+            unzen.succeed("curl -fsS --max-time 2 http://192.0.2.2:9696/ >/dev/null")
+            before_probe = blocked_packets()
+            unzen.fail("curl -fsS --max-time 2 http://10.200.200.2:9696/ >/dev/null")
+            assert blocked_packets() > before_probe
+            unzen.succeed("ip route get 10.200.200.2 | grep 'dev fixture-lan'")
+            unzen.fail("ping -c1 -W1 10.200.200.2")
+            unzen.fail("ping -m 524288 -c1 -W1 10.200.200.2")
+
+        unzen.succeed("ip route get 10.200.200.2 | grep 'dev veth-vpn-host'")
         unzen.succeed("systemctl stop media-vpn.service")
+        unzen.succeed("ip route add table 52 10.200.200.2/32 via 192.0.2.2 dev fixture-lan")
+        unzen.succeed("ip route get 10.200.200.2 | grep 'table 52'")
+        assert_host_isolated()
+        unzen.succeed("systemctl reload nftables.service")
+        assert_host_isolated()
         unzen.wait_until_fails("systemctl is-active --quiet prowlarr.service")
         unzen.wait_until_fails("systemctl is-active --quiet nzbfast.service")
-        unzen.succeed("systemctl start media-vpn.service")
+        # Fail verification *after* namespace creation. No half-built namespace
+        # may survive for a retry to reuse without a fresh health check.
+        zao.succeed("printf invalid > /srv/http-fixture/exit")
+        unzen.fail("systemctl start media-vpn.service")
+        unzen.fail("test -e /run/netns/vpn")
+        assert_host_isolated()
+        unzen.succeed("ip route flush table 52")
+        zao.succeed("printf 198.51.100.10 > /srv/http-fixture/exit")
+        unzen.succeed("systemctl stop media-vpn.service && systemctl start media-vpn.service")
+        unzen.succeed("ip route get 10.200.200.2 | grep 'dev veth-vpn-host'")
         unzen.wait_for_unit("prowlarr.service")
         unzen.wait_for_unit("nzbfast.service")
         assert unzen.succeed("systemctl show prowlarr.service -p MainPID --value").strip() != original_pid

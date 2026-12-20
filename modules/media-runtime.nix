@@ -119,6 +119,7 @@
           coreutils
           procps
           iptables
+          nftables
           util-linux
           glibc.getent
           iputils
@@ -307,6 +308,10 @@
             assertion = config.mountainous.features.media-applications.enable;
             message = "Media runtime requires the gated media application layer.";
           }
+          {
+            assertion = !(hasVpn && config.networking.nftables.enable && config.networking.nftables.flushRuleset);
+            message = "Media VPN requires table-scoped nftables reloads to preserve its host egress guard.";
+          }
         ];
         boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkIf hasVpn 1;
         networking.firewall.trustedInterfaces = lib.optional hasVpn "veth-vpn-host";
@@ -482,6 +487,24 @@
                 TimeoutStartSec = "6h";
               };
             };
+            # Install before networking, even without credentials. No ExecStop:
+            # stopping the VPN must never release its address to a LAN route.
+            media-vpn-guard = lib.mkIf hasVpn {
+              description = "Reject host traffic to the VPN peer outside its veth";
+              wantedBy = [ "multi-user.target" ];
+              wants = [ "network-pre.target" ];
+              after = [
+                "sysinit.target"
+                "nftables.service"
+              ];
+              before = [ "network-pre.target" ];
+              unitConfig.DefaultDependencies = false;
+              serviceConfig = {
+                Type = "oneshot";
+                RemainAfterExit = true;
+                ExecStart = "${vpn}/bin/media-vpn --guard";
+              };
+            };
             media-vpn = lib.mkIf hasVpn {
               description = "Preserved WireGuard downloader namespace";
               wantedBy = [ "multi-user.target" ];
@@ -510,12 +533,24 @@
                 Type = "notify";
                 NotifyAccess = "all";
                 ExecStart = "${vpn}/bin/media-vpn --setup";
-                ExecStop = "${vpn}/bin/media-vpn --cleanup";
+                ExecStopPost = "${vpn}/bin/media-vpn --cleanup";
                 Restart = "on-failure";
                 RestartSec = "30s";
               };
             };
           }
+          (lib.mkIf hasVpn (
+            lib.genAttrs (
+              [ "media-vpn" ]
+              ++ lib.optional (active "scryer") "scryer"
+              ++ lib.optionals (config.mountainous.features.media-identities.enable or false) (
+                map (name: "tsnet-proxy-${name}") (lib.filter (name: active name && name != "nzbfast") vpnApps)
+              )
+            ) (_: {
+              requires = [ "media-vpn-guard.service" ];
+              after = [ "media-vpn-guard.service" ];
+            })
+          ))
           # Type=simple reports success before the child enters the namespace.
           # Override the two explicit simple units; NZBGet defaults to simple.
           # Leave Transmission's notify-reload readiness protocol intact.
