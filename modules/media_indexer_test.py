@@ -32,9 +32,38 @@ class IndexerHealth(unittest.TestCase):
                 pipeline.infrastructure(bad, self.now)
             return set(bad)
 
-        self.assertEqual(faults(), {'NZBGeek', 'altHUB'})
-        db.execute("INSERT INTO History(Id,IndexerId,Date,Successful) VALUES(4,1,'2026-12-18T23:59:30Z',1)")
+        failed = {'NZBGeek', 'altHUB'}
+        self.assertEqual(faults(), failed)
+        db.executescript('''
+            INSERT INTO History VALUES(NULL,1,'2026-12-18T23:59:01Z',1,2,'{"cached":"1"}');
+            INSERT INTO History VALUES(NULL,2,'2026-12-18T23:59:02Z',1,1,'{"cached":0}');
+        ''')
+        self.assertEqual(faults(), failed)
+        db.execute("INSERT INTO History(IndexerId,Date,Successful) VALUES(1,'2026-12-18T23:59:30Z',1)")
         self.assertEqual(faults(), {'altHUB'})
+
+        # A history-only failure wins even with a simultaneous success and a later cache hit.
+        db.executescript('''
+            INSERT INTO History VALUES(NULL,1,'2026-12-18T23:59:35Z',0,1,NULL);
+            INSERT INTO History VALUES(NULL,1,'2026-12-18T23:59:35Z',1,2,'{"cached":0}');
+            INSERT INTO History VALUES(NULL,1,'2026-12-18T23:59:40Z',1,2,'{"cached":1}');
+        ''')
+        self.assertEqual(faults(), failed)
+        db.execute("INSERT INTO History(IndexerId,Date,Successful) VALUES(1,'2026-12-18T23:59:45Z',1)")
+        self.assertEqual(faults(), {'altHUB'})
+        db.execute("UPDATE IndexerStatus SET DisabledTill='2026-12-19T00:01:00Z' WHERE ProviderId=1")
+        self.assertEqual(faults(), failed)
+
+        db.executescript('''
+            DELETE FROM IndexerStatus;
+            UPDATE History SET Date='2026-12-18T23:51:00Z' WHERE IndexerId=3;
+            INSERT INTO History VALUES(NULL,3,'2026-12-18T23:59:59Z',1,2,'{"cached":1}');
+        ''')
+        self.assertEqual(faults(), {'NinjaCentral'})
+        db.execute("UPDATE History SET Date='2026-12-18T23:51:01Z' WHERE Id=3")
+        self.assertEqual(faults(), set())
+        db.execute("UPDATE History SET Date='2026-12-19T00:00:01Z' WHERE Id=3")
+        self.assertEqual(faults(), {'NinjaCentral'})
 
 
 class ProviderContact(unittest.TestCase):

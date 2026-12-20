@@ -122,13 +122,16 @@ def infrastructure(bad, now):
         # an indexer URL via the host network when the namespace is broken.
         # A connection failure may update only IndexerStatus. Expiring the
         # retry delay does not prove the next connection succeeded.
-        recent = query('prowlarr', '''SELECT h.Successful, unixepoch(h.Date),
+        # Ignore unrelated successes, but retain every failure. A tie is not recovery.
+        recent = query('prowlarr', f'''SELECT h.Successful, unixepoch(h.Date),
                 s.MostRecentFailure IS NULL OR julianday(h.Date)>julianday(s.MostRecentFailure),
                 s.DisabledTill IS NULL OR unixepoch(s.DisabledTill)<=?
             FROM History h JOIN Indexers i ON h.IndexerId=i.Id
             LEFT JOIN IndexerStatus s ON s.ProviderId=i.Id
-            WHERE i.Name=? ORDER BY h.Date DESC,h.Id DESC LIMIT 1''', (now, name))
-        if not recent or not all(recent[0]) or not 0 <= now - recent[0][1] < 540:
+            WHERE i.Name=? AND unixepoch(h.Date)>?
+                AND (h.Successful=0 OR ({media_acquisition.UNCACHED_SEARCH}))
+            ORDER BY julianday(h.Date) DESC,h.Successful ASC LIMIT 1''', (now, name, now - 540))
+        if not recent or not all(recent[0]) or recent[0][1] > now:
             bad[name] = 'Check Prowlarr failure status, history, quota and VPN.'
     for path in ('/srv', '/srv/range/media/tv', '/srv/range/media/movies'):
         if shutil.disk_usage(path).free < 1024**3 or not os.access(path, os.W_OK):
