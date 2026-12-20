@@ -167,22 +167,48 @@ def inventory(rows, bad):
             visible[library, title, episode] = (path, paths[path])
     if unseen:
         bad['jellyfin-scan'] = f'{len(unseen)} imported paths absent from Jellyfin. Check mounts and rescan.'
-    current = {r['id']: r for r in rows}
-    evidence = read(ROOT / 'evidence.json')
-    ledger = []
-    for r in original:
-        hit = visible.get((r['libraryId'], r['titleId'], r['episodeId']))
-        present = bool(hit and Path(hit[0]).is_file())
-        proof = evidence.get(r['id'], {})
-        state = 'visible' if present else 'unresolved'
-        if not present and r['id'] in current and unavailable(proof, int(time.time())):
-            state = 'unavailable'
-        ledger.append(dict(id=r['id'], libraryId=r['libraryId'], evidence=proof,
-                           jellyfinId=hit[1] if present else None,
-                           state=state,
-                           current=current.get(r['id'])))
+    ledger = record_inventory(ROOT, original, rows, visible, read(ROOT / 'evidence.json'), int(time.time()))
+    conflicts = sum(r['state'] == 'identity-conflict' for r in ledger)
+    if conflicts:
+        bad['identity'] = f'{conflicts} changed bindings. Compare observations.db with Scryer titles and libraries.'
     save(ROOT / 'ledger.json', ledger)
     print('cohort', len(ledger), 'visible', sum(bool(r['jellyfinId']) for r in ledger))
+
+
+def record_inventory(root, original, rows, visible, evidence, now):
+    with sqlite3.connect(root / 'observations.db') as db:
+        db.executescript('''
+            CREATE TABLE IF NOT EXISTS cohort(item TEXT PRIMARY KEY, initial TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY, item TEXT NOT NULL,
+                observed INTEGER NOT NULL, value TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS timeline ON changes(item,seq);
+        ''')
+        db.executemany('INSERT OR IGNORE INTO cohort VALUES (?,?)',
+                       [(r['id'], json.dumps(r)) for r in original + rows])
+        current = {r['id']: r for r in rows}
+        ledger = []
+        for item, initial in db.execute('SELECT item,initial FROM cohort'):
+            entry = observation(json.loads(initial), current, visible, evidence, now)
+            ledger.append(entry)
+            value = json.dumps(entry, sort_keys=True)
+            previous = db.execute('SELECT value FROM changes WHERE item=? ORDER BY seq DESC LIMIT 1',
+                                  (item,)).fetchone()
+            if previous != (value,):
+                db.execute('INSERT INTO changes(item,observed,value) VALUES (?,?,?)', (item, now, value))
+        return ledger
+
+
+def observation(r, current, visible, evidence, now):
+    if r['id'] in current and any(current[r['id']][key] != r[key] for key in ('titleId', 'episodeId', 'libraryId')):
+        return dict(id=r['id'], state='identity-conflict', jellyfinId=None, current=current[r['id']])
+    hit = visible.get((r['libraryId'], r['titleId'], r['episodeId']))
+    present = bool(hit and Path(hit[0]).is_file())
+    proof = evidence.get(r['id'], {})
+    state = 'visible' if present else 'unresolved'
+    if not present and r['id'] in current and unavailable(proof, now):
+        state = 'unavailable'
+    return dict(id=r['id'], libraryId=r['libraryId'], evidence=proof,
+                jellyfinId=hit[1] if present else None, state=state, current=current.get(r['id']))
 
 
 def proof_complete(proof, now):

@@ -22,6 +22,22 @@ class Pipeline(unittest.TestCase):
         self.assertIn('timer', worker_faults(False, self.now, self.now))
         self.assertEqual(worker_faults(True, self.now - 430, self.now), {})
 
+    def test_ledger_keeps_new_requests_and_repeated_transitions(self):
+        from media_pipeline import record_inventory
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import sqlite3
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            second = dict(self.item, id='next', episodeId='next-episode')
+            for rows in ([self.item], [second], [second], [], [second]):
+                ledger = record_inventory(root, [self.item], rows, {}, {}, self.now)
+            self.assertEqual({r['id'] for r in ledger}, {'e', 'next'})
+            with sqlite3.connect(root / 'observations.db') as db:
+                changes = db.execute('SELECT value FROM changes WHERE item=? ORDER BY seq', ('next',)).fetchall()
+            self.assertEqual(len(changes), 3)
+            self.assertEqual(ledger[0]['state'], 'unresolved')
+
     def test_strict_boundary(self):
         r = dict(self.item, lastSearchAt='2026-12-18T00:00:00Z')
         self.assertEqual(classify([r], {}, self.now)['search'], [r])
