@@ -8,10 +8,13 @@ using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Mvc;
 using MediaBrowser.Controller.Plugins;
 
+using MediaCustody;
+
 class Regression
 {
     public static void Main()
     {
+        if (typeof(CustodyPlugin).Namespace != "MediaCustody") throw new Exception("plugin namespace missing");
         var services = new ServiceCollection();
         services.AddOptions();
         var registration = typeof(Regression).Assembly.GetTypes()

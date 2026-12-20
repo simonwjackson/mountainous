@@ -17,6 +17,8 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+namespace MediaCustody;
+
 public sealed class CustodyPlugin : BasePlugin
 {
     public override string Name => "Media Custody";
