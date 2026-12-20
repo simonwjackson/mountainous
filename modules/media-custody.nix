@@ -44,6 +44,7 @@ in
 {
   perSystem = { pkgs, ... }: {
     checks.media-custody = plugin pkgs;
+    checks.media-scryer-sole-writer = import ../tests/media-scryer-sole-writer.nix { inherit pkgs; };
     checks.media-custody-vm = import ../tests/media-custody-vm.nix {
       inherit pkgs;
       plugin = plugin pkgs;
