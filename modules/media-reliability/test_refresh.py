@@ -1,0 +1,40 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from refresh import observe
+
+
+class Schedule(unittest.TestCase):
+    def test_restart_cannot_hide_a_missed_or_failed_library(self):
+        source = sqlite3.connect(':memory:')
+        source.executescript('''
+            create table libraries(id, facet);
+            insert into libraries values ('anime_default_library','anime'),('a','movie'),('b','movie'),('s','series');
+            create table workflow_operations(operation_type,created_at,status,error_text,trigger_source);
+        ''')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'ledger'
+
+            def tick(now, due):
+                jobs = [dict(key='background_library_refresh_' + facet,
+                             schedule=dict(nextRunAt=f'1970-01-01T0{due}:00:00Z'))
+                        for facet in ['anime', 'series', 'movies']]
+                ledger = sqlite3.connect(path)
+                with ledger:
+                    faults = observe(ledger, source, jobs, now)
+                ledger.close()
+                return faults
+
+            self.assertEqual(tick(3000, 1), {})
+            self.assertEqual(tick(3200, 4), {})
+            source.executescript('''
+                insert into workflow_operations values
+                ('background_library_refresh_movies:a','1970-01-01T01:00:00Z','completed',null,'scheduled_interval'),
+                ('background_library_refresh_movies:b','1970-01-01T01:00:01Z','failed','metadata gateway instance auth rejected (401 Unauthorized)','scheduled_interval'),
+                ('background_library_refresh_series:s','1970-01-01T01:00:00Z','failed','gateway request failed (530 <unknown>)','scheduled_interval');
+            ''')
+            self.assertEqual(tick(3900, 4), {'anime_default_library': 'overdue', 'b': 'auth-401', 's': 'gateway-530'})
+            source.execute("insert into workflow_operations values ('background_library_refresh_anime:anime_default_library','1970-01-01T01:06:00Z','completed',null,'scheduled_startup')")
+            self.assertNotIn('anime_default_library', tick(4100, 4))
