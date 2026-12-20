@@ -161,6 +161,9 @@ class Pipeline(unittest.TestCase):
         proof.update(session='search-session', eligible=False)
         for i, receipt in enumerate(proof['indexers'].values(), 1):
             receipt.update(contact=self.now, historyId=i)
+        self.assertFalse(unavailable(proof, self.now))
+        proof['candidates'] = [dict(source=k, title='Rejected release', autoEligible=False,
+                                    autoDecisionCode='quality_blocked') for k in INDEXERS]
         self.assertTrue(unavailable(proof, self.now))
         self.assertFalse(unavailable(proof, self.now+24*HOUR))
         self.assertFalse(unavailable(dict(proof, eligible=True), self.now))
