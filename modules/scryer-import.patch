@@ -9,16 +9,15 @@
          TrackedDownloadState::Imported | TrackedDownloadState::ImportedSeeding => {
              !is_torrent || torrent_data_removal_allowed
          }
-@@ -948,7 +950,7 @@
+@@ -946,6 +948,7 @@
+                     == Some(true)
+             });
          let client_remove_data = remove_data
++            && !(client_type == "sabnzbd" && download_client_item_id.starts_with("SABnzbd_nzo_nzbfast"))
              && !payload_already_removed
              && (!host_managed_payload
--                || (client_type == "sabnzbd"
-+                || (client_type == "sabnzbd" && !download_client_item_id.starts_with("SABnzbd_nzo_nzbfast")
-                     && payload_disposition == Some(HostPayloadDisposition::Removed)));
-         if let Some(payload) = nzbget_payload.as_ref()
-             && let Err(error) = verify_nzbget_entry_cleanup(payload).await
-@@ -1367,6 +1369,52 @@
+                 || (client_type == "sabnzbd"
+@@ -1367,6 +1370,52 @@
      inventory_for_client(target, false)
  }
  
@@ -71,7 +70,7 @@
  fn inventory_for_client(target: &std::path::Path, nzbfast: bool) -> AppResult<PayloadInventory> {
      let mut inventory = PayloadInventory {
          target: target.to_string_lossy().into_owned(),
-@@ -1417,7 +1465,7 @@
+@@ -1417,7 +1466,7 @@
                  stack.push((path, depth + 1));
                  continue;
              }
@@ -80,7 +79,7 @@
              if !metadata.is_file() || (!job_metadata && !is_payload_class_file(&path)) {
                  inventory.retained.push(relative);
                  continue;
-@@ -1439,7 +1487,7 @@
+@@ -1439,7 +1488,7 @@
      // Keep recovery metadata with incomplete or unknown contents.
      if nzbfast && !inventory.retained.is_empty() {
          inventory.entries.retain(|entry| {
@@ -89,7 +88,7 @@
                  inventory.retained.push(entry.path.clone());
                  return false;
              }
-@@ -1908,6 +1956,12 @@
+@@ -1908,6 +1957,12 @@
          .collect::<AppResult<Vec<_>>>()?;
  
      let target = std::path::PathBuf::from(completed.dest_dir.trim());
@@ -102,7 +101,7 @@
      if !target.is_absolute() {
          return Err(AppError::Validation(format!(
              "download client payload path must be absolute: {}",
-@@ -2191,8 +2245,8 @@
+@@ -2191,8 +2246,8 @@
                      None => {
                          let walk_target = target.clone();
                          let nzbfast = client_type == "sabnzbd"
@@ -113,7 +112,7 @@
                          let inventory = tokio::task::spawn_blocking(move || {
                              inventory_for_client(&walk_target, nzbfast)
                          })
-@@ -2202,6 +2256,15 @@
+@@ -2202,6 +2257,15 @@
                                  "payload inventory task panicked: {error}"
                              ))
                          })??;
