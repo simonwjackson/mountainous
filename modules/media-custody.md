@@ -86,6 +86,45 @@ results stay held. After interruption replay the same event. Pending and
 successful holds are published atomically to `/var/lib/media-pipeline/deletion-holds.json`.
 Releasing a hold does not itself enable monitoring or start acquisition.
 
+## Offline Jellyfin history guard (check only)
+
+A scheduled `RefreshLibrary` can erase stale items and their `UserData`
+before the next audit. Missing rows cannot be reconstructed from that audit.
+Use complete, trusted standalone SQLite backups from **one** Jellyfin 10.11.6
+catalog, in order. Never use a running database or a raw copy without its WAL.
+Use a trusted private parent on durable storage. The guard has no API client,
+scheduler, restore or scan operation. It does not prevent a scan.
+
+```sh
+umask 077
+mkdir -m 700 history-state
+python3 media-custody-guard.py before.db history-state --initialize
+python3 media-custody-guard.py later.db history-state
+```
+
+Initialize only once, while history still exists. Each changed version in
+`history.json` records UTC capture time, item ID, path, type, episode coordinates,
+TVDB/TMDB IDs and every `UserData` column for every `(UserId, CustomDataKey)`.
+Never merge items by provider, path or viewer. Payload changes alone can mean
+playback: retain both versions and count changes without declaring loss.
+
+* Exit 0: no missing keys or identity drift in the archive. This cannot detect
+  changes between captures or prove that an input was not selectively exported.
+* Exit 1: keep both backups. The JSON alert gives one-based version numbers
+  and counts only. Privately inspect the later `delta.missing` and
+  `delta.identityDrift`, then compare both snapshots, including any replacement
+  item's rows. Do not rescan or overwrite conflicting state. Alerts persist.
+* Exit 2: unknown. Check the error, preserve backups and retry with complete
+  inputs. Do not reinitialize over an error. The guard locks the 0700 directory,
+  checks the archive checksum and publishes via fsync and atomic replacement
+  (0600). Inspect any interrupted temporary file privately. It stops at 32
+  versions or 32 MiB rather than evict history. Allow another 32 MiB during
+  replacement. Retain the old archive and review incidents before starting
+  a separate directory from the last verified backup.
+
+`tests/media-custody-guard.py` uses the history test's bubblewrap sandbox
+and dependencies. Only the disposable server runs the scheduled scan.
+
 ## Offline Jellyfin reconciliation
 
 The planner accepts a **complete** custody audit on stdin and a standalone,
