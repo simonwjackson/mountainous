@@ -30,12 +30,18 @@ class NativeCoverage(unittest.TestCase):
             CREATE TABLE indexers(id TEXT PRIMARY KEY,is_enabled,enable_auto_search,disabled_until);
             INSERT INTO indexers VALUES ('a',1,1,NULL),('b',1,1,'2026-12-19'),('off',0,1,NULL),
                 ('manual',1,0,NULL),('backoff',1,1,'2026-12-20');
-            CREATE TABLE titles(id TEXT PRIMARY KEY,library_id,facet,deleted_at);
-            INSERT INTO titles VALUES ('show','l','series',NULL),('film','movies','movie',NULL);
-            CREATE TABLE episodes(id TEXT PRIMARY KEY,title_id);
-            INSERT INTO episodes VALUES ('e','show');
-            CREATE TABLE wanted_items(id TEXT PRIMARY KEY,title_id,episode_id,status);
-            INSERT INTO wanted_items VALUES ('w','show','e','wanted'),('m','film',NULL,'wanted');
+            CREATE TABLE titles(id TEXT PRIMARY KEY,library_id,facet,deleted_at,monitored DEFAULT 1);
+            INSERT INTO titles(id,library_id,facet) VALUES ('show','l','series'),('film','movies','movie'),
+                ('other','shared','series');
+            CREATE TABLE collections(id TEXT PRIMARY KEY,title_id);
+            INSERT INTO collections VALUES ('c','show');
+            CREATE TABLE episodes(id TEXT PRIMARY KEY,title_id,collection_id DEFAULT 'c',season_number DEFAULT '1',
+                monitored DEFAULT 1,air_date DEFAULT '2026-12-18');
+            INSERT INTO episodes(id,title_id) VALUES ('e','show');
+            CREATE TABLE wanted_items(id TEXT PRIMARY KEY,title_id,episode_id,status,media_type,
+                collection_id,series_movie_link_id);
+            INSERT INTO wanted_items(id,title_id,episode_id,status,media_type) VALUES
+                ('w','show','e','wanted','episode'),('m','film',NULL,'wanted','movie');
             CREATE TABLE scope_indexer_coverage(scope_key,facet,indexer_id,searched_at,
                 PRIMARY KEY(scope_key,facet,indexer_id));
             INSERT INTO scope_indexer_coverage VALUES
@@ -142,6 +148,7 @@ class NativeCoverage(unittest.TestCase):
         film = dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', lastSearchAt=None)
         with self.db:
             self.db.execute("UPDATE wanted_items SET status='completed' WHERE id='w'")
+            self.db.execute("UPDATE scope_indexer_coverage SET searched_at='2026-12-19'")
         rows = [film, dict(self.item, status='COMPLETED')]
         api = Mock()
         api.graphql.return_value = dict(wantedItems=dict(items=rows, totalCount=2, hasMore=False))
@@ -153,7 +160,7 @@ class NativeCoverage(unittest.TestCase):
         scopes = pipeline.read(self.snapshot)['scopes']
         self.assertEqual(scopes['m']['scopeKey'], 'title:film')
         self.assertEqual(scopes['w']['native'], 'completed')
-        self.assertFalse(scopes['w']['providers'])
+        self.assertEqual(scopes['w']['providers']['b']['state'], 'recent')
 
     def test_incomplete_snapshot_preserves_last_read(self):
         pipeline.save(self.snapshot, {'prior': True})
@@ -172,14 +179,78 @@ class NativeCoverage(unittest.TestCase):
         self.assertIn('Cannot verify', bad['native-coverage'])
         self.assertEqual(pipeline.read(self.snapshot), {'prior': True})
 
-    def test_batched_projection_is_not_native(self):
+    def test_partial_projection_and_completed_movie_are_separate_gaps(self):
+        self.db.executescript("""
+            DELETE FROM wanted_items WHERE id='w';
+            UPDATE wanted_items SET status='completed';
+            DELETE FROM scope_indexer_coverage WHERE scope_key='title:film' AND indexer_id='a';
+        """)
+        rows = [dict(self.item, id='episode:e', seasonNumber='1'),
+                dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', status='COMPLETED')]
+        bad = {}
+        pipeline.check_native_coverage(rows, bad, self.now)
+        self.assertIn('0 wanted scopes, 1 projections and 1 completed', bad['native-coverage'])
+        scopes = pipeline.read(self.snapshot)['scopes']
+        projected = scopes['episode:e']
+        self.assertEqual(projected['native'], 'projection')
+        self.assertEqual(projected['scopeKey'], 'episode:e')
+        self.assertEqual(projected['providers']['a']['state'], 'recent')
+        self.assertEqual(projected['providers']['b']['state'], 'stale')
+        self.assertEqual(scopes['m']['providers']['a']['state'], 'missing')
+        self.assertEqual(scopes['m']['providers']['b']['state'], 'recent')
+
+    def test_projection_contradictions_preserve_last_snapshot(self):
+        pipeline.save(self.snapshot, {'prior': True})
+        self.db.executescript("DELETE FROM wanted_items WHERE id='w';")
+        projected = dict(self.item, id='episode:e')
+        for fields, change in [
+            (dict(id='arbitrary'), ''), (dict(status='COMPLETED'), ''), (dict(libraryId='shared'), ''),
+            (dict(titleId='other', libraryId='shared'), ''), (dict(seasonNumber='2'), ''),
+            ({}, "UPDATE titles SET deleted_at='yesterday'"), ({}, 'UPDATE titles SET monitored=0'),
+            ({}, "UPDATE titles SET facet='anime'"), ({}, 'UPDATE episodes SET monitored=0'),
+            ({}, "UPDATE episodes SET air_date='2026-12-22'"), ({}, 'UPDATE episodes SET air_date=NULL'),
+            ({}, "UPDATE collections SET title_id='other'"),
+            ({}, "UPDATE wanted_items SET title_id='show',episode_id='e',status='paused'"),
+            ({}, "UPDATE wanted_items SET title_id='other',episode_id='e'"),
+            ({}, "UPDATE wanted_items SET id='episode:e'"),
+        ]:
+            with self.subTest(fields=fields, change=change):
+                self.db.execute('BEGIN')
+                self.db.execute(change)
+                with self.assertRaises(ValueError):
+                    pipeline.native_coverage(self.db, [dict(projected, **fields)], self.now)
+                self.db.rollback()
+        self.db.executescript("UPDATE wanted_items SET title_id='other',episode_id='e';")
+        bad = {}
+        pipeline.check_native_coverage([projected], bad, self.now)
+        self.assertIn('Cannot verify', bad['native-coverage'])
+        self.assertEqual(pipeline.read(self.snapshot), {'prior': True})
+
+    def test_completed_movie_rejects_competing_state(self):
+        self.db.executescript("""
+            UPDATE wanted_items SET status='completed' WHERE id='m';
+            INSERT INTO wanted_items(id,title_id,status,media_type) VALUES ('conflict','film','wanted','movie');
+        """)
+        film = dict(self.item, id='m', episodeId=None, titleId='film', libraryId='movies', status='COMPLETED')
+        with self.assertRaises(ValueError):
+            pipeline.native_coverage(self.db, [film], self.now)
+
+    def test_batched_fresh_projections_do_not_signal_coverage_gaps(self):
+        rows = [dict(self.item, id=f'episode:e{n}', episodeId=f'e{n}') for n in range(101)]
+        with self.db:
+            self.db.executemany("INSERT INTO episodes(id,title_id) VALUES (?,'show')",
+                                [(r['episodeId'],) for r in rows])
+            self.db.executemany("INSERT INTO scope_indexer_coverage VALUES (?,'series',?,'2026-12-19')",
+                                [(r['id'], p) for r in rows for p in ('a', 'b')])
         queries = []
         self.db.set_trace_callback(queries.append)
-        rows = [dict(self.item, id=str(n)) for n in range(101)]
         scopes, _ = pipeline.native_coverage(self.db, rows, self.now)
         self.assertEqual(len(scopes), 101)
-        self.assertTrue(all(s['native'] == 'projection' for s in scopes.values()))
+        self.assertTrue(all(s['native'] == 'projection' and len(s['providers']) == 2 for s in scopes.values()))
         self.assertEqual(sum('scope_indexer_coverage' in q for q in queries), 2)
+        bad = dict(identity='conflict', inventory='missing', decision='none')
+        pipeline.check_native_coverage(rows, bad, self.now)
+        self.assertEqual(bad, dict(identity='conflict', inventory='missing', decision='none'))
 
 
 unittest.main()

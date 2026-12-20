@@ -222,6 +222,51 @@ def library_routing(db, automatic):
     return routing
 
 
+def missing_scopes(db, batch, routing, now):
+    # targets.rs derives candidates from the catalog. A wanted row supplies
+    # state, not identity. Check both its ID and any other claim on the scope.
+    keys = [(r['id'], r['titleId'], r['episodeId']) for r in batch]
+    result = db.execute('''SELECT x.key,t.id,t.library_id,t.facet,t.monitored,
+            e.id,e.monitored,e.season_number,unixepoch(e.air_date),c.id,
+            w.id,w.status,w.title_id,w.episode_id,w.media_type,w.collection_id,w.series_movie_link_id,
+            other.id, movie.id
+        FROM json_each(?) x
+        JOIN titles t ON t.id=json_extract(x.value,'$[1]') AND t.deleted_at IS NULL
+        LEFT JOIN episodes e ON e.id=json_extract(x.value,'$[2]') AND e.title_id=t.id
+        LEFT JOIN collections c ON c.id=e.collection_id AND c.title_id=t.id
+        LEFT JOIN wanted_items w ON w.id=json_extract(x.value,'$[0]')
+        LEFT JOIN wanted_items other ON other.episode_id=e.id AND other.id IS NOT w.id
+        LEFT JOIN wanted_items movie ON t.facet='movie' AND movie.title_id=t.id
+            AND movie.episode_id IS NULL AND movie.id IS NOT w.id
+        LIMIT ?''', (json.dumps(keys), len(batch) + 1))
+    for (pos, title, library, facet, monitored, episode, enabled, season, air, collection,
+         item, status, owner, bound, media, parent, link, competing, movie) in result:
+        row = batch[pos]
+        if (library != row['libraryId'] or library not in routing or routing[library]['facet'] != facet
+                or monitored != 1 or episode != row['episodeId'] or competing is not None or movie is not None):
+            raise ValueError('inconsistent native scope')
+        if episode is not None:
+            # policy.rs opens the episode search window six hours before air.
+            if (not episode.strip() or facet not in ('series', 'anime') or enabled != 1
+                    or collection is None or air is None or air > now + 6 * HOUR
+                    or row['seasonNumber'] not in (None, season)):
+                raise ValueError('invalid episode scope')
+            scope = 'episode:' + episode
+        else:
+            if facet != 'movie' or row['seasonNumber'] is not None:
+                raise ValueError('invalid movie scope')
+            scope = 'title:' + title
+        if item is None:
+            if not episode or row['id'] != scope or row['status'] != 'WANTED':
+                raise ValueError('invalid projection')
+            status = 'projection'
+        elif (status not in ('wanted', 'grabbed', 'paused', 'completed') or status.upper() != row['status']
+              or owner != title or bound != episode or media != ('episode' if episode else 'movie')
+              or parent not in (None, collection) or link is not None):
+            raise ValueError('inconsistent wanted state')
+        yield row, status, facet, scope
+
+
 def native_coverage(db, rows, now):
     # One snapshot of configuration and ledger. These are scheduler timestamps,
     # never Prowlarr contact receipts or evidence of release availability.
@@ -239,7 +284,7 @@ def native_coverage(db, rows, now):
             if provider in automatic:
                 raise ValueError('duplicate auto indexer')
             # Convergence filters on these two flags only. Keep the existing
-            # backoff exclusion for the independent global receipt ledger.
+            # backoff exclusion for the independent scheduler ledger.
             automatic.add(provider)
             if until is None or expiry <= now:
                 active.append(provider)
@@ -248,34 +293,22 @@ def native_coverage(db, rows, now):
     scopes = {}
     for start in range(0, len(rows), 100):
         batch = rows[start:start + 100]
-        ids = [r['id'] for r in batch]
-        result = db.execute('''SELECT x.key, w.id, w.status, w.title_id, w.episode_id,
-                t.library_id, t.facet, e.id, i.value, c.indexer_id, unixepoch(c.searched_at)
-            FROM json_each(?) x LEFT JOIN json_each(?) i ON TRUE
-            LEFT JOIN wanted_items w ON w.id=x.value
-            LEFT JOIN titles t ON t.id=w.title_id AND t.deleted_at IS NULL
-            LEFT JOIN episodes e ON e.id=w.episode_id AND e.title_id=t.id
-            LEFT JOIN scope_indexer_coverage c ON c.indexer_id=i.value AND c.facet=t.facet
-                AND c.scope_key=CASE WHEN w.episode_id IS NULL THEN 'title:' || t.id
-                                     ELSE 'episode:' || e.id END LIMIT ?''',
-            (json.dumps(ids), json.dumps(active), len(batch) * max(1, len(active)) + 1))
-        for pos, item, status, title, episode, library, facet, bound, provider, hit, stamp in result:
-            row = batch[pos]
-            entry = scopes.setdefault(row['id'], dict(native='projection' if item is None else status,
-                                      libraryId=row['libraryId'], lastSearchAt=row['lastSearchAt'], providers={}))
-            if item is None:
-                continue
-            if (status not in ('wanted', 'grabbed', 'paused', 'completed')
-                    or status != row['status'].lower() or library != row['libraryId']
-                    or routing[library]['facet'] != facet
-                    or title != row['titleId'] or episode != row['episodeId'] or bound != episode
-                    or facet not in (('series', 'anime') if episode else ('movie',))):
-                raise ValueError('inconsistent native scope')
-            if status != 'wanted':
-                continue
-            entry.update(facet=facet, scopeKey='episode:' + episode if episode else 'title:' + title)
-            if provider is None:
-                continue
+        targets = []
+        for row, status, facet, scope in missing_scopes(db, batch, routing, now):
+            if row['id'] in scopes:
+                raise ValueError('duplicate scope')
+            entry = dict(native=status, libraryId=row['libraryId'], lastSearchAt=row['lastSearchAt'], providers={})
+            scopes[row['id']] = entry
+            if status in ('wanted', 'projection', 'completed'):
+                entry.update(facet=facet, scopeKey=scope)
+                targets.append((row['id'], scope, facet))
+        result = db.execute('''SELECT json_extract(x.value,'$[0]'),i.value,c.indexer_id,unixepoch(c.searched_at)
+            FROM json_each(?) x CROSS JOIN json_each(?) i
+            LEFT JOIN scope_indexer_coverage c ON c.indexer_id=i.value
+                AND c.scope_key=json_extract(x.value,'$[1]') AND c.facet=json_extract(x.value,'$[2]')
+            LIMIT ?''', (json.dumps(targets), json.dumps(active), len(targets) * len(active) + 1))
+        for item, provider, hit, stamp in result:
+            entry = scopes[item]
             if provider in entry['providers']:
                 raise ValueError('duplicate coverage')
             if hit is None:
@@ -285,7 +318,7 @@ def native_coverage(db, rows, now):
             else:
                 state = 'recent' if now - stamp < 24 * HOUR else 'stale'
             entry['providers'][provider] = dict(state=state, searchedAt=stamp)
-    if len(scopes) != len(rows) or any(s['native'] == 'wanted' and len(s['providers']) != len(active)
+    if len(scopes) != len(rows) or any('scopeKey' in s and len(s['providers']) != len(active)
                                        for s in scopes.values()):
         raise ValueError('partial coverage snapshot')
     return scopes, routing
@@ -296,18 +329,22 @@ def check_native_coverage(rows, bad, now):
         with closing(sqlite3.connect(SCRYER_DB, uri=True, timeout=3)) as db:
             db.execute('BEGIN')
             scopes, routing = native_coverage(db, rows, now)
-        projected = sum(s['native'] == 'projection' for s in scopes.values())
-        gaps = sum(not routing[s['libraryId']]['automatic'] or not s['providers']
-                   or any(p['state'] != 'recent' for p in s['providers'].values())
-                   for s in scopes.values() if s['native'] == 'wanted')
+        gaps = dict(wanted=0, projection=0, completed=0)
+        for s in scopes.values():
+            if 'scopeKey' not in s:
+                continue
+            if (not routing[s['libraryId']]['automatic'] or not s['providers']
+                    or any(p['state'] != 'recent' for p in s['providers'].values())):
+                gaps[s['native']] += 1
         save(ROOT / 'native-coverage.json', dict(at=now, scopes=scopes, routing=routing))
         for library, route in routing.items():
             if not route['automatic']:
                 bad['routing:' + library] = (f"{route['name']} ({route['facet']}): no automatic providers. "
                                              f"Check {route['source']} indexer.routing and auto-search flags.")
-        if gaps or projected:
-            bad['native-coverage'] = (f'{gaps} wanted scopes lack recent native coverage; '
-                                      f'{projected} projections. Inspect native-coverage.json.')
+        if any(gaps.values()):
+            bad['native-coverage'] = (f"{gaps['wanted']} wanted scopes, {gaps['projection']} projections and "
+                                      f"{gaps['completed']} completed missing scopes lack recent scheduler coverage. "
+                                      "Inspect native-coverage.json.")
     except Exception as error:
         bad['native-read'] = 'Cannot verify library routing. Check Scryer settings and database.'
         bad['native-coverage'] = (f'Cannot verify native coverage: {type(error).__name__}. '
