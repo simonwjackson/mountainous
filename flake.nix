@@ -166,7 +166,8 @@
     # (Settings locked to nutus integration/2026-12-20-6e99e39ef35a),
     # local/theme-layer and local/design-language-theme (the shell's
     # appearance.theme, design-language on asama),
-    # local/status-indicators,
+    # local/split-cluster-gap (the split board's number pad and shortcut
+    # keys stand a wing gap clear of the letter halves), local/status-indicators,
     # local/virtual-pointer and local/x11-window-hints on denialwm
     # ea1385fe, v0.7.5). local/auto-idle-inhibit, local/settings-defaults,
     # local/split-keyboard and local/window-info are retired for
