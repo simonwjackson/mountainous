@@ -5,7 +5,7 @@
 Use the signed portable binary first on PATH and a private TMPDIR:
   timeout 410 unshare -Urn sh -c 'ip link set lo up; python3 tests/media-scryer-background.py'
 Add --wake to exercise resumeWantedItem instead of waiting for the default walk.
-Use --protect to test completed-but-unmapped episodes across restarts.
+Use --protect for fresh searches or --recovery for retained standby and alternate packs.
 Use --routing for a separate inherited / library override / inherited drill.
 SQL only seeds synthetic metadata/history in the new instance. The worker owns
 fingerprints, search, arbitration, dispatch and all post-seed state transitions.
@@ -36,7 +36,7 @@ class Provider(daily.BaseHTTPRequestHandler):
     def do_POST(self):
         data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         self.server.adds.append((parse_qs(urlsplit(self.path).query), data))
-        self.reply('{"status":true,"nzo_ids":["fixture-id"]}', 'application/json')
+        self.reply('{"status":true,"nzo_ids":["fixture-id-%d"]}' % len(self.server.adds), 'application/json')
 
     def reply(self, body, mime='application/xml'):
         self.send_response(200)
@@ -63,7 +63,7 @@ class Provider(daily.BaseHTTPRequestHandler):
             name = self.server.offer
         elif self.server.offer is True and params.get('ep') == ['3']:
             name = 'Unzen.Signals.S01E03'
-        size = 8589934592 if name.endswith('.S01') else 2147483648
+        size = 8589934592 if name.endswith(('.S01', '.Series', 'E01-E03', '.COMPLETE', 'S02')) else 2147483648
         self.reply(f'''<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
             <channel><title>Fixture</title><item><title>{name}.1080p.WEB-DL.DDP5.1.H264-TEST</title>
             <guid>{name}</guid><link>http://127.0.0.1:{port}/file.nzb</link>
@@ -76,7 +76,7 @@ class Provider(daily.BaseHTTPRequestHandler):
 def drill(stack, root, protection=None):
     movies = root / 'movies'
     movies.mkdir()
-    release = 'Unzen.Signals.S01' + (protection[1] if protection else 'E03')
+    release = 'Unzen.Signals.' + (protection[1] if protection else 'S01E03')
     file = root / f'{release}.1080p.WEB-DL.DDP5.1.H264-TEST.mkv'
     file.write_bytes(b'fixture')
     source = stack.enter_context(daily.Source(file))
@@ -95,6 +95,7 @@ def drill(stack, root, protection=None):
         service.close()
         args, env = launch.call_args
         service.enter_context(daily.acquisition.service(*args, **env))
+        daily.acquisition.await_ready(lambda: query("{__typename}"), "Scryer restart")
 
     fields = ('enabled sameTierMinDelta pollIntervalSeconds walkIntervalSeconds '
               'longTailBackfillMaxScopesPerCycle longTailReconvergeDays')
@@ -156,6 +157,10 @@ def drill(stack, root, protection=None):
                    VALUES('s',?,'season','1',?)""", (title, old))
         if protection:
             seed([1, 2, 3])
+            if protection[1] in ('S01-S02', 'Complete.Series'):
+                db.execute("""INSERT INTO collections(id,title_id,collection_type,collection_index,created_at)
+                           VALUES('s2',?,'season','2',?)""", (title, old))
+                db.execute("UPDATE episodes SET collection_id='s2',season_number='2' WHERE id='e3'")
             db.execute("UPDATE wanted_items SET status='completed' WHERE id='w1'")
         elif '--routing' not in sys.argv:
             seed([1, 2, 4])
@@ -227,12 +232,16 @@ if __name__ == '__main__':
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         with patch.dict(os.environ, dict(PATH=os.environ['PATH'], HOME=str(root), TMPDIR=str(root),
                                          TOKIO_WORKER_THREADS='2'), clear=True):
-            if '--protect' not in sys.argv:
-                drill(stack, root)
+            if '--recovery' in sys.argv:
+                forms = ('S01E01-E03', 'S01.COMPLETE', 'S01-S02', 'Complete.Series')
+                cases = [('standby', 'S01')] + [(s, f) for f in forms for s in ('control', 'pause')]
+            elif '--protect' in sys.argv:
+                cases = [(s, f) for s in ('control', 'pause', 'off') for f in ('S01E01', 'S01')]
             else:
-                for strategy in ('control', 'pause', 'off'):
-                    for suffix in ('E01', ''):
-                        with ExitStack() as case:
-                            sub = root / (strategy + suffix)
-                            sub.mkdir()
-                            drill(case, sub, (strategy, suffix))
+                cases = []
+                drill(stack, root)
+            for strategy, suffix in cases:
+                with ExitStack() as case:
+                    sub = root / (strategy + suffix)
+                    sub.mkdir()
+                    drill(case, sub, (strategy, suffix))

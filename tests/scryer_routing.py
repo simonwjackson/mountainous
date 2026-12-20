@@ -121,6 +121,56 @@ def other_libraries(query, mutate, automatic, interactive, seven):
     print('Control: route-only replacement lost all seven overrides; kept searchLanguages')
 
 
+def refresh_series(query, wait):
+    # Run the scheduler's job on demand, not a full scan or a timer simulation.
+    job = query('mutation{triggerJob(jobKey:BACKGROUND_LIBRARY_REFRESH_SERIES){id}}')['triggerJob']['id']
+
+    def finished():
+        for run in query('{recentJobRuns{id status completedAt summaryText}}')['recentJobRuns']:
+            if run['id'] == job and run['completedAt']:
+                assert run['status'] == 'COMPLETED', run
+                print('Refresh', run['summaryText'])
+                return True
+    wait(finished, 25)
+
+
+def retained_pack(query, servers, db, requests, states, restart, wait, release):
+    # Let Scryer rank, grab and save the runner-up. Either release can win.
+    servers[1].offer = release
+    servers[2].offer = release + '.COMPLETE'
+    assert common.add_indexers(query, 'Simon Series', entries(servers[:3]))
+    query('mutation{resumeWantedItem(id:"w1"){id}}')
+    wait(lambda: all(status == 'grabbed' for status, _ in states().values()), 30)
+    [(saved, name)] = db.execute("""SELECT id,release_title FROM pending_releases
+                                  WHERE wanted_item_id='w1' AND status='standby'""")
+    [(first, _)] = servers[0].adds
+    assert first['nzbname'] != [name]
+    for server in servers:
+        server.offer = False
+        server.searches.clear()
+
+    # Second synthetic starting snapshot: no active submission, E02 completed
+    # but lost, siblings reopened. Keep native standby and search coverage intact.
+    with db:
+        db.execute('DELETE FROM download_submission_episode_links')
+        db.execute('DELETE FROM download_submissions')
+        db.execute("""UPDATE wanted_items SET status=CASE WHEN id='w2' THEN 'completed' ELSE 'wanted' END,
+                      grabbed_release=NULL""")
+    assert states()['w2'][0] == 'completed'
+    query('mutation{pauseWantedItem(id:"w2"){id}}')
+    restart()
+    refresh_series(query, wait)
+    assert states()['w2'][0] == 'paused'
+    assert db.execute('SELECT status FROM pending_releases WHERE id=?', (saved,)).fetchone() == ('standby',)
+    assert len(servers[0].adds) == 1
+    query('mutation{resumeWantedItem(id:"w1"){id}}')
+    wait(lambda: len(servers[0].adds) == 2, 25)
+    assert servers[0].adds[1][0]['nzbname'] == [name]
+    wait(lambda: states()['w2'][0] == 'grabbed', 10)
+    print('UNSAFE: standby submitted across pause', name, requests(), states())
+    assert not any(requests())
+
+
 def protect(strategy, query, mutate, servers, db, requests, states, restart, wait, release, stem):
     def verify():
         assert dict(db.execute('SELECT id,monitored FROM episodes')) == {
@@ -130,10 +180,11 @@ def protect(strategy, query, mutate, servers, db, requests, states, restart, wai
         elif strategy == 'pause':
             assert states()['w1'] == ('paused', None)
 
-    # Seed the post-loss state: history survives but no file or mapping does.
-    assert not db.execute("SELECT 1 FROM media_files").fetchall()
+    assert not db.execute('SELECT 1 FROM media_files').fetchall()
     assert states()['w1'] == ('completed', None)
     assert not db.execute('SELECT 1 FROM file_episode_map').fetchall()
+    if strategy == 'standby':
+        return retained_pack(query, servers, db, requests, states, restart, wait, release)
     if strategy == 'pause':
         assert query('mutation{pauseWantedItem(id:"w1"){id}}')['pauseWantedItem']['id'] == 'w1'
     elif strategy == 'off':
@@ -141,6 +192,7 @@ def protect(strategy, query, mutate, servers, db, requests, states, restart, wai
                       'id monitored') == dict(id='e1', monitored=False)
     verify()
     restart()
+    refresh_series(query, wait)
     verify()
     assert not any(requests())
     servers[1].offer = release
@@ -150,18 +202,34 @@ def protect(strategy, query, mutate, servers, db, requests, states, restart, wai
     verify()
     adds = [params['nzbname'] for server in servers for params, _ in server.adds]
     print(strategy, release, requests(), states(), adds)
-    # A pack can be sent on behalf of siblings without any e1 wanted row.
-    pack = release.endswith('.S01')
-    submitted = strategy == 'control' or (strategy == 'off' and pack)
+    # Complete.Series never dispatched even in the control: no safety inference.
+    title_pack = release.endswith(('.S01-S02', '.Complete.Series'))
+    single = release.endswith('.S01E01')
+    submitted = (strategy == 'control' and not release.endswith('.Complete.Series')) or (
+        strategy == 'off' and not single)
     assert adds == ([[stem]] if submitted else [])
     if strategy == 'control':
-        assert states()['w1'][0] == 'grabbed'
+        assert states()['w1'][0] == ('grabbed' if submitted else 'completed')
     for key in ('w2', 'w3'):
-        assert states()[key][0] == ('grabbed' if submitted and pack else 'wanted')
-    # An accepted pack satisfies both siblings on the first episode search.
-    episodes = ['1'] if strategy == 'control' else []
-    if not (submitted and pack):
-        episodes.extend(['2', '3'])
-    elif strategy == 'off':
-        episodes.append('2')
-    assert requests() == [['series', 'season', *episodes]] * 3 + [[]]
+        assert states()[key][0] == ('grabbed' if submitted and not single else 'wanted')
+    if title_pack and submitted:
+        expected = ['series']
+    elif submitted and not single:
+        expected = ['series', 'season', '2' if strategy == 'off' else '1']
+    else:
+        expected = ['series'] if title_pack and strategy == 'pause' else ['series', 'season']
+        if strategy == 'control':
+            expected.append('1')
+        expected.extend(['2', '3'])
+    assert requests() == [expected] * 3 + [[]]
+
+    if strategy == 'pause' and single:
+        query('mutation{pauseWantedItem(id:"w3"){id}}')
+        before = states()
+        assert before['w3'][0] == 'paused'
+        query('mutation{resumeWantedItem(id:"w1"){id}}')
+        wait(lambda: states()['w1'][0] == 'grabbed', 25)
+        assert requests() == [expected + ['1']] * 3 + [[]]
+        assert [params['nzbname'] for params, _ in servers[0].adds] == [[stem]]
+        assert all(states()[key] == before[key] for key in ('w2', 'w3'))
+        print('Exact resume', states())
