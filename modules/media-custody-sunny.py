@@ -198,11 +198,20 @@ def verify_edit(expected, actual, before, after):
             and actual.get('UserData') == expected.get('UserData'), 'metadata verification')
 
 
-def prepare(api, admin, audit, root, key):
+def legacy_item(api, admin, audit, root, key):
     original = item(api, key, admin)
     old = identity(original)
     stale, = [s for s in audit['stale'] if s['item'] == old['item']]
-    require(stale['candidate'] and stale['path'] == old['path'] and old['path'] not in audit['disk'], 'audit')
+    require(UUID(key) == UUID(original['Id']), 'item mismatch')
+    require(stale['path'] == old['path'] and old['path'] not in audit['disk'], 'audit')
+    require(not any(t.lower().startswith('custody-sunny-') for t in original['Tags']), 'already tagged')
+    absent(Path(old['path']))
+    return original, old, stale
+
+
+def prepare(api, admin, audit, root, key):
+    original, old, stale = legacy_item(api, admin, audit, root, key)
+    require(stale['candidate'], 'audit')
     require(sum(s['candidate'] == stale['candidate'] for s in audit['stale']) == 1, 'ambiguous')
     new = identity(item(api, stale['candidate'], admin))
     binding = reconcile['replacement'](audit, new)
@@ -215,10 +224,7 @@ def prepare(api, admin, audit, root, key):
     require(str(path) == old['path'] and '..' not in path.parts and real.resolve(strict=True) == real, 'alias')
     info = real.stat()
     require(stat.S_ISREG(info.st_mode) and info.st_size == binding['bytes'] > 0, 'file')
-    absent(path)
     safe_to_edit(api, path, real, root)
-    require(not any(t.lower().startswith('custody-sunny-') for t in original['Tags']), 'already tagged')
-    require(UUID(key) == UUID(original['Id']), 'item mismatch')
     for name, target in [('savedUserData', old), ('destinationUserData', new)]:
         rows = stale[name]
         require(all(row['ItemId'] == target['item'] for row in rows), 'history mismatch')
