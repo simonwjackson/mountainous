@@ -130,6 +130,9 @@
       cp media_acquisition.py modules/media-acquisition.py
       cp ${../tests/media-import-restart.py} tests/media-import-restart.py
       ${pkgs.python3}/bin/python3 tests/media-import-restart.py -v
+      cp ${./media-reliability/refresh.py} modules/refresh.py
+      cp ${../tests/scryer-sql91.py} tests/scryer-sql91.py
+      ${pkgs.python3}/bin/python3 tests/scryer-sql91.py "$candidate/crates/scryer/src/db"
       cp ${../scripts/test-media-library-cleanup.py} scripts/test-media-library-cleanup.py
       cp ${./media-library-cleanup.py} modules/media-library-cleanup.py
       ${pkgs.python3}/bin/python3 scripts/test-media-library-cleanup.py
