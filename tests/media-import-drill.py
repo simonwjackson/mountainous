@@ -6,7 +6,9 @@ import errno
 import os
 from contextlib import ExitStack
 from pathlib import Path
+import resource
 import secrets
+import signal
 import select
 import socket
 import struct
@@ -28,16 +30,30 @@ def monitor(movies, stack):
     return fd
 
 
-def interrupt(pid, movies, fd):
+def interrupt(pid, movies, fd, cutoff):
     while select.select([fd], [], [], 90)[0]:
         _, _, _, _, _, target, owner = struct.unpack('IBBHQii', os.read(fd, 24))
         try:
             path = Path(os.readlink(f'/proc/self/fd/{target}'))
             if path.is_relative_to(movies) and path.suffix == '.tmp_import':
                 assert Path(f'/proc/{owner}/cwd').samefile(movies.parent)
-                os.kill(owner, 9)
+                if cutoff:
+                    # Stop the supervisor so it cannot replace the worker before
+                    # we inspect the interrupted copy. Linux sends SIGXFSZ on
+                    # the first write beyond the worker's file size limit.
+                    assert owner != pid
+                    os.kill(pid, signal.SIGSTOP)
+                    resource.prlimit(owner, resource.RLIMIT_FSIZE, (cutoff, cutoff))
+                    worker = os.pidfd_open(owner)
+                    try:
+                        os.write(fd, struct.pack("iI", target, 1))
+                        assert select.select([worker], [], [], 10)[0], "worker did not exit"
+                    finally:
+                        os.close(worker)
+                else:
+                    os.kill(owner, signal.SIGKILL)
                 print('interrupt', path)
-                os.kill(pid, 9)
+                os.kill(pid, signal.SIGKILL)
                 return
             os.write(fd, struct.pack('iI', target, 1))
         finally:
@@ -107,36 +123,40 @@ def drill(root, fault, stack):
         assert not files() and 'insufficient disk space' in blocked['errorMessage']
     else:
         with watch:
-            interrupt(int(proc.name), movies, fd)
-    scryer.close()
-    assert not list(movies.rglob('*.mp4'))
-    if fault == 'interrupt':
+            cutoff = len(expected) // 2 if fault == 'mid-copy' else 0
+            interrupt(int(proc.name), movies, fd, cutoff)
+        scryer.close()
         [partial] = movies.rglob('*.tmp_import')
-        assert partial.stat().st_size == 0
+        assert partial.read_bytes() == expected[:cutoff]
+        if fault == 'mid-copy':
+            assert 0 < partial.stat().st_size == cutoff < len(expected)
+    assert not list(movies.rglob('*.mp4'))
     [payload] = downloads.rglob('*.mp4')
     assert source.served and payload.read_bytes() == expected
     if fault == 'full':
         ballast.unlink()
         subprocess.run(['mount', '-o', 'remount,size=1G', movies], check=True)
-    stack.enter_context(daily.service(root, ['scryer', '--data-dir', str(root / 'scryer')],
-                                      int(env['SCRYER_BIND'].split(':')[1]), **env))
-    daily.await_ready(lambda: graphql('{__typename}'), 'restart')
-    print('restart', history())
-    for _ in range(70):
+    else:
+        print(fault, 'verified prefix', cutoff, 'donor', len(expected))
+        stack.enter_context(daily.service(root, ['scryer', '--data-dir', str(root / 'scryer')],
+                                          int(env['SCRYER_BIND'].split(':')[1]), **env))
+        daily.await_ready(lambda: graphql('{__typename}'), 'restart')
+    start = time.monotonic()
+    for _ in range(120):
         if files():
             break
         time.sleep(1)
     [record] = history()
-    print('recovery', record)
+    print(fault, 'after', time.monotonic() - start, 'seconds', record)
     assert record['status'] == 'COMPLETED' and record['titleId'] == title
     assert record['sourcePath'] == str(payload)
     if fault == 'full':
-        assert record['id'] == blocked['id']
+        assert proc.exists() and record['id'] == blocked['id']
     [media] = files()
     imported = Path(media['filePath']).resolve(strict=True)
     assert imported.is_relative_to(movies) and imported.read_bytes() == expected
     assert record['destPath'] == str(imported)
-    assert list(movies.rglob('*.mp4')) == [imported] and not list(movies.rglob('*.tmp_import'))
+    assert [p for p in movies.rglob('*') if p.is_file()] == [imported]
     jellyfin = daily.setup_jellyfin(stack, root, movies)
     jellyfin('/Library/Refresh', {})
     for _ in range(50):

@@ -32,7 +32,7 @@
           machine.start()
           machine.wait_for_unit("multi-user.target")
           machine.succeed("ip netns add vpn; ip -n vpn link set lo up")
-          for fault in ("interrupt", "full"):
+          for fault in ("mid-copy", "full", "interrupt"):
               print(machine.succeed(
                   f"ulimit -c 0; PYTHONPATH=${./media-reliability} timeout 225 ip netns exec vpn python3 -u ${../tests/media-import-drill.py} {fault} </dev/null >&2",
                   timeout=250))
