@@ -129,7 +129,7 @@
     # home holds only what the user placed, and new apps go on it only
     # with Add new apps to home (home's editor):
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-fda5635316b8 (local/app-long-press-menu,
+    # integration/2026-12-20-4885d72f1284 (local/app-long-press-menu,
     # local/app-menu-stores (an AppImage in the home goes to the trash
     # with its entry and icons; store pages from Flatpak's remote or
     # appstream handler, Droidloom's market handler, AppImage releases),
@@ -147,7 +147,10 @@
     # opt-in lockScreen.portrait, off by default), local/monitor-only,
     # local/orientation-before-wake (a dark panel claims the orientation
     # sensor and wakes the way the phone is held, without the turn),
-    # local/osk-refined-look (the sheet keyboard's refined look on
+    # local/overlay-own-entrance (a dev.denial.* overlay's namespace
+    # may say own-entrance, no fade of the shell's, and fills-screen,
+    # the whole screen and the taps around its card: the file picker's
+    # drawer), local/osk-refined-look (the sheet keyboard's refined look on
     # upstream's split board: two tiers, no outlines, accent only on Shift,
     # balloon popup, the layout's name on the space bar; only letters
     # tick under a swipe, a long press clicks),
@@ -169,7 +172,7 @@
     # local/split-keyboard and local/window-info are retired for
     # upstream's #446, #443, #441 and #449 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/fda5635316b84b61bbd0885aa44cfe39e6826590";
+      url = "github:recompithecus/denial/4885d72f1284f974efd71bebae807cf3c240e7d9";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
@@ -231,14 +234,16 @@
     };
     # The Polkit agent and its dialogs alone
     # (lib/nx809j/system/denial/polkit.nix): recompithecus/nutus
-    # integration/2026-12-20-118c43d66728: the nutus branches as they were
-    # that night with local/file-chooser (`--file-chooser`, Denial's file
+    # integration/2026-12-20-210f1d8e4923: the nutus branches as they were
+    # then with local/file-chooser (`--file-chooser`, Denial's file
     # picker, which denial-portal starts; places, search, filters and
-    # choices, Save, tiles and thumbnails, UDisks2 drives). It may run ahead
+    # choices, Save, tiles and thumbnails, UDisks2 drives; on the phone a
+    # drawer, a modal_sheet that rises and is dragged or tapped away, with
+    # denial-source's local/overlay-own-entrance; no close glyph). It may run ahead
     # of denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/118c43d6672870b16e667bc8b6ea2a590ea20ccd";
+      url = "github:recompithecus/nutus/210f1d8e492318a6b232da03ef2796b8e04effcc";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
