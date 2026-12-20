@@ -1,7 +1,7 @@
 """Run on aka with python3 SCRIPT PLUGIN modules/media-custody.py scripts/media-scryer-common.py.
 
-Append copy-unlink or replace for a separate safety probe. Both must fail
-until the controller protects the authorized file across the grant boundary.
+Append copy-unlink or replace to arm a safety probe. A refused action must
+leave the probe untriggered, the file intact and monitoring unchanged.
 
 Keep media_custody_native.py beside this script. PATH needs bubblewrap,
 ffmpeg, pinned Jellyfin and official Scryer. Requires user namespaces.
@@ -51,20 +51,9 @@ class Custody(socketserver.StreamRequestHandler):
     def handle(self):
         from activation import require_peer
         require_peer(self.connection, os.getuid(), self.server.jellyfin_pid)
-        if hasattr(self.server, "api"):
-            from media_custody_native import handle
-            return handle(self.connection, self.server)
-        self.connection.settimeout(3)
-        actor, item, operation = self.rfile.readline(128).decode().split()
-        token = str(uuid.uuid4())
-        preview = dict(actor=actor, item=item, eventId=operation, token=token,
-                       path=str(self.server.path), files=1)
-        self.server.events.append(('preview', uuid.UUID(actor), uuid.UUID(item), uuid.UUID(operation)))
-        self.wfile.write((json.dumps(preview) + '\n').encode())
-        if self.rfile.readline(64).decode().strip() != token:
-            return
-        self.server.events.append(('confirm', self.server.path.exists()))
-        self.wfile.write(self.server.reply)
+        from media_custody_native import handle
+        self.server.events.append("connected")
+        handle(self.connection, self.server)
 
 
 class Jellyfin:
@@ -143,7 +132,13 @@ def check_race(mode, client, server, item, native):
 
     server.before_controller = change_after_grant
     status = client.api('/Items/' + item['Id'], delete=True)
-    assert server.events == ['suspended', mode]
+    if status == 403 and not server.events:
+        assert path.stat().st_ino == before.st_ino and path.read_bytes() == original
+        assert not saved.exists() and readback(native) is True
+        assert not Path("deletion-holds.json").exists() and not Path("deletion-events.json").exists()
+        print(f"DeleteItem {mode}: 403 before grant, no custody request, original intact")
+        return
+    assert server.events == ["connected", "suspended", mode], (status, server.events)
     assert saved.read_bytes() == original
     [hold] = json.loads(Path('deletion-holds.json').read_text())
     event = hold['eventId']
@@ -158,52 +153,26 @@ def check_race(mode, client, server, item, native):
     if mode == 'replace':
         assert intact, 'controller removed a different inode after grant'
     assert state == 'intent' and phase == 'awaiting-result', 'move incorrectly committed as deletion'
+
+
 def verify(client, server, item, file, mode):
-    api = client.api
+    from media_custody_native import running, NEXT, readback
     server.path = file
     assert item['Path'] == str(file) and file.is_file()
-    identity = uuid.UUID(item['Id'])
-    single = '/Items/' + item['Id']
-    batch = '/Items?ids=' + item['Id']
-    server.reply = b'ok\n'
-    status = api(batch + ',' + str(uuid.uuid4()), delete=True)
-    assert status == 403 and file.exists() and not server.events, (status, server.events)
-    print('DeleteItems: 403 multi-item refusal, no custody request, file retained')
-    server.reply = b'error\n'
-    status = api(single, delete=True)
-    assert status == 503 and file.exists(), status
-    preview, confirmation = server.events
-    assert preview[:3] == ('preview', client.actor, identity) and confirmation == ('confirm', True)
-    print('DeleteItem: 503 on socket error response, file retained')
-    from media_custody_native import running, NEXT, readback
     with running(NEXT) as native:
         assert readback(native) is True
         server.api = native
-        server.events.clear()
-        if mode != "normal":
-            return check_race(mode, client, server, item, native)
-        policy = api("/Users/Me")["Policy"]
-        endpoint = f"/Users/{client.actor}/Policy"
-        denied = dict(policy, EnableContentDeletion=False, EnableContentDeletionFromFolders=[])
-        server.before_controller = lambda: api(endpoint, denied)
-        status = api(single, delete=True)
-        assert status == 401 and file.exists(), (status, server.events)
-        assert readback(native) is True and server.events == ["suspended"]
-        assert not json.loads(Path("deletion-holds.json").read_text())
-        print("DeleteItem 401 after suspension: file retained, monitoring restored, hold released")
-        api(endpoint, policy)
         server.before_controller = None
-        server.events.clear()
-        status = api(single, delete=True)
-        assert status == 204 and not file.exists(), (status, server.events)
-        assert server.events == ["suspended"] and readback(native) is False
-        [hold] = json.loads(Path("deletion-holds.json").read_text())
-        assert hold["episodeId"] == "episode" and hold["titleId"] == "fixture"
-        entries = json.loads(Path("deletion-events.json").read_text())
-        assert entries[hold["eventId"]] == ["done", hold]
-        assert sorted(state for state, _ in entries.values()) == ["done", "failure"]
-        print("DeleteItem 204: file removed, monitoring off, hold retained")
-
+        if mode != 'normal':
+            return check_race(mode, client, server, item, native)
+        original = file.read_bytes()
+        batch = '/Items?ids=' + item['Id']
+        for route in ('/Items/' + item['Id'], batch, batch + ',' + str(uuid.uuid4())):
+            status = client.api(route, delete=True)
+            assert status == 403 and not server.events, (status, server.events)
+            assert file.read_bytes() == original and readback(native) is True
+            assert not Path('deletion-events.json').exists()
+        print('DeleteItem and single/multi DeleteItems: 403, no custody request, file and monitoring intact')
 
 def exercise(mode):
     episode = Path('/probe/tv/Local Signals/Season 01/Local Signals S01E01.mp4')

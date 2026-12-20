@@ -41,31 +41,26 @@ snapshot. Do not use a missing path or an old report to authorize deletion.
 Run `checks.x86_64-linux.media-custody` to compile both controller signatures
 and exercise the single-episode session against disposable fixtures.
 
-The MVC filter requires an authenticated non-API-key user with delete rights,
-one episode and one delete path. The helper checks primary roles, provider ID,
-numbering, library, current file and monitored parents. It pins the inode on
-one connection, returns a one-use preview, saves every UserData key, publishes
-a hold, then calls `setEpisodeMonitored(false)` and verifies the persisted
-state. The controller may run only after `ready`. This is a machine preview,
-not a user-facing confirmation dialog.
+The check-only plugin returns HTTP 403 for both `LibraryController.DeleteItem`
+and `DeleteItems`, including a single episode. It neither contacts custody nor
+runs Jellyfin's delete action. This costs all deletion through those routes
+when the test plugin is loaded. No host installs it. The socket exchange is
+only in the test client, not in the plugin DLL.
 
-On NoContent, require the original descriptor to report zero links and both
-path and Jellyfin item to be absent. A rename, interrupted connection, changed
-mapping or lost suspension keeps the hold. Never replay deletion. A confirmed
-refusal with the original target intact restores the previous episode setting.
-Recheck parents: Scryer `apply_episode_monitoring_change` can enable a title
-and collection when enabling an episode. `recover_sessions` retries only
-verified restorations, at most five times. Supply Unix seconds and inspect
-`custody-alerts.json` for `retry` and `review`. Lost pre-admission responses
-require review. Keep `session-<ID>.json` and `jellyfin-<ID>.json` private.
+Jellyfin deletes a path, not the inode that custody authorized. A new check
+of that path cannot close the interval before unlink. At `f380271a`, the
+synthetic copy-unlink probe returned 204 and committed success although a
+copy survived. The replacement probe returned 500 **after** the unrelated
+replacement was deleted. A pinned descriptor can detect some wrong outcomes
+but cannot prevent them. Do not grant deletion without a controller that
+atomically protects the authorized file and accounts for concurrent moves.
 
-Block activation until a disposable native Scryer service proves acquisition
-and outstanding job behavior, and a Jellyfin host proves the complete MVC
-path and exact delete paths. Monitoring alone is not a transaction with queue
-dispatch. The descriptor detects same-filesystem renames, not copy-and-unlink
-moves. A path replacement race remains between preview and Jellyfin's own
-path-based delete. A production listener needs trusted peer enforcement,
-a recovery scheduler and alert delivery. The fixture does not provide them.
+Run `tests/media-custody-integration.py` in the disposable sandbox with the
+arguments in its header. Append `copy-unlink` or `replace` for the original
+race probes. On refusal, each verifies no connection, unchanged file and
+monitoring, and no new hold. Passing means the path never ran; it does not
+prove safe deletion. The VM exercises the journal and wire protocol through
+a test peer, **not** permission for Jellyfin to delete media.
 
 ## Operator recovery and non-Jellyfin requests
 
