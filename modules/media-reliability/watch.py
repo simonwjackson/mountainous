@@ -1,4 +1,4 @@
-"""Read-only checks except for starting inactive monitor timers and publishing incidents."""
+"""Observe monitor timers without managing them. Publish and verify incidents."""
 import http.client
 import json
 import os
@@ -92,8 +92,6 @@ def monitor(events, now, common, notifier):
         try:
             if not active(timer):
                 faults.add('timer' if timer == 'media-pipeline.timer' else timer)
-                if events.reserve(timer, now):
-                    subprocess.run(['systemctl', '--no-block', 'start', timer], check=True, timeout=3)
         except (OSError, subprocess.SubprocessError):
             faults.add('systemd')
     try:
