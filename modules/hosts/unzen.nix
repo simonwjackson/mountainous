@@ -100,6 +100,7 @@
       "media-applications"
       "media-scryer"
       "media-pipeline"
+      "media-reliability"
       "media-runtime"
       "media-identities"
       "media-placement-unzen"
@@ -338,6 +339,11 @@
 
         # Storage failures reach the phone through the ntfy hub on Rakku.
         # The publish-only token lives in its own file (master + Unzen).
+        sops.secrets.media-subscriber-token = {
+          sopsFile = ../../secrets/hosts/unzen.yaml;
+          mode = "0400";
+        };
+        mountainous.features.media-reliability.subscriberTokenFile = config.sops.secrets.media-subscriber-token.path;
         sops.secrets.storage-alerts-token = {
           sopsFile = ../../secrets/notify/storage-unzen.yaml;
           mode = "0400";
