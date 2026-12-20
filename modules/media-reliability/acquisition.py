@@ -1,5 +1,5 @@
 """A disposable acquisition. No access to deployed credentials, clients or libraries."""
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +11,7 @@ import socket
 import subprocess
 import threading
 import time
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fixture import Source, generate
 
@@ -193,54 +193,163 @@ def setup_jellyfin(stack, root, movies):
     return api
 
 
+class RecordingServer(ThreadingHTTPServer):
+    # Drain in-flight requests before counting attempts, even on shutdown.
+    daemon_threads = False
+
+    def get_request(self):
+        connection, address = super().get_request()
+        connection.settimeout(15)
+        return connection, address
+
+
+class Indexer(Manifest):
+    def do_GET(self):
+        if self.path == self.server.path:
+            self.server.fetches.append(self.path)
+            return super().do_GET()
+        params = parse_qs(urlsplit(self.path).query)
+        if params.get('t') == ['caps']:
+            body = '''<caps><searching><search available="yes" supportedParams="q"/>
+            <movie-search available="yes" supportedParams="q"/></searching>
+            <categories><category id="2000" name="Movies"/></categories></caps>'''
+        else:
+            # Never expose the release on the RSS feed or during setup.
+            name = "Other.Movie"
+            path = "/other.nzb"
+            if self.server.ready and params.get('q') == ['Unzen Signals']:
+                self.server.searches.append(params['q'])
+                name = "Unzen.Signals"
+                path = self.server.path
+            url = f"http://{HOST}:{self.server.server_port}{path}"
+            item = f'''<item><title>{name}.2026.1080p.WEB-DL.DDP5.1.H264-TEST</title>
+                <guid>{name}</guid><link>{url}</link>
+                <pubDate>Tue, 03 Nov 2026 12:00:00 GMT</pubDate>
+                <enclosure url="{url}" length="5242880000" type="application/x-nzb"/>
+                <newznab:attr name="category" value="2040"/><newznab:attr name="size" value="5242880000"/>
+                </item>'''
+            body = f'''<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+                <channel><title>Fixture</title>{item}</channel></rss>'''
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/xml')
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+
+class Recorder(BaseHTTPRequestHandler):
+    """Count submissions before forwarding, including rejected or repeated ones."""
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        mode = parse_qs(urlsplit(self.path).query).get('mode', [''])[0]
+        submission = mode.startswith('add') or self.command == 'POST'
+        if submission:
+            self.server.attempts.append(mode)
+        data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        if submission:
+            self.server.posts.append((mode, data))
+        with closing(http.client.HTTPConnection(HOST, self.server.target, timeout=15)) as client:
+            headers = {"Content-Type": self.headers.get("Content-Type", "application/octet-stream")}
+            client.request(self.command, self.path, data, headers)
+            response = client.getresponse()
+            payload = response.read()
+            if mode == 'addfile':
+                self.server.results.append(json.loads(payload))
+            self.send_response(response.status)
+            self.send_header('Content-Type', response.getheader('Content-Type', 'application/json'))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    do_POST = do_GET
+
+
+def grab(index, proxy):
+    if not index.searches or index.fetches != [index.path]:
+        raise RuntimeError('expected title search and one manifest fetch')
+    [(mode, data)] = proxy.posts
+    if proxy.attempts != ['addfile'] or mode != 'addfile' or index.payload not in data:
+        raise RuntimeError('expected one fixture submission')
+    [result] = proxy.results
+    [job] = result['nzo_ids']
+    if result['status'] is not True or not job:
+        raise RuntimeError('NZBFAST rejected grab')
+    return job
+
+
+def submit(claim, mutate, library, folder):
+    claim.touch(exist_ok=False)
+    title = mutate('addTitle', 'AddTitleInput', dict(name='Unzen Signals', year=2026, libraryId=library,
+                   facet='MOVIE', monitored=True, tags=[], options=dict(rootFolderId=folder)), 'title{id monitored}')['title']
+    if not title['monitored'] or not title['id']:
+        raise RuntimeError('expected monitored movie')
+    return title
+
+
+def wait_import(query, title, movies, downloads, expected):
+    deadline = time.monotonic() + 405
+    while time.monotonic() < deadline:
+        files = query('query($id:ID!){title(id:$id){mediaFiles{filePath}}}', {'id': title})['title']['mediaFiles']
+        if files:
+            history = query('{importHistory{sourcePath destPath titleId status}}')['importHistory']
+            if history and history[0]['status'] == 'COMPLETED':
+                break
+        time.sleep(1)
+    else:
+        raise RuntimeError('automatic import timeout')
+    [media] = files
+    imported = Path(media['filePath']).resolve(strict=True)
+    if not imported.is_relative_to(movies) or imported.read_bytes() != expected:
+        raise RuntimeError('invalid fixture import')
+    [record] = history
+    if (record['titleId'] != title or record['destPath'] != str(imported)
+            or not Path(record['sourcePath']).resolve().is_relative_to(downloads)):
+        raise RuntimeError('unrelated import history')
+    return imported, record['status']
+
+
 def exercise(root, claim, verify_network):
-    # DynamicUser links StateDirectory into /var/lib/private. Both services
-    # and the containment check must use the same physical directory.
+    # Resolve DynamicUser StateDirectory links before comparing service paths.
     root = root.resolve(strict=True)
     movies = root / 'movies'
     movies.mkdir()
-    (root / 'downloads').mkdir()
+    downloads = root / 'downloads'
+    downloads.mkdir()
     fixture = generate(root)
     expected = fixture.read_bytes()
     with ExitStack() as stack:
         source = Source(fixture)
-        news_port = stack.enter_context(serving(source))
-        server = ThreadingHTTPServer((HOST, 0), Manifest)
-        server.path = '/' + secrets.token_hex(24) + '.nzb'
-        server.payload = source.nzb.encode()
-        port = stack.enter_context(serving(server))
-        downloader, key = setup_downloader(stack, root, news_port)
-        graphql, mutate, library, folder = setup_scryer(stack, root, movies, downloader, key)
-        jellyfin = setup_jellyfin(stack, root, movies)
+        news = stack.enter_context(serving(source))
+        index = RecordingServer((HOST, 0), Indexer)
+        index.path, index.payload = '/' + secrets.token_hex(24) + '.nzb', source.nzb.encode()
+        index.ready, index.searches, index.fetches = False, [], []
+        port = stack.enter_context(serving(index))
+        proxy = RecordingServer((HOST, 0), Recorder)
+        proxy.target, key = setup_downloader(stack, root, news)
+        proxy.attempts, proxy.posts, proxy.results = [], [], []
+        downloader = stack.enter_context(serving(proxy))
+        query, mutate, library, folder = setup_scryer(stack, root, movies, downloader, key)
+        config = [dict(key='base_url', stringValue=f'http://{HOST}:{port}'), dict(key='api_key', secretValue='fixture')]
+        provider = mutate('createIndexerConfig', 'CreateIndexerConfigInput', dict(name='Fixture', providerType='newznab',
+                          isEnabled=True, config=config, enableInteractiveSearch=True, enableAutoSearch=True), 'id')['id']
         verify_network()
-        claim.touch(exist_ok=False)
-        job = mutate('addTitleAndQueueDownload', 'AddTitleInput', dict(
-            name='Unzen Signals', year=2026, libraryId=library, facet='MOVIE', monitored=False, tags=[],
-            options=dict(rootFolderId=folder), sourceHint=f'http://{HOST}:{port}{server.path}',
-            sourceKind='NZB_URL', sourceTitle=fixture.stem), 'title{id} downloadJobId reusedQueuedDownload')
-        if not job['downloadJobId'] or job['reusedQueuedDownload']:
-            raise RuntimeError('expected fresh download')
-        for _ in range(120):
-            title = graphql('query($id:ID!){title(id:$id){mediaFiles{filePath}}}', dict(id=job['title']['id']))['title']
-            if source.served and title['mediaFiles']:
-                break
-            time.sleep(3)
-        else:
-            raise RuntimeError('no verified transfer and import')
-        [media] = title['mediaFiles']
-        imported = Path(media['filePath']).resolve(strict=True)
-        if not imported.is_relative_to(movies):
-            raise RuntimeError('import outside fixture library')
-        if imported.read_bytes() != expected:
-            raise RuntimeError('imported bytes differ')
+        index.ready = True
+        title = submit(claim, mutate, library, folder)
+        imported, status = wait_import(query, title['id'], movies, downloads, expected)
+        if not source.served:
+            raise RuntimeError('fixture article not transferred')
+        jellyfin = setup_jellyfin(stack, root, movies)
         jellyfin('/Library/Refresh', {})
-        for _ in range(60):
+        deadline = time.monotonic() + 50
+        while time.monotonic() < deadline:
             items = jellyfin('/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']
             if len(items) == 1 and items[0]['Path'] == str(imported):
                 break
-            time.sleep(2)
+            time.sleep(1)
         else:
             raise RuntimeError('missing Jellyfin item')
         item = items[0]['Id']
         proof = playback_proof(expected, jellyfin(f'/Videos/{item}/stream?Static=true', raw=True))
-        return dict(proof, item=item, job=job['downloadJobId'], title=job['title']['id'])
+    job = grab(index, proxy)
+    return dict(proof, item=item, job=job, title=title['id'], monitored=title['monitored'], provider=provider,
+                searches=len(index.searches), fetches=len(index.fetches), grabs=len(proxy.attempts), importStatus=status)

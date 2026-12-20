@@ -49,3 +49,35 @@ class Daily(unittest.TestCase):
         for fs, gib in [('tmpfs', 500), ('bcachefs', 101)]:
             with self.assertRaises(RuntimeError):
                 require_space(fs, gib * 1024**3)
+
+    def test_failed_monitored_request_keeps_exclusive_claim(self):
+        from acquisition import submit
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import Mock
+        with TemporaryDirectory() as tmp:
+            claim = Path(tmp) / 'day.started'
+            def fail(name, kind, values, fields):
+                self.assertTrue(claim.exists())
+                self.assertEqual(name, 'addTitle')
+                self.assertTrue(values['monitored'])
+                self.assertNotIn('sourceHint', values)
+                raise TimeoutError
+            mutate = Mock(side_effect=fail)
+            with self.assertRaises(TimeoutError):
+                submit(claim, mutate, 'library', 'folder')
+            with self.assertRaises(FileExistsError):
+                submit(claim, mutate, 'library', 'folder')
+            mutate.assert_called_once()
+
+    def test_one_real_grab_even_if_retries_were_rejected(self):
+        from acquisition import grab
+        from types import SimpleNamespace
+        index = SimpleNamespace(path='/manifest', payload=b'nzb', searches=['query'], fetches=['/manifest'])
+        post = ('addfile', b'--nzb--')
+        result = dict(status=True, nzo_ids=['job'])
+        self.assertEqual(grab(index, SimpleNamespace(attempts=['addfile'], posts=[post], results=[result])), 'job')
+        for posts, results in [([post, post], [result]), ([post], [dict(result, status=False)]),
+                               ([post], [dict(result, nzo_ids=['a','b'])]), ([('addfile', b'wrong')], [result])]:
+            with self.assertRaises((ValueError, RuntimeError)):
+                grab(index, SimpleNamespace(attempts=['addfile'], posts=posts, results=results))
