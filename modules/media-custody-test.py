@@ -7,6 +7,30 @@ from pathlib import Path
 
 
 class Custody(unittest.TestCase):
+    def test_episode_role_review_does_not_confuse_secondary_and_absent_links(self):
+        self.db.executescript('''
+          CREATE TABLE media_files(id,title_id,file_path,role);
+          CREATE TABLE file_episode_map(file_id,episode_id,role);
+          INSERT INTO episodes VALUES('last','t',1,'1','3','44',NULL);
+          INSERT INTO media_files VALUES ('a','t','first','primary'),
+            ('b','t','second','primary'), ('c','t','third','primary');
+          INSERT INTO file_episode_map VALUES ('a','e','primary'), ('a','other','primary'),
+            ('a','last','primary'), ('b','other','additional');
+        ''')
+        review = self.module['episode_role_review']
+        self.db.execute('PRAGMA query_only=ON')
+        issues = review(self.db)
+        self.assertEqual({r['file']: r['issue'] for r in issues},
+                         {'a': 'multiple-primary', 'b': 'additional-only', 'c': 'unlinked'})
+        second, = [r for r in issues if r['file'] == 'b']
+        self.assertEqual(second['links'], [dict(episode='other', role='additional', season='1',
+                                                number='2', primary='a')])
+        self.db.execute('PRAGMA query_only=OFF')
+        self.db.execute("DELETE FROM file_episode_map WHERE file_id='a' AND episode_id!='e'")
+        self.db.execute("UPDATE file_episode_map SET role='primary' WHERE file_id='b'")
+        self.db.execute("INSERT INTO file_episode_map VALUES('c','last','primary')")
+        self.assertEqual(review(self.db), [])
+
     def episode_fixture(self):
         import uuid
         item, event = (str(uuid.uuid4()).upper() for _ in range(2))

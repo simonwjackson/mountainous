@@ -186,3 +186,30 @@ the earlier DLL rejects unfamiliar fields and shows the unfiltered listing.
 Keep a rollback copy. Atomically replace the file with the reviewed 0600
 jellyfin-owned file, then check IDs and counts for the series and seasons.
 Test this sequence with `--alternate --transition` on the disposable fixture.
+
+### Scryer episode roles (0.21.15)
+
+`episodeRoleReview` is diagnostic only. A series file can be title-primary
+but additional for every episode. `files[path].episodes` only counts primary
+links. Check all links, their season and episode, and the elected `primary`
+file ID before concluding a file is unlinked. Review multiple primaries on
+one file against the actual release: genuine multi-episode files exist.
+Neither additional-only nor unlinked is an absent file record.
+
+For ordinary single-episode imports check the source member identity, not
+only pack scope. Compare each target with the catalog episode ID, the parsed
+season/number, the destination file ID and the reverse primary link. Hold
+unexpected fan-out, secondary-only and missing links for review. Repeat the
+check after role normalization; a completed wanted row is not proof of the
+correct file. Compare original paths, grab and import artifacts before
+attributing an incorrect association to a specific writer.
+
+`scanTitleLibrary` walks the full title. In `library/scan/title_scan.rs`
+`SCAN_RELINK_ENABLED` is false and `select_primary_episodic_media_file`
+keeps the sole incumbent. Scanning can add links but cannot be relied on to
+remove wrong ones. `mapMediaFileDiscEpisodes` is ISO only. There is no
+ordinary in-place GraphQL remap here. Catalog-only `deleteMediaFile` with
+`deleteFromDisk: false` followed by a title scan is **not** equivalent: it
+removes dependent records, may promote other files and may recreate the
+wrong links. Test on an isolated copy only. Never use a Jellyfin rescan for
+this. Keep disputed pairs out of the manifest.

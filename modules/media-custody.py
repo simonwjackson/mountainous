@@ -194,12 +194,43 @@ def staging(db, base):
     return jobs
 
 
+def episode_role_review(db):
+    """Report non-singleton mappings without granting authority to additional links."""
+    files = {}
+    for key, title, episode, role, season, number, primary in db.execute('''
+        SELECT f.id,f.title_id,m.episode_id,m.role,e.season_number,e.episode_number,p.file_id
+        FROM media_files f JOIN titles t ON t.id=f.title_id
+        LEFT JOIN file_episode_map m ON m.file_id=f.id
+        LEFT JOIN episodes e ON e.id=m.episode_id AND e.title_id=f.title_id
+        LEFT JOIN file_episode_map p ON p.episode_id=m.episode_id AND p.role='primary'
+        WHERE f.role='primary' AND t.deleted_at IS NULL AND t.facet='series'
+        ORDER BY f.id,m.episode_id'''):
+        row = files.setdefault(key, dict(file=key, title=title, links=[]))
+        if episode is not None:
+            row['links'].append(dict(episode=episode, role=role, season=season, number=number, primary=primary))
+    review = []
+    for row in files.values():
+        links = row['links']
+        count = sum(link['role'] == 'primary' for link in links)
+        if count == len(links) == 1:
+            continue
+        if not links:
+            issue = 'unlinked'
+        elif not count:
+            issue = 'additional-only'
+        else:
+            issue = 'multiple-primary' if count > 1 else 'mixed-roles'
+        review.append(dict(row, issue=issue))
+    return review
+
+
 def report(db, jellyfin):
     result = audit(db, jellyfin, Path('/srv/range/media'))
     for stale in result["stale"]:
         stale["savedUserData"] = history_snapshot(jellyfin, stale["item"])
         if stale["candidate"]:
             stale["destinationUserData"] = history_snapshot(jellyfin, stale["candidate"])
+    result['episodeRoleReview'] = episode_role_review(db)
     result['staging'] = staging(db, Path('/srv/basin/downloads/usenet'))
     result['processing'] = list(db.execute('''SELECT id,canonical_download_id,updated_at,
         import_transfer_phase,import_transfer_bytes,import_transfer_total_bytes FROM imports
