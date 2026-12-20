@@ -11,7 +11,7 @@ import media_movie_holds
 import media_pipeline
 
 
-class MovieHolds(unittest.TestCase):
+class MovieFixture(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -62,6 +62,8 @@ class MovieHolds(unittest.TestCase):
             expected.add('orphan-imports')
         self.assertEqual(set(bad), expected)
 
+
+class MovieHolds(MovieFixture):
     def test_no_registration_no_access_or_files(self):
         with patch.object(sqlite3, 'connect') as connect:
             self.check()

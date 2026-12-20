@@ -4,16 +4,19 @@ Atomically install ROOT/movie-holds.json (worker-owned, 0600): a nonempty
 array of exact FIELDS records from independently reviewed history. Use native
 text timestamps, episodeId=null, submissionId=download_submissions.id and
 importEventId=domain_events.event_id. Only monitored, standalone movies.
-Registration is permanent, even if the first native check fails. No release
-protocol. Back up the file and movie-holds.db together; loss of both looks
+Registration is permanent, even if the first native check fails. See
+media-movie-holds.md for the separate operator receipt protocol. Back up
+the file and movie-holds.db together; loss of both looks
 like a fresh install. This samples native rows, not disk or client queues.
 """
 import json
 import os
 import sqlite3
 import stat
-from contextlib import closing
+import time
+from contextlib import closing, contextmanager
 from datetime import datetime
+from uuid import UUID
 
 
 KEYS = ('titleId', 'wantedId', 'submissionId', 'importEventId')
@@ -60,7 +63,8 @@ def registered(root):
         initial = True
     else:
         initial = False
-        if not stat.S_ISREG(info.st_mode):
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077):
             raise ValueError('invalid ledger')
     try:
         holds = load(root / 'movie-holds.json')
@@ -69,6 +73,8 @@ def registered(root):
             return []
         raise
     records = {json.dumps(h, sort_keys=True) for h in holds}
+    if initial:
+        os.close(os.open(ledger, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     with closing(sqlite3.connect(ledger, timeout=3)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         if initial:
@@ -76,6 +82,15 @@ def registered(root):
         previous = {row[0] for row in db.execute('SELECT identity FROM registrations')}
         if not previous <= records or (not initial and not previous):
             raise ValueError('registration lost or changed')
+        if db.execute('PRAGMA user_version').fetchone() == (0,):
+            db.execute('''CREATE TABLE request_receipts(
+                seq INTEGER PRIMARY KEY, event TEXT NOT NULL, identity TEXT NOT NULL,
+                statement TEXT NOT NULL, observed REAL NOT NULL, updated TEXT NOT NULL,
+                UNIQUE(event, statement), UNIQUE(identity, statement))''')
+            for verb in ('UPDATE', 'DELETE'):
+                db.execute(f'''CREATE TRIGGER forbid_{verb} BEFORE {verb} ON request_receipts
+                    BEGIN SELECT RAISE(ABORT, 'append only'); END''')
+            db.execute('PRAGMA user_version=1')
         db.executemany('INSERT INTO registrations VALUES (?,unixepoch())',
                        [(r,) for r in records - previous])
     return holds
@@ -188,22 +203,32 @@ def verify_imports(db, holds, bad):
         raise ValueError('unresolved imports')
 
 
-def verify(db, h):
+def verify(db, h, *, expected='paused', released=False):
     # Compare whole sets, not just matching rows. Replacement, duplicate or
     # malformed sibling claims must not disappear behind a join or state filter.
     wanted = db.execute('''SELECT id,title_id,created_at,status,media_type,episode_id,
             collection_id,series_movie_link_id,grabbed_release FROM wanted_items
         WHERE title_id=:titleId OR id=:wantedId LIMIT 2''', h).fetchall()
-    if wanted != [(h['wantedId'], h['titleId'], h['createdAt'], 'paused', 'movie',
-                   None, None, None, None)]:
+    if len(wanted) != 1:
+        raise ValueError('missing or overlapping wanted scope')
+    key, title, created, status, media, episode, collection, link, grabbed = wanted[0]
+    if (key, title, created, media, episode, collection, link) != (
+            h['wantedId'], h['titleId'], h['createdAt'], 'movie', None, None, None):
         raise ValueError('wanted drift')
+    if released:
+        if status not in ('wanted', 'grabbed', 'completed'):
+            raise ValueError('unexpected post-request state')
+    elif status != expected or grabbed is not None:
+        raise ValueError('unexpected wanted state')
     submissions = db.execute('''SELECT id,title_id,submitted_at,tracked_state,facet,
             episode_id,collection_id,series_movie_link_id FROM download_submissions
-        WHERE title_id=:titleId OR id=:submissionId OR title_id IS NULL LIMIT 2''', h).fetchall()
+        WHERE id=:submissionId OR (NOT :released AND (title_id=:titleId OR title_id IS NULL))
+        LIMIT 2''', dict(h, released=released)).fetchall()
     if submissions != [(h['submissionId'], h['titleId'], h['submittedAt'], 'imported',
                         'movie', None, None, None)]:
         raise ValueError('submission drift')
-    # imports.download_id is a client token, not download_submissions.id.
+    # Both canonical_download_id and submission.id reference downloads.id.
+    # imports.download_id is the client token, not the canonical ID or source_ref.
     history = db.execute('''SELECT i.status,i.canonical_download_id FROM download_submissions d
         JOIN imports i ON i.download_id=d.download_id AND i.source_client_id=d.download_client_id
                        AND i.source_system=d.download_client_type
@@ -212,7 +237,8 @@ def verify(db, h):
     if history not in ([('completed', None)], [('completed', h['submissionId'])]):
         raise ValueError('ambiguous historical import')
     events = db.execute('''SELECT event_id,title_id,occurred_at,facet FROM domain_events
-        WHERE title_id=:titleId AND event_type='import_completed' LIMIT 2''', h).fetchall()
+        WHERE title_id=:titleId AND event_type='import_completed'
+          AND (NOT :released OR event_id=:importEventId) LIMIT 2''', dict(h, released=released)).fetchall()
     if events != [(h['importEventId'], h['titleId'], h['occurredAt'], 'movie')]:
         raise ValueError('import drift')
     owner = db.execute('''SELECT t.library_id,t.monitored FROM titles t
@@ -222,31 +248,125 @@ def verify(db, h):
         raise ValueError('owner drift')
     # Reject every pending role (including standby/fallback), even old rows.
     busy, = db.execute('''SELECT
-        EXISTS(SELECT 1 FROM pending_releases WHERE title_id=:titleId
+        (NOT :released AND (EXISTS(SELECT 1 FROM pending_releases WHERE title_id=:titleId
                OR wanted_item_id=:wantedId OR title_id IS NULL) OR
+               EXISTS(SELECT 1 FROM media_files WHERE title_id=:titleId))) OR
         EXISTS(SELECT 1 FROM download_submission_episode_links WHERE download_id=:submissionId) OR
-        EXISTS(SELECT 1 FROM media_files WHERE title_id=:titleId) OR
         EXISTS(SELECT 1 FROM title_external_ids x JOIN title_external_ids y
                ON x.source=y.source AND x.external_id=y.external_id
                JOIN titles other ON other.id=y.title_id
                WHERE x.title_id=:titleId AND x.source IN ('tvdb','imdb','tmdb')
                AND other.id<>:titleId AND other.facet='movie' AND other.deleted_at IS NULL)
-        ''', h).fetchone()
+        ''', dict(h, released=released)).fetchone()
     if busy:
         raise ValueError('overlapping work or ownership')
+
+
+AUTHORIZED = 'operator-confirmed-authorized-re-request'
+COMPLETED = 'operator-confirmed-successful-manual-resume'
+WINDOW = 15 * 60
+
+
+def stamp(value):
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError('ambiguous receipt time')
+    return parsed.timestamp()
+
+
+def receipts(journal, holds):
+    """Replay the append-only ledger. Return pending and completed identities."""
+    if journal.execute('PRAGMA user_version').fetchone() != (1,):
+        raise ValueError('unknown receipt schema')
+    registrations = dict(journal.execute('SELECT identity,registered_at FROM registrations'))
+    if registrations.keys() != {json.dumps(h, sort_keys=True) for h in holds}:
+        raise ValueError('registration conflict')
+    now = time.time()
+    events = set()
+    pending = {}
+    completed = {}
+    for event, identity, statement, observed, updated in journal.execute('''SELECT
+            event,identity,statement,observed,updated FROM request_receipts ORDER BY seq'''):
+        if (not UUID(event).int or str(UUID(event)) != event
+                or not registrations[identity] < observed <= now):
+            raise ValueError('invalid receipt')
+        title = json.loads(identity)['titleId']
+        if statement == AUTHORIZED:
+            if title in pending or title in completed or event in events or stamp(updated) >= observed:
+                raise ValueError('replayed or mistimed authorization')
+            pending[title] = event, observed
+            events.add(event)
+        elif statement == COMPLETED:
+            if title not in pending:
+                raise ValueError('completion without authorization')
+            original, authorized = pending.pop(title)
+            if original != event or not authorized < stamp(updated) <= observed <= authorized + WINDOW:
+                raise ValueError('unverified completion')
+            completed[title] = updated
+        else:
+            raise ValueError('unknown attestation')
+    return pending, completed
+
+
+@contextmanager
+def snapshot(root, uri):
+    ledger = root / 'movie-holds.db'
+    info = ledger.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077
+            or not uri.startswith('file:') or not uri.endswith('?mode=ro')):
+        raise ValueError('unsafe receipt or native database')
+    with closing(sqlite3.connect(ledger.as_uri() + '?mode=rw', uri=True, timeout=3)) as journal, journal:
+        journal.execute('BEGIN IMMEDIATE')
+        with closing(sqlite3.connect(uri, uri=True, timeout=3)) as db:
+            db.execute('PRAGMA query_only=ON')
+            db.execute('BEGIN')
+            yield journal, db
+
+
+def native_update(db, hold):
+    [(updated,)] = db.execute('SELECT updated_at FROM wanted_items WHERE id=:wantedId', hold).fetchall()
+    return updated
+
+
+def attest(root, uri, hold, event, statement, updated):
+    """Trusted operator only. Record evidence; never call a native action."""
+    with snapshot(root, uri) as (journal, db):
+        holds = load(root / 'movie-holds.json')
+        pending, completed = receipts(journal, holds)
+        if hold not in holds or statement not in (AUTHORIZED, COMPLETED):
+            raise ValueError('unregistered request')
+        title = hold['titleId']
+        if title in completed or (statement == COMPLETED) != (title in pending):
+            raise ValueError('out of order')
+        verify_imports(db, [h for h in holds if h['titleId'] not in completed], {})
+        verify(db, hold, expected='paused' if statement == AUTHORIZED else 'wanted')
+        verify_workflows(db, hold)
+        if native_update(db, hold) != updated:
+            raise ValueError('stale observation')
+        journal.execute('''INSERT INTO request_receipts(event,identity,statement,observed,updated)
+            VALUES(?,?,?,?,?)''', (event, json.dumps(hold, sort_keys=True), statement, time.time(), updated))
+        # Roll back the append on any event, binding or timing conflict.
+        receipts(journal, holds)
 
 
 def check(root, uri, bad):
     try:
         holds = registered(root)
         if holds:
-            with closing(sqlite3.connect(uri, uri=True, timeout=3)) as db:
-                db.execute('PRAGMA query_only=ON')
-                db.execute('BEGIN')
-                verify_imports(db, holds, bad)
+            with snapshot(root, uri) as (journal, db):
+                pending, completed = receipts(journal, holds)
+                verify_imports(db, [h for h in holds if h['titleId'] not in completed], bad)
                 for hold in holds:
-                    verify(db, hold)
-                    verify_workflows(db, hold, verified_paused=True)
+                    title = hold['titleId']
+                    if title in completed:
+                        verify(db, hold, released=True)
+                        if not stamp(completed[title]) <= stamp(native_update(db, hold)) <= time.time():
+                            raise ValueError('invalid post-request timestamp')
+                    else:
+                        verify(db, hold)
+                        verify_workflows(db, hold, verified_paused=True)
+                if pending:
+                    raise ValueError('incomplete re-request')
     except Exception as error:
         bad['movie-holds'] = (f'Cannot confirm historical movie holds ({type(error).__name__}). '
                               'Review private registrations and native work. Do not resume automatically.')

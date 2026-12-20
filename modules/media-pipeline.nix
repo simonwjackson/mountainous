@@ -104,6 +104,8 @@
       cp ${./media-reliability/refresh_run.py} refresh_run.py
       cp ${./media-acquisition.py} media_acquisition.py
       ${pkgs.python3}/bin/python3 media_movie_holds_test.py
+      cp ${./media_movie_receipts_test.py} media_movie_receipts_test.py
+      ${pkgs.python3}/bin/python3 media_movie_receipts_test.py
       cp ${./media-acquisition-test.py} test_acquisition.py
       ${pkgs.python3}/bin/python3 test_acquisition.py
       cp ${./media_indexer_test.py} test_indexer.py
