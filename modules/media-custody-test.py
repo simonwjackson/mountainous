@@ -7,6 +7,26 @@ from pathlib import Path
 
 
 class Custody(unittest.TestCase):
+    def test_watch_history_survives_jellyfin_foreign_key_cascade(self):
+        self.db.executescript('''
+          PRAGMA foreign_keys=ON;
+          CREATE TABLE BaseItems(Id TEXT PRIMARY KEY,Path TEXT,Type TEXT);
+          CREATE TABLE UserData(ItemId TEXT REFERENCES BaseItems(Id) ON DELETE CASCADE,
+            UserId TEXT,CustomDataKey TEXT,Played INTEGER,PlayCount INTEGER,
+            PlaybackPositionTicks INTEGER,IsFavorite INTEGER,LastPlayedDate TEXT,
+            PRIMARY KEY(ItemId,UserId,CustomDataKey));
+          INSERT INTO BaseItems VALUES('old','/tv/show.mkv','TV.Episode');
+          INSERT INTO UserData VALUES('old','one','provider',1,4,0,1,'2026-10-01'),
+             ('old','one','legacy',0,0,300,0,NULL),('old','two','provider',0,0,900,0,NULL);
+        ''')
+        expected = self.db.execute('SELECT * FROM UserData').fetchall()
+        snapshot = self.module['history_snapshot'](self.db, 'old')
+        self.module['publish'](self.root / 'history.json', snapshot)
+        self.db.execute("DELETE FROM BaseItems WHERE Id='old'")
+        self.assertEqual(self.db.execute('SELECT count(*) FROM UserData').fetchone(), (0,))
+        saved = json.loads((self.root / 'history.json').read_text())
+        self.assertEqual(sorted(tuple(row.values()) for row in saved), sorted(expected))
+
     def test_staging_never_infers_ownership_from_release_name(self):
         self.db.executescript('''
           CREATE TABLE download_cleanup(download_id, outcome, payload_checkpoint, source_title);

@@ -10,6 +10,13 @@ from pathlib import Path
 
 ROOT = Path('/var/lib/media-pipeline')
 
+def history_snapshot(jellyfin, item):
+    # ItemId is a cascading FK. Preserve every custom key, not one row per user.
+    cursor = jellyfin.execute('SELECT * FROM UserData WHERE ItemId=?', (item,))
+    return [dict(zip((d[0] for d in cursor.description), row)) for row in cursor]
+
+
+
 
 def publish(path, data):
     with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', delete=False) as out:
@@ -188,6 +195,10 @@ def staging(db, base):
 
 def report(db, jellyfin):
     result = audit(db, jellyfin, Path('/srv/range/media'))
+    for stale in result["stale"]:
+        stale["savedUserData"] = history_snapshot(jellyfin, stale["item"])
+        if stale["candidate"]:
+            stale["destinationUserData"] = history_snapshot(jellyfin, stale["candidate"])
     result['staging'] = staging(db, Path('/srv/basin/downloads/usenet'))
     result['processing'] = list(db.execute('''SELECT id,canonical_download_id,updated_at,
         import_transfer_phase,import_transfer_bytes,import_transfer_total_bytes FROM imports
