@@ -281,7 +281,7 @@ def follow_up(api, rows, bad, now, allow_download):
             save(path, evidence)
             if (not submitted and allow_download and entry['eligible']
                     and proof_complete(entry, int(time.time())) and can_submit(row) and not active_search()
-                    and isolation() and shutil.disk_usage('/srv').free >= 100 * 1024**3):
+                    and isolation() and enough_space()):
                 submitted = True
                 entry['submission'] = 'verify'
                 save(path, evidence)
@@ -296,6 +296,49 @@ def follow_up(api, rows, bad, now, allow_download):
     if incomplete:
         bad['partial-search'] = f"{len(incomplete)} incomplete indexer receipts. Check evidence.json."
     return evidence
+
+
+def retained_payloads(root, since):
+    # Include all categories, including the lower-case paths created after
+    # nzbfast updates. Never follow a link or trust a release-supplied path.
+    folders = files = size = 0
+    oldest = None
+    for category in root.iterdir():
+        if category.is_symlink() or not category.is_dir():
+            continue
+        for entry in category.iterdir():
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            stamps = []
+            total = 0
+            for file in entry.rglob('*'):
+                if file.is_symlink() or not file.is_file():
+                    continue
+                st = file.stat()
+                stamps.append(st.st_mtime)
+                total += st.st_blocks * 512
+            if stamps and max(stamps) < since:
+                folders += 1
+                files += len(stamps)
+                size += total
+                oldest = min(oldest or min(stamps), min(stamps))
+    return folders, files, size, oldest
+
+
+def check_staging(bad):
+    base = Path('/srv/basin/downloads/usenet/nzbfast')
+    folders, files, size, oldest = retained_payloads(base, time.time() - 2 * HOUR)
+    if folders:
+        date = time.strftime('%Y-%m-%d', time.gmtime(oldest))
+        bad['nzbfast-staging'] = (f'{folders} folders over 2h old, {files} files, '
+            f'{size / 1024**3:.1f} GiB; oldest {date}. Check nzbfast and Scryer cleanup receipts.')
+    failures = query('scryer', '''SELECT count(*),min(updated_at) FROM download_cleanup
+        WHERE status='completed' AND outcome IN ('entry_removed_payload_partially_retained',
+        'entry_absent_payload_unverified','entry_removed_payload_unverified','cleanup_abandoned')
+        AND unixepoch(updated_at)>unixepoch()-86400''')[0]
+    if failures[0]:
+        bad['cleanup'] = (f'{failures[0]} cleanups incomplete in 24h, oldest {failures[1]}. '
+                          'Inspect retained payloads. Require Preview before removal.')
 
 
 def operations(api, bad):
@@ -322,6 +365,10 @@ def operations(api, bad):
         bad['staging'] = f'{len(leftovers)} legacy folders. Reconcile against imports; require Preview before cleanup.'
 
 
+def enough_space():
+    return shutil.disk_usage('/srv').free >= 100 * 1024**3
+
+
 def active_search():
     return bool(query('scryer', "SELECT 1 FROM workflow_operations WHERE job_key='acquisition_search' AND status IN ('queued','running') LIMIT 1"))
 
@@ -330,7 +377,7 @@ def search(api, rows, bad, now):
     path = ROOT / 'attempts.json'
     attempts = {k: v for k, v in read(path).items() if now - v < 24 * HOUR}
     selected = due(rows, attempts, now)
-    if not selected or not isolation():
+    if not selected or not isolation() or not enough_space():
         return
     key, target = selected
     # Write before the mutation: a lost response must not resubmit the job.
@@ -381,6 +428,10 @@ def main():
     # recovery on the very Prowlarr history the search will create.
     ready = not (bad.keys() - set(INDEXERS))
     try:
+        check_staging(bad)
+    except Exception as exc:
+        bad['nzbfast-staging'] = f'Cannot verify staging: {type(exc).__name__}. Check mounts.'
+    try:
         api = runpy.run_path(sys.argv[1])['Scryer'].saved()
         operations(api, bad)
         rows = backlog(api, bad, now)
@@ -389,7 +440,7 @@ def main():
         except Exception as error:
             bad['jellyfin-scan'] = f'Check library ledger and Jellyfin DB: {type(error).__name__}.'
         if ready and not {'acquisition', 'client'} & bad.keys():
-            capacity = shutil.disk_usage('/srv').free >= 100 * 1024**3
+            capacity = enough_space()
             if not capacity:
                 bad['capacity'] = 'Under 100 GiB staging space. New backlog grabs paused; inspect downloads.'
             elif not active_search():

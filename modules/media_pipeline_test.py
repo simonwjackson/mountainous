@@ -43,4 +43,23 @@ class Pipeline(unittest.TestCase):
         self.assertFalse(unavailable(proof, self.now))
 
 
+    def test_detect_retained_payloads_across_categories_without_following_links(self):
+        from media_pipeline import retained_payloads
+        from pathlib import Path
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for category in ('Series', 'series', 'movie'):
+                folder = base / category / 'download'
+                folder.mkdir(parents=True)
+                f = folder / 'payload.nzbfast-partial'
+                f.write_bytes(b'partial')
+                if category != 'movie':
+                    os.utime(f, (100, 100))
+            (base / 'extra').symlink_to(base / 'Series')
+            count, files, _, oldest = retained_payloads(base, 500)
+            self.assertEqual((count, files, oldest), (2, 2, 100))
+
+
 unittest.main()
