@@ -40,7 +40,6 @@ class Catalog:
         self.db.executemany('INSERT INTO indexers(name) VALUES (?)', [(n,) for n in INDEXERS])
         self.cache = '0'
         self.retry = None
-        self.lost = False
         self.results = []
         self.searches = []
         self.queued = []
@@ -75,8 +74,6 @@ class Catalog:
 
     def mutate(self, field, input_type, value, selection):
         self.queued.append(value)
-        if self.lost:
-            raise TimeoutError
         return dict(status="QUEUED", jobId="job")
 
 
@@ -115,7 +112,7 @@ class Walk(unittest.TestCase):
         self.assertLess(self.api.now - initial, 86400)
 
 
-    def test_only_exact_monitored_wanted_scope_can_queue(self):
+    def test_eligible_decision_cannot_authorize_a_second_search(self):
         rows = [self.api.add(1, 'completed'), self.api.add(2), self.api.add(3)]
         self.api.results = [dict(source='Geek', title='Cat', autoEligible=True,
                                  autoDecisionCode='eligible')]
@@ -124,20 +121,9 @@ class Walk(unittest.TestCase):
         evidence = self.cycle(rows, True)
         self.assertEqual(evidence['1']['hold'], 'completed-unmapped')
         self.assertEqual(evidence['2']['hold'], 'intentional-deletion')
-        self.assertEqual(self.api.queued, [dict(titleId='s', scope=dict(episode='e3'),
-                                               replaceInProgress=False)])
-        self.assertEqual(evidence['3']['submission']['jobId'], 'job')
-
-
-    def test_lost_queue_response_is_not_resubmitted(self):
-        rows = [self.api.add(1)]
-        self.api.lost = True
-        self.api.results = [dict(source='hub', title='Cat', autoEligible=True,
-                                 autoDecisionCode='eligible')]
-        self.cycle(rows, True)
-        self.api.now += 7200
-        self.assertEqual(self.cycle(rows, True)['1']['submission'], 'verify')
-        self.assertEqual(len(self.api.queued), 1)
+        self.assertEqual(self.api.queued, [])
+        self.assertNotIn("submission", evidence["3"])
+        self.assertIn("submission", self.bad)
 
     def test_quota_gates_all_searches_until_reset(self):
         rows = [self.api.add(1), self.api.add(2)]

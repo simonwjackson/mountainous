@@ -108,7 +108,6 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
         return (old.get('attempt', 0), row.get('lastSearchAt') or '', row['id'])
 
     count = 0
-    submitted = False
     # The one-shot title query fans out to every indexer. Do not spend a
     # second request on a cooling provider by switching titles or restarting.
     resume = max((e.get('providerRetryAt', 0) for e in evidence.values()), default=0)
@@ -123,24 +122,12 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
             continue
         count += 1
         evidence[row['id']] = entry = dict(attempt=stamp, retryAt=stamp + HOUR)
-        if old.get('submission'):
-            entry['submission'] = old['submission']
         save(path, evidence)
         try:
             search(api, query, row, entry)
             entry['hold'] = hold_reason(root, query, row)
             if proof_complete(entry, clock()):
-                if not entry['eligible'] or entry['hold']:
-                    entry['retryAt'] = max(entry['retryAt'], stamp + 18 * HOUR)
-                elif (allow_download and not submitted and entry.get('submission') != 'verify'
-                      and isolation_and_capacity() and not hold_reason(root, query, row)):
-                    submitted = True
-                    entry['submission'] = 'verify'
-                    save(path, evidence)
-                    scope_input = ({'episode': row['episodeId']} if row['episodeId'] else {'title': True})
-                    entry['submission'] = api.mutate('queueBestRelease', 'QueueBestReleaseInput', {
-                        'titleId': row['titleId'], 'scope': scope_input,
-                        'replaceInProgress': False}, 'status jobId sourceTitle')
+                entry["retryAt"] = max(entry["retryAt"], stamp + 18 * HOUR)
         except Exception as error:
             entry['error'] = type(error).__name__
         save(path, evidence)
@@ -155,6 +142,10 @@ def run(api, rows, bad, now, allow_download, root, query, isolation_and_capacity
         'scope-conflict', 'completed-unmapped', 'multiple-owners', 'invalid-deletion-holds')]
     if conflicts:
         bad['scope-hold'] = f'{len(conflicts)} identity holds. Verify ownership and file maps in evidence.json.'
+    # queueBestRelease would make another search, not submit this decision.
+    if any(evidence.get(r["id"], {}).get("eligible") and not evidence[r["id"]].get("hold")
+           for r in rows):
+        bad["submission"] = "Eligible search results. Verify native Scryer submissions; pipeline is read-only."
     if any(evidence.get(r['id'], {}).get('submission') == 'verify' for r in rows):
         bad['submission'] = 'Lost queue response. Reconcile evidence.json against Scryer before retrying.'
     return evidence
