@@ -177,6 +177,16 @@ pkgs.testers.runNixOSTest {
         arr.fail("test -e /var/lib/sonarr/.config/NzbDrone/sonarr.db")
         unzen.fail("test -e /var/lib/nzbget/nzbget.conf")
 
+    with subtest("Transmission retries crashes only within its VPN and start budget"):
+        def tx_property(key):
+            return unzen.succeed("systemctl show transmission.service --value -p " + key).strip()
+        assert tx_property("Restart") == "on-failure"
+        assert tx_property("RestartUSec") == "30s"
+        assert tx_property("StartLimitBurst") == "3"
+        assert tx_property("StartLimitIntervalUSec") == "15min"
+        assert tx_property("NetworkNamespacePath") == "/run/netns/vpn"
+        assert "media-vpn.service" in tx_property("BindsTo").split()
+
     with subtest("ARR sees remote completed files without exposing partial work"):
         unzen.succeed("touch /srv/basin/downloads/usenet/completed/finished")
         unzen.succeed("touch /srv/basin/downloads/usenet/intermediate/private-work")

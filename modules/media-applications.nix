@@ -351,6 +351,11 @@
               '';
             };
             transmission = lib.mkIf (present "transmission") {
+              # Retry crashes, never an operator stop or a dependency shutdown.
+              unitConfig.StartLimitIntervalSec = 900;
+              unitConfig.StartLimitBurst = 3;
+              serviceConfig.Restart = "on-failure";
+              serviceConfig.RestartSec = "30s";
               # Current upstream regenerates settings.json. Keep the complete
               # transferred file, including credentials and non-Nix UI settings.
               serviceConfig.ExecStartPre = lib.mkForce [
