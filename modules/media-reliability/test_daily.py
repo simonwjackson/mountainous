@@ -22,6 +22,21 @@ class Daily(unittest.TestCase):
             with self.assertRaises(ValueError):
                 playback_proof(b'partial-content', received)
 
+    def test_dynamic_user_state_path_is_canonical_for_both_services(self):
+        from daily import exercise
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        with TemporaryDirectory() as tmp:
+            private = Path(tmp).resolve() / 'private'
+            private.mkdir()
+            alias = Path(tmp) / 'state'
+            alias.symlink_to(private)
+            with patch('daily.generate', side_effect=InterruptedError) as generate:
+                with self.assertRaises(InterruptedError):
+                    exercise(alias, alias / 'claim')
+                generate.assert_called_once_with(private)
+
     def test_preserve_disk_reserve(self):
         from daily import require_space
         for filesystem, free in [('tmpfs', 500), ('ext4', 99), ('ext4', 1)]:

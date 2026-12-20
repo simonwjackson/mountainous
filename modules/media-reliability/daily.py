@@ -215,6 +215,9 @@ def setup_jellyfin(stack, root, movies):
 
 
 def exercise(root, claim):
+    # DynamicUser links StateDirectory into /var/lib/private. Both services
+    # and the containment check must use the same physical directory.
+    root = root.resolve(strict=True)
     movies = root / 'movies'
     movies.mkdir()
     (root / 'downloads').mkdir()
@@ -247,8 +250,10 @@ def exercise(root, claim):
             raise RuntimeError('no verified transfer and import')
         [media] = title['mediaFiles']
         imported = Path(media['filePath']).resolve(strict=True)
-        if not imported.is_relative_to(movies) or imported.read_bytes() != expected:
-            raise RuntimeError('import mismatch')
+        if not imported.is_relative_to(movies):
+            raise RuntimeError('import outside fixture library')
+        if imported.read_bytes() != expected:
+            raise RuntimeError('imported bytes differ')
         jellyfin('/Library/Refresh', {})
         for _ in range(60):
             items = jellyfin('/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']
