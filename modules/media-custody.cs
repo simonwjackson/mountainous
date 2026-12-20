@@ -9,7 +9,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Api.Controllers;
 using Jellyfin.Api.Extensions;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
@@ -21,8 +24,12 @@ using Microsoft.Extensions.Logging;
 
 namespace MediaCustody;
 
-public sealed class CustodyPlugin : BasePlugin
+public sealed class CustodyConfiguration : BasePluginConfiguration { }
+
+public sealed class CustodyPlugin : BasePlugin<CustodyConfiguration>
 {
+    public CustodyPlugin(IApplicationPaths paths, IXmlSerializer serializer) : base(paths, serializer) { }
+
     public override string Name => "Media Custody";
     public override Guid Id => new("641a6e17-5125-4a5d-9ba4-9f40d276a45f");
 }
