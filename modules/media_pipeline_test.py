@@ -127,6 +127,10 @@ class Pipeline(unittest.TestCase):
         from media_pipeline import unavailable, INDEXERS
         proof = dict(searched=self.now, decisions=['quality_blocked'],
                      indexers={k: dict(complete=True, results=1) for k in INDEXERS})
+        self.assertFalse(unavailable(proof, self.now))
+        proof.update(session='search-session', eligible=False)
+        for i, receipt in enumerate(proof['indexers'].values(), 1):
+            receipt.update(contact=self.now, historyId=i)
         self.assertTrue(unavailable(proof, self.now))
         self.assertFalse(unavailable(proof, self.now+24*HOUR))
         self.assertFalse(unavailable(dict(proof, eligible=True), self.now))

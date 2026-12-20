@@ -4,6 +4,11 @@
     { config, pkgs, lib, ... }:
     let
       notify = config.mountainous.features.storage-alerts;
+      scripts = pkgs.runCommand "media-pipeline-scripts" { } ''
+        mkdir -p "$out"
+        cp ${./media_pipeline.py} "$out/media_pipeline.py"
+        cp ${./media-acquisition.py} "$out/media_acquisition.py"
+      '';
       worker = argument: {
         path = [ pkgs.systemd pkgs.iproute2 ];
         environment = {
@@ -15,7 +20,7 @@
           Type = "oneshot";
           ExecStart = lib.escapeShellArgs [
             "${pkgs.python3}/bin/python3"
-            "${./media_pipeline.py}"
+            "${scripts}/media_pipeline.py"
             argument
             "${./storage-alert.py}"
             "${notify.notify}/bin/notify"
@@ -63,7 +68,10 @@
         cat ${../tests/scryer-payload.rs} >> crates/scryer-application/src/import/workflow/results.rs
       '';
       buildPhase = ''
+        set -o pipefail
+        ${pkgs.python3}/bin/python3 ${./media-acquisition-expiry-test.py} crates/scryer-infrastructure-library/src/media/libraries/state_store/expire_completed.sql
         export CARGO_PROFILE_TEST_DEBUG=0
+        cargo check --offline --locked -j 2 -p scryer-infrastructure-library
         cargo test --offline --locked -j 2 -p scryer-application --lib nzbfast_inventory_preserves_unknown_and_interrupted_work | tee result
         grep -q '1 passed' result
       '';
@@ -72,6 +80,9 @@
     });
     checks.media-pipeline = pkgs.runCommand "media-pipeline-tests" { } ''
       cp ${./media_pipeline.py} media_pipeline.py
+      cp ${./media-acquisition.py} media_acquisition.py
+      cp ${./media-acquisition-test.py} test_acquisition.py
+      ${pkgs.python3}/bin/python3 test_acquisition.py
       cp ${./media_pipeline_test.py} test.py
       ${pkgs.python3}/bin/python3 test.py
       mkdir scripts modules
