@@ -187,7 +187,8 @@
         services = {
           scryer = {
             enable = present "scryer";
-            package = import ../lib/media-scryer-package.nix { inherit inputs pkgs; };
+            # Keep the release until source builds pass the existing API key upgrade test.
+            package = inputs.nix-extras.packages.${pkgs.stdenv.hostPlatform.system}.scryer;
             user = "scryer";
             group = "media";
             umask = "0002";
