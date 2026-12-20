@@ -6,7 +6,8 @@ from evidence import DAY
 
 # sd-messages.h; never parse localized text or a process's own log messages.
 EXIT = '98e322203f7a4ed290d09fe03c09fe15'
-FAILED = 'be02cf6855d2428ba40df7e9d022f03d'
+FAILED = 'd9b373ed55a64feb8242e02dbe79a49c'
+START_FAILED = 'be02cf6855d2428ba40df7e9d022f03d'
 STARTED = '39f53479d3a045ac8e11786248231fbf'
 SERVICES = ('transmission', 'nzbfast', 'prowlarr', 'scryer', 'jellyfin', 'media-vpn')
 LIMIT = 256
@@ -18,7 +19,7 @@ def journal(start, end):
         '--output-fields=_PID,UNIT,MESSAGE_ID,EXIT_CODE,EXIT_STATUS',
         f'--since=@{start}', f'--until=@{end}', f'--lines={LIMIT + 1}', '_PID=1',
         *('UNIT=' + unit + '.service' for unit in SERVICES),
-        *('MESSAGE_ID=' + mid for mid in (EXIT, FAILED, STARTED)),
+        *('MESSAGE_ID=' + mid for mid in (EXIT, FAILED, START_FAILED, STARTED)),
     ], capture_output=True, check=True, timeout=4)
     return [json.loads(line) for line in result.stdout.splitlines()]
 
@@ -42,7 +43,7 @@ def record(db, row, through):
         if current:
             db.execute('update outages set restart=? where link=? and onset=?', (cursor, link, *current))
             db.execute('update incidents set resolved=? where link=? and onset=?', (at, link, *current))
-    elif kind in (EXIT, FAILED) and not current:
+    elif kind in (EXIT, FAILED, START_FAILED) and not current:
         # A pipeline publication can precede this replay. Keep its sequence
         # and publish time while replacing the poll times with manager evidence.
         existing = db.execute('''select onset from incidents where link=? and

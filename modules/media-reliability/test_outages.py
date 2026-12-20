@@ -31,11 +31,13 @@ class Outages(unittest.TestCase):
 
     def test_crash_between_healthy_samples(self):
         self.events.sample(1797751150, set())
-        rows = [event(1797751176, EXIT), event(1797751176, FAILED), event(1797751207, STARTED)]
+        rows = [dict(event(1797751176, EXIT), EXIT_CODE='killed', EXIT_STATUS='9'),
+                dict(event(1797751176, 'd9b373ed55a64feb8242e02dbe79a49c'), UNIT_RESULT='signal'),
+                event(1797751206, STARTED)]
         collect(self.events.db, 1797751210, lambda *_: rows)
         self.events.faults(1797751210, set(), {})
         self.assertEqual(self.events.db.execute('select link,onset,resolved from incidents').fetchall(),
-                         [('transmission', 1797751176, 1797751207)])
+                         [('transmission', 1797751176, 1797751206)])
 
     def test_healthy_poll_cannot_determine_restart_across_boot(self):
         collect(self.events.db, 1100, lambda *_: [event(1000, FAILED)])
