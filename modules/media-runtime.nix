@@ -516,6 +516,19 @@
               };
             };
           }
+          # Type=simple reports success before the child enters the namespace.
+          # Override the two explicit simple units; NZBGet defaults to simple.
+          # Leave Transmission's notify-reload readiness protocol intact.
+          (lib.genAttrs
+            (lib.filter active [
+              "nzbfast"
+              "prowlarr"
+              "nzbget"
+            ])
+            (name: {
+              serviceConfig.Type = if name == "nzbget" then lib.mkDefault "exec" else lib.mkOverride 90 "exec";
+            })
+          )
           (lib.genAttrs (lib.filter active vpnApps) (_: {
             # nscd creates /run/nscd. A consumer that starts first cannot hide
             # it, so it resolves names through the host: a DNS leak.

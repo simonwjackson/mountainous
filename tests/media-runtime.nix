@@ -177,6 +177,12 @@ pkgs.testers.runNixOSTest {
         arr.fail("test -e /var/lib/sonarr/.config/NzbDrone/sonarr.db")
         unzen.fail("test -e /var/lib/nzbget/nzbget.conf")
 
+    with subtest("VPN consumers wait for exec or their own readiness signal"):
+        for service in ("nzbfast", "nzbget", "prowlarr", "transmission"):
+            expected = "notify-reload" if service == "transmission" else "exec"
+            actual = unzen.succeed(f"systemctl show {service}.service --value -p Type").strip()
+            assert actual == expected, (service, actual, expected)
+
     with subtest("Transmission retries crashes only within its VPN and start budget"):
         def tx_property(key):
             return unzen.succeed("systemctl show transmission.service --value -p " + key).strip()
@@ -384,7 +390,12 @@ pkgs.testers.runNixOSTest {
             empty_settings = json.dumps({"apikey": "fixture-schedule-key", "schedule": "[]"})
             unzen.succeed("runuser -u nzbfast -- sh -c " + shlex.quote("printf %s " + shlex.quote(empty_settings) + " > /var/lib/nzbfast/settings.json"))
             unzen.succeed("systemctl reset-failed nzbfast.service")
-            unzen.succeed("systemctl start nzbfast.service")
+            def start_in_vpn(service, action="start"):
+                unzen.succeed(f"systemctl {action} {service}.service && "
+                              f"pid=$(systemctl show {service}.service -p MainPID --value) && "
+                              "test /proc/$pid/ns/net -ef /run/netns/vpn")
+
+            start_in_vpn("nzbfast")
             unzen.wait_for_unit("nzbfast.service")
             unzen.succeed("test $(id -u nzbfast) = 391")
             unzen.wait_until_succeeds("curl --fail --silent http://10.200.200.2:6790/api?mode=version >/dev/null")
@@ -409,7 +420,7 @@ pkgs.testers.runNixOSTest {
             categories = {category["name"]: category["dir"] for category in live_config["categories"]}
             assert categories["Series"] == "Series" and categories["Movies"] == "Movies", categories
             before = json.loads(unzen.succeed("cat /var/lib/nzbfast/settings.json"))
-            unzen.succeed("systemctl restart nzbfast.service")
+            start_in_vpn("nzbfast", "restart")
             unzen.wait_for_unit("nzbfast.service")
             unzen.wait_until_succeeds("curl --fail --silent http://10.200.200.2:6790/api?mode=version >/dev/null")
             after = json.loads(unzen.succeed("cat /var/lib/nzbfast/settings.json"))
@@ -428,6 +439,15 @@ pkgs.testers.runNixOSTest {
         unzen.succeed("printf fixture > /var/lib/prowlarr/prowlarr.db")
         unzen.succeed("printf fixture > /var/lib/prowlarr/config.xml")
         unzen.succeed("touch /var/lib/media-migration/ready/prowlarr")
+        # A fork is not a successful start. Missing executables must fail the job.
+        dropin = "/run/systemd/system/prowlarr.service.d/missing-exec.conf"
+        unzen.succeed("mkdir -p /run/systemd/system/prowlarr.service.d")
+        unzen.succeed("printf '%s\\n' '[Service]' 'ExecStart=' 'ExecStart=/run/missing-exec' 'Restart=no' > " + dropin)
+        unzen.succeed("systemctl daemon-reload")
+        unzen.fail("systemctl start prowlarr.service")
+        unzen.succeed("test $(systemctl show prowlarr.service -p ExecMainStatus --value) = 203")
+        unzen.succeed("rm " + dropin + " && systemctl daemon-reload && systemctl reset-failed prowlarr.service")
+        start_in_vpn("prowlarr")
         # Valid state after reset-failed must recover through two consecutive
         # tunnel restarts without clearing the start counter again.
         for _ in range(2):
