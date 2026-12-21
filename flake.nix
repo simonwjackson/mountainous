@@ -20,9 +20,9 @@
     # Tasks, Clip and screen-record find it beside denial-apps
     # (lib/nx809j/system/denial.nix); speechd is built from it
     # (lib/nx809j/system/denial/speech.nix). nixos-nx809j keeps its own pin.
-    # integration/2026-12-21-6e0d2d1deeef (upstream 0e79345).
+    # integration/2026-12-21-4b1400aca7ae (upstream 0e79345).
     nx809j-phonewave = {
-      url = "github:recompithecus/phonewave/6e0d2d1deeef80f972a7016fb808ed0b3b396872";
+      url = "github:recompithecus/phonewave/4b1400aca7ae41ee5a90df8723149ca0ad1c2361";
       flake = false;
     };
     # The Camera app's braun client matches the braun daemon nixos-nx809j

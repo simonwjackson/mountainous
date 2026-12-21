@@ -1,5 +1,7 @@
 # Dictation's speech service: speechd (Phonewave's local/speechd,
-# services/speech/speechd), org.denialwm.Speech1 on simon's session bus.
+# services/speech/speechd), org.denialwm.Speech1 on simon's session bus:
+# the default provider of Denial's speech-v1 contract (denial's
+# local/speech-contract, docs/protocol/speech-v1.md).
 # The keyboard calls Start; speechd opens the mic (pw-record on the default
 # source, "Built-in Audio Main microphone (AMIC1)") only while dictating
 # and sends phrases back as signals. D-Bus activation starts it on the first
