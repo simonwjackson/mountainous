@@ -36,8 +36,10 @@ let
   # without a restart. Its .desktop and icon reach the launcher through
   # /run/current-system/sw/share. Its GPUI is gpui-markup-source, which
   # adds two-finger pan and pinch; Settings and Tasks keep gpui-source.
+  # Its source is markup-source, which runs ahead of Settings' lock for
+  # auto-redact (OCR through npud).
   markup = pkgs.callPackage ./denial/markup.nix {
-    denialAppsSource = inputs.denial-apps-source;
+    denialAppsSource = inputs.markup-source;
     gpuiSource = inputs.gpui-markup-source;
     phonewaveSource = inputs.nx809j-phonewave;
   };

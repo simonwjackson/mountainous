@@ -42,6 +42,10 @@ in
         # video.npu-interpolate). The weights are free and built with
         # PyTorch on the build host (nixos-nx809j docs/npu.md).
         npud.frameGeneration.enable = true;
+        # PP-OCRv6 small OCR models for npud: context binaries on the NPU,
+        # ONNX Runtime on the CPU as fallback (cpuFallback is on by
+        # default). Markup's auto-redact reads screenshots through them.
+        npud.ocrModels.enable = true;
         users = [
           "simon"
           "korri"

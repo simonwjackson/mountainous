@@ -1,8 +1,9 @@
 # Markup (GPUI, Rust), the screenshot editor of nutus's local/markup:
 # `denial-markup`. Denial's screenshot preview card (denial's
 # local/screenshot-preview) runs it from deniald's PATH for Edit and Share;
-# the launcher lists it as any app. Built from the same denial-apps commit
-# as Settings (settings.nix), for aarch64, with its own GPUI: gpuiSource is
+# the launcher lists it as any app. Built from flake input markup-source
+# (Settings' denial-apps commit plus local/markup-auto-redact), for
+# aarch64, with its own GPUI: gpuiSource is
 # flake input gpui-markup-source, Settings' GPUI plus two-finger pan and
 # pinch (flake.nix, docs/asama.md).
 {

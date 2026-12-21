@@ -1614,6 +1614,23 @@
         "type": "github"
       }
     },
+    "markup-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797881796,
+        "narHash": "sha256-0wQTXavbKOckn6rZRlkpzk2sXb54Ewgd8LM/x3TsgNI=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "71107d88dc93d5a9b62e40975e7c9b46fe195e12",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "71107d88dc93d5a9b62e40975e7c9b46fe195e12",
+        "type": "github"
+      }
+    },
     "mautrix-discord-src": {
       "flake": false,
       "locked": {
@@ -2000,11 +2017,11 @@
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797796848,
-        "narHash": "sha256-Z9sQMc3+neMjmU1ied+YqaI7j+ev0Njl5cSdDdF1xCc=",
+        "lastModified": 1797883907,
+        "narHash": "sha256-mYS7UW2zWF3VNNk2sPX/zHHhv6lRLsI9DwrKgmwU2/k=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "37a66fa76f672a2f7c457fd99375c38f45f83b91",
+        "rev": "d74ebac5f9f9137b50f8ba93f0ac8791c980e8f0",
         "type": "github"
       },
       "original": {
@@ -2897,17 +2914,17 @@
     "nx809j-phonewave-npud": {
       "flake": false,
       "locked": {
-        "lastModified": 1797529913,
-        "narHash": "sha256-/UUuTi+IMyRvv4BCvRErxda2rP3JmovvDKw0j2JrQeQ=",
+        "lastModified": 1797878640,
+        "narHash": "sha256-Ul+enKIBtl8dxHDpJA8Ege7ta1YX5med/5R5JRhN6Gs=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "371ab7c7470550ae587459924dbfbe9b1e48bdb5",
+        "rev": "448006cf57f234ce487c973eeb25360a5e1afc94",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "371ab7c7470550ae587459924dbfbe9b1e48bdb5",
+        "rev": "448006cf57f234ce487c973eeb25360a5e1afc94",
         "type": "github"
       }
     },
@@ -3649,6 +3666,7 @@
         "korri": "korri",
         "korri-asama": "korri-asama",
         "libsignal-src": "libsignal-src",
+        "markup-source": "markup-source",
         "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
         "mautrix-linkedin-src": "mautrix-linkedin-src",

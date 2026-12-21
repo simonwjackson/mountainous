@@ -222,6 +222,16 @@
       url = "github:recompithecus/nutus/62d97e038d6ed99e0e16d8e86860d6067585bf07";
       flake = false;
     };
+    # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
+    # integration/2026-12-21-71107d88dc93, denial-apps-source's branches
+    # plus local/markup-auto-redact (Markup reads text with OCR through
+    # npud's ocrModels and redacts it) and local/ui-sheet. It runs ahead of
+    # denial-apps-source, which moves with Settings' lock; fold it back
+    # when that lock reaches it. Built with gpui-markup-source.
+    markup-source = {
+      url = "github:recompithecus/nutus/71107d88dc93d5a9b62e40975e7c9b46fe195e12";
+      flake = false;
+    };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
     # plugin collection that dart_shell/pubspec.lock pins (a dev dependency),
     # and the Dart SDK the plugin build kit's kit.json names.
