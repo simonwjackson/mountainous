@@ -14,9 +14,17 @@
       url = "github:simonwjackson/nixos-nx809j";
       inputs.nixpkgs.follows = "korri/nixpkgs";
     };
-    # Phonewave main, as nixos-nx809j pins it: Markup and Tasks find it
-    # beside denial-apps (lib/nx809j/system/denial.nix).
-    nx809j-phonewave.follows = "nixos-nx809j/nx809j-phonewave";
+    # Phonewave through Simon's integration fork: upstream main plus the
+    # fork's local/* branches (local/speechd: dictation). Pin an
+    # integration/* tag's commit; the branch is rebuilt nightly. Markup,
+    # Tasks, Clip and screen-record find it beside denial-apps
+    # (lib/nx809j/system/denial.nix); speechd is built from it
+    # (lib/nx809j/system/denial/speech.nix). nixos-nx809j keeps its own pin.
+    # integration/2026-12-21-33ed30530baa (upstream 7dd3d55).
+    nx809j-phonewave = {
+      url = "github:recompithecus/phonewave/33ed30530baa2361866d3851a91e0ebab6a5c6ee";
+      flake = false;
+    };
     # The Camera app's braun client matches the braun daemon nixos-nx809j
     # runs: the Reixo0 fork, which alone has braun-loopback.
     nx809j-phonewave-camera.follows = "nixos-nx809j/nx809j-phonewave-camera";

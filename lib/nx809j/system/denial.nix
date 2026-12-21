@@ -79,6 +79,7 @@ in
     ./denial-virtual-output.nix
     ./denial/fonts.nix
     ./denial/dark-mode.nix
+    ./denial/speech.nix
   ];
 
   users.users.simon = {

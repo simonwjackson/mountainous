@@ -2894,6 +2894,23 @@
         "type": "github"
       }
     },
+    "nx809j-phonewave_2": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797865200,
+        "narHash": "sha256-arM/DFpPrtEDWb3sAMtXBvZ3omovgnEHzxvxBGAjXUw=",
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "33ed30530baa2361866d3851a91e0ebab6a5c6ee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "33ed30530baa2361866d3851a91e0ebab6a5c6ee",
+        "type": "github"
+      }
+    },
     "nx809j-port": {
       "flake": false,
       "locked": {
@@ -3635,10 +3652,7 @@
         "nixpkgs-sunshine": "nixpkgs-sunshine",
         "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
-        "nx809j-phonewave": [
-          "nixos-nx809j",
-          "nx809j-phonewave"
-        ],
+        "nx809j-phonewave": "nx809j-phonewave_2",
         "nx809j-phonewave-camera": [
           "nixos-nx809j",
           "nx809j-phonewave-camera"

@@ -50,7 +50,7 @@
         ) "asama: denial-clip is not built from denial-apps-source";
         assert lib.assertMsg (
           screenRecord.passthru.phonewaveSource.rev == inputs.nx809j-phonewave.rev
-        ) "asama: screen-record is not built from the Phonewave that nixos-nx809j pins";
+        ) "asama: screen-record is not built from the Phonewave that mountainous pins";
         assert lib.assertMsg (
           c.services.pipewire.enable && c.services.pipewire.pulse.enable
         ) "asama: pipewire-pulse is off; a recording would have no sound";
