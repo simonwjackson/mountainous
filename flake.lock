@@ -2877,6 +2877,23 @@
         "type": "github"
       }
     },
+    "nx809j-phonewave-dmail": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797884979,
+        "narHash": "sha256-dCnLMOxNe2US6xLCo3cCJBfJzD2aMy3jn1z8ukUYXAw=",
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "b035d370454ab254ad34e96504db5644a371aed7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "b035d370454ab254ad34e96504db5644a371aed7",
+        "type": "github"
+      }
+    },
     "nx809j-phonewave-npud": {
       "flake": false,
       "locked": {
@@ -3657,6 +3674,7 @@
           "nixos-nx809j",
           "nx809j-phonewave-camera"
         ],
+        "nx809j-phonewave-dmail": "nx809j-phonewave-dmail",
         "onepassword-extension-crx": "onepassword-extension-crx",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",

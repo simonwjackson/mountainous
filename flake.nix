@@ -25,6 +25,14 @@
       url = "github:recompithecus/phonewave/4b1400aca7ae41ee5a90df8723149ca0ad1c2361";
       flake = false;
     };
+    # dmail with NetworkManager setting up mobile data (option A of the Data
+    # Saver design): recompithecus/phonewave local/dmail-nm-link, which sits
+    # on local/dmail-qmi-ipv6, the same source as nixos-nx809j's dmail
+    # (denialwm 452024e plus the IPv6 patch). lib/nx809j/system/mobile-data.nix.
+    nx809j-phonewave-dmail = {
+      url = "github:recompithecus/phonewave/b035d370454ab254ad34e96504db5644a371aed7";
+      flake = false;
+    };
     # The Camera app's braun client matches the braun daemon nixos-nx809j
     # runs: the Reixo0 fork, which alone has braun-loopback.
     nx809j-phonewave-camera.follows = "nixos-nx809j/nx809j-phonewave-camera";
