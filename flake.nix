@@ -123,7 +123,7 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-21-7772ae009b67: local/app-long-press-menu (Hide
+    # integration/2026-12-21-ce7fa3204fb2: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
     # local/design-language-theme and local/theme-layer,
@@ -148,6 +148,9 @@
     # local/recents-stats-action, local/rotation-suggestion,
     # local/speech-contract (docs only: the speech D-Bus contract),
     # local/screen-record and local/screenshot-preview,
+    # local/auto-private-check (the preview card runs `denial-redact check`
+    # on a new screenshot and offers Hide and Undo when it finds private
+    # details; denial-redact comes from markup-source, on PATH),
     # local/settings-lock, local/shade-clock-room, local/split-cluster-gap,
     # local/ui-sheet (CI and tests only)
     # and local/x11-window-hints (frameless docks and splashes, ICCCM No
@@ -156,7 +159,7 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/7772ae009b67a94f1655e03bb97331510e1f6bee";
+      url = "github:recompithecus/denial/ce7fa3204fb25042844c0921b9ea4ca81fece0f9";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
@@ -223,14 +226,16 @@
       flake = false;
     };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
-    # integration/2026-12-21-cbf4aef77ee1, denial-apps-source's branches
+    # integration/2026-12-21-9328333b3973, denial-apps-source's branches
     # plus local/markup-auto-redact (Markup reads text with OCR through
-    # npud's ocrModels and redacts it; de523df: PaddleOCR's box finding and
-    # OpenCV's crop warp) and local/ui-sheet. It runs ahead of
+    # npud's ocrModels and redacts it, with PaddleOCR's box finding and
+    # OpenCV's crop warp), local/auto-private-check (denial-redact, the
+    # command-line check, hide and restore, and Markup's automatic check)
+    # and local/ui-sheet. It runs ahead of
     # denial-apps-source, which moves with Settings' lock; fold it back
     # when that lock reaches it. Built with gpui-markup-source.
     markup-source = {
-      url = "github:recompithecus/nutus/cbf4aef77ee1311c1a1fda307ced4b531d2d7449";
+      url = "github:recompithecus/nutus/9328333b39736ec96db2406e119d4f89657372d1";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

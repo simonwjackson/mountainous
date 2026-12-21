@@ -1,8 +1,13 @@
 # Markup (GPUI, Rust), the screenshot editor of nutus's local/markup:
 # `denial-markup`. Denial's screenshot preview card (denial's
 # local/screenshot-preview) runs it from deniald's PATH for Edit and Share;
-# the launcher lists it as any app. Built from flake input markup-source
-# (Settings' denial-apps commit plus local/markup-auto-redact), for
+# the launcher lists it as any app. The same derivation builds
+# `denial-redact` (nutus apps/redact, local/auto-private-check), which the
+# card runs from PATH to check a new screenshot for private details, hide
+# them and restore them; it needs no wrapper and opens ONNX Runtime only for
+# --interactive, from /run/current-system/sw/lib. Built from flake input
+# markup-source (Settings' denial-apps commit plus local/markup-auto-redact
+# and local/auto-private-check), for
 # aarch64, with its own GPUI: gpuiSource is
 # flake input gpui-markup-source, Settings' GPUI plus two-finger pan and
 # pinch (flake.nix, docs/asama.md).
@@ -52,6 +57,8 @@ rustPlatform.buildRustPackage {
   cargoBuildFlags = [
     "-p"
     "markup"
+    "-p"
+    "redact"
   ];
   # The tests run where the denial-apps work happens (cargo test on the
   # build host); building them again for aarch64 here would double the build.
@@ -109,13 +116,19 @@ rustPlatform.buildRustPackage {
     "$out/bin/denial-markup" --no-such-option 2>usage || status=$?
     test "$status" = 2
     grep -qF 'usage: denial-markup' usage
+    status=0
+    "$out/bin/denial-redact" --no-such-option 2>usage || status=$?
+    test "$status" = 2
+    grep -qF 'usage: denial-redact' usage
     runHook postInstallCheck
   '';
   passthru = { inherit wl-clipboard gpuiSource; };
   meta = {
-    description = "Denial's screenshot markup editor";
+    description = "Denial's screenshot markup editor and denial-redact, its private-details check";
     homepage = "https://github.com/denialwm/denial-apps";
     license = lib.licenses.gpl3Plus;
+    # Two programs: denial-markup (the editor) and denial-redact (the
+    # command-line check the preview card runs).
     mainProgram = "denial-markup";
     platforms = [ "aarch64-linux" ];
   };
