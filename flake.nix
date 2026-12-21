@@ -30,7 +30,7 @@
     # on local/dmail-qmi-ipv6, the same source as nixos-nx809j's dmail
     # (denialwm 452024e plus the IPv6 patch). lib/nx809j/system/mobile-data.nix.
     nx809j-phonewave-dmail = {
-      url = "github:recompithecus/phonewave/b035d370454ab254ad34e96504db5644a371aed7";
+      url = "github:recompithecus/phonewave/f2124ff9320d79eb02b001434ac4ce822898b0e3";
       flake = false;
     };
     # The Camera app's braun client matches the braun daemon nixos-nx809j

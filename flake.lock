@@ -2880,17 +2880,17 @@
     "nx809j-phonewave-dmail": {
       "flake": false,
       "locked": {
-        "lastModified": 1797884979,
-        "narHash": "sha256-dCnLMOxNe2US6xLCo3cCJBfJzD2aMy3jn1z8ukUYXAw=",
+        "lastModified": 1797885551,
+        "narHash": "sha256-igvsum3vSShtbvOGoQqOeMQfI5N4IljOvh/xFY0i3m4=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "b035d370454ab254ad34e96504db5644a371aed7",
+        "rev": "f2124ff9320d79eb02b001434ac4ce822898b0e3",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "b035d370454ab254ad34e96504db5644a371aed7",
+        "rev": "f2124ff9320d79eb02b001434ac4ce822898b0e3",
         "type": "github"
       }
     },

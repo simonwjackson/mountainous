@@ -30,6 +30,10 @@ in
     ""
     "${dmail}/bin/dmail"
   ];
+  # As the branch's packaging/dmail.service: a session that comes up before
+  # NetworkManager is on the bus is set up by dmail, and NetworkManager then
+  # shows the link as external, not metered, until the next session.
+  systemd.services.dmail.after = [ "NetworkManager.service" ];
   environment.systemPackages = [ (lib.hiPrio dmail) ];
 
   # Phonewave's image/rootfs/usr/lib/NetworkManager/conf.d/70-phone-cellular.conf.
