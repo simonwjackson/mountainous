@@ -31,10 +31,11 @@
           grep -qx 'BusName=org.denialwm.Speech' $s/share/systemd/user/speechd.service
           grep -qF ${c.services.pipewire.package}/bin $s/bin/speechd
           grep -qF 'interface name="org.denialwm.Speech1"' $s/share/dbus-1/interfaces/org.denialwm.Speech1.xml
-          for size in medium small; do
-            test -s ${speechd.passthru.moonshine-models}/$size-streaming-en/encoder.ort
-            test -s ${speechd.passthru.moonshine-models}/$size-streaming-en/tokenizer.bin
-          done
+          # Moonshine Medium is the only model in the system; every other
+          # model is the user's download (speechd's catalogue).
+          test -s ${speechd.passthru.moonshine-models}/medium-streaming-en/encoder.ort
+          test ! -e ${speechd.passthru.moonshine-models}/small-streaming-en
+          test -e $s/lib/speechd/libspeechd-whisper.so
           test -e ${speechd.passthru.moonshine-voice}/lib/libmoonshine.so
           touch $out
         '';

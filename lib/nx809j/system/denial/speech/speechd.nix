@@ -65,7 +65,8 @@ rustPlatform.buildRustPackage {
   installCheckPhase = ''
     runHook preInstallCheck
     test -f ${moonshine-models}/medium-streaming-en/tokenizer.bin
-    test -f ${moonshine-models}/small-streaming-en/encoder.ort
+    # Only Medium is part of the system; Small is a download.
+    test ! -e ${moonshine-models}/small-streaming-en
     grep -qF ${moonshine-voice}/lib/libmoonshine.so $out/bin/.speechd-wrapped
     grep -qF ${pipewire}/bin $out/bin/speechd
     grep -qF "$out/bin/speechd" $out/lib/systemd/user/speechd.service

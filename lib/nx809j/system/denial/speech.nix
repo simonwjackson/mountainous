@@ -9,8 +9,10 @@
 #
 # Engines: ~/.config/speechd/engines.toml, an ordered fallback stack;
 # without it, Moonshine Medium Streaming on the CPU (measured on asama
-# 2026-12-21: RTF 0.17-0.25, peak RSS 0.75 GB). Moonshine's runtime and both
-# English streaming models (Medium, Small) are in the store. A remote entry
+# 2026-12-21: RTF 0.17-0.25, peak RSS 0.75 GB). Moonshine's runtime and its
+# Medium English model are in the store; nothing else. Moonshine Small and
+# Whisper models are the user's downloads (DownloadModel, speechd's pinned
+# catalogue) under ~/.local/share/speechd/models. A remote entry
 # (OpenAI-compatible /v1/audio/transcriptions) reads its key from
 # org.freedesktop.secrets; asama runs no Secret Service provider yet, so an
 # entry with a key fails with engine-auth and the stack moves on. Entries

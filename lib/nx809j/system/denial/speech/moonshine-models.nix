@@ -44,14 +44,15 @@ let
     }) files.${size};
   farm = sizes: linkFarm "moonshine-models-en" (lib.concatMap model sizes);
 in
-# Both sizes by default; `.override`-free choice through passthru.
-(farm [ "medium" "small" ]).overrideAttrs (old: {
+# Medium only: it is the system's default model. Small, like every other
+# model, is the user's download (speechd's catalogue, DownloadModel).
+(farm [ "medium" ]).overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
     medium = farm [ "medium" ];
     small = farm [ "small" ];
   };
   meta = {
-    description = "Moonshine English streaming speech models (Medium, Small)";
+    description = "Moonshine English streaming speech model (Medium)";
     homepage = "https://github.com/moonshine-ai/moonshine";
     license = lib.licenses.mit;
   };
