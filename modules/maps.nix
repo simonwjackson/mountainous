@@ -191,8 +191,12 @@
         # The socket OSM Scout Server's own settings would write to
         # ~/.config/systemd/user, declared here instead. Leave its "automatic
         # activation" setting off, or it writes a second copy.
+        # Only simon's manager listens: every user manager reads
+        # /etc/systemd/user, and Korri's lingering korri manager starts first
+        # and took 127.0.0.1:8553, so simon's socket failed.
         systemd.user.sockets.osmscout-server = {
           description = "OSM Scout Server socket";
+          unitConfig.ConditionUser = "simon";
           wantedBy = [ "sockets.target" ];
           listenStreams = [ "127.0.0.1:${toString osmscoutPort}" ];
           socketConfig = {
@@ -202,6 +206,7 @@
         };
         systemd.user.services.osmscout-server = {
           description = "OSM Scout Server";
+          unitConfig.ConditionUser = "simon";
           serviceConfig.ExecStart = "${osmscout-server}/bin/osmscout-server --systemd --quiet";
         };
       };
