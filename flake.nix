@@ -123,7 +123,7 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-21-ce7fa3204fb2: local/app-long-press-menu (Hide
+    # integration/2026-12-21-890efe4587cb: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
     # local/design-language-theme and local/theme-layer,
@@ -145,7 +145,12 @@
     # the toggle; the keyboard keeps its height),
     # local/overlay-own-entrance, local/phone-split-layout,
     # local/phone-split-shell, local/phone-split-strip-halves,
-    # local/recents-stats-action, local/rotation-suggestion,
+    # local/recents-stats-action, local/recents-load-strip (the design
+    # language's recents as Simon decided it: the load as one strip of
+    # numbers under the card with a chevron to Tasks, red only past the bad
+    # point, card names in the title step, the turned card shrinking so its
+    # name clears the status bar; Denial's own theme unchanged),
+    # local/rotation-suggestion,
     # local/speech-contract (docs only: the speech D-Bus contract),
     # local/screen-record and local/screenshot-preview,
     # local/auto-private-check (the preview card runs `denial-redact check`
@@ -159,7 +164,7 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/ce7fa3204fb25042844c0921b9ea4ca81fece0f9";
+      url = "github:recompithecus/denial/890efe4587cb0899596d0d70ce67e65949b4bc9e";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
