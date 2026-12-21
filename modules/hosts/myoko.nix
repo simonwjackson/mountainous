@@ -24,6 +24,9 @@
       "files"
       "galaxy-book3"
       "session-restore"
+      # Flatpak with Flathub (modules/flatpak.nix). The forgerie-rs app comes
+      # from its own user remote, so it updates without a NixOS deploy.
+      "flatpak"
     ];
 
     module =
