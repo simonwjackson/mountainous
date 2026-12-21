@@ -52,6 +52,16 @@ let
     gpuiSource = inputs.gpui-source;
     phonewaveSource = inputs.nx809j-phonewave;
   };
+  # Calls, the phone and contacts app (lib/nx809j/system/denial/calls.nix):
+  # launcher entry and icon through /run/current-system/sw/share. Its
+  # desktop id is Denial's default lockScreen.callsApp, the app
+  # Phonewave's calls-manager would start for a ringing call; asama does
+  # not run calls-manager yet, so a call rings in Calls only while it runs.
+  calls = pkgs.callPackage ./denial/calls.nix {
+    denialAppsSource = inputs.denial-apps-source;
+    gpuiSource = inputs.gpui-source;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
   # One ffmpeg for the session, the recorder and Clip: nixpkgs' ffmpeg has
   # libx264, AAC, the pulse input and output and the MP4 muxer's
   # hybrid_fragmented, all of which a screen recording uses; ffmpeg-headless
@@ -138,6 +148,7 @@ in
     denial
     markup
     tasks
+    calls
     clip
     screenRecord
     ffmpeg
