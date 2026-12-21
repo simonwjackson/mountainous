@@ -135,7 +135,12 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
                 UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true,
                 RespectNullableAnnotations = true });
             if (manifest is not { Episodes.Length: > 0 and <= 512 } || manifest.Server != host.SystemId ||
-                manifest.Admin != user || manifest.Series != series || !Schema(manifest)) return null;
+                manifest.Admin != user || !Schema(manifest)) return null;
+            // A merged show's season DTO can name the other physical series.
+            // Accept only a series owning an audited episode, never a title match.
+            if (manifest.Series != series && !manifest.Episodes.Any(pair => pair != null &&
+                ((library.GetItemById(pair.Old) as Episode)?.Series?.Id == series ||
+                 (library.GetItemById(pair.New) as Episode)?.Series?.Id == series))) return null;
             var locations = library.GetVirtualFolders().SelectMany(folder => folder.Locations)
                 .Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))).ToArray();
             var ids = new HashSet<Guid>();
@@ -157,16 +162,30 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
         return slot.Length == 2 && slot.Contains(pair.Old) && slot.Contains(pair.New);
     }
 
+    private Guid? ListingSeries(ControllerActionDescriptor action, IDictionary<string, object?> args)
+    {
+        var method = action.MethodInfo;
+        if (method.DeclaringType == typeof(TvShowsController) && method.Name == nameof(TvShowsController.GetEpisodes))
+            return args.TryGetValue("seriesId", out var id) ? id as Guid? : null;
+        if (method.DeclaringType != typeof(ItemsController) ||
+            method.Name is not ("GetItems" or "GetItemsByUserIdLegacy") ||
+            !args.TryGetValue("parentId", out var parent) || parent is not Guid key || key == Guid.Empty)
+            return null;
+        return library.GetItemById(key) switch {
+            Season season => season.Series?.Id,
+            Series series => series.Id,
+            _ => null
+        };
+    }
+
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var user = context.HttpContext.User;
         var args = context.ActionArguments;
         if (context.ActionDescriptor is not ControllerActionDescriptor descriptor ||
-            descriptor.MethodInfo.DeclaringType != typeof(TvShowsController) ||
-            descriptor.MethodInfo.Name != nameof(TvShowsController.GetEpisodes) ||
             context.HttpContext.Request.Method != "GET" || user.Identity?.IsAuthenticated != true ||
             user.GetIsApiKey() || !user.IsInRole("Administrator") ||
-            !args.TryGetValue("seriesId", out var id) || id is not Guid series ||
+            ListingSeries(descriptor, args) is not Guid series ||
             (args.TryGetValue("userId", out var uid) && uid is Guid viewer && viewer != user.GetUserId()) ||
             Read(user.GetUserId(), series) is not { } pairs)
         {
@@ -189,7 +208,7 @@ public sealed class ShowsFilter(ILibraryManager library, IServerApplicationHost 
             if (pairs.Any(p => p.DisplayOnly != null) &&
                 (Read(user.GetUserId(), series) is not { } renewed || !pairs.SequenceEqual(renewed)))
                 pairs = Array.Empty<Pair>();
-            var hidden = pairs.Where(p => (p.Alternate == null && p.DisplayOnly == null) || Unique(p, result.Items))
+            var hidden = pairs.Where(p => Unique(p, result.Items))
                 .Select(p => p.Old).ToHashSet();
             var visible = result.Items.Where(item => !hidden.Contains(item.Id)).ToArray();
             response.Value = new QueryResult<BaseItemDto> {

@@ -104,6 +104,13 @@ def verify(client, process, a, b):
     assert meta[0]['ImageTags'] and meta[0]['People']
     base = f'/Shows/{series}/Episodes?userId={admin}'
     paths = [base, base + '&season=1'] + [base + '&seasonId=' + x for x in {r['SeasonId'] for r in meta}]
+    # Android follows the season's physical SeriesId, not the merged show ID.
+    assert len({r['SeriesId'] for r in meta}) == 2
+    for row in meta:
+        sid = row['SeasonId']
+        paths.append(f"/Shows/{row['SeriesId']}/Episodes?seasonId={sid}&userId={admin}")
+        for prefix in ('/Items', f'/Users/{admin}/Items'):
+            paths.append(f'{prefix}?parentId={sid}&userId={admin}&includeItemTypes=Episode&sortBy=SortName')
     all_ids = [r['Id'] for r in client.api(base)['Items']]
     assert sorted(all_ids) == sorted(ids)
     live = [key for key in all_ids if key != ids[0]]

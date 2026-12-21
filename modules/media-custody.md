@@ -188,7 +188,11 @@ The test uses `/run/custody-shows/manifest.json` (0600, private 0700 parent).
 Protect this trusted input. Missing, invalid or stale scope leaves the listing
 unfiltered. Removing the file disables filtering on the next request.
 
-Only the named authenticated admin's own Shows/Episodes response changes.
+Only the named authenticated admin's own episode lists change. Android uses
+`Season.SeriesId`, which can differ from the merged show's ID. Accept a
+physical series ID only when an audited episode belongs to it. Apply the same
+rule to both Items routes with a season or series parent. Hide a stale ID only
+when that response contains exactly the verified pair for the episode.
 The filter requests the full controller result before paging. This costs more
 per request. It is not access control, does not change search or playback,
 and cannot prevent a library scan from removing stale history.
