@@ -55,11 +55,18 @@ let
   # Calls, the phone and contacts app (lib/nx809j/system/denial/calls.nix):
   # launcher entry and icon through /run/current-system/sw/share. Its
   # desktop id is Denial's default lockScreen.callsApp, the app
-  # Phonewave's calls-manager would start for a ringing call; asama does
-  # not run calls-manager yet, so a call rings in Calls only while it runs.
+  # Phonewave's calls-manager starts for a ringing call.
   calls = pkgs.callPackage ./denial/calls.nix {
     denialAppsSource = inputs.denial-apps-source;
     gpuiSource = inputs.gpui-source;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
+  # calls-manager (lib/nx809j/system/denial/calls-manager.nix): rings,
+  # posts the call's notification and starts Calls over the lock screen.
+  # From the integration pin, whose calls-manager reads the settings the
+  # session publishes; dmail's own pin (nx809j-phonewave-dmail) has an
+  # older copy. Both speak the same Voice1 Calls.
+  callsManager = pkgs.callPackage ./denial/calls-manager.nix {
     phonewaveSource = inputs.nx809j-phonewave;
   };
   # One ffmpeg for the session, the recorder and Clip: nixpkgs' ffmpeg has
@@ -149,6 +156,7 @@ in
     markup
     tasks
     calls
+    callsManager
     clip
     screenRecord
     ffmpeg
@@ -162,7 +170,16 @@ in
   # Chromium and Electron apps as native Wayland clients.
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
   services.dbus.packages = [ denial ];
-  systemd.packages = [ denial ];
+  systemd.packages = [
+    denial
+    callsManager
+  ];
+  # NixOS skips a packaged unit's [Install]; this is its WantedBy. Only a
+  # user in the dmail group may follow the calls, as for callaudio.
+  systemd.user.services.calls-manager = {
+    wantedBy = [ "graphical-session.target" ];
+    unitConfig.ConditionGroup = "dmail";
+  };
   # Portal routing from upstream's denial-portals.conf.
   xdg.portal = {
     enable = true;
