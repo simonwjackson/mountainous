@@ -223,13 +223,14 @@
       flake = false;
     };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
-    # integration/2026-12-21-71107d88dc93, denial-apps-source's branches
+    # integration/2026-12-21-cbf4aef77ee1, denial-apps-source's branches
     # plus local/markup-auto-redact (Markup reads text with OCR through
-    # npud's ocrModels and redacts it) and local/ui-sheet. It runs ahead of
+    # npud's ocrModels and redacts it; de523df: PaddleOCR's box finding and
+    # OpenCV's crop warp) and local/ui-sheet. It runs ahead of
     # denial-apps-source, which moves with Settings' lock; fold it back
     # when that lock reaches it. Built with gpui-markup-source.
     markup-source = {
-      url = "github:recompithecus/nutus/71107d88dc93d5a9b62e40975e7c9b46fe195e12";
+      url = "github:recompithecus/nutus/cbf4aef77ee1311c1a1fda307ced4b531d2d7449";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

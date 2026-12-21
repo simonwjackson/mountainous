@@ -1617,17 +1617,17 @@
     "markup-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797881796,
-        "narHash": "sha256-0wQTXavbKOckn6rZRlkpzk2sXb54Ewgd8LM/x3TsgNI=",
+        "lastModified": 1797888360,
+        "narHash": "sha256-H+7lDveuDamoT6H3MAxwi+FTHpWPS3jtKNRPqpR8RbI=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "71107d88dc93d5a9b62e40975e7c9b46fe195e12",
+        "rev": "cbf4aef77ee1311c1a1fda307ced4b531d2d7449",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "71107d88dc93d5a9b62e40975e7c9b46fe195e12",
+        "rev": "cbf4aef77ee1311c1a1fda307ced4b531d2d7449",
         "type": "github"
       }
     },
