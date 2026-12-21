@@ -107,7 +107,7 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-20-c4e534e748a4: local/app-long-press-menu (Hide
+    # integration/2026-12-21-bd004611da0a: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
     # local/design-language-theme and local/theme-layer,
@@ -133,12 +133,12 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/c4e534e748a47b6c671e8d00121d4fff348e91d3";
+      url = "github:recompithecus/denial/bd004611da0a1243a77c620dc28ac45693be5d53";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 933c2b1f is
-    # recompithecus/nutus integration/2026-12-20-933c2b1fe438: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 62d97e03 is
+    # recompithecus/nutus integration/2026-12-21-62d97e038d6e: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
     # local/file-chooser (upstream's files.rs as it ships; the fork's
@@ -155,7 +155,7 @@
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/933c2b1fe4380e6f815fb8a367b81ec769036024";
+      url = "github:recompithecus/nutus/62d97e038d6ed99e0e16d8e86860d6067585bf07";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -196,7 +196,7 @@
     # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/933c2b1fe4380e6f815fb8a367b81ec769036024";
+      url = "github:recompithecus/nutus/62d97e038d6ed99e0e16d8e86860d6067585bf07";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
