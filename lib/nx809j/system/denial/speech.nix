@@ -27,8 +27,10 @@
 let
   moonshine-voice = pkgs.callPackage ./speech/moonshine-voice.nix { };
   moonshine-models = pkgs.callPackage ./speech/moonshine-models.nix { };
+  # whisper.cpp with ggml built for Armv8.6 (dot product, i8mm, fp16).
+  whisper-cpp = pkgs.callPackage ./speech/whisper-cpp-tuned.nix { };
   speechd = pkgs.callPackage ./speech/speechd.nix {
-    inherit moonshine-voice moonshine-models;
+    inherit moonshine-voice moonshine-models whisper-cpp;
     # The PipeWire the session runs, so pw-record matches the daemon.
     pipewire = config.services.pipewire.package;
     phonewaveSource = inputs.nx809j-phonewave;

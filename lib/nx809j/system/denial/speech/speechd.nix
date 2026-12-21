@@ -3,12 +3,17 @@
 # pw-record only while dictating, and runs an ordered stack of engines from
 # ~/.config/speechd/engines.toml; without that file, Moonshine Medium on the
 # CPU. The Moonshine library and models are baked in as default paths
-# (SPEECHD_MOONSHINE_LIB, SPEECHD_MODELS override them at run time).
+# (SPEECHD_MOONSHINE_LIB, SPEECHD_MODELS override them at run time), and so
+# is speechd's whisper.cpp shim (shim/whisper-shim.c), built here against
+# nixpkgs' whisper-cpp (SPEECHD_WHISPER_LIB). Whisper models are the
+# user's: ~/.local/share/speechd/models.
 {
   lib,
   rustPlatform,
   makeWrapper,
+  pkg-config,
   dbus,
+  whisper-cpp,
   pipewire,
   moonshine-voice,
   moonshine-models,
@@ -22,14 +27,29 @@ rustPlatform.buildRustPackage {
   version = "0.1.0-${phonewaveSource.shortRev or "source"}";
   src = crate;
   cargoLock.lockFile = "${crate}/Cargo.lock";
-  nativeBuildInputs = [ makeWrapper ];
+  nativeBuildInputs = [
+    makeWrapper
+    pkg-config
+  ];
+  buildInputs = [ whisper-cpp ];
   # tests/dbus.rs runs speechd on a private bus.
   nativeCheckInputs = [ dbus ];
   env = {
     SPEECHD_MOONSHINE_LIB = "${moonshine-voice}/lib/libmoonshine.so";
     SPEECHD_MODELS = "${moonshine-models}";
+    SPEECHD_WHISPER_LIB = "${placeholder "out"}/lib/speechd/libspeechd-whisper.so";
   };
+  postBuild = ''
+    # ggml's CPU backends: per-Arm-level variants in bin/ (GGML_CPU_ALL_VARIANTS)
+    # or one generic library in lib/.
+    ggml=$(pkg-config --variable=prefix whisper)/bin
+    ls $ggml/libggml-cpu*.so >/dev/null 2>&1 || ggml=$(pkg-config --variable=libdir whisper)
+    $CC -O2 -Wall -Wextra -Werror -shared -fPIC shim/whisper-shim.c \
+      -o libspeechd-whisper.so $(pkg-config --cflags --libs whisper) \
+      -DSW_GGML_DIR="\"$ggml\""
+  '';
   postInstall = ''
+    install -Dm755 libspeechd-whisper.so $out/lib/speechd/libspeechd-whisper.so
     install -Dm644 packaging/org.denialwm.Speech1.xml $out/share/dbus-1/interfaces/org.denialwm.Speech1.xml
     install -Dm644 packaging/speechd.service $out/lib/systemd/user/speechd.service
     install -Dm644 packaging/org.denialwm.Speech.service $out/share/dbus-1/services/org.denialwm.Speech.service
@@ -49,6 +69,10 @@ rustPlatform.buildRustPackage {
     grep -qF ${moonshine-voice}/lib/libmoonshine.so $out/bin/.speechd-wrapped
     grep -qF ${pipewire}/bin $out/bin/speechd
     grep -qF "$out/bin/speechd" $out/lib/systemd/user/speechd.service
+    # The shim is baked in, finds libwhisper, and exports ABI 1.
+    grep -qF $out/lib/speechd/libspeechd-whisper.so $out/bin/.speechd-wrapped
+    ! ldd $out/lib/speechd/libspeechd-whisper.so | grep -q 'not found'
+    nm -D $out/lib/speechd/libspeechd-whisper.so | grep -q ' T sw_abi$'
     runHook postInstallCheck
   '';
   passthru = { inherit moonshine-voice moonshine-models phonewaveSource; };

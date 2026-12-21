@@ -2931,17 +2931,17 @@
     "nx809j-phonewave_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1797881897,
-        "narHash": "sha256-wK0r9J2ipm5+g+zTwlsqVpnTKhBPEmCerz/ZcNnkXUk=",
+        "lastModified": 1797891739,
+        "narHash": "sha256-aQ31iSrwNiLMF72wLV3CfgUDcafaOYby5WkpTM/V9jA=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "4b1400aca7ae41ee5a90df8723149ca0ad1c2361",
+        "rev": "8048d63971830b2a8d52f518228de8a4a6fa26b0",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "4b1400aca7ae41ee5a90df8723149ca0ad1c2361",
+        "rev": "8048d63971830b2a8d52f518228de8a4a6fa26b0",
         "type": "github"
       }
     },

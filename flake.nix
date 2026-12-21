@@ -20,9 +20,9 @@
     # Tasks, Clip and screen-record find it beside denial-apps
     # (lib/nx809j/system/denial.nix); speechd is built from it
     # (lib/nx809j/system/denial/speech.nix). nixos-nx809j keeps its own pin.
-    # integration/2026-12-21-4b1400aca7ae (upstream 0e79345).
+    # integration/2026-12-21-8048d6397183 (upstream 0e79345).
     nx809j-phonewave = {
-      url = "github:recompithecus/phonewave/4b1400aca7ae41ee5a90df8723149ca0ad1c2361";
+      url = "github:recompithecus/phonewave/8048d63971830b2a8d52f518228de8a4a6fa26b0";
       flake = false;
     };
     # dmail with NetworkManager setting up mobile data (option A of the Data
