@@ -107,12 +107,15 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-21-bd004611da0a: local/app-long-press-menu (Hide
+    # integration/2026-12-21-efac9918a6c9: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
     # local/design-language-theme and local/theme-layer,
     # local/design-language-surfaces (a phone's notification cards and
-    # other shell surfaces read the theme), local/extra-dim,
+    # other shell surfaces read the theme), local/drawer-thumb (the phone
+    # drawer as Simon designed it: search by the thumb, a Recent row, the
+    # design language's denser grid, hidden apps by search, layout.json
+    # keyboardOnOpen and showLabels), local/extra-dim,
     # local/file-chooser-provider (a second FileChooser backend,
     # denial-files: `denial-portal --denial-files` starts the Polkit
     # agent's --denial-files, Denial Files; upstream's denial backend and
@@ -126,14 +129,15 @@
     # local/phone-split-shell, local/phone-split-strip-halves,
     # local/recents-stats-action, local/rotation-suggestion,
     # local/screen-record and local/screenshot-preview,
-    # local/settings-lock, local/shade-clock-room, local/split-cluster-gap
+    # local/settings-lock, local/shade-clock-room, local/split-cluster-gap,
+    # local/ui-sheet (CI and tests only)
     # and local/x11-window-hints (frameless docks and splashes, ICCCM No
     # Input). local/file-chooser, local/orientation-before-wake,
     # local/phone-fullscreen-survives-desktop, local/status-indicators and
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/bd004611da0a1243a77c620dc28ac45693be5d53";
+      url = "github:recompithecus/denial/efac9918a6c91057cbcfe168b7632ed61a10336d";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
