@@ -20,6 +20,12 @@
   darkMode ? false,
 }:
 assert fanMode -> fromSource;
+let
+  # Simon's theme, Acceptance: the shell's plugin and denial-look's slot
+  # (acceptance.nix). Only from source: ShellThemeContribution and the
+  # slot are the forks' theme layer, in no Denial release.
+  acceptance = import ./acceptance.nix inputs.acceptance;
+in
 pkgs.callPackage ./package.nix {
   denialSource = if fromSource then inputs.denial-source else null;
   # The shell and Settings from source as well (shell.nix, settings.nix).
@@ -35,7 +41,9 @@ pkgs.callPackage ./package.nix {
     inputs.simon-denial-plugins.lib.localPlugins.caffeine
   ]
   ++ pkgs.lib.optional fanMode inputs.simon-denial-plugins.lib.localPlugins.silent_mode
-  ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode;
+  ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode
+  ++ pkgs.lib.optional fromSource acceptance.plugin;
+  themeApps = if fromSource then acceptance.apps else (src: drv: drv);
   dartSdk = inputs.denial-dart-sdk;
   denialAppsSource = if fromSource then inputs.denial-apps-source else null;
   # The Polkit agent and its dialogs, the file chooser among them

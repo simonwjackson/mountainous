@@ -21,6 +21,9 @@
 }:
 let
   virtualOutput = config.mountainous.nx809j.tabletMonitor.virtualOutput;
+  # Simon's theme, Acceptance, in denial-look's slot of each app below
+  # (denial/acceptance.nix); a source without the slot builds as it is.
+  acceptance = import ./denial/acceptance.nix inputs.acceptance;
   # The fork's deniald carries the virtual output Moreland leases.
   denial = import ./denial/from-inputs.nix {
     inherit pkgs inputs;
@@ -38,29 +41,35 @@ let
   # adds two-finger pan and pinch; Settings and Tasks keep gpui-source.
   # Its source is markup-source, which runs ahead of Settings' lock for
   # auto-redact (OCR through npud).
-  markup = pkgs.callPackage ./denial/markup.nix {
-    denialAppsSource = inputs.markup-source;
-    gpuiSource = inputs.gpui-markup-source;
-    phonewaveSource = inputs.nx809j-phonewave;
-  };
+  markup = acceptance.apps inputs.markup-source (
+    pkgs.callPackage ./denial/markup.nix {
+      denialAppsSource = inputs.markup-source;
+      gpuiSource = inputs.gpui-markup-source;
+      phonewaveSource = inputs.nx809j-phonewave;
+    }
+  );
   # Tasks, the task manager (lib/nx809j/system/denial/tasks.nix): launcher
   # entry and icon through /run/current-system/sw/share, its Polkit actions
   # through /run/current-system/sw/share/polkit-1. Window facts come from
   # deniald's windows.get (upstream since 0.7.5, #449).
-  tasks = pkgs.callPackage ./denial/tasks.nix {
-    denialAppsSource = inputs.tasks-source;
-    gpuiSource = inputs.gpui-source;
-    phonewaveSource = inputs.nx809j-phonewave;
-  };
+  tasks = acceptance.apps inputs.tasks-source (
+    pkgs.callPackage ./denial/tasks.nix {
+      denialAppsSource = inputs.tasks-source;
+      gpuiSource = inputs.gpui-source;
+      phonewaveSource = inputs.nx809j-phonewave;
+    }
+  );
   # Calls, the phone and contacts app (lib/nx809j/system/denial/calls.nix):
   # launcher entry and icon through /run/current-system/sw/share. Its
   # desktop id is Denial's default lockScreen.callsApp, the app
   # Phonewave's calls-manager starts for a ringing call.
-  calls = pkgs.callPackage ./denial/calls.nix {
-    denialAppsSource = inputs.denial-apps-source;
-    gpuiSource = inputs.gpui-source;
-    phonewaveSource = inputs.nx809j-phonewave;
-  };
+  calls = acceptance.apps inputs.denial-apps-source (
+    pkgs.callPackage ./denial/calls.nix {
+      denialAppsSource = inputs.denial-apps-source;
+      gpuiSource = inputs.gpui-source;
+      phonewaveSource = inputs.nx809j-phonewave;
+    }
+  );
   # calls-manager (lib/nx809j/system/denial/calls-manager.nix): rings,
   # posts the call's notification and starts Calls over the lock screen.
   # From the integration pin, whose calls-manager reads the settings the
@@ -86,12 +95,14 @@ let
   };
   # Clip, the screen recording editor (lib/nx809j/system/denial/clip.nix),
   # with Markup's GPUI.
-  clip = pkgs.callPackage ./denial/clip.nix {
-    inherit ffmpeg;
-    denialAppsSource = inputs.denial-apps-source;
-    gpuiSource = inputs.gpui-markup-source;
-    phonewaveSource = inputs.nx809j-phonewave;
-  };
+  clip = acceptance.apps inputs.denial-apps-source (
+    pkgs.callPackage ./denial/clip.nix {
+      inherit ffmpeg;
+      denialAppsSource = inputs.denial-apps-source;
+      gpuiSource = inputs.gpui-markup-source;
+      phonewaveSource = inputs.nx809j-phonewave;
+    }
+  );
 in
 {
   imports = [

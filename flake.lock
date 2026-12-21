@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "acceptance": {
+      "locked": {
+        "lastModified": 1797897980,
+        "narHash": "sha256-5A6sv2Mz2TZNYWFTNUT/emoDvCn8GC18F3bYOLdJQVY=",
+        "owner": "simonwjackson",
+        "repo": "acceptance",
+        "rev": "e81c9078683510242e250934a5b93994c0526d83",
+        "type": "github"
+      },
+      "original": {
+        "owner": "simonwjackson",
+        "repo": "acceptance",
+        "rev": "e81c9078683510242e250934a5b93994c0526d83",
+        "type": "github"
+      }
+    },
     "ai-gateway": {
       "inputs": {
         "nixpkgs": [
@@ -515,17 +531,17 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797811754,
-        "narHash": "sha256-AoH5Qs/+8DtRZHxCWMLaCP+3dIjMfj0WvKpEZfSfdoM=",
+        "lastModified": 1797899839,
+        "narHash": "sha256-wkBunfHc7au1gMdTjFP1PPg4qsYBrykRSrHQHytvAz4=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "62d97e038d6ed99e0e16d8e86860d6067585bf07",
+        "rev": "6ee218cf93e5f002d60d0f6a524370f350fc5e8d",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "62d97e038d6ed99e0e16d8e86860d6067585bf07",
+        "rev": "6ee218cf93e5f002d60d0f6a524370f350fc5e8d",
         "type": "github"
       }
     },
@@ -597,17 +613,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797898626,
-        "narHash": "sha256-CI5oxlG+T/R8EnRoXXFapWYKckE04xAUOVfQbTT7A4g=",
+        "lastModified": 1797900003,
+        "narHash": "sha256-H5TsH6UNNd/2C7DTptdQlUkcbVjq0XmxxM993UJX7Vg=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "ffd1c5bb88c8ce0a98df31141734b9ac77ded3c2",
+        "rev": "5f2c2defa827fea971799037d148dac975b96b10",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "ffd1c5bb88c8ce0a98df31141734b9ac77ded3c2",
+        "rev": "5f2c2defa827fea971799037d148dac975b96b10",
         "type": "github"
       }
     },
@@ -3371,17 +3387,17 @@
     "polkit-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797811754,
-        "narHash": "sha256-AoH5Qs/+8DtRZHxCWMLaCP+3dIjMfj0WvKpEZfSfdoM=",
+        "lastModified": 1797899839,
+        "narHash": "sha256-wkBunfHc7au1gMdTjFP1PPg4qsYBrykRSrHQHytvAz4=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "62d97e038d6ed99e0e16d8e86860d6067585bf07",
+        "rev": "6ee218cf93e5f002d60d0f6a524370f350fc5e8d",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "62d97e038d6ed99e0e16d8e86860d6067585bf07",
+        "rev": "6ee218cf93e5f002d60d0f6a524370f350fc5e8d",
         "type": "github"
       }
     },
@@ -3622,6 +3638,7 @@
     },
     "root": {
       "inputs": {
+        "acceptance": "acceptance",
         "ai-gateway": "ai-gateway",
         "airconnect-src": "airconnect-src",
         "asama-droidloom-image": "asama-droidloom-image",

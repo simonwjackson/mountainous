@@ -90,6 +90,9 @@ let
     statusMarks = "package:denial_flutter_sdk/status_bar.dart#ShellStatusMark";
     settingsPages = "package:denial_flutter_sdk/plugin_settings.dart#ShellSettingsPage";
     windowRules = "package:denial_flutter_sdk/window_rules.dart#ShellWindowRules";
+    # The forks' theme layer (recompithecus/denial local/theme-layer); not
+    # upstream yet. Acceptance (acceptance.nix) provides one.
+    themes = "package:denial_flutter_sdk/themes.dart#ShellThemeContribution";
   };
   # Every plugin's calls for each argument, in localPlugins order.
   contributions = lib.filterAttrs (_: calls: calls != [ ]) (

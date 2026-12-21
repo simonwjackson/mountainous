@@ -123,10 +123,11 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-22-ffd1c5bb88c8: local/app-long-press-menu (Hide
+    # integration/2026-12-22-5f2c2defa827: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
-    # local/design-language-theme and local/theme-layer,
+    # local/design-language-theme and local/theme-layer (the theme layer;
+    # the design language itself is Acceptance, below),
     # local/design-language-surfaces (a phone's notification cards and
     # other shell surfaces read the theme), local/drawer-thumb (the phone
     # drawer as Simon designed it: search by the thumb, a Recent row, the
@@ -164,12 +165,12 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/ffd1c5bb88c8ce0a98df31141734b9ac77ded3c2";
+      url = "github:recompithecus/denial/5f2c2defa827fea971799037d148dac975b96b10";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 62d97e03 is
-    # recompithecus/nutus integration/2026-12-21-62d97e038d6e: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 6ee218cf is
+    # recompithecus/nutus integration/2026-12-22-6ee218cf93e5: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
     # local/file-chooser (upstream's files.rs as it ships; the fork's
@@ -179,14 +180,16 @@
     # ~/.config/xdg-desktop-portal/denial-portals.conf and restarts
     # xdg-desktop-portal), local/gamepad-idle, local/look-theme-layer,
     # local/markup, local/monitor-only, local/process-data,
-    # local/recents-stats-action, local/settings-design-language,
+    # local/recents-stats-action, local/settings-design-language (Settings
+    # reads the theme; denial-look's contributed.rs slot, which Acceptance
+    # fills), local/auto-private-check,
     # local/settings-slider-scroll (a scroll that starts on a slider
     # scrolls the page), local/system-plugins and local/task-manager.
     # local/app-info-page and local/droidloom-unit-path are retired for
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/62d97e038d6ed99e0e16d8e86860d6067585bf07";
+      url = "github:recompithecus/nutus/6ee218cf93e5f002d60d0f6a524370f350fc5e8d";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -227,7 +230,7 @@
     # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/62d97e038d6ed99e0e16d8e86860d6067585bf07";
+      url = "github:recompithecus/nutus/6ee218cf93e5f002d60d0f6a524370f350fc5e8d";
       flake = false;
     };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
@@ -259,6 +262,12 @@
       url = "github:simonwjackson/denial-plugins/5a67f889cde674c0306bed3ae014616b13f92074";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Simon's theme, Acceptance (appearance.theme: design-language): the
+    # shell's plugin (lib.localPlugins.acceptance) and denial-look's
+    # contributed.rs (lib.denialLookThemes), compiled into the shell and the
+    # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
+    # the theming capability. A flake with no inputs.
+    acceptance.url = "github:simonwjackson/acceptance/e81c9078683510242e250934a5b93994c0526d83";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;

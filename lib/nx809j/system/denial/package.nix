@@ -37,6 +37,9 @@
   localPlugins ? [ ],
   denialAppsSource ? null,
   gpuiSource ? null,
+  # Wraps each denial-apps package (Settings, the Polkit agent) with its
+  # source: Simon's theme into denial-look's slot (acceptance.nix's apps).
+  themeApps ? (src: drv: drv),
   # The denial-apps tree the Polkit agent is built from.
   polkitSource ? null,
   stdenvNoCC,
@@ -97,17 +100,21 @@ let
     if denialAppsSource == null then
       null
     else
-      callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiSource; };
+      themeApps denialAppsSource (
+        callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiSource; }
+      );
   portal =
     if denialSource == null then null else callPackage ./portal.nix { inherit denialSource version; };
   polkitAgent =
     if polkitSource == null then
       null
     else
-      callPackage ./polkit.nix {
-        denialAppsSource = polkitSource;
-        inherit gpuiSource;
-      };
+      themeApps polkitSource (
+        callPackage ./polkit.nix {
+          denialAppsSource = polkitSource;
+          inherit gpuiSource;
+        }
+      );
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";
