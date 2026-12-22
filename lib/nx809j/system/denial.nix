@@ -110,6 +110,7 @@ in
     ./denial/fonts.nix
     ./denial/dark-mode.nix
     ./denial/speech.nix
+    ./denial/keyring.nix
   ];
 
   users.users.simon = {
