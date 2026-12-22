@@ -35,6 +35,8 @@ let
   source = runCommand "denial-markup-source" { } ''
     mkdir $out
     cp -R ${denialAppsSource} $out/denial-apps
+    chmod u+w $out/denial-apps
+    cp -f ${./markup.Cargo.lock} $out/denial-apps/Cargo.lock
     cp -R ${gpuiSource} $out/gpui
     cp -R ${phonewaveSource} $out/phonewave
   '';
@@ -63,10 +65,12 @@ rustPlatform.buildRustPackage {
   # The tests run where the denial-apps work happens (cargo test on the
   # build host); building them again for aarch64 here would double the build.
   doCheck = false;
-  # Crates are fetched by Nixpkgs at the versions and hashes in denial-apps'
-  # Cargo.lock, as settings.nix does: they move with denial-apps-source.
+  # f419ef0a's lock expects newer GPUI, without our touch-pinch patch.
+  # Starting with af8c5d3c's Cargo.lock beside the pinned GPUI and Phonewave,
+  # run cargo tree -p markup -p redact -p denial-photo-search on the new tree.
+  # Drop this lock when the touch fork catches up with Nutus.
   cargoLock = {
-    lockFile = "${denialAppsSource}/Cargo.lock";
+    lockFile = ./markup.Cargo.lock;
     # GPUI's git dependencies, each at the commit the lock names.
     allowBuiltinFetchGit = true;
   };

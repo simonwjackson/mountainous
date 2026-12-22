@@ -265,18 +265,11 @@
       url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";
       flake = false;
     };
-    # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
-    # integration af8c5d3c, the same commit as denial-apps-source (the lock
-    # reached it, so Markup folds back), with its branches
-    # plus local/markup-auto-redact (Markup reads text with OCR through
-    # npud's ocrModels and redacts it, with PaddleOCR's box finding and
-    # OpenCV's crop warp), local/auto-private-check (denial-redact, the
-    # command-line check, hide and restore, and Markup's automatic check)
-    # and local/ui-sheet. It runs ahead of
-    # denial-apps-source, which moves with Settings' lock; fold it back
-    # when that lock reaches it. Built with gpui-markup-source.
+    # Photo search, Markup and denial-redact: integration/2026-12-22-f419ef0a549d.
+    # Keep the foreground lease and background watcher on one source. Settings
+    # and Polkit retain the lock and GPUI that Denial names.
     markup-source = {
-      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
+      url = "github:recompithecus/nutus/f419ef0a549dd47a0132dbbce512cf7c08c233b2";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
