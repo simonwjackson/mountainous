@@ -178,8 +178,8 @@
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. 2413321c is
-    # recompithecus/nutus integration 2413321c: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. af8c5d3c is
+    # recompithecus/nutus integration af8c5d3c: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
     # local/file-chooser (upstream's files.rs as it ships; the fork's
@@ -245,7 +245,7 @@
     # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
+      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
       flake = false;
     };
     # Asama only: Settings and the keyring prompter share one workspace.
@@ -260,7 +260,7 @@
       flake = false;
     };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
-    # integration 2413321c, the same commit as denial-apps-source (the lock
+    # integration af8c5d3c, the same commit as denial-apps-source (the lock
     # reached it, so Markup folds back), with its branches
     # plus local/markup-auto-redact (Markup reads text with OCR through
     # npud's ocrModels and redacts it, with PaddleOCR's box finding and
@@ -270,7 +270,7 @@
     # denial-apps-source, which moves with Settings' lock; fold it back
     # when that lock reaches it. Built with gpui-markup-source.
     markup-source = {
-      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
+      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
@@ -294,7 +294,7 @@
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
     # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
     # the theming capability. A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/f6697e5362d279e7da87140618ab282f1acff724";
+    acceptance.url = "github:simonwjackson/acceptance/ad23b9079367916e806c6bed307359bcf70c814c";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
