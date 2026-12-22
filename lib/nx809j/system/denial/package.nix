@@ -36,6 +36,7 @@
   # Plugins compiled into the shell (shell.nix).
   localPlugins ? [ ],
   denialAppsSource ? null,
+  keyringApps ? null,
   gpuiSource ? null,
   # Wraps each denial-apps package (Settings, the Polkit agent) with its
   # source: Simon's theme into denial-look's slot (acceptance.nix's apps).
@@ -96,12 +97,15 @@ let
             ;
         };
       };
+  settingsSource = if keyringApps != null then keyringApps else denialAppsSource;
   settings =
     if denialAppsSource == null then
       null
     else
-      themeApps denialAppsSource (
-        callPackage ./settings.nix { inherit denialSource denialAppsSource gpuiSource; }
+      themeApps settingsSource (
+        callPackage ./settings.nix {
+          inherit denialSource denialAppsSource gpuiSource keyringApps;
+        }
       );
   portal =
     if denialSource == null then null else callPackage ./portal.nix { inherit denialSource version; };
@@ -112,6 +116,7 @@ let
       themeApps polkitSource (
         callPackage ./polkit.nix {
           denialAppsSource = polkitSource;
+          keyring = keyringApps != null;
           inherit gpuiSource;
         }
       );

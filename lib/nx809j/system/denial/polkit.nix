@@ -16,6 +16,8 @@
   glib,
   libxkbcommon,
   polkit,
+  pam,
+  keyring ? false,
   libglvnd,
   vulkan-loader,
   wayland,
@@ -37,7 +39,8 @@ let
     libxkbcommon
     vulkan-loader
     wayland
-  ];
+    # The keyring card verifies the account password via dlopen.
+  ] ++ lib.optional keyring pam;
 in
 rustPlatform.buildRustPackage {
   pname = "denial-polkit-agent";
@@ -78,7 +81,7 @@ rustPlatform.buildRustPackage {
     runHook preInstallCheck
     program=$out/lib/denial-apps/polkit
     rpath=$(patchelf --print-rpath "$program")
-    for library in libwayland-client.so.0 libwayland-egl.so.1 libEGL.so.1 libvulkan.so.1 libxkbcommon.so.0; do
+    for library in libwayland-client.so.0 libwayland-egl.so.1 libEGL.so.1 libvulkan.so.1 libxkbcommon.so.0 libpam.so.0; do
       grep -qaF "$library" "$program" || continue
       found=
       for dir in ''${rpath//:/ }; do

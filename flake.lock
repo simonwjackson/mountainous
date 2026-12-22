@@ -75,6 +75,23 @@
         "url": "https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-runtime-0.1.0-68-aarch64.pkg.tar.zst"
       }
     },
+    "asama-keyring-apps": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797920937,
+        "narHash": "sha256-nE88/G0inR4Onp8c8buMpKNlzC1Tsgkl8Nbk8sTx9j0=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "2413321cf4d3c37dc009a2fff7b36c71dce77228",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "2413321cf4d3c37dc009a2fff7b36c71dce77228",
+        "type": "github"
+      }
+    },
     "beszel-mcp": {
       "flake": false,
       "locked": {
@@ -3660,6 +3677,7 @@
         "airconnect-src": "airconnect-src",
         "asama-droidloom-image": "asama-droidloom-image",
         "asama-droidloom-runtime": "asama-droidloom-runtime",
+        "asama-keyring-apps": "asama-keyring-apps",
         "beszel-mcp": "beszel-mcp",
         "bootvine": "bootvine",
         "chi-nata-src": "chi-nata-src",

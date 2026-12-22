@@ -26,6 +26,7 @@ let
   acceptance = import ./denial/acceptance.nix inputs.acceptance;
   # The fork's deniald carries the virtual output Moreland leases.
   denial = import ./denial/from-inputs.nix {
+    keyringApps = inputs.asama-keyring-apps;
     inherit pkgs inputs;
     fromSource = virtualOutput != null;
     # Silent mode's tile and status-bar mark (nixos-nx809j fan-mode.nix).

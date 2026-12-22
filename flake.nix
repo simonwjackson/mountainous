@@ -237,6 +237,11 @@
       url = "github:recompithecus/nutus/ea2159de4684f0487a3ec421b10647be5373d76f";
       flake = false;
     };
+    # Asama only: Settings and the keyring prompter share one workspace.
+    asama-keyring-apps = {
+      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
+      flake = false;
+    };
     # Markup links the AI provider crate. Leave the speech service pin alone.
     markup-phonewave = {
       url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";

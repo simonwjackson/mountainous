@@ -17,9 +17,12 @@
   # The Denial tree whose settings/SOURCE_LOCK.json names the two commits.
   denialSource,
   denialAppsSource,
+  keyringApps ? null,
   gpuiSource,
 }:
 let
+  # Check both base pins even when asama overlays its own Settings.
+  apps = if keyringApps != null then keyringApps else denialAppsSource;
   sourceLock = lib.importJSON "${denialSource}/settings/SOURCE_LOCK.json";
   pinned =
     name: input: locked:
@@ -32,7 +35,7 @@ let
   # denial-apps finds gpui beside itself.
   source = runCommand "denial-settings-source" { } ''
     mkdir $out
-    cp -R ${denialAppsSource} $out/denial-apps
+    cp -R ${apps} $out/denial-apps
     cp -R ${gpuiSource} $out/gpui
   '';
   # Loaded with dlopen rather than recorded as ELF dependencies. libglvnd
@@ -51,11 +54,12 @@ assert pinned "denial-apps-source" denialAppsSource sourceLock.denial_apps;
 assert pinned "gpui-source" gpuiSource sourceLock.gpui;
 rustPlatform.buildRustPackage {
   pname = "denial-settings";
-  version = denialAppsSource.shortRev or "source";
+  version = apps.shortRev or "source";
   src = source;
   # Settings is a Cargo workspace of its own in denial-apps, with its own
   # lock; the Polkit agent and the plugin manager are its other members.
   sourceRoot = "denial-settings-source/denial-apps/apps/settings";
+  cargoBuildFeatures = lib.optional (keyringApps != null) "ai-providers";
   cargoBuildFlags = [
     "-p"
     "settings"
@@ -71,7 +75,7 @@ rustPlatform.buildRustPackage {
   # exception to AGENTS.md's flake-input rule as shell.nix's Pub packages:
   # they move with the denial-apps-source input.
   cargoLock = {
-    lockFile = "${denialAppsSource}/apps/settings/Cargo.lock";
+    lockFile = "${apps}/apps/settings/Cargo.lock";
     # GPUI's git dependencies, each at the commit the lock names.
     allowBuiltinFetchGit = true;
   };

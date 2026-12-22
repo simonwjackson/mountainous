@@ -10,6 +10,7 @@
   pkgs,
   inputs,
   fromSource,
+  keyringApps ? null,
   # The device has nixos-nx809j's fan mode service (asama): the shell takes
   # Silent mode's tile and status-bar mark. It needs ShellStatusMark,
   # which no Denial release has yet, so it needs fromSource.
@@ -48,7 +49,9 @@ pkgs.callPackage ./package.nix {
   denialAppsSource = if fromSource then inputs.denial-apps-source else null;
   # The Polkit agent and its dialogs, the file chooser among them
   # (polkit.nix), with denial-portal from denial-source (portal.nix).
-  polkitSource = if fromSource then inputs.polkit-source else null;
+  inherit keyringApps;
+  polkitSource =
+    if !fromSource then null else if keyringApps != null then keyringApps else inputs.polkit-source;
   gpuiSource = inputs.gpui-source;
   archives = [
     inputs.denial-arch-denial
