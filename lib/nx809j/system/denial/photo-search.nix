@@ -31,7 +31,7 @@ rustPlatform.buildRustPackage {
   buildInputs = [ sqlite ];
   postInstall = ''
     file=denial-photo-search.service
-    install -Dm644 ${packaging}/$file "$out/share/systemd/user/$file"
+    install -Dm644 ${packaging}/$file "$out/lib/systemd/user/$file"
   '';
   doInstallCheck = true;
   nativeInstallCheckInputs = [ dbus ];
