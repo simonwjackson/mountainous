@@ -15,6 +15,7 @@
   dbus,
   whisper-cpp,
   vosk,
+  sherpa-onnx,
   pipewire,
   moonshine-voice,
   moonshine-models,
@@ -32,7 +33,10 @@ rustPlatform.buildRustPackage {
     makeWrapper
     pkg-config
   ];
-  buildInputs = [ whisper-cpp ];
+  buildInputs = [
+    whisper-cpp
+    sherpa-onnx
+  ];
   # tests/dbus.rs runs speechd on a private bus.
   nativeCheckInputs = [ dbus ];
   env = {
@@ -40,6 +44,7 @@ rustPlatform.buildRustPackage {
     SPEECHD_MODELS = "${moonshine-models}";
     SPEECHD_WHISPER_LIB = "${placeholder "out"}/lib/speechd/libspeechd-whisper.so";
     SPEECHD_VOSK_LIB = "${vosk}/lib/libvosk.so";
+    SPEECHD_SHERPA_LIB = "${placeholder "out"}/lib/speechd/libspeechd-sherpa.so";
   };
   postBuild = ''
     # ggml's CPU backends: per-Arm-level variants in bin/ (GGML_CPU_ALL_VARIANTS)
@@ -49,9 +54,14 @@ rustPlatform.buildRustPackage {
     $CC -O2 -Wall -Wextra -Werror -shared -fPIC shim/whisper-shim.c \
       -o libspeechd-whisper.so $(pkg-config --cflags --libs whisper) \
       -DSW_GGML_DIR="\"$ggml\""
+    # The sherpa-onnx shim (shim/sherpa-shim.c), against nixpkgs' sherpa-onnx.
+    $CC -O2 -Wall -Wextra -Werror -shared -fPIC shim/sherpa-shim.c \
+      -o libspeechd-sherpa.so -I${sherpa-onnx}/include -L${sherpa-onnx}/lib \
+      -lsherpa-onnx-c-api -Wl,-rpath,${sherpa-onnx}/lib
   '';
   postInstall = ''
     install -Dm755 libspeechd-whisper.so $out/lib/speechd/libspeechd-whisper.so
+    install -Dm755 libspeechd-sherpa.so $out/lib/speechd/libspeechd-sherpa.so
     install -Dm644 packaging/org.denialwm.Speech1.xml $out/share/dbus-1/interfaces/org.denialwm.Speech1.xml
     install -Dm644 packaging/speechd.service $out/lib/systemd/user/speechd.service
     install -Dm644 packaging/org.denialwm.Speech.service $out/share/dbus-1/services/org.denialwm.Speech.service
@@ -77,6 +87,9 @@ rustPlatform.buildRustPackage {
     ! ldd $out/lib/speechd/libspeechd-whisper.so | grep -q 'not found'
     nm -D $out/lib/speechd/libspeechd-whisper.so | grep -q ' T sw_abi$'
     grep -qF ${vosk}/lib/libvosk.so $out/bin/.speechd-wrapped
+    grep -qF $out/lib/speechd/libspeechd-sherpa.so $out/bin/.speechd-wrapped
+    ! ldd $out/lib/speechd/libspeechd-sherpa.so | grep -q 'not found'
+    nm -D $out/lib/speechd/libspeechd-sherpa.so | grep -q ' T ss_abi$'
     runHook postInstallCheck
   '';
   passthru = {
@@ -85,6 +98,7 @@ rustPlatform.buildRustPackage {
       moonshine-models
       whisper-cpp
       vosk
+      sherpa-onnx
       phonewaveSource
       ;
   };

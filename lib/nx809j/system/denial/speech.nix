@@ -40,6 +40,7 @@ let
       whisper-cpp
       vosk
       ;
+    inherit (pkgs) sherpa-onnx;
     # The PipeWire the session runs, so pw-record matches the daemon.
     pipewire = config.services.pipewire.package;
     phonewaveSource = inputs.nx809j-phonewave;

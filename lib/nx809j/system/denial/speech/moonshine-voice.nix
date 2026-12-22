@@ -39,16 +39,27 @@ stdenv.mkDerivation {
     runHook preInstall
     install -Dm644 include/moonshine-c-api.h $out/include/moonshine-c-api.h
     install -Dm755 lib/libmoonshine.so $out/lib/libmoonshine.so
-    install -Dm755 lib/libonnxruntime.so.1 $out/lib/libonnxruntime.so.1
+    # Moonshine's own ONNX Runtime (1.23.2) gets its own soname. speechd also
+    # loads sherpa-onnx, linked to nixpkgs' ONNX Runtime 1.24.4, into the same
+    # process; with one soname the second library would get the first one's
+    # runtime and fail ("version VERS_1.24.4 not found"). The two runtimes
+    # export versioned symbols (VERS_1.23.2, VERS_1.24.4), so each library
+    # binds its own.
+    install -Dm755 lib/libonnxruntime.so.1 $out/lib/libonnxruntime-moonshine.so.1
+    patchelf --set-soname libonnxruntime-moonshine.so.1 $out/lib/libonnxruntime-moonshine.so.1
+    patchelf --replace-needed libonnxruntime.so.1 libonnxruntime-moonshine.so.1 $out/lib/libmoonshine.so
     runHook postInstall
   '';
-  # libmoonshine finds ORT beside itself ($ORIGIN) and libstdc++ in the store.
+  # libmoonshine finds its ORT beside itself ($ORIGIN) and libstdc++ in the store.
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
     for f in $out/lib/*.so*; do
       ! ldd "$f" | grep -q 'not found' || { ldd "$f"; exit 1; }
     done
+    # Its runtime has its own soname, not the shared libonnxruntime.so.1.
+    patchelf --print-needed $out/lib/libmoonshine.so | grep -qx libonnxruntime-moonshine.so.1
+    ! patchelf --print-needed $out/lib/libmoonshine.so | grep -qx libonnxruntime.so.1
     runHook postInstallCheck
   '';
   meta = {
