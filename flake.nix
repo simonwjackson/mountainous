@@ -237,8 +237,13 @@
       url = "github:recompithecus/nutus/ea2159de4684f0487a3ec421b10647be5373d76f";
       flake = false;
     };
+    # Markup links the AI provider crate. Leave the speech service pin alone.
+    markup-phonewave = {
+      url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";
+      flake = false;
+    };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
-    # integration/2026-12-21-9328333b3973, denial-apps-source's branches
+    # integration/2026-12-22-72218dd55f1e, denial-apps-source's branches
     # plus local/markup-auto-redact (Markup reads text with OCR through
     # npud's ocrModels and redacts it, with PaddleOCR's box finding and
     # OpenCV's crop warp), local/auto-private-check (denial-redact, the
@@ -247,7 +252,7 @@
     # denial-apps-source, which moves with Settings' lock; fold it back
     # when that lock reaches it. Built with gpui-markup-source.
     markup-source = {
-      url = "github:recompithecus/nutus/9328333b39736ec96db2406e119d4f89657372d1";
+      url = "github:recompithecus/nutus/72218dd55f1e3c0bda425ea2058eaa95e175d139";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

@@ -1630,20 +1630,37 @@
         "type": "github"
       }
     },
+    "markup-phonewave": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797918632,
+        "narHash": "sha256-K4wU46zXmTC4gRgtVp+Tvtl9g8ehRpQmTScsPyD5BrM=",
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "0e0bb4930131b5021bad30db84c2a7783ada1f8b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "0e0bb4930131b5021bad30db84c2a7783ada1f8b",
+        "type": "github"
+      }
+    },
     "markup-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797894794,
-        "narHash": "sha256-yz7QYWHRzSDtDQkcZo0Q4s8kg6T+OdlmtsYtxlPlUEY=",
+        "lastModified": 1797918732,
+        "narHash": "sha256-OQRMUMjHc7uGKJPPbo42LpHGDU918DaCto23lidfJRI=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "9328333b39736ec96db2406e119d4f89657372d1",
+        "rev": "72218dd55f1e3c0bda425ea2058eaa95e175d139",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "9328333b39736ec96db2406e119d4f89657372d1",
+        "rev": "72218dd55f1e3c0bda425ea2058eaa95e175d139",
         "type": "github"
       }
     },
@@ -3683,6 +3700,7 @@
         "korri": "korri",
         "korri-asama": "korri-asama",
         "libsignal-src": "libsignal-src",
+        "markup-phonewave": "markup-phonewave",
         "markup-source": "markup-source",
         "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",

@@ -45,7 +45,7 @@ let
     pkgs.callPackage ./denial/markup.nix {
       denialAppsSource = inputs.markup-source;
       gpuiSource = inputs.gpui-markup-source;
-      phonewaveSource = inputs.nx809j-phonewave;
+      phonewaveSource = inputs.markup-phonewave;
     }
   );
   # Tasks, the task manager (lib/nx809j/system/denial/tasks.nix): launcher
