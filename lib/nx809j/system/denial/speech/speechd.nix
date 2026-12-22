@@ -14,6 +14,7 @@
   pkg-config,
   dbus,
   whisper-cpp,
+  vosk,
   pipewire,
   moonshine-voice,
   moonshine-models,
@@ -38,6 +39,7 @@ rustPlatform.buildRustPackage {
     SPEECHD_MOONSHINE_LIB = "${moonshine-voice}/lib/libmoonshine.so";
     SPEECHD_MODELS = "${moonshine-models}";
     SPEECHD_WHISPER_LIB = "${placeholder "out"}/lib/speechd/libspeechd-whisper.so";
+    SPEECHD_VOSK_LIB = "${vosk}/lib/libvosk.so";
   };
   postBuild = ''
     # ggml's CPU backends: per-Arm-level variants in bin/ (GGML_CPU_ALL_VARIANTS)
@@ -74,9 +76,18 @@ rustPlatform.buildRustPackage {
     grep -qF $out/lib/speechd/libspeechd-whisper.so $out/bin/.speechd-wrapped
     ! ldd $out/lib/speechd/libspeechd-whisper.so | grep -q 'not found'
     nm -D $out/lib/speechd/libspeechd-whisper.so | grep -q ' T sw_abi$'
+    grep -qF ${vosk}/lib/libvosk.so $out/bin/.speechd-wrapped
     runHook postInstallCheck
   '';
-  passthru = { inherit moonshine-voice moonshine-models phonewaveSource; };
+  passthru = {
+    inherit
+      moonshine-voice
+      moonshine-models
+      whisper-cpp
+      vosk
+      phonewaveSource
+      ;
+  };
   meta = {
     description = "Dictation service for Denial: microphone to text, on device or remote";
     homepage = "https://github.com/recompithecus/phonewave/tree/local/speechd/services/speech/speechd";
