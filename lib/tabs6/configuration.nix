@@ -5,6 +5,8 @@
   imports = [
     ./denial.nix
     ../nx809j/system/denial/fonts.nix
+    # UPower, which Settings > Battery reads, as on asama.
+    ../nx809j/system/denial/battery.nix
     # Denial's settings as declared defaults, as on asama.
     ../nx809j/system/denial-settings.nix
   ];

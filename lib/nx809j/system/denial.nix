@@ -109,6 +109,7 @@ in
   imports = [
     ./denial-virtual-output.nix
     ./denial/fonts.nix
+    ./denial/battery.nix
     ./denial/dark-mode.nix
     ./denial/speech.nix
     ./denial/keyring.nix
