@@ -161,6 +161,7 @@
   },
   "osk": {
     "autocorrect": true,
+    "dictation": true,
     "keyPopup": true,
     "landscapeStrip": "halves",
     "predictionLanguages": [
