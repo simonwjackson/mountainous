@@ -1,5 +1,5 @@
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
-index 0b6331fc..ed4446cc 100644
+index e12db279..e3f7e13c 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
 @@ -113,6 +113,10 @@ fn prepare_output_persistence(
@@ -163,7 +163,7 @@ index 6a1ed2f0..a1156f0b 100644
                  .is_err()
              );
 diff --git a/compositor/src/bin/deniald/output_topology.rs b/compositor/src/bin/deniald/output_topology.rs
-index 4ea8b779..555f22f4 100644
+index 03a00c8c..89e175cc 100644
 --- a/compositor/src/bin/deniald/output_topology.rs
 +++ b/compositor/src/bin/deniald/output_topology.rs
 @@ -45,6 +45,7 @@ pub(super) use denial_core::topology::VIRTUAL_OUTPUT_ID;
@@ -174,7 +174,7 @@ index 4ea8b779..555f22f4 100644
  }
  
  #[derive(Clone, Copy, Debug)]
-@@ -465,6 +466,7 @@ pub(super) fn output_control_state(
+@@ -546,6 +547,7 @@ pub(super) fn output_control_state(
          });
  
          outputs.push(output_control::OutputControlOutput {
@@ -182,7 +182,7 @@ index 4ea8b779..555f22f4 100644
              monitor_id: i64::try_from(id.0)?,
              name: name.clone(),
              description: name.clone(),
-@@ -490,6 +492,13 @@ pub(super) fn output_control_state(
+@@ -571,6 +573,13 @@ pub(super) fn output_control_state(
          persistent: persistence_available,
          ..Default::default()
      };
@@ -196,7 +196,7 @@ index 4ea8b779..555f22f4 100644
      Ok(output_control::OutputControlState {
          capabilities,
          primary_output: configuration.primary_output.clone(),
-@@ -498,6 +507,54 @@ pub(super) fn output_control_state(
+@@ -579,6 +588,54 @@ pub(super) fn output_control_state(
      })
  }
  
@@ -251,7 +251,7 @@ index 4ea8b779..555f22f4 100644
  fn output_control_modes(connector: &connector::Info) -> Vec<output_control::OutputControlMode> {
      let mut modes = BTreeMap::new();
      for mode in connector.modes() {
-@@ -681,8 +738,6 @@ pub(super) fn configuration_from_output_request(
+@@ -762,8 +819,6 @@ pub(super) fn configuration_from_output_request(
      (RuntimeOutputConfiguration, BTreeMap<OutputId, bool>),
      output_control::OutputControlFailure,
  > {
@@ -260,7 +260,7 @@ index 4ea8b779..555f22f4 100644
      const MIN_CONFIRMATION_TIMEOUT_MILLISECONDS: u64 = 1_000;
      const MAX_CONFIRMATION_TIMEOUT_MILLISECONDS: u64 = 60_000;
  
-@@ -718,12 +773,13 @@ pub(super) fn configuration_from_output_request(
+@@ -799,12 +854,13 @@ pub(super) fn configuration_from_output_request(
              format!("invalid primary output name {primary_output:?}"),
          ));
      }
@@ -276,7 +276,7 @@ index 4ea8b779..555f22f4 100644
                  request.outputs.len()
              ),
          ));
-@@ -750,6 +806,12 @@ pub(super) fn configuration_from_output_request(
+@@ -831,6 +887,12 @@ pub(super) fn configuration_from_output_request(
                  connector.info.interface_id()
              )
          })
@@ -289,7 +289,7 @@ index 4ea8b779..555f22f4 100644
          .collect::<BTreeSet<_>>();
      let requested_names = requested_by_name
          .keys()
-@@ -767,7 +829,7 @@ pub(super) fn configuration_from_output_request(
+@@ -848,7 +910,7 @@ pub(super) fn configuration_from_output_request(
          return Err(output_control::OutputControlFailure::new(
              "invalid_configuration",
              format!(
@@ -298,7 +298,7 @@ index 4ea8b779..555f22f4 100644
              ),
          ));
      }
-@@ -775,12 +837,18 @@ pub(super) fn configuration_from_output_request(
+@@ -856,12 +918,18 @@ pub(super) fn configuration_from_output_request(
      let enabled_count = request
          .outputs
          .iter()
@@ -319,7 +319,7 @@ index 4ea8b779..555f22f4 100644
          ));
      }
      if enabled_count > max_outputs {
-@@ -795,6 +863,13 @@ pub(super) fn configuration_from_output_request(
+@@ -876,6 +944,13 @@ pub(super) fn configuration_from_output_request(
      let mut staged = current.clone();
      staged.primary_output = request.primary_output.clone();
      let mut power = BTreeMap::new();
@@ -333,7 +333,7 @@ index 4ea8b779..555f22f4 100644
      for connector in connectors {
          let name = format!(
              "{}-{}",
-@@ -808,12 +883,7 @@ pub(super) fn configuration_from_output_request(
+@@ -889,12 +964,7 @@ pub(super) fn configuration_from_output_request(
                  format!("disabled output {name} cannot be powered on"),
              ));
          }
@@ -347,16 +347,22 @@ index 4ea8b779..555f22f4 100644
          let mode = OutputModePreference {
              width: Some(output.mode.width),
              height: Some(output.mode.height),
-@@ -829,24 +899,8 @@ pub(super) fn configuration_from_output_request(
+@@ -910,10 +980,7 @@ pub(super) fn configuration_from_output_request(
              ));
-         }
+         };
  
 -        let scale_120 = (output.scale * f64::from(SCALE_BASE)).round() as u32;
 -        staged
 -            .positions
 -            .insert(name.clone(), LogicalPoint::new(output.x, output.y));
 +        stage_output_geometry(&mut staged, output)?;
-         staged.modes.insert(name.clone(), mode);
+         // A request states every output's mode. Where it only repeats the mode
+         // standing in for a resolution the display lost, the saved one stays.
+         if !stands_in_for_preference(
+@@ -923,19 +990,6 @@ pub(super) fn configuration_from_output_request(
+         ) {
+             staged.modes.insert(name.clone(), mode);
+         }
 -        staged.scales_120.insert(name.clone(), scale_120);
 -        let effective_transform = output_transform_from_name(output.transform);
 -        staged.transforms.insert(
@@ -373,7 +379,7 @@ index 4ea8b779..555f22f4 100644
          if output.enabled {
              power.insert(
                  OutputId(u64::from(u32::from(connector.info.handle()))),
-@@ -878,6 +932,59 @@ pub(super) fn configuration_from_output_request(
+@@ -966,6 +1020,59 @@ pub(super) fn configuration_from_output_request(
      Ok((staged, power))
  }
  
@@ -433,7 +439,7 @@ index 4ea8b779..555f22f4 100644
  pub(super) fn stage_output_vrr(
      surface: &DrmSurface,
      output: &ConnectedOutput,
-@@ -1023,7 +1130,12 @@ fn output_specs(
+@@ -1121,7 +1228,12 @@ fn output_specs(
          ));
      }
  
@@ -447,7 +453,7 @@ index 4ea8b779..555f22f4 100644
          let position = configuration.positions.get(name).copied();
          pending.push((
              OutputSpec {
-@@ -1035,7 +1147,7 @@ fn output_specs(
+@@ -1133,7 +1245,7 @@ fn output_specs(
                      .scales_120
                      .get(name)
                      .copied()
@@ -456,7 +462,7 @@ index 4ea8b779..555f22f4 100644
                  refresh_millihz: mode.refresh_millihz,
                  transform: configuration.effective_transform(name),
              },
-@@ -1125,6 +1237,52 @@ impl HorizontalOutputPlacement {
+@@ -1223,6 +1335,52 @@ impl HorizontalOutputPlacement {
  mod tests {
      use super::*;
  
@@ -510,7 +516,7 @@ index 4ea8b779..555f22f4 100644
      fn virtual_mode_requires_a_bounded_fixed_size_and_refresh() {
          let mode = "2960x1848@30".parse::<VirtualOutputMode>().unwrap();
 diff --git a/compositor/src/bin/deniald/startup.rs b/compositor/src/bin/deniald/startup.rs
-index 49dbfbd4..3fe3bf6a 100644
+index e898d152..9aa4ee87 100644
 --- a/compositor/src/bin/deniald/startup.rs
 +++ b/compositor/src/bin/deniald/startup.rs
 @@ -255,6 +255,7 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {

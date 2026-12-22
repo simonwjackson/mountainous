@@ -167,8 +167,12 @@
     # local/phone-fullscreen-survives-desktop, local/status-indicators and
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
+    # TRIAL 2026-12-22: integration/2026-12-22-39a5e2493496 (upstream main
+    # b6e73218 with #495: mobile split groups, baa10f9a). Left out for merge
+    # conflicts: local/osk-app-size and the three local/phone-split-*
+    # branches. Its settings lock moves gpui to c3cc30a6.
     denial-source = {
-      url = "github:recompithecus/denial/cb8abdbc007fd093bb7e2a18e4408efc56aefb60";
+      url = "github:recompithecus/denial/39a5e2493496ca69b61817bf2f715a5b4f82fb84";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
@@ -201,7 +205,7 @@
     # denial-source's settings/SOURCE_LOCK.json names (settings.nix asserts
     # it). Markup does not use it (gpui-markup-source).
     gpui-source = {
-      url = "github:denialwm/gpui/f81e0d23052e3ed1448949299afc8da5ac9549f0";
+      url = "github:denialwm/gpui/c3cc30a6287eb0f20d4fc9414f081be5cb5adebc";
       flake = false;
     };
     # GPUI for Markup and Clip (lib/nx809j/system/denial/markup.nix,
