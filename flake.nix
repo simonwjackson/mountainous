@@ -123,7 +123,7 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-22-d6615559f0fc: local/app-long-press-menu (Hide
+    # integration/2026-12-22-c21f38e1f121: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
     # local/design-language-theme and local/theme-layer (the theme layer;
@@ -144,6 +144,7 @@
     # local/monitor-only, local/osk-refined-look, local/osk-terminal-keys
     # (the shortcut keys fill the suggestion strip from its left edge to
     # the toggle; the keyboard keeps its height),
+    # local/osk-app-size (the keyboard follows App size, apps.scale),
     # local/osk-dictation (the keyboard's mic dictates through the speech
     # provider), local/overlay-own-entrance, local/phone-split-layout,
     # local/phone-split-shell, local/phone-split-strip-halves,
@@ -166,7 +167,7 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/d6615559f0fc35a78f2a9c9c5690450547408786";
+      url = "github:recompithecus/denial/c21f38e1f121113611b7593696d55132749e5cf6";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
