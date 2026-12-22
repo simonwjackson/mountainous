@@ -59,7 +59,7 @@ rustPlatform.buildRustPackage {
   # Settings is a Cargo workspace of its own in denial-apps, with its own
   # lock; the Polkit agent and the plugin manager are its other members.
   sourceRoot = "denial-settings-source/denial-apps/apps/settings";
-  cargoBuildFeatures = lib.optional (keyringApps != null) "ai-providers";
+  buildFeatures = lib.optional (keyringApps != null) "ai-providers";
   cargoBuildFlags = [
     "-p"
     "settings"
@@ -100,6 +100,15 @@ rustPlatform.buildRustPackage {
   installCheckPhase = ''
     runHook preInstallCheck
     program=$out/lib/denial-apps/settings
+    ${lib.optionalString (keyringApps != null) ''
+      # The page title also appears in the feature-off fallback.
+      grep -aqF 'Add provider' "$program"
+      grep -aqF 'Test connection' "$program"
+      if grep -aqF 'AI providers are not built into this Settings' "$program"; then
+        echo 'Settings shipped the feature-off AI providers page' >&2
+        exit 1
+      fi
+    ''}
     rpath=$(patchelf --print-rpath "$program")
     for library in libwayland-client.so.0 libwayland-egl.so.1 libEGL.so.1 libvulkan.so.1; do
       grep -qaF "$library" "$program" || continue
