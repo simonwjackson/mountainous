@@ -20,9 +20,11 @@ let
   themeFor = src:
     let
       theme = acceptance.lib.denialLookThemes;
-      needsRatio = builtins.match ".*pub app_text_ratio: f32,.*" (
-        builtins.readFile "${src}/libraries/denial-look/src/theme.rs"
-      ) != null;
+      api = builtins.readFile "${src}/libraries/denial-look/src/theme.rs";
+      needsRatio = builtins.match ".*pub app_text_ratio: f32,.*" api != null;
+      # Use Denial's built-in default for the field introduced after Markup's pin.
+      mark = if builtins.match ".*pub picture_mark: PictureMark,.*" api != null then
+        "picture_mark: crate::theme::DENIAL.picture_mark," else "";
     in
     if !needsRatio then theme else builtins.toFile "contributed.rs" (builtins.replaceStrings
       [ "pub const THEME: Theme = Theme {" "crate::theme::shell_length(" "crate::theme::as_shell_length(" ]
@@ -31,7 +33,7 @@ let
         #[cfg(test)]
         const fn to_shell(units: f32) -> f32 { crate::theme::as_shell_length(units, 1.0) }
         pub const THEME: Theme = Theme {
-            app_text_ratio: 1.0,'' "to_units(" "to_shell(" ]
+            app_text_ratio: 1.0,${mark}'' "to_units(" "to_shell(" ]
       (builtins.readFile theme));
 in
 {
