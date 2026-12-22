@@ -15,6 +15,24 @@
 acceptance:
 let
   slot = "libraries/denial-look/src/contributed.rs";
+  # Newer Nutus tags require an explicit ratio. Keep the old conversion
+  # (ratio 1) until Acceptance and all app pins use the same API.
+  themeFor = src:
+    let
+      theme = acceptance.lib.denialLookThemes;
+      needsRatio = builtins.match ".*pub app_text_ratio: f32,.*" (
+        builtins.readFile "${src}/libraries/denial-look/src/theme.rs"
+      ) != null;
+    in
+    if !needsRatio then theme else builtins.toFile "contributed.rs" (builtins.replaceStrings
+      [ "pub const THEME: Theme = Theme {" "crate::theme::shell_length(" "crate::theme::as_shell_length(" ]
+      [ ''
+        const fn to_units(lp: f32) -> f32 { crate::theme::shell_length(lp, 1.0) }
+        #[cfg(test)]
+        const fn to_shell(units: f32) -> f32 { crate::theme::as_shell_length(units, 1.0) }
+        pub const THEME: Theme = Theme {
+            app_text_ratio: 1.0,'' "to_units(" "to_shell(" ]
+      (builtins.readFile theme));
 in
 {
   plugin = acceptance.lib.localPlugins.acceptance;
@@ -28,7 +46,7 @@ in
         postPatch = (old.postPatch or "") + ''
           for slot in $(find "$NIX_BUILD_TOP" -path '*/denial-apps/${slot}' -not -path '*/cargo-vendor-dir/*'); do
             chmod u+w "$slot"
-            cp ${acceptance.lib.denialLookThemes} "$slot"
+            cp ${themeFor src} "$slot"
             echo "Acceptance in $slot"
           done
         '';
