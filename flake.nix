@@ -171,8 +171,8 @@
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. a819476a is
-    # recompithecus/nutus integration/2026-12-22-a819476a4041: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. ea2159de is
+    # recompithecus/nutus integration/2026-12-22-ea2159de4684: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
     # local/file-chooser (upstream's files.rs as it ships; the fork's
@@ -193,7 +193,7 @@
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/a819476a4041d64e5e09959c80e0ddf52776ab62";
+      url = "github:recompithecus/nutus/ea2159de4684f0487a3ec421b10647be5373d76f";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -234,7 +234,7 @@
     # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/a819476a4041d64e5e09959c80e0ddf52776ab62";
+      url = "github:recompithecus/nutus/ea2159de4684f0487a3ec421b10647be5373d76f";
       flake = false;
     };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
