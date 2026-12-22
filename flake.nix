@@ -167,13 +167,14 @@
     # local/phone-fullscreen-survives-desktop, local/status-indicators and
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
-    # 2026-12-22: integration/2026-12-22-e59d1eba4902 (upstream main
+    # 2026-12-22: integration/2026-12-22-be6d5a0e1205 (upstream main
     # b6e73218 with #495: mobile split groups, baa10f9a), 28 branches, none
-    # left out (local/osk-app-size 2a8539d2 is back; the local/phone-split-*
-    # branches are retired for upstream's split groups). Its settings lock
-    # names nutus af8c5d3c and gpui c3cc30a6.
+    # left out (local/osk-app-size fe0431b0: App size, and the text
+    # selection bar sizes the keyboard as the sheet does; the
+    # local/phone-split-* branches are retired for upstream's split groups).
+    # Its settings lock names nutus af8c5d3c and gpui c3cc30a6.
     denial-source = {
-      url = "github:recompithecus/denial/e59d1eba4902cfb69598cd8ace32f81f65e1fcc5";
+      url = "github:recompithecus/denial/be6d5a0e1205be9bb903e8e94889a27656366ec6";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
