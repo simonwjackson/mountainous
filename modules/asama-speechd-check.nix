@@ -11,6 +11,11 @@
       asama = self.nixosConfigurations.asama;
       c = asama.config;
       speechd = lib.findFirst (p: (p.pname or "") == "speechd") null c.environment.systemPackages;
+      # The system's stack: Parakeet v3 first, Moonshine Medium second.
+      stack = c.environment.etc."xdg/speechd/engines.toml".text or "";
+      names = map (m: builtins.head m) (
+        builtins.filter builtins.isList (builtins.split "name = \"([a-z0-9-]+)\"" stack)
+      );
     in
     {
       checks.asama-speechd =
@@ -21,6 +26,8 @@
         ) "asama: speechd is not built from the Phonewave that mountainous pins";
         assert lib.assertMsg (lib.elem speechd c.services.dbus.packages)
           "asama: speechd is not in services.dbus.packages; org.denialwm.Speech would not activate";
+        assert lib.assertMsg (names == [ "parakeet-v3" "moonshine-medium" ])
+          "asama: the speech stack is not Parakeet v3 then Moonshine Medium (got ${toString names})";
         assert lib.assertMsg (lib.elem speechd c.systemd.packages)
           "asama: speechd is not in systemd.packages; its user unit is missing";
         asama.pkgs.runCommand "asama-speechd" { } ''
@@ -36,6 +43,12 @@
           test -s ${speechd.passthru.moonshine-models}/medium-streaming-en/encoder.ort
           test ! -e ${speechd.passthru.moonshine-models}/small-streaming-en
           test -e $s/lib/speechd/libspeechd-whisper.so
+          # The default model is a complete folder in the store.
+          # (the etc file brings its referenced model folder into the sandbox)
+          p=$(sed -n 's/^model_dir = "\(.*\)"$/\1/p' ${c.environment.etc."xdg/speechd/engines.toml".source} | head -1)
+          grep -qx 'engine = "sherpa"' $p/model.toml
+          test -s $p/encoder.int8.onnx
+          test -s $p/tokens.txt
           test -e ${speechd.passthru.moonshine-voice}/lib/libmoonshine.so
           touch $out
         '';
