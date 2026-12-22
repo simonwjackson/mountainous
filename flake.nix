@@ -167,14 +167,15 @@
     # local/phone-fullscreen-survives-desktop, local/status-indicators and
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
-    # 2026-12-22: integration/2026-12-22-be6d5a0e1205 (upstream main
-    # b6e73218 with #495: mobile split groups, baa10f9a), 28 branches, none
+    # 2026-12-22: integration/2026-12-22-aa675dd66c82 (upstream main
+    # b6e73218 with #495: mobile split groups, baa10f9a), 29 branches, none
     # left out (local/osk-app-size fe0431b0: App size, and the text
     # selection bar sizes the keyboard as the sheet does; the
-    # local/phone-split-* branches are retired for upstream's split groups).
+    # local/phone-split-* branches are retired for upstream's split groups;
+    # local/lock-notes-scroll: the lock's notifications scroll first).
     # Its settings lock names nutus af8c5d3c and gpui c3cc30a6.
     denial-source = {
-      url = "github:recompithecus/denial/be6d5a0e1205be9bb903e8e94889a27656366ec6";
+      url = "github:recompithecus/denial/aa675dd66c82c91a38ac23972cda7dc7eafe3fa2";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
@@ -294,7 +295,7 @@
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
     # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
     # the theming capability. A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/ad23b9079367916e806c6bed307359bcf70c814c";
+    acceptance.url = "github:simonwjackson/acceptance/9458de59b71ad95a3244f1532e1cf5437bdcd004";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
