@@ -50,6 +50,9 @@
       "korri-nested-host"
       # ArtCraft apps as AppImages; the launcher updates them (modules/artcraft.nix).
       "artcraft"
+      # A Pyxis core, paired with unzen's for the `default` account
+      # (modules/pyxis.nix). Its own settings are below.
+      "pyxis"
     ];
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
     # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
@@ -123,6 +126,35 @@
           "craft-anything"
           "artcraft"
         ];
+        # The phone's Pyxis core (modules/pyxis.nix): music when unzen is out
+        # of reach. State in /var/lib/pyxis/data on the ext4 root.
+        # - No tailnet name: the phone's own player reaches it on loopback.
+        #   A second tsnet node would need a Tailscale login and keep a
+        #   userspace node awake; `pyxis` stays unzen's name.
+        # - Sonos stays on unzen: no PYXIS_LAN_BASE_URL here, so this core
+        #   refuses to play to an output (Pyxis D65). Soulseek and Pandora
+        #   get no credentials here, so the fidelity upgrader stays idle and
+        #   the Soulseek budget stays on unzen; ytmusic needs none.
+        # - Media: a capped mirror. Copies stop at 64 GiB (the library was
+        #   about 50 GiB on 2026-12-21, Pyxis D145), and the default reserve
+        #   (the larger of 10 GiB and 5 % of the 886 GiB root, about 44 GiB)
+        #   still applies. Past the cap, pins (`pyxis federation media-pin`)
+        #   and the next tracks of a session hosted here evict the least
+        #   recently played copies; everything else streams from unzen
+        #   (D110-D113).
+        mountainous.serviceApps.pyxis = {
+          sidecar = null;
+          # Without a sidecar this is the whole argv: loopback only.
+          serverArgs = [
+            "--host"
+            "127.0.0.1"
+            "--port"
+            "4488"
+            "--state-dir"
+            "/var/lib/pyxis/data"
+          ];
+        };
+        mountainous.features.pyxis.media.limitBytes = 64 * 1024 * 1024 * 1024;
         services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.3 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
 
         mountainous.ungoogledChromium.webApps = {

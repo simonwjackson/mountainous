@@ -109,6 +109,8 @@
       "tailnet-names"
       "valhalla"
       "traccar"
+      # A Pyxis core with peer federation on (modules/pyxis.nix).
+      "pyxis"
     ];
 
     module =
@@ -135,9 +137,12 @@
           inputs.disko.nixosModules.disko
           ../../disks/unzen.nix
         ];
+        # The Pyxis core shared with asama is the `pyxis` layer
+        # (modules/pyxis.nix): port, state, schedule, federation. Here only
+        # what unzen alone has: the `pyxis` tailnet name the players use,
+        # Vela's origin, and the Sonos speakers. Unzen keeps every copy
+        # (no media limit): it holds the originals and the Soulseek budget.
         mountainous.serviceApps.pyxis = {
-          port = 4488;
-          server = "pyxis";
           serverArgs = [
             "--state-dir"
             "/var/lib/pyxis/data"
@@ -151,15 +156,12 @@
             "/var/lib/pyxis/state/tsnet"
           ];
           environment = {
-            PYXIS_STATE_DIR = "/var/lib/pyxis/data";
-            PYXIS_YT_DLP_DATA_DIR = "/var/lib/pyxis/data/yt-dlp";
             PYXIS_ALLOWED_ORIGINS = "https://vela.hummingbird-lake.ts.net";
+            # This core owns the Sonos speakers: a core drives an output only
+            # with this set (Pyxis D65, output_catalog.rs LanUrlRequired).
+            # checks.pyxis allows it on one host only.
             PYXIS_LAN_BASE_URL = "http://192.168.1.114:9000";
           };
-          schedule = "*-*-* 05:15:00 UTC";
-          ytDlpSchedule = "*-*-* 03:30:00 America/Denver";
-          smokeCommand = "${pkgs.curl}/bin/curl -fsS --max-time 5 http://127.0.0.1:4488/healthz >/dev/null";
-          checkCommand = ''test "$($APP_PACKAGE/bin/pyxis --version)" = 'pyxis 2.0.0' '';
         };
         # Sonos fetches media from this LAN-only listener, not the RPC backend.
         networking.firewall.interfaces.bond0.allowedTCPPorts = [ 9000 ];
