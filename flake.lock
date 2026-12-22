@@ -2,17 +2,17 @@
   "nodes": {
     "acceptance": {
       "locked": {
-        "lastModified": 1797906600,
-        "narHash": "sha256-zDzChcWiXBa7Dzu5S2j7HvFPefE7Vb0F6D/hWf+KKN8=",
+        "lastModified": 1797915651,
+        "narHash": "sha256-60x7cnSl9VDEYpg/kRS9oTHC9D+2EejJc/xOlJbzwJc=",
         "owner": "simonwjackson",
         "repo": "acceptance",
-        "rev": "ad92088dff9819cbcc5a8abccdb78a7ae64709ab",
+        "rev": "b1dd47d83b1df693baf200c40aea206043d69d46",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "acceptance",
-        "rev": "ad92088dff9819cbcc5a8abccdb78a7ae64709ab",
+        "rev": "b1dd47d83b1df693baf200c40aea206043d69d46",
         "type": "github"
       }
     },

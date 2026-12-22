@@ -271,7 +271,7 @@
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
     # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
     # the theming capability. A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/ad92088dff9819cbcc5a8abccdb78a7ae64709ab";
+    acceptance.url = "github:simonwjackson/acceptance/b1dd47d83b1df693baf200c40aea206043d69d46";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
