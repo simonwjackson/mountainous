@@ -123,7 +123,7 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-21-890efe4587cb: local/app-long-press-menu (Hide
+    # integration/2026-12-22-ffd1c5bb88c8: local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
     # local/design-language-theme and local/theme-layer,
@@ -164,7 +164,7 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/890efe4587cb0899596d0d70ce67e65949b4bc9e";
+      url = "github:recompithecus/denial/ffd1c5bb88c8ce0a98df31141734b9ac77ded3c2";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
