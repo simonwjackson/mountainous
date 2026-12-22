@@ -167,12 +167,13 @@
     # local/phone-fullscreen-survives-desktop, local/status-indicators and
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
-    # TRIAL 2026-12-22: integration/2026-12-22-39a5e2493496 (upstream main
-    # b6e73218 with #495: mobile split groups, baa10f9a). Left out for merge
-    # conflicts: local/osk-app-size and the three local/phone-split-*
-    # branches. Its settings lock moves gpui to c3cc30a6.
+    # 2026-12-22: integration/2026-12-22-e59d1eba4902 (upstream main
+    # b6e73218 with #495: mobile split groups, baa10f9a), 28 branches, none
+    # left out (local/osk-app-size 2a8539d2 is back; the local/phone-split-*
+    # branches are retired for upstream's split groups). Its settings lock
+    # names nutus af8c5d3c and gpui c3cc30a6.
     denial-source = {
-      url = "github:recompithecus/denial/39a5e2493496ca69b61817bf2f715a5b4f82fb84";
+      url = "github:recompithecus/denial/e59d1eba4902cfb69598cd8ace32f81f65e1fcc5";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
@@ -197,8 +198,12 @@
     # local/app-info-page and local/droidloom-unit-path are retired for
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
+    # Now nutus integration/2026-12-22-af8c5d3cab6d, the commit denial
+    # e59d1eba's settings lock names: 6060851b's branches on denial-apps
+    # 3c88fe9 (gpui c3cc30a6) without the retired local/gamepad-idle and
+    # local/monitor-only, plus local/settings-dictation.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
+      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -243,8 +248,9 @@
       flake = false;
     };
     # Asama only: Settings and the keyring prompter share one workspace.
+    # The same commit as denial-apps-source (af8c5d3c).
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/6060851b6c8cd801235583612d6cda5a169d5565";
+      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.

@@ -78,17 +78,17 @@
     "asama-keyring-apps": {
       "flake": false,
       "locked": {
-        "lastModified": 1797950646,
-        "narHash": "sha256-dv9rp5/XOpJrxUbwb4Zi39FLPoP+R/QLWovIfUmlbjU=",
+        "lastModified": 1797958006,
+        "narHash": "sha256-s40978CDJoF+iHeJx2uNO1kRrkHogekc+AzVc7qAo90=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "6060851b6c8cd801235583612d6cda5a169d5565",
+        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "6060851b6c8cd801235583612d6cda5a169d5565",
+        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
         "type": "github"
       }
     },
@@ -548,17 +548,17 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797920937,
-        "narHash": "sha256-nE88/G0inR4Onp8c8buMpKNlzC1Tsgkl8Nbk8sTx9j0=",
+        "lastModified": 1797958006,
+        "narHash": "sha256-s40978CDJoF+iHeJx2uNO1kRrkHogekc+AzVc7qAo90=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "2413321cf4d3c37dc009a2fff7b36c71dce77228",
+        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "2413321cf4d3c37dc009a2fff7b36c71dce77228",
+        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
         "type": "github"
       }
     },
@@ -630,17 +630,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797955292,
-        "narHash": "sha256-sfvZHWbAnbeQhAwfZ6xWVCh7ppnD1LG59w9LLo1zcsE=",
+        "lastModified": 1797959494,
+        "narHash": "sha256-iEwyLsroKtKZDZi4raCKyUwbltd0CNzG0Bu4Cnf9MNM=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "39a5e2493496ca69b61817bf2f715a5b4f82fb84",
+        "rev": "e59d1eba4902cfb69598cd8ace32f81f65e1fcc5",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "39a5e2493496ca69b61817bf2f715a5b4f82fb84",
+        "rev": "e59d1eba4902cfb69598cd8ace32f81f65e1fcc5",
         "type": "github"
       }
     },
