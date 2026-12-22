@@ -111,6 +111,10 @@ rustPlatform.buildRustPackage {
     done
     grep -qF ${wl-clipboard}/bin "$out/bin/denial-markup"
     test -x ${wl-clipboard}/bin/wl-copy
+    # Both tools must take the foreground lease while the photo watcher runs.
+    for reader in "$program" "$out/bin/denial-redact"; do
+      grep -qaF denial-npu-foreground "$reader"
+    done
     grep -qxF "Exec=$out/bin/denial-markup %f" "$out/share/applications/org.denialwm.Markup.desktop"
     status=0
     "$out/bin/denial-markup" --no-such-option 2>usage || status=$?

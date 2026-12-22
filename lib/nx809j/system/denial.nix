@@ -50,6 +50,11 @@ let
       phonewaveSource = inputs.markup-phonewave;
     }
   );
+  photoSearch = pkgs.callPackage ./denial/photo-search.nix {
+    inherit markup;
+    photoModels = config.hardware.nx809j.npu.npud.photoModels.package;
+    denialAppsSource = inputs.markup-source;
+  };
   # Tasks, the task manager (lib/nx809j/system/denial/tasks.nix): launcher
   # entry and icon through /run/current-system/sw/share, its Polkit actions
   # through /run/current-system/sw/share/polkit-1. Window facts come from
@@ -169,6 +174,7 @@ in
   environment.systemPackages = [
     denial
     markup
+    photoSearch
     tasks
     calls
     callsManager
@@ -184,11 +190,13 @@ in
   ];
   # Chromium and Electron apps as native Wayland clients.
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
-  services.dbus.packages = [ denial ];
+  services.dbus.packages = [ denial photoSearch.activation ];
   systemd.packages = [
+    photoSearch
     denial
     callsManager
   ];
+  systemd.user.services.denial-photo-search.wantedBy = [ "graphical-session.target" ];
   # NixOS skips a packaged unit's [Install]; this is its WantedBy. Only a
   # user in the dmail group may follow the calls, as for callaudio.
   systemd.user.services.calls-manager = {
