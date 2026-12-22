@@ -29,6 +29,8 @@ in
       ../lib/nx809j/system/configuration.nix
     ];
 
+    environment.pathsToLink = [ "/share/npud/models" ];
+
     hardware.nx809j = {
       enable = true;
       # The NPU as a native part of the phone (docs/asama.md, "NPU"): the
@@ -46,6 +48,8 @@ in
         # ONNX Runtime on the CPU as fallback (cpuFallback is on by
         # default). Markup's auto-redact reads screenshots through them.
         npud.ocrModels.enable = true;
+        # Private CLIP contexts. Link the npud data as well as the tokenizer.
+        npud.photoModels.enable = true;
         users = [
           "simon"
           "korri"

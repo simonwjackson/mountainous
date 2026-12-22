@@ -11,7 +11,7 @@
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
     # asama, the NX809J: its hardware support (modules/nx809j.nix).
     nixos-nx809j = {
-      url = "github:simonwjackson/nixos-nx809j";
+      url = "github:simonwjackson/nixos-nx809j/b5b980d319f0dea1e2c4b59b734873921b3ed4a1";
       inputs.nixpkgs.follows = "korri/nixpkgs";
     };
     # Phonewave through Simon's integration fork: upstream main plus the
@@ -174,6 +174,11 @@
     # local/phone-split-* branches are retired for upstream's split groups;
     # local/lock-notes-scroll: the lock's notifications scroll first).
     # Its settings lock names nutus af8c5d3c and gpui c3cc30a6.
+    # Asama only: integration/2026-12-22-866682aba9a3 includes the photo drawer.
+    asama-denial-source = {
+      url = "github:recompithecus/denial/866682aba9a308d0118bee65a818cc9f591e082e";
+      flake = false;
+    };
     denial-source = {
       url = "github:recompithecus/denial/aa675dd66c82c91a38ac23972cda7dc7eafe3fa2";
       flake = false;

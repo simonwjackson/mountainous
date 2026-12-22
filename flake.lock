@@ -51,6 +51,23 @@
         "url": "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip"
       }
     },
+    "asama-denial-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797979590,
+        "narHash": "sha256-cTRjbWdXJCxPPMtxZyO5TK9caPkabgciPd8FJ9kFBqA=",
+        "owner": "recompithecus",
+        "repo": "denial",
+        "rev": "866682aba9a308d0118bee65a818cc9f591e082e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "denial",
+        "rev": "866682aba9a308d0118bee65a818cc9f591e082e",
+        "type": "github"
+      }
+    },
     "asama-droidloom-image": {
       "flake": false,
       "locked": {
@@ -2067,16 +2084,17 @@
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797990329,
-        "narHash": "sha256-YC53imjruqphjZVekhivcJFNoTA2a7YuzuuAEI1joUM=",
+        "lastModified": 1797991280,
+        "narHash": "sha256-ubwni/6nx5wsXtoNv3Ba34ixJKbqNs4MMk/ao0D67i4=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "5d472252d9ed031fec35714b09794f46f5a458c7",
+        "rev": "b5b980d319f0dea1e2c4b59b734873921b3ed4a1",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
+        "rev": "b5b980d319f0dea1e2c4b59b734873921b3ed4a1",
         "type": "github"
       }
     },
@@ -3675,6 +3693,7 @@
         "acceptance": "acceptance",
         "ai-gateway": "ai-gateway",
         "airconnect-src": "airconnect-src",
+        "asama-denial-source": "asama-denial-source",
         "asama-droidloom-image": "asama-droidloom-image",
         "asama-droidloom-runtime": "asama-droidloom-runtime",
         "asama-keyring-apps": "asama-keyring-apps",
