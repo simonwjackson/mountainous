@@ -123,7 +123,7 @@
     # wake in the way the phone is held (#473), plugin status-bar marks
     # (#474), home widgets (#459), osk.split and the animation speed) plus
     # the integration fork recompithecus/denial, tag
-    # integration/2026-12-22-b0a952167338: local/keyring-after-pin (offer keyring unlock
+    # integration/2026-12-22-cb8abdbc007f: local/keyring-after-pin (offer keyring unlock
     # after the first PIN since restart), local/app-long-press-menu (Hide
     # app, Uninstall, Undo in every orientation, the desk launcher's menu,
     # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
@@ -168,12 +168,12 @@
     # local/virtual-pointer are retired for upstream's #471, #473, #463,
     # #474 and #466 (docs/asama.md).
     denial-source = {
-      url = "github:recompithecus/denial/b0a95216733888403f2234539d361eaf29bebf7b";
+      url = "github:recompithecus/denial/cb8abdbc007fd093bb7e2a18e4408efc56aefb60";
       flake = false;
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. ea2159de is
-    # recompithecus/nutus integration/2026-12-22-ea2159de4684: denial-apps
+    # commits denial-source's settings/SOURCE_LOCK.json names. 2413321c is
+    # recompithecus/nutus integration 2413321c (as asama-keyring-apps): denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
     # local/file-chooser (upstream's files.rs as it ships; the fork's
@@ -194,7 +194,7 @@
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
     denial-apps-source = {
-      url = "github:recompithecus/nutus/ea2159de4684f0487a3ec421b10647be5373d76f";
+      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
       flake = false;
     };
     # GPUI for Settings and Tasks: the revision
@@ -235,7 +235,7 @@
     # denial-apps-source, which moves with Settings' lock. Built with
     # gpui-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/ea2159de4684f0487a3ec421b10647be5373d76f";
+      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
       flake = false;
     };
     # Asama only: Settings and the keyring prompter share one workspace.
@@ -249,7 +249,8 @@
       flake = false;
     };
     # Markup alone (lib/nx809j/system/denial/markup.nix): recompithecus/nutus
-    # integration/2026-12-22-72218dd55f1e, denial-apps-source's branches
+    # integration 2413321c, the same commit as denial-apps-source (the lock
+    # reached it, so Markup folds back), with its branches
     # plus local/markup-auto-redact (Markup reads text with OCR through
     # npud's ocrModels and redacts it, with PaddleOCR's box finding and
     # OpenCV's crop warp), local/auto-private-check (denial-redact, the
@@ -258,7 +259,7 @@
     # denial-apps-source, which moves with Settings' lock; fold it back
     # when that lock reaches it. Built with gpui-markup-source.
     markup-source = {
-      url = "github:recompithecus/nutus/72218dd55f1e3c0bda425ea2058eaa95e175d139";
+      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the
@@ -282,7 +283,7 @@
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
     # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
     # the theming capability. A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/b1dd47d83b1df693baf200c40aea206043d69d46";
+    acceptance.url = "github:simonwjackson/acceptance/f6697e5362d279e7da87140618ab282f1acff724";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
