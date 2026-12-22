@@ -40,7 +40,7 @@ rustPlatform.buildRustPackage {
     export HOME=$TMPDIR/home XDG_RUNTIME_DIR=$TMPDIR/runtime
     mkdir -m700 -p "$HOME/Pictures" "$XDG_RUNTIME_DIR"
     export program=$out/bin/denial-photo-search
-    ${coreutils}/bin/timeout 20 dbus-run-session -- bash -eu <<'CHECK'
+    ${coreutils}/bin/timeout 20 dbus-run-session --config-file=${dbus}/share/dbus-1/session.conf -- bash -eu <<'CHECK'
     "$program" &
     pid=$!
     trap 'kill "$pid"' EXIT
