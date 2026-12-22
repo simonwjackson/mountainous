@@ -104,6 +104,7 @@ rustPlatform.buildRustPackage {
       # The page title also appears in the feature-off fallback.
       grep -aqF 'Add provider' "$program"
       grep -aqF 'Test connection' "$program"
+      grep -aqF 'Create keyring' "$program"
       if grep -aqF 'AI providers are not built into this Settings' "$program"; then
         echo 'Settings shipped the feature-off AI providers page' >&2
         exit 1

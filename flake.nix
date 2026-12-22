@@ -173,7 +173,7 @@
     };
     # Settings from source (lib/nx809j/system/denial/settings.nix): the
     # commits denial-source's settings/SOURCE_LOCK.json names. 2413321c is
-    # recompithecus/nutus integration 2413321c (as asama-keyring-apps): denial-apps
+    # recompithecus/nutus integration 2413321c: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
     # control, encryption state) plus local/clip, local/extra-dim,
     # local/file-chooser (upstream's files.rs as it ships; the fork's
@@ -240,7 +240,7 @@
     };
     # Asama only: Settings and the keyring prompter share one workspace.
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/2413321cf4d3c37dc009a2fff7b36c71dce77228";
+      url = "github:recompithecus/nutus/6060851b6c8cd801235583612d6cda5a169d5565";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.
