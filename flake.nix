@@ -265,11 +265,11 @@
       url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";
       flake = false;
     };
-    # Photo search, Markup and denial-redact: integration/2026-12-22-f419ef0a549d.
+    # Photo search, Markup and denial-redact: integration/2026-12-22-193c964c8dd8.
     # Keep the foreground lease and background watcher on one source. Settings
     # and Polkit retain the lock and GPUI that Denial names.
     markup-source = {
-      url = "github:recompithecus/nutus/f419ef0a549dd47a0132dbbce512cf7c08c233b2";
+      url = "github:recompithecus/nutus/193c964c8dd862fc7cc3c31717f56037a2a48b3a";
       flake = false;
     };
     # The shell from source (lib/nx809j/system/denial/shell.nix): the

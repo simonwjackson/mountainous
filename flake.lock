@@ -1684,17 +1684,17 @@
     "markup-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797980750,
-        "narHash": "sha256-UDJRXKjZE2vyP1H+XwqmaGKbuMUkg0a3nq+c2xfHa0c=",
+        "lastModified": 1797982102,
+        "narHash": "sha256-MPlyn+hGPwEZ8IzwUFJZukzJHlg9Owz0CUu3ITpyYTk=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "f419ef0a549dd47a0132dbbce512cf7c08c233b2",
+        "rev": "193c964c8dd862fc7cc3c31717f56037a2a48b3a",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "f419ef0a549dd47a0132dbbce512cf7c08c233b2",
+        "rev": "193c964c8dd862fc7cc3c31717f56037a2a48b3a",
         "type": "github"
       }
     },

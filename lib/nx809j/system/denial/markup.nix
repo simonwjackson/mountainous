@@ -65,7 +65,7 @@ rustPlatform.buildRustPackage {
   # The tests run where the denial-apps work happens (cargo test on the
   # build host); building them again for aarch64 here would double the build.
   doCheck = false;
-  # f419ef0a's lock expects newer GPUI, without our touch-pinch patch.
+  # 193c964c's lock expects newer GPUI, without our touch-pinch patch.
   # Starting with af8c5d3c's Cargo.lock beside the pinned GPUI and Phonewave,
   # run cargo tree -p markup -p redact -p denial-photo-search on the new tree.
   # Drop this lock when the touch fork catches up with Nutus.
