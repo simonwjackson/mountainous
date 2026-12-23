@@ -32,6 +32,12 @@ let
   # `unified`, where root signs in with it; drop it when Zao moves to cairn.
   zaoLegacyKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAW4YRgdrxZjOPks6Jy8q4txJ4LZTVUFhNadApat21AG root@zao for remote builders";
 
+  # The machine's own work comes first; builds take what is left.
+  idleBuilds = {
+    nix.daemonCPUSchedPolicy = "idle";
+    nix.daemonIOSchedClass = "idle";
+  };
+
   # The NixOS side, as a function of the registry so a test can supply its own.
   federation =
     fleet:
@@ -112,6 +118,7 @@ let
           ) others;
         })
 
+        (lib.mkIf serving idleBuilds)
         (lib.mkIf serving {
           users.users.${me.sshUser}.openssh.authorizedKeys.keys = map (
             key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}''
@@ -119,9 +126,6 @@ let
 
           nix.settings.max-jobs = me.maxJobs;
           nix.settings.cores = lib.min 4 me.cpus;
-          # The machine's own work comes first; builds take what is left.
-          nix.daemonCPUSchedPolicy = "idle";
-          nix.daemonIOSchedClass = "idle";
           mountainous.memoryGuard.nixDaemon = {
             memoryHigh = me.memoryHigh;
             memoryMax = me.memoryMax;
@@ -274,6 +278,7 @@ in
     };
 
     nixos.modules.base = federation fleet;
+    nixos.modules.idle-builds = idleBuilds;
 
     # On flash storage we can send work, but never build locally. Unlike
     # no-builds, this does not opt the host out of the federation.

@@ -23,6 +23,8 @@ in
       "permafrost"
       "oracle-vm"
       "builder"
+      # OpenClaw comes first even when Yari is not a managed builder.
+      "idle-builds"
       "openclaw"
       "tailnet-names"
       # Synapse on the tailnet only (https://matrix.<tailnet>), for Sennit
