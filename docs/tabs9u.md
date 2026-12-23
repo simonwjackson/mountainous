@@ -46,6 +46,18 @@ timeout 4h nix build .#tabs9u-rootfs
 timeout 2h nix build .#tabs9u-installer -o tabs9u-erase-userdata.zip
 ```
 
+A late change builds only what follows from it. The system has 13.2 GiB. Times
+are from aka under load, with 5 to 6 GiB of test data:
+
+| Change | Builds again | Cost |
+|---|---|---|
+| docs, tests | nothing | none |
+| `update-binary` | the ZIP | it copies the compressed root (2 s to append, 8 s to compare) |
+| `boot-set.sh`, `restore.sh`, `switch-hook.sh` | system, root image, compressed root, ZIP | no compile. They are also the switch hook in the system. Compression takes 1 to 2 minutes for 5 GiB |
+| a package or a setting | that package, then the same as above | the package, plus the same |
+| `init`, `images.nix`, `check-bundle.py` | boot images, then the same as above | the same, plus minutes for the images |
+| `kernel.nix` or a port input | kernel, then the same as above | hours |
+
 The pinned Ubuntu port v2.1.0 supplies Linux 7.2.9 preparation, the older
 bootable DTS and PCIe layout, PM recovery and the Android v4 packer. Keep
 modules together with that build: the key is generated during compilation,
