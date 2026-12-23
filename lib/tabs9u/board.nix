@@ -46,22 +46,78 @@ in {
     before = [ "sysinit.target" "nix-daemon.service" ];
     after = [ "local-fs.target" ];
     unitConfig = { ConditionPathExists = "/nix-path-registration"; DefaultDependencies = false; };
-    serviceConfig.Type = "oneshot";
+    serviceConfig = { Type = "oneshot"; TimeoutStartSec = 600; };
     script = ''
       ${config.nix.package}/bin/nix-store --load-db < /nix-path-registration
       rm /nix-path-registration
     '';
   };
+  # The panel is black after a cold start until one platform suspend cycle.
+  # That cycle suspends every driver, so it comes before the USB gadget, it can
+  # fail or take its time without holding tty1 for more than 70 seconds, and a
+  # cycle that never came back is not repeated on the next boot.
   systemd.services.tabs9u-panel = {
-    requiredBy = [ "getty@tty1.service" ];
-    before = [ "getty@tty1.service" ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    wantedBy = [ "multi-user.target" "getty@tty1.service" ];
+    before = [ "getty@tty1.service" "usb-gadget.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      TimeoutStartSec = 60;
+      TimeoutStopSec = 5;
+    };
+    # A switch must not suspend the running tablet.
+    restartIfChanged = false;
     path = [ pkgs.util-linux ];
     script = ''
+      started=/var/lib/tabs9u/panel-cycle-started
+      if [ -e "$started" ]; then
+        echo "<3>The last panel cycle did not come back, so this boot skips it. The screen stays black." >&2
+        echo "<3>To try again: rm $started, then reboot." >&2
+        exit 1
+      fi
       grep -qw platform /sys/power/pm_test
-      exec ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-panel-coldboot-recover
+      # Drivers that still load would stop the cycle.
+      udevadm settle --timeout=15 || true
+      mkdir -p /var/lib/tabs9u
+      touch "$started"
+      journalctl --sync || true
+      sync
+      code=0
+      ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-panel-coldboot-recover || code=$?
+      rm "$started"
+      exit "$code"
     '';
   };
+  # The audio DSP asks for its firmware before the root is mounted and then
+  # stays off. Start it again, after the panel cycle: the two do not mix (port,
+  # ubuntu-gts9u-adsp-boot). Without it there is no sound card.
+  systemd.services.tabs9u-adsp = {
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tabs9u-panel.service" ];
+    unitConfig.ConditionPathExists = "/lib/firmware/qcom/sm8550/adsp.mdt";
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; };
+    script = ''
+      for dsp in /sys/class/remoteproc/remoteproc*; do
+        [ "$(cat "$dsp/name")" = adsp ] || continue
+        [ "$(cat "$dsp/state")" = running ] || echo start > "$dsp/state"
+        echo "adsp is $(cat "$dsp/state")"
+        exit 0
+      done
+      echo "there is no adsp" >&2
+      exit 1
+    '';
+  };
+  # The way in when the screen is black. It holds up no other unit, and it tries
+  # again: the controller is absent while the port is a USB host.
+  systemd.services.usb-gadget = {
+    before = lib.mkForce [ ];
+    unitConfig.StartLimitIntervalSec = 0;
+    serviceConfig = { TimeoutStartSec = 90; Restart = "on-failure"; RestartSec = 5; };
+  };
+  # Emergency mode is a prompt on a black screen without network. Go on booting.
+  systemd.enableEmergencyMode = false;
+  # After a hang TWRP reads /var/log/journal: lose seconds, not five minutes.
+  services.journald.settings.Journal = { SyncIntervalSec = "10s"; SystemMaxUse = "1G"; };
   systemd.services."serial-getty@ttyGS0".unitConfig.ConditionPathExists = "/run/tabs9u-enable-serial";
   services.korriProduct.usbGadget = {
     name = "tabs9u";

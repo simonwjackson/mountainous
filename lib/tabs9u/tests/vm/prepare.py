@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the files of the tabs9u virtual tablet from a finished boot set.
 
-prepare.py BOOTSET ROOTFS OUTDIR [--disk-gib N] [--key FILE] [--hcd FILE --system-map FILE]
+prepare.py BOOTSET ROOTFS OUTDIR [--disk-gib N] [--key FILE] [--module FILE... --system-map FILE]
 
 The disk is UFS-like: 4096-byte sectors, Samsung's partition names, the root
 image in userdata and the given boot set in the four boot partitions. Kernel,
@@ -16,8 +16,9 @@ ap = argparse.ArgumentParser()
 ap.add_argument('bootset'); ap.add_argument('rootfs'); ap.add_argument('out')
 ap.add_argument('--disk-gib', type=int, default=64)
 ap.add_argument('--key', help='SSH host key, as the installer adds it')
-ap.add_argument('--hcd', help='dummy_hcd.ko; boot with rdinit=/vm-init')
-ap.add_argument('--system-map', help='System.map of the kernel, needed with --hcd')
+ap.add_argument('--module', action='append', default=[],
+                help='dummy_hcd.ko, then the host drivers (cdc-acm.ko.zst); boot with rdinit=/vm-init')
+ap.add_argument('--system-map', help='System.map of the kernel, needed with --module')
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 out = lambda n: os.path.join(a.out, n)
@@ -31,7 +32,7 @@ ksize = struct.unpack_from('<I', boot, 8)[0]
 import zlib
 kernel = zlib.decompressobj(31).decompress(boot[4096:4096 + ksize])
 assert kernel[56:60] == b'ARMd'
-if a.hcd:
+if a.module:
     # Only the build of the kernel can sign a module, and this kernel forces
     # lockdown. Let lockdown_is_locked_down() return 0; nothing else changes.
     symbols = {f[2]: int(f[0], 16) for f in map(str.split, open(a.system_map))}
@@ -69,10 +70,12 @@ def cpio(files):
         data += b'\0' * (-len(data) % 4)
     return data
 initrd = generic + vendor
-if a.hcd:
+if a.module:
     here = os.path.dirname(os.path.abspath(__file__))
     initrd += b'\0' * (-len(initrd) % 512)
-    initrd += cpio([('vm', 0o40755, b''), ('vm/dummy_hcd.ko', 0o100644, open(a.hcd, 'rb').read()),
+    modules = [subprocess.run(['zstdcat', '-f', m], check=True, capture_output=True).stdout for m in a.module]
+    initrd += cpio([('vm', 0o40755, b''),
+                    *((f'vm/{n}.ko', 0o100644, m) for n, m in enumerate(modules)),
                     ('vm-init', 0o100755, open(os.path.join(here, 'vm-init'), 'rb').read())])
 initrd += b'\0' * (-(len(initrd) + len(bootconfig)) % 4)
 open(out('initrd'), 'wb').write(initrd + bootconfig + trailer)
