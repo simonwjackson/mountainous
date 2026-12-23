@@ -9,10 +9,21 @@
 {
   perSystem = { pkgs, ... }: {
     checks.media-history-watch = pkgs.runCommand "media-history-watch-test" { } ''
-      cp ${./media-history-watch.py} media-history-watch.py
+      # Exercise the standalone probe's source lookup without starting Jellyfin.
+      # Bubblewrap copies these siblings into one flat /probe directory.
+      mkdir -p custody/_tests jellyfin
+      cp ${../custody/_tests/media-custody-guard.py} custody/_tests/media-custody-guard.py
+      cp ${../custody/_tests/media-custody-history.py} custody/_tests/media-custody-history.py
+      cp ${../custody/media-custody-guard.py} custody/media-custody-guard.py
+      cp ${../custody/media-custody-reconcile.py} custody/media-custody-reconcile.py
+      cp ${./media-history-watch.py} jellyfin/media-history-watch.py
+      ${pkgs.python3}/bin/python3 -I - <<'PY'
+      import runpy, shutil
+      probe = runpy.run_path('custody/_tests/media-custody-guard.py')
+      for source in probe['sandbox_sources']():
+          shutil.copy(source, '.')
+      PY
       cp ${./media-history-watch-test.py} media-history-watch-test.py
-      cp ${../custody/media-custody-guard.py} media-custody-guard.py
-      cp ${../custody/media-custody-reconcile.py} media-custody-reconcile.py
       ${pkgs.python3}/bin/python3 -I media-history-watch-test.py
       touch "$out"
     '';

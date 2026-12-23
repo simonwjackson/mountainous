@@ -80,10 +80,17 @@ def verify(client, process, a, b):
     print('Guard detected all four missing keys; archived both resume states without restoration.')
 
 
-if __name__ == '__main__':
+def sandbox_sources():
     tests = Path(__file__).resolve().parent
-    history = tests / 'media-custody-history.py'
-    modules = tests.parent
-    runpy.run_path(str(history))['sandbox'](__file__, [history, modules / 'media-custody-reconcile.py',
-                                                      modules / 'media-custody-guard.py',
-                                                      modules / 'media-history-watch.py'], readonly_data=True)
+    custody = tests.parent
+    return [
+        tests / 'media-custody-history.py',
+        custody / 'media-custody-reconcile.py',
+        custody / 'media-custody-guard.py',
+        custody.parent / 'jellyfin/media-history-watch.py',
+    ]
+
+
+if __name__ == '__main__':
+    sources = sandbox_sources()
+    runpy.run_path(str(sources[0]))['sandbox'](__file__, sources, readonly_data=True)
