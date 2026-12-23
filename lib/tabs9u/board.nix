@@ -2,11 +2,17 @@
 let
   # Kbuild with LLVM=1 cross-compiles for arm64, so aka builds the kernel. The
   # aarch64 builders are about 8 times slower (4 shared cores, 2026-12-22).
-  kernel = import ./kernel.nix {
-    inherit inputs;
-    pkgs = import pkgs.path { system = "x86_64-linux"; };
-  };
-  images = import ./images.nix { inherit pkgs inputs kernel; };
+  buildPkgs = import pkgs.path { system = "x86_64-linux"; };
+  port = import ./kernel.nix { inherit inputs; pkgs = buildPkgs; };
+  perpetua = import ./perpetua.nix { inherit inputs; pkgs = buildPkgs; };
+  onPerpetua = config.mountainous.tabs9u.kernel == "perpetua";
+  kernel = if onPerpetua then perpetua else port;
+  images = import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
+    # ABL starts only with the port's DTB. The word lets the kernel replace it.
+    ablKernel = port;
+    extraCmdline = " tabs9u.handoff";
+    extraCheck = "${perpetua.checkTree pkgs} ${port}/dtbs/qcom/sm8550-samsung-gts9uwifi.dtb\n";
+  });
   device = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr";
   tools = lib.fileset.toSource {
     root = ./.;
@@ -45,7 +51,7 @@ let
     cp -r ${device}/share/alsa/ucm2/. "$out/"
   '';
 in {
-  imports = [ ../tabs6/configuration.nix ];
+  imports = [ ../tabs6/configuration.nix ./perpetua/module.nix ];
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor kernel);
   system.build.tabs9uImages = images;
   # The hook uses this to find the generation that belongs to a boot set.

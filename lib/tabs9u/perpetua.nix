@@ -1,0 +1,113 @@
+# linux-perpetua for the SM-X910: the source that asama runs, with ./perpetua
+# on top (docs/tabs9u-perpetua.md). Runs on x86_64 like ./kernel.nix.
+{ pkgs, inputs }:
+let
+  inherit (pkgs) lib;
+  src = inputs.nixos-nx809j.inputs.nx809j-perpetua;
+  makefile = builtins.readFile "${src}/Makefile";
+  field = name: lib.head (builtins.match ".*\n${name} =[ ]*([^\n]*)\n.*" makefile);
+  version = "${field "VERSION"}.${field "PATCHLEVEL"}.${field "SUBLEVEL"}${field "EXTRAVERSION"}";
+  modDirVersion = "${version}-perpetua-gts9uwifi";
+  dtbName = "qcom/sm8550-samsung-gts9uwifi";
+  # In the order of devices/config.
+  fragments = "arch/arm64/configs/{mobile,qcom,sm8550}.config devices/gts9uwifi/kernel.config";
+  llvm = pkgs.llvmPackages;
+  # Only what goes into the kernel, so another change here does not rebuild it.
+  tablet = lib.fileset.toSource {
+    root = ./perpetua;
+    fileset = lib.fileset.unions [
+      ./perpetua/prepare.sh ./perpetua/patches ./perpetua/device
+      ./perpetua/kernel.config ./perpetua/sm8550-samsung-gts9uwifi.dts
+    ];
+  };
+in
+(pkgs.linuxManualConfig {
+  inherit version modDirVersion src;
+  configfile = ./perpetua/kernel.config; # Not used: buildPhase makes the configuration.
+  config = {
+    CONFIG_MODULES = "y";
+    CONFIG_SECURITY_LANDLOCK = "y";
+    CONFIG_LSM = "landlock,yama,bpf";
+    CONFIG_IP_NF_MATCH_RPFILTER = "m";
+  };
+  # The build host. The output is arm64 (ARCH=arm64 below).
+  extraMeta.platforms = [ "x86_64-linux" ];
+}).overrideAttrs (finalAttrs: old: {
+  pname = "linux-perpetua-gts9uwifi";
+  outputs = [ "out" "dev" ];
+  phases = [ "buildPhase" ];
+  nativeBuildInputs = with pkgs; [
+    llvm.clang llvm.lld llvm.llvm python3 bc bison flex perl
+    openssl pkg-config kmod zstd rsync dtc
+  ];
+  buildInputs = with pkgs; [ openssl elfutils zlib ];
+  dontStrip = true;
+  buildPhase = ''
+    export HOSTLDFLAGS="-Wl,-rpath,${lib.getLib pkgs.openssl}/lib"
+    export KBUILD_BUILD_USER=nixos KBUILD_BUILD_HOST=daisen KBUILD_BUILD_VERSION=1
+    export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")"
+    cp -r ${src} linux
+    chmod -R u+w linux
+    bash ${tablet}/prepare.sh "$PWD/linux" ${inputs.gts9u}
+    patchShebangs linux/scripts linux/devices
+    obj=$PWD/build
+    mkdir "$obj"
+    kmake() {
+      make -C linux O="$obj" ARCH=arm64 LLVM=1 CC=${llvm.clang-unwrapped}/bin/clang \
+        HOSTCC=${llvm.clang}/bin/clang HOSTLDFLAGS="$HOSTLDFLAGS" -j"$NIX_BUILD_CORES" "$@"
+    }
+
+    (cd linux && scripts/kconfig/merge_config.sh -m -O "$obj" arch/arm64/configs/defconfig ${fragments})
+    kmake olddefconfig
+    # As devices/config: stop when Kconfig drops a value of a fragment.
+    (cd linux && cat ${fragments}) |
+      sed -n 's/^# \(CONFIG_[A-Za-z0-9_]*\) is not set$/\1=n/p; /^CONFIG_/p' |
+      awk -F= '{ last[$1] = $0 } END { for (k in last) print last[k] }' |
+      while IFS='=' read -r k v; do
+        if [ "$v" = n ]; then
+          if grep -q "^$k=" "$obj/.config"; then echo "$k is not n"; fi
+        elif ! grep -Fxq "$k=$v" "$obj/.config"; then
+          echo "$k is not $v"
+        fi
+      done > dropped
+    if [ -s dropped ]; then cat dropped; exit 1; fi
+    # The initramfs has no modules. A driver of the root filesystem, the panel,
+    # USB or the buttons that becomes a module stops the boot.
+    for sym in ARM64_FDT_HANDOFF BOOT_CONFIG BLK_DEV_INITRD RD_LZ4 DEVTMPFS EXT4_FS EFI_PARTITION \
+      BLK_DEV_SD SCSI_UFS_QCOM PHY_QCOM_QMP_UFS SM_GCC_8550 SM_TCSRCC_8550 PINCTRL_SM8550 QCOM_PDC \
+      QCOM_RPMH QCOM_COMMAND_DB QCOM_CLK_RPMH QCOM_RPMHPD REGULATOR_QCOM_RPMH REGULATOR_FIXED_VOLTAGE \
+      INTERCONNECT_QCOM_SM8550 ARM_SMMU QCOM_SCM SPMI_MSM_PMIC_ARB MFD_SPMI_PMIC PINCTRL_QCOM_SPMI_PMIC \
+      DRM_MSM DRM_MSM_DSI DRM_MSM_DPU SM_DISPCC_8550 SM_GPUCC_8550 DRM_PANEL_SAMSUNG_ANA38407 \
+      PM_SLEEP_DEBUG I2C_QCOM_GENI QCOM_GPI_DMA PHY_NXP_PTN3222 PHY_SNPS_EUSB2 PHY_QCOM_QMP_COMBO \
+      USB_DWC3_QCOM USB_GADGET USB_CONFIGFS_ECM TYPEC_SM5714 TYPEC_MUX_PS5169_GTS9U \
+      BATTERY_SM5714_GTS9U CHARGER_SM5440_DIRECT QCOM_SPMI_ADC5_GEN3 KEYBOARD_GPIO \
+      INPUT_PM8941_PWRKEY POWER_RESET_QCOM_PON SAMSUNG_GTS9UWIFI_SEC_LOG TOUCHSCREEN_GOODIX_BERLIN_I2C; do
+      grep -qx "CONFIG_$sym=y" "$obj/.config" || { echo "not built in: $sym"; exit 1; }
+    done
+
+    kmake Image Image.gz ${dtbName}.dtb modules
+    # arm64 Image magic at byte 56: a build for the wrong machine stops here.
+    test "$(dd if="$obj/arch/arm64/boot/Image" bs=1 skip=56 count=4 status=none | tr -d '\0')" = ARMd
+    kmake modules_install INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 DEPMOD=true
+    mods=$out/lib/modules/${modDirVersion}
+    test -d "$mods"
+    rm -f "$mods"/{source,build}
+    depmod -b "$out" ${modDirVersion}
+    mkdir -p "$out/dtbs/qcom" "$dev"
+    cp "$obj"/arch/arm64/boot/{Image,Image.gz} "$out/"
+    cp "$obj/arch/arm64/boot/dts/${dtbName}.dtb" "$out/dtbs/qcom/"
+    cp "$obj/.config" "$out/config"
+    cp "$obj/System.map" "$out/"
+  '';
+  passthru = old.passthru or { } // {
+    # Shell code that compares the two trees and runs the kernel's handoff on
+    # the build host of pkgs. $1 = the DTB that ABL gets in vendor_boot.
+    checkTree = pkgs: pkgs.writeShellScript "tabs9u-check-tree" ''
+      set -euo pipefail
+      export PATH=${lib.makeBinPath (with pkgs; [ coreutils dtc gnugrep gnused python3 stdenv.cc ])}
+      tree=${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb
+      python3 ${./perpetua/compare-dtb.py} "$1" "$tree" ${./perpetua/differences.txt} | tail -1
+      HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "$tree" "$1"
+    '';
+  };
+})
