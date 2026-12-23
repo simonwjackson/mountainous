@@ -11,10 +11,17 @@ on a running Android installation.
 
 ## Build and boot
 
+**First enroll the tablet**, but only when it is here: set `enrolled = true` in
+`modules/hosts/tabs9u.nix`, commit it and build from that commit. The system in
+the ZIP gets its fleet secrets only then, so the ZIP does not build without it.
+From then on unzen also sends application updates to the tablet. The kernel,
+images and rootfs build without enrollment, to prove them. The rootfs of an
+unenrolled build is not the one to install.
+
 On Zao use configured builders only. Run these separately, stopping on failure:
 
 ```
-for c in scripts bundle installer hook; do timeout 30m nix build .#checks.x86_64-linux.tabs9u-$c || break; done
+for c in scripts build bundle installer hook; do timeout 30m nix build .#checks.x86_64-linux.tabs9u-$c || break; done
 timeout 4h nix build .#tabs9u-kernel
 timeout 30m nix build .#checks.x86_64-linux.tabs9u-images
 timeout 10m nix build .#tabs9u-images
@@ -32,7 +39,7 @@ not imported from Ubuntu. Do not install modules from another build.
 only DTB that has started on the hardware: ABL resets on any DTB with another
 structure, before Linux can log. Do not replace the hash to make a build pass.
 
-The first four checks need no kernel and no device. They run the installer,
+The first five checks need no kernel and no device. They run the installer,
 `restore.sh` and the switch hook on a tablet of plain files, with the shells of
 TWRP and only the commands that `TWRP-gts9u-V2.img` has.
 
@@ -77,11 +84,11 @@ internal storage, even if linuxroot exists. Samsung's GPT stays unchanged.
 For an **already split** tablet only, explicitly build `.#tabs9u-installer-linuxroot`
 with output name `tabs9u-erase-linuxroot.zip` instead. That ZIP erases only
 linuxroot plus the same four boot partitions. Neither ZIP creates partitions,
-falls back to another target, or installs an Android switcher.
+falls back to another target, or installs an Android switcher. Each ZIP refuses
+when the other partition already has a root with the label `TABS9U_ROOT`, because
+init stops when it finds two.
 
-1. Set `enrolled = true` in `modules/hosts/tabs9u.nix`, commit it and build the
-   ZIP from that commit. Without it the system has no fleet secrets. From then
-   on unzen also sends application updates to the tablet.
+1. Build the ZIP from a commit with `enrolled = true` (see Build and boot).
 2. Verify the ZIP hash against the built file. Copy the actual ZIP, not its
    symlink, to the top of a microSD card with one exFAT partition and room for
    a 216 MiB backup. No sideload, internal storage or USB stick: the installer
@@ -100,17 +107,25 @@ falls back to another target, or installs an Android switcher.
 
 4. Select the named ZIP in TWRP Install. It erases without another question.
    Before the first write it checks the model, the card, the size and state of
-   the target, vbmeta, all four boot partitions, the key, the firmware and each
-   hash in the ZIP. It saves the current boot set on the card, writes the root,
-   reads it back, runs `e2fsck`, adds the private files and then replaces the
-   boot set. Keep the card. After an error, act on the last lines:
+   the target, vbmeta, all four boot partitions, the key, the firmware and its
+   room in the new root, and each hash in the ZIP. It saves the current boot set
+   on the card, writes the root, reads it back, runs `e2fsck`, adds the private
+   files and then replaces the boot set. Keep the card. After an error TWRP shows
+   the reason, `STOPPED while ...` and two facts. Act on both:
 
-   | TWRP shows | State | Do |
+   | Boot set | Meaning | Do |
    |---|---|---|
-   | `Nothing was written.` | as before | correct the reason above it, run the ZIP again |
-   | `The boot set was not changed.` and `... already erased` | old boot set, no old system | stay in TWRP, run the ZIP again |
-   | `previous set restored` and `... already erased` | old boot set, no old system | stay in TWRP, run the ZIP again |
-   | `MIXED BOOT SET. DO NOT REBOOT.` | cannot start | stay in TWRP, run the printed `restore.sh` command, then the ZIP again |
+   | `The boot set was not changed.` | the old one | see the next table |
+   | `previous set restored` | the old one, written again and read back | see the next table |
+   | `The tablet has the new boot set.` or `The new boot set is complete.` | the new one | see the next table |
+   | `MIXED BOOT SET. DO NOT REBOOT.` | this run or an earlier one left a mix | stay in TWRP. Run this ZIP again, or the printed `restore.sh` command |
+
+   | Target | Meaning | Do |
+   |---|---|---|
+   | `... was not erased.` | the old system is there | correct the reason, run the ZIP again |
+   | `... is already erased` | no old system | stay in TWRP, correct the reason, run the ZIP again |
+
+   A reboot is safe only with `... was not erased.` and a boot set that is not mixed.
 
 5. On first boot check root growth and Nix registration. Connect USB, use DHCP
    or 10.42.91.2/24 and `ssh -F /dev/null -o HostKeyAlias=tabs9u -o UserKnownHostsFile=deploy/known_hosts root@10.42.91.1`.
@@ -130,11 +145,14 @@ directory to the card before reboot. Never mix generations.
 
 When the hook fails, NixOS has already moved the system profile. The hook puts
 the old boot set back and prints the `nix-env ... --switch-generation N` command
-that puts the matching profile back. Run it before any reboot.
+that puts the matching profile back, with the booted generation first. Run it
+before any reboot. When no installed system belongs to the boot set, it warns and
+prints two commands that go back to the booted system and write its own set.
 
 There is no atomic slot change. Each saved set has its own `restore.sh`. It uses
 the same checks as the installer: model, hashes, vbmeta, sizes, read-only and
-mounted partitions. It writes only what differs and reads it back. In TWRP:
+mounted partitions. It also checks its own scripts and takes the lock of the
+switch hook. It writes only what differs and reads it back. In TWRP:
 
 ```
 adb shell bash /external_sd/tabs9u-boot-<epoch>/restore.sh
@@ -143,8 +161,15 @@ adb shell bash /external_sd/tabs9u-boot-<epoch>/restore.sh
 As root on the running tablet: `bash /var/lib/tabs9u/tabs9u-boot-<epoch>/restore.sh`.
 For a Nix rollback from TWRP also mount the root and point
 `nix/var/nix/profiles/system` to the `system-N-link` whose `tabs9u-images/SHA256SUMS`
-has the same hashes. An interrupted write leaves the file `unfinished` beside
-the saved sets. It names the set to restore. Do not delete it.
+has the same four image hashes.
+
+An interrupted write leaves the file `unfinished` beside the saved sets. It names
+the set to restore, and every later run says `MIXED` until a complete set is
+written and read back. The scripts also remove it when the partitions already
+have a saved set or the set of the booted system. Delete it by hand only after
+you wrote a complete set in another way, for example with Odin. A mixed set from
+the hook has its marker on the root, which TWRP does not see: run its `restore.sh`
+before you start an installer ZIP.
 
 Restoring Android boot images cannot recover erased userdata. Use external
 backups and matching stock recovery if needed. No PIT changes for a whole-tablet install.
