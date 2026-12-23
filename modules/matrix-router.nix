@@ -2,6 +2,7 @@
 # bridge's provisioning API shares the homeserver's URL.
 #
 #   https://matrix.<tailnet>/_sennit/bridges/<name>/...  that bridge's /_matrix/provision/...
+#   https://matrix.<tailnet>/_<app>/...                  that app's own program, path unchanged
 #   https://matrix.<tailnet>/...                         Synapse
 #
 # A tailnet name has one backend, so the name points at this router (Caddy,
@@ -16,6 +17,9 @@
 # A bridge whose provisioning is null (a legacy, pre-bridgev2 bridge such as
 # mautrix-discord: its API is /v1 and takes no Matrix token) has neither: the
 # router sends its path to Synapse, and Sennit signs in through its bot.
+#
+# A program that serves a client next to the homeserver, such as
+# modules/whomever-proxy.nix, adds itself to mountainous.features.matrix.apps.
 { self, ... }:
 let
   tailnet = "hummingbird-lake.ts.net";
@@ -35,8 +39,14 @@ let
       port,
       synapse,
       bridges,
+      apps,
     }:
     let
+      app = name: backend: ''
+        	handle /_${name}/* {
+        		reverse_proxy ${lib.removePrefix "http://" backend}
+        	}
+      '';
       route = name: bridge: ''
         	handle_path ${prefix name}/* {
         		rewrite * /_matrix/provision{uri}
@@ -56,7 +66,7 @@ let
 
       http://:${toString port} {
       	bind 127.0.0.1
-      ${lib.concatStrings (lib.mapAttrsToList route bridges)}	handle {
+      ${lib.concatStrings (lib.mapAttrsToList route bridges)}${lib.concatStrings (lib.mapAttrsToList app apps)}	handle {
       		reverse_proxy ${lib.removePrefix "http://" synapse}
       	}
       }
@@ -81,6 +91,7 @@ in
           bridges = published cfg.bridges;
           file = pkgs.writeText "${host}-Caddyfile" (caddyfile {
             inherit lib synapse bridges;
+            inherit (cfg) apps;
             port = cfg.routerPort;
           });
           router = "http://127.0.0.1:${toString cfg.routerPort}";
@@ -115,10 +126,16 @@ in
               + lib.concatMapStrings (name: ''
                 ${expect "${prefix name}/v1/ping" "synapse ${prefix name}/v1/ping"}
               '') (lib.attrNames (removeAttrs cfg.bridges routed));
+          appCases = lib.concatMapStrings (name: ''
+            ${expect "/_${name}/v1/x?y=z" "${name} /_${name}/v1/x?y=z"}
+          '') (lib.attrNames cfg.apps);
           backends = lib.concatStrings (
             lib.mapAttrsToList (name: bridge: ''
               python3 ${echo} ${name} ${toString (port bridge.provisioning)} &
             '') bridges
+            ++ lib.mapAttrsToList (name: backend: ''
+              python3 ${echo} ${name} ${toString (port backend)} &
+            '') cfg.apps
           );
         in
         ''
@@ -134,6 +151,7 @@ in
           ${expect "/.well-known/matrix/client" "synapse /.well-known/matrix/client"}
           ${expect "/_sennit/bridges/nothing/v3/whoami" "synapse /_sennit/bridges/nothing/v3/whoami"}
           ${bridgeCases}
+          ${appCases}
           kill $(jobs -p)
           wait 2>/dev/null || true
         '';
@@ -188,6 +206,7 @@ in
       bridges = published cfg.bridges;
       file = pkgs.writeText "matrix-router-Caddyfile" (caddyfile {
         inherit lib bridges;
+        inherit (cfg) apps;
         synapse = "http://127.0.0.1:${toString cfg.port}";
         port = cfg.routerPort;
       });
@@ -198,6 +217,12 @@ in
           type = lib.types.port;
           default = 8009;
           description = "Loopback port of the router that the Matrix tailnet name points at.";
+        };
+        apps = lib.mkOption {
+          default = { };
+          example.whomever = "http://127.0.0.1:8010";
+          description = "Programs that serve a client under the homeserver's URL: https://<matrix>/_<name>/ goes to this loopback address, path unchanged.";
+          type = lib.types.attrsOf (lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+");
         };
         bridges = lib.mkOption {
           default = { };
