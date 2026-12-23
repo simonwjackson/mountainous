@@ -1,8 +1,9 @@
-{ pkgs, host, images }:
+{ pkgs, host, images, enrolled }:
 let
-  sources = pkgs.lib.fileset.toSource {
+  inherit (pkgs) lib;
+  sources = lib.fileset.toSource {
     root = ./.;
-    fileset = pkgs.lib.fileset.unions [ ./update-binary ./boot-set.sh ./restore.sh ];
+    fileset = lib.fileset.unions [ ./update-binary ./boot-set.sh ./restore.sh ];
   };
   root = (pkgs.callPackage (pkgs.path + "/nixos/lib/make-ext4-fs.nix") {
     storePaths = [ host.system.build.toplevel ];
@@ -13,17 +14,31 @@ let
       ln -s ${host.system.build.toplevel} files/nix/var/nix/profiles/system-1-link
       ln -s system-1-link files/nix/var/nix/profiles/system
     '';
-  }).overrideAttrs (old: { buildCommand = old.buildCommand + forTwrp; });
-  # TWRP has e2fsck 1.45.4. It refuses the filesystem while orphan_file is on,
-  # and that check runs after the erase.
-  forTwrp = ''
+  }).overrideAttrs (old: { buildCommand = old.buildCommand + prepareRoot { }; });
+  freeKib = image: ''$(dumpe2fs -h ${image} 2>/dev/null |
+    awk -F: '/^Free blocks:/ {n=$2} /^Block size:/ {b=$2} END {printf "%d", n * b / 1024}')'';
+  # The installer changes the image after the erase, when it is too late to
+  # refuse. It copies the private firmware (42 MiB) into it, so make the room
+  # here. It runs e2fsck 1.45.4 of TWRP, which refuses orphan_file.
+  prepareRoot = { growMib ? 256, minFreeMib ? 200 }: ''
+    truncate -s +${toString growMib}M $img
+    resize2fs $img
     tune2fs -O ^orphan_file $img
     fsck.ext4 -n -f $img
+    free=${freeKib "$img"}
+    if [ "$free" -lt ${toString (minFreeMib * 1024)} ]; then
+      echo "the root image has $free KiB free, but the firmware needs ${toString minFreeMib} MiB"; exit 1
+    fi
   '';
-  # The fault tests build a small ZIP with this function too.
-  mkInstaller = { target, root, images, scripts ? sources }: pkgs.runCommand "tabs9u-erase-${target}.zip" {
-    nativeBuildInputs = with pkgs; [ e2fsprogs unzip zip ];
-  } ''
+  # The fault tests build a small ZIP with this function too. Without enrollment
+  # it fails before it builds the root.
+  mkInstaller = { target, root, images, enrolled, scripts ? sources }: pkgs.runCommand "tabs9u-erase-${target}.zip" {
+    nativeBuildInputs = with pkgs; [ e2fsprogs gawk unzip zip ];
+  } (if !enrolled then ''
+    echo "tabs9u is not enrolled, so this ZIP would install a system without fleet secrets."
+    echo "Set enrolled = true in modules/hosts/tabs9u.nix, commit it and build again (docs/tabs9u.md)."
+    exit 1
+  '' else ''
     if dumpe2fs -h ${root} | grep '^Filesystem features:.*orphan_file'; then
       echo "e2fsck in TWRP cannot check this root image"; exit 1
     fi
@@ -32,6 +47,7 @@ let
     touch "$dir/updater-script"
     sed -e 's/@TARGET@/${target}/' -e "s/@ROOT_BYTES@/$(stat -c%s ${root})/" \
       -e "s/@ROOT_HASH@/$(sha256sum ${root} | cut -d' ' -f1)/" \
+      -e "s/@ROOT_FREE_KIB@/${freeKib root}/" \
       ${scripts}/update-binary > "$dir/update-binary"
     if grep -E '@[A-Z_]+@' "$dir/update-binary"; then exit 1; fi
     chmod +x "$dir/update-binary"
@@ -43,12 +59,12 @@ let
     unzip -Z1 "$out" | grep -v '/$' | LC_ALL=C sort > members
     printf '%s\n' "$dir/update-binary" "$dir/updater-script" SHA256SUMS boot-set.sh boot.img \
       dtbo.img init_boot.img restore.sh root.ext4 vendor_boot.img | diff - members
-  '';
+  '');
 in {
-  inherit forTwrp mkInstaller;
+  inherit prepareRoot mkInstaller;
   packages = {
     tabs9u-rootfs = root;
-    tabs9u-installer = mkInstaller { target = "userdata"; inherit root images; };
-    tabs9u-installer-linuxroot = mkInstaller { target = "linuxroot"; inherit root images; };
+    tabs9u-installer = mkInstaller { target = "userdata"; inherit root images enrolled; };
+    tabs9u-installer-linuxroot = mkInstaller { target = "linuxroot"; inherit root images enrolled; };
   };
 }

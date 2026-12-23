@@ -5,7 +5,8 @@
 # so every command here tests its own result. One test per line: `[ a ] && [ b ]`
 # does not stop a `set -e` script when [ a ] fails.
 parts='boot init_boot vendor_boot dtbo'
-saved=
+saved=   # a complete set that can be put back
+current= # not empty when the partitions already hold the new set
 outcome=${outcome:-The boot set was not changed.}
 if command -v getprop >/dev/null; then
   byname=/dev/block/by-name
@@ -18,6 +19,12 @@ refuse() {
   say "ERROR: $*"
   return 1
 }
+
+# Run a check without its messages.
+quiet() (
+  say() { :; }
+  "$@"
+)
 
 size() {
   case "$1" in
@@ -120,33 +127,90 @@ check_set() {
   (cd "$1" && sha256sum -c SHA256SUMS >/dev/null) || refuse "$1 is damaged" || return 1
 }
 
+# Flush first: the comparison must read the storage and not the page cache.
 set_is_current() {
   for part in $parts; do
     dev=$(boot_device "$part") || return 1
+    blockdev --flushbufs "$dev" || return 1
     cmp -s "$1/$part.img" "$dev" || return 1
   done
 }
 
+# The file `unfinished` beside the saved sets means that a write did not end, so
+# the tablet can hold a mix. It names the set from before that write.
+write_marker() { # $1 = directory of the saved sets, $2 = name of the set
+  echo "$2" > "$1/unfinished.new" || return 1
+  sync
+  mv -f "$1/unfinished.new" "$1/unfinished" || return 1
+  sync
+}
+
+clear_marker() {
+  rm -f "$1/unfinished" || say "Remove $1/unfinished by hand."
+  sync
+}
+
+mixed() {
+  outcome='MIXED BOOT SET. DO NOT REBOOT.'
+  if [ -n "$saved" ]; then
+    outcome="$outcome Run: bash $saved/restore.sh"
+  else
+    outcome="$outcome There is no complete saved set."
+  fi
+}
+
+# Call this before any check that can refuse: the outcome stays MIXED until a
+# complete set is in the partitions. $1 = directory of the saved sets, $2 = the
+# set of the booted system, if there is one.
+read_marker() {
+  local set name sets=()
+  [ -e "$1/unfinished" ] || return 0
+  for set in "$1"/tabs9u-boot-*[0-9]; do
+    if [ -d "$set" ]; then sets=("$set" "${sets[@]}"); fi # newest first
+  done
+  # Somebody can have written a complete set in another way since then.
+  for set in ${2:+"$2"} "${sets[@]}"; do
+    if quiet set_is_current "$set"; then
+      clear_marker "$1"
+      outcome='The boot set was not changed.'
+      return 0
+    fi
+  done
+  # An empty marker, or a damaged set, must not block every later run: take the
+  # newest complete set then.
+  name=$(cat "$1/unfinished" 2>/dev/null) || name=
+  for set in "$1/$name" "${sets[@]}"; do
+    case "$set" in
+      */tabs9u-boot-*[0-9]) ;;
+      *) continue ;;
+    esac
+    if quiet check_set "$set"; then
+      saved=$set
+      break
+    fi
+  done
+  mixed
+}
+
 # Save the current boot set below $2, before set $1 replaces it. $saved names
-# the copy. It stays empty when the partitions already hold $1.
-#
-# After an interrupted write the partitions hold a mix. The file `unfinished`
-# then names the copy from before that write, and that copy stays the way back.
+# the copy. After an interrupted write the partitions hold a mix, so the way
+# back stays the set that read_marker found.
 save_current() {
   if set_is_current "$1"; then
     say "The boot set is already correct. Nothing to write."
-    rm -f "$2/unfinished"
+    current=1
+    saved=
+    clear_marker "$2"
+    outcome='The tablet has the new boot set.'
     return 0
   fi
   if [ -e "$2/unfinished" ]; then
-    name=$(cat "$2/unfinished") || refuse "cannot read $2/unfinished" || return 1
-    check_set "$2/$name" || return 1
-    saved=$2/$name
-    say "An earlier write did not finish. The way back is still $saved."
+    say "An earlier write did not finish. The way back is ${saved:-not known}."
     return 0
   fi
   rm -rf "$2"/tabs9u-boot-*.partial
   new=$2/tabs9u-boot-$(date +%s)
+  [ ! -e "$new" ] || refuse "$new exists already. Run this again" || return 1
   mkdir "$new.partial" || refuse "cannot write to $2" || return 1
   for part in $parts; do
     dev=$(boot_device "$part") || return 1
@@ -154,10 +218,11 @@ save_current() {
       refuse "cannot save $part (216 MiB must be free): $error" || return 1
     cmp "$dev" "$new.partial/$part.img" || refuse "the copy of $part is wrong" || return 1
   done
-  (cd "$new.partial" && sha256sum boot.img init_boot.img vendor_boot.img dtbo.img > SHA256SUMS) ||
-    refuse "cannot hash the saved boot set" || return 1
   cp "$tools/boot-set.sh" "$tools/restore.sh" "$new.partial/" ||
     refuse "cannot save the restore script" || return 1
+  (cd "$new.partial" &&
+    sha256sum boot.img init_boot.img vendor_boot.img dtbo.img boot-set.sh restore.sh > SHA256SUMS) ||
+    refuse "cannot hash the saved boot set" || return 1
   sync
   mv "$new.partial" "$new" || refuse "cannot finish $new" || return 1
   saved=$new
@@ -181,26 +246,24 @@ write_set() {
   done
 }
 
-# Replace the current set by $1. On failure put $saved back. $outcome tells the
-# user which set the tablet has.
+# Replace the current set by $1, after save_current with the same $1 and $2. On
+# failure put $saved back. $outcome tells which set the tablet has.
 replace_set() {
-  [ -n "$saved" ] || return 0
-  marker=${saved%/*}/unfinished
-  echo "${saved##*/}" > "$marker" || refuse "cannot write $marker" || return 1
-  sync
+  [ -z "$current" ] || return 0
+  # Without a way back the marker is there already, and it stays.
+  if [ -n "$saved" ]; then
+    write_marker "$2" "${saved##*/}" || refuse "cannot write $2/unfinished" || return 1
+  fi
+  mixed
   if write_set "$1"; then
-    rm -f "$marker"
-    sync
+    clear_marker "$2"
     outcome='The new boot set is complete.'
     return 0
   fi
+  [ -n "$saved" ] || return 1
   say "The new boot set failed. Putting back $saved."
-  if write_set "$saved"; then
-    rm -f "$marker"
-    sync
-    outcome='Boot set: previous set restored.'
-    return 1
-  fi
-  outcome="MIXED BOOT SET. DO NOT REBOOT. Try again: bash $saved/restore.sh"
+  write_set "$saved" || return 1
+  clear_marker "$2"
+  outcome='Boot set: previous set restored.'
   return 1
 }

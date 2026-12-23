@@ -13,10 +13,15 @@ fd=$2
 target=@TARGET@
 root_bytes=@ROOT_BYTES@
 root_hash=@ROOT_HASH@
+root_free_kib=@ROOT_FREE_KIB@
 key=/tmp/ssh_host_ed25519_key
 firmware=/tmp/firmware
 step='starting'
-outcome='Nothing was written.'
+outcome='The boot set was not changed.'
+# boot-set.sh replaces this text by the exact command, once it is loaded.
+if [ -e "${3%/*}/unfinished" ]; then
+  outcome="MIXED BOOT SET. DO NOT REBOOT. Run restore.sh of the set that ${3%/*}/unfinished names."
+fi
 erased=
 work=
 mounted=
@@ -34,6 +39,7 @@ die() {
 finish() {
   code=$?
   trap - EXIT
+  trap '' HUP INT TERM PIPE
   if [ -n "$mounted" ]; then
     if umount "$mounted"; then mounted=; else code=1; fi
   fi
@@ -44,11 +50,14 @@ finish() {
     say "$outcome"
     if [ -n "$erased" ]; then
       say "$target is already erased: the old system is gone. Stay in TWRP, correct the error and run this ZIP again."
+    else
+      say "$target was not erased."
     fi
   fi
   exit "$code"
 }
 trap finish EXIT
+trap 'die "a signal stopped the installer"' HUP INT TERM
 
 case "$target" in
   userdata|linuxroot) ;;
@@ -57,7 +66,7 @@ esac
 say "This ZIP ERASES $target, installs NixOS there and replaces boot init_boot vendor_boot dtbo. The GPT stays."
 
 step='checking TWRP'
-for cmd in awk blockdev cat chmod cmp cp cut date dd dirname e2fsck getprop grep head \
+for cmd in awk blockdev cat chmod cmp cp cut date dd dirname du e2fsck getprop grep head \
   ls mkdir mktemp mount mv od readlink rm sha256sum stat sync tr umount unzip; do
   command -v "$cmd" >/dev/null || die "this TWRP has no command $cmd"
 done
@@ -70,6 +79,8 @@ for name in boot-set.sh restore.sh; do
 done
 tools=$work
 . "$work/boot-set.sh"
+external=$(dirname "$zip")
+read_marker "$external"
 
 step='checking the tablet'
 check_model || exit 1
@@ -77,7 +88,6 @@ check_model || exit 1
 step='checking the microSD card'
 # The ZIP and the saved boot set must survive the erase. Reject /data/media,
 # dm, FUSE, sideload, bind aliases and nested mounts.
-external=$(dirname "$zip")
 advice="Put the ZIP at the top of a microSD card"
 card=$(awk -v d="$external" '$2 == d {print $1}' /proc/mounts) || die "cannot read /proc/mounts"
 [ -n "$card" ] || die "$external is not a mounted card. $advice"
@@ -108,6 +118,16 @@ case "$bytes" in
   ''|*[!0-9]*) die "cannot read the size of $target" ;;
 esac
 [ "$bytes" -ge "$root_bytes" ] || die "$target has $bytes bytes, and the system needs $root_bytes"
+# init stops when two partitions have the label of our root.
+case "$target" in
+  userdata) other=linuxroot ;;
+  linuxroot) other=userdata ;;
+esac
+if [ -e "$byname/$other" ]; then
+  node=$(partition "$other") || exit 1
+  label=$(dd if="$node" bs=1 skip=1144 count=16 2>/dev/null | tr -d '\0') || die "cannot read the label of $other"
+  [ "$label" != TABS9U_ROOT ] || die "$other has a NixOS root already. Use the ZIP for $other, or format it first"
+fi
 
 step='checking the boot partitions'
 check_vbmeta || exit 1
@@ -120,6 +140,13 @@ for name in qcom/a740_zap.mdt qcom/a740_sqe.fw qcom/gmu_gen70200.bin \
   ath12k/WCN7850/hw2.0/amss.bin ath12k/WCN7850/hw2.0/m3.bin ath12k/WCN7850/hw2.0/board-2.bin; do
   [ -s "$firmware/$name" ] || die "there is no firmware file $firmware/$name"
 done
+# The firmware is copied after the erase. 16 MiB is for the key and directories.
+needed=$(du -sk "$firmware" | cut -f1) || die "cannot read the size of $firmware"
+case "$needed" in
+  ''|*[!0-9]*) die "cannot read the size of $firmware" ;;
+esac
+[ "$((needed + 16384))" -le "$root_free_kib" ] ||
+  die "$firmware has $needed KiB. The new root has only $root_free_kib KiB free, and 16384 must stay"
 
 step='checking the ZIP'
 say "Checking the ZIP. This takes some minutes."
@@ -135,9 +162,10 @@ step='saving the current boot set'
 save_current "$work" "$external" || exit 1
 
 step="writing $target"
+# TWRP can have mounted it again during the minutes since the first check.
+check_writable "$target" "$root" || exit 1
 say "Erasing $target ($root) and writing the system."
 erased=1
-outcome='The boot set was not changed.'
 root_image | dd of="$root" bs=1M conv=fsync || die "cannot write $target"
 blockdev --flushbufs "$root" || die "cannot flush $target"
 actual=$(head -c "$root_bytes" "$root" | sha256sum | cut -d' ' -f1) || die "cannot read $target back"
@@ -164,6 +192,6 @@ umount "$mounted" || die "cannot unmount $target"
 mounted=
 
 step='replacing the boot set'
-replace_set "$work" || exit 1
+replace_set "$work" "$external" || exit 1
 say "Installed. $outcome"
 if [ -n "$saved" ]; then say "Keep $saved on the card. It is the old boot set."; fi

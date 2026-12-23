@@ -5,7 +5,10 @@ let
 in {
   nixos.modules.tabs9u = { imports = [ ../lib/tabs9u/board.nix ]; };
   perSystem = { system, pkgs, ... }: lib.optionalAttrs (system == "x86_64-linux") {
-    packages = (import ../lib/tabs9u/installer.nix { inherit pkgs host images; }).packages // {
+    packages = (import ../lib/tabs9u/installer.nix {
+      inherit pkgs host images;
+      inherit (config.nixos.hosts.tabs9u) enrolled;
+    }).packages // {
       tabs9u-kernel = host.boot.kernelPackages.kernel;
       tabs9u-images = images;
     };
