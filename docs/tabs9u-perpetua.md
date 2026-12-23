@@ -187,8 +187,8 @@ tablet's own hardware.
 
 * `/init` finds `TABS9U_ROOT` and NixOS starts on 7.3.7. SSH, NetworkManager, the
   firewall, Denial and Xwayland run. The kernel log has no warning.
-* `tabs9u-panel` runs the suspend cycle, `tabs9u-late-drivers` comes after it, and
-  the `freezer` test ends with the event that DisplayPort waits for.
+* `tabs9u-panel` runs the suspend cycle, Wi-Fi's driver loads after it, and the
+  `freezer` test ends with the event that DisplayPort waits for.
 * The switch hook changes from Perpetua to 7.2.9 and back. After each switch all
   four partitions are equal to the images of that system. The hook asks for the
   model, which was set by hand there.
@@ -201,8 +201,10 @@ which keeps `korrid` down. Look at that one first on the tablet.
 
 ## Differences for the user
 
-* The audio DSP and Wi-Fi are modules. `tabs9u-late-drivers` loads them after
-  `tabs9u-panel`.
+* The audio DSP and Wi-Fi are modules. `tabs9u-wifi` loads the second after
+  `tabs9u-panel`, and `tabs9u-adsp` the first 90 seconds after the start. When one
+  hangs the tablet, the next boot leaves it out. To try it again: remove
+  `/var/lib/tabs9u/wifi-started` or `adsp-started`, then reboot.
 * Every driver that is built in and finds a device was built in in the port too.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.

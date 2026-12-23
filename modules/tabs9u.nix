@@ -49,6 +49,11 @@ in {
         name = "tabs9u";
         system = host;
       };
+      tabs9u-perpetua-kernel-needs = import ../lib/kernel-needs-check.nix {
+        inherit pkgs;
+        name = "tabs9u-perpetua";
+        system = perpetua;
+      };
       tabs9u-images = checkImages pkgs images;
       tabs9u-perpetua-images = checkImages pkgs perpetua.system.build.tabs9uImages;
     };

@@ -1,6 +1,7 @@
 # The choice between the two kernels, and what the system needs with Perpetua.
 { config, lib, pkgs, inputs, ... }:
 let
+  guarded = config.system.build.tabs9uGuarded;
   cycle = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-panel-coldboot-recover";
 in
 {
@@ -53,15 +54,29 @@ in
 
     # When the audio DSP starts during the cycle, the microphones stay silent,
     # and the Wi-Fi firmware can hang the resume. Both drivers are modules here,
-    # so they can wait. A blacklisted module loads only by name.
+    # so they can wait. A blacklisted module loads only by name. After a start
+    # that hangs or resets the tablet, the next boot leaves that driver out.
     boot.blacklistedKernelModules = [ "qcom_q6v5_pas" "ath12k_wifi7" ];
-    systemd.services.tabs9u-late-drivers = {
-      description = "Start the audio DSP and Wi-Fi after the panel";
+    systemd.services.tabs9u-wifi = {
+      description = "Start Wi-Fi after the panel";
       wantedBy = [ "multi-user.target" ];
       after = [ "tabs9u-panel.service" ];
       path = [ pkgs.kmod ];
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
-      script = "modprobe -a qcom_q6v5_pas ath12k_wifi7";
+      # No target waits for it.
+      serviceConfig = { Type = "exec"; RemainAfterExit = true; TimeoutStopSec = 5; };
+      restartIfChanged = false;
+      # A firmware that crashes does so in the first seconds.
+      script = ''
+        exec ${guarded} wifi ${pkgs.bash}/bin/bash -c "modprobe ath12k_wifi7 && sleep 10"
+      '';
+    };
+    # The driver starts the DSP itself when it loads.
+    systemd.services.tabs9u-adsp = {
+      path = [ pkgs.kmod ];
+      script = lib.mkForce ''
+        exec ${guarded} adsp ${pkgs.bash}/bin/bash -c \
+          "modprobe qcom_q6v5_pas && sleep 10 && grep -x running /sys/class/remoteproc/remoteproc*/state"
+      '';
     };
   };
 }
