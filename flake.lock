@@ -54,17 +54,17 @@
     "asama-denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797979590,
-        "narHash": "sha256-cTRjbWdXJCxPPMtxZyO5TK9caPkabgciPd8FJ9kFBqA=",
+        "lastModified": 1798002333,
+        "narHash": "sha256-+3inkxCcFlOvpjlEf21Pr9zydGstIPoiMAWlmkGtlYU=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "866682aba9a308d0118bee65a818cc9f591e082e",
+        "rev": "e7bf41662c7fee77823f342b18b24d0beb083ee5",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "866682aba9a308d0118bee65a818cc9f591e082e",
+        "rev": "e7bf41662c7fee77823f342b18b24d0beb083ee5",
         "type": "github"
       }
     },

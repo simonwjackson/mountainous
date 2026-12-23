@@ -184,8 +184,14 @@
     # local/lock-notes-scroll: the lock's notifications scroll first).
     # Its settings lock names nutus af8c5d3c and gpui c3cc30a6.
     # Asama only: integration/2026-12-22-866682aba9a3 includes the photo drawer.
+    # e7bf4166 (branch scratch/asama-data-usage) is that tag plus
+    # local/data-usage, merged by hand until the next rebuild takes it:
+    # the Mobile data tile shows divergence's count ("6.8 GB left", a bar,
+    # red at the limit) and a long press opens Settings' data-usage page;
+    # Data Saver's tile and mark are built but not shown (Simon,
+    # 2026-12-22: not until the per-app block exists).
     asama-denial-source = {
-      url = "github:recompithecus/denial/866682aba9a308d0118bee65a818cc9f591e082e";
+      url = "github:recompithecus/denial/e7bf41662c7fee77823f342b18b24d0beb083ee5";
       flake = false;
     };
     denial-source = {
