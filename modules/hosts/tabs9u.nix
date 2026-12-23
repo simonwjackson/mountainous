@@ -2,6 +2,9 @@
 {
   fleet.hostKeys.tabs9u = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz";
   nixos.hosts.tabs9u = {
+    # The tablet does not exist yet. Set this to true in the commit that the
+    # installer ZIP is built from (docs/tabs9u.md), not before.
+    enrolled = false;
     system = "aarch64-linux";
     nixpkgs = inputs.korri-asama.inputs.nixpkgs;
     layers = [
