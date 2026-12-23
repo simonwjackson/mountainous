@@ -20,9 +20,12 @@ let
   '';
   # guarded NAME COMMAND...: run something that can hang or reset the tablet. The
   # file NAME-started is on the disk before it starts and goes when it returns,
-  # so after a hang the next boot does without it and the way in stays open.
+  # so after a hang the next boot does without it and the way in stays open. Not
+  # more than once per boot: a switch starts failed units again.
   guarded = pkgs.writeShellScript "tabs9u-guarded" ''
-    started=/var/lib/tabs9u/$1-started; shift
+    started=/var/lib/tabs9u/$1-started
+    if [ -e "/run/tabs9u-$1" ]; then echo "already done in this boot"; exit 0; fi
+    touch "/run/tabs9u-$1"; shift
     if [ -e "$started" ]; then
       echo "<3>The last start did not come back, so this boot skips it. To try again: rm $started, then reboot." >&2
       exit 1
@@ -86,12 +89,15 @@ in {
   };
   # The panel is black after a cold start until one platform suspend cycle.
   # That cycle suspends every driver, so it comes before the USB gadget. It can
-  # fail or take its time without holding tty1 for more than 70 seconds.
+  # fail or take its time without holding tty1 for more than 65 seconds.
   systemd.services.tabs9u-panel = {
-    wantedBy = [ "multi-user.target" "getty@tty1.service" ];
+    wantedBy = [ "multi-user.target" ];
     before = [ "getty@tty1.service" "usb-gadget.service" ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5; };
-    # A switch must not suspend the running tablet.
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5;
+      # Never SIGTERM. The port's script handles it by switching the test mode
+      # off, and then goes on to a real suspend that nothing ends.
+      KillSignal = "SIGKILL";
+    };
     restartIfChanged = false;
     path = [ pkgs.util-linux ];
     script = ''
