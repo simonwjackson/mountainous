@@ -20,15 +20,22 @@ let
       ./perpetua/kernel.config ./perpetua/sm8550-samsung-gts9uwifi.dts
     ];
   };
+  # What NixOS and Korri read about the configuration. The build stops when the
+  # resolved configuration has another value.
+  configfile = builtins.toFile "tabs9u-perpetua.config" ''
+    CONFIG_MODULES=y
+    CONFIG_SECURITY_LANDLOCK=y
+    CONFIG_IP_NF_MATCH_RPFILTER=m
+    CONFIG_LSM="landlock,yama,bpf"
+  '';
 in
 (pkgs.linuxManualConfig {
-  inherit version modDirVersion src;
-  configfile = ./perpetua/kernel.config; # Not used: buildPhase makes the configuration.
+  inherit version modDirVersion src configfile;
   config = {
     CONFIG_MODULES = "y";
     CONFIG_SECURITY_LANDLOCK = "y";
-    CONFIG_LSM = "landlock,yama,bpf";
     CONFIG_IP_NF_MATCH_RPFILTER = "m";
+    CONFIG_LSM = "landlock,yama,bpf";
   };
   # The build host. The output is arm64 (ARCH=arm64 below).
   extraMeta.platforms = [ "x86_64-linux" ];
@@ -71,6 +78,7 @@ in
         fi
       done > dropped
     if [ -s dropped ]; then cat dropped; exit 1; fi
+    if grep -Fxv -f "$obj/.config" ${configfile}; then echo "not in the resolved configuration"; exit 1; fi
     # The initramfs has no modules. A driver of the root filesystem, the panel,
     # USB or the buttons that becomes a module stops the boot.
     for sym in ARM64_FDT_HANDOFF BOOT_CONFIG BLK_DEV_INITRD RD_LZ4 DEVTMPFS EXT4_FS EFI_PARTITION \
