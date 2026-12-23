@@ -10,6 +10,8 @@ parts='boot init_boot vendor_boot dtbo'
 ufs=/sys/devices/platform/soc/1d84000.ufshc/host0/target0:0:0/0:0:0:0/block/sda
 r=$PWD/tablet
 passed=0
+# bash cannot trap a signal that its caller ignored, for example nohup.
+signals='env --default-signal=HUP,INT,TERM'
 
 fail() {
   echo "FAIL: $case_name: $*"

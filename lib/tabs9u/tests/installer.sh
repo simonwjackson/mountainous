@@ -27,7 +27,7 @@ twrp() {
 twrp_path=/system/bin
 in_twrp() {
   rc=0
-  timeout 300 chroot "$r" /system/bin/env -i PATH=/stubs:/sbin:$twrp_path TMPDIR=/tmp \
+  timeout 300 $signals chroot "$r" /system/bin/env -i PATH=/stubs:/sbin:$twrp_path TMPDIR=/tmp \
     /sbin/sh -c 'echo $$ > /fake/pid; exec "$@"' sh "$@" > "$r/log" 2>&1 || rc=$?
 }
 # TWRP copies update-binary to /tmp and starts it with: 3 <fd> <zip>.

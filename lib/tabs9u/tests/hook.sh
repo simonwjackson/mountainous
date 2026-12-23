@@ -41,7 +41,7 @@ new_images() { # $1 = another content for dtbo
 
 in_nixos() {
   rc=0
-  timeout 300 chroot "$r" "$NIXOS_BIN/env" -i PATH="/stubs:$NIXOS_BIN" \
+  timeout 300 $signals chroot "$r" "$NIXOS_BIN/env" -i PATH="/stubs:$NIXOS_BIN" \
     "$NIXOS_BIN/bash" -c 'echo $$ > /fake/pid; exec bash "$@"' bash "$@" > "$r/log" 2>&1 || rc=$?
 }
 hook() { : > "$r/fake/writes"; in_nixos /run/hook "${1:-/run/systems/11}"; }
