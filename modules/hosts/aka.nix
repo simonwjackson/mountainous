@@ -37,6 +37,8 @@ in
       "korri-server"
       # Keeps the encrypted backups of Yari's Matrix server.
       "matrix-backup-store"
+      # And those of the texts on the phone.
+      "texts-backup-store"
     ];
 
     module =

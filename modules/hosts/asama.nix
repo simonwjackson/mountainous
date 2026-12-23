@@ -50,6 +50,8 @@
       "korri-nested-host"
       # ArtCraft apps as AppImages; the launcher updates them (modules/artcraft.nix).
       "artcraft"
+      # The texts to its own number, encrypted, to Aka (modules/texts-backup.nix).
+      "texts-backup"
       # A Pyxis core, paired with unzen's for the `default` account
       # (modules/pyxis.nix). Its own settings are below.
       "pyxis"
