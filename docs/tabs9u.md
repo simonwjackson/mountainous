@@ -14,6 +14,7 @@ on a running Android installation.
 On Zao use configured builders only. Run these separately, stopping on failure:
 
 ```
+for c in scripts bundle installer hook; do timeout 30m nix build .#checks.x86_64-linux.tabs9u-$c || break; done
 timeout 4h nix build .#tabs9u-kernel
 timeout 30m nix build .#checks.x86_64-linux.tabs9u-images
 timeout 10m nix build .#tabs9u-images
@@ -25,6 +26,15 @@ The pinned Ubuntu port v2.1.0 supplies Linux 7.2.9 preparation, the older
 bootable DTS and PCIe layout, PM recovery and the Android v4 packer. Keep
 modules together with that build: the key is generated during compilation,
 not imported from Ubuntu. Do not install modules from another build.
+
+`tabs9u-images` fails when the DTB in `vendor_boot` is not
+`613b3bb7729d55d1c60aaeda348a098163b79aed1efbf24cdcc582ff0d58ccc4`. That is the
+only DTB that has started on the hardware: ABL resets on any DTB with another
+structure, before Linux can log. Do not replace the hash to make a build pass.
+
+The first four checks need no kernel and no device. They run the installer,
+`restore.sh` and the switch hook on a tablet of plain files, with the shells of
+TWRP and only the commands that `TWRP-gts9u-V2.img` has.
 
 | PARTLABEL | bytes incl. footer | ABL payload |
 |---|---:|---|
@@ -69,25 +79,40 @@ with output name `tabs9u-erase-linuxroot.zip` instead. That ZIP erases only
 linuxroot plus the same four boot partitions. Neither ZIP creates partitions,
 falls back to another target, or installs an Android switcher.
 
-1. Verify the ZIP hash against the built file. Copy the actual ZIP, not its
-   symlink, to the top of a directly mounted removable microSD with large-file
-   support and room for a 216 MiB backup. No sideload, internal storage or
-   emulated paths. Confirm TWRP supports ZIP64, pipefail, cmp, blockdev,
-   large head counts, unzip streams, ext4 and the mount paths in update-binary.
-2. In trusted TWRP, with the target unmounted and no dm holders, transfer
-   the private files to tmpfs only. Check the key matches deploy/known_hosts.
+1. Set `enrolled = true` in `modules/hosts/tabs9u.nix`, commit it and build the
+   ZIP from that commit. Without it the system has no fleet secrets. From then
+   on unzen also sends application updates to the tablet.
+2. Verify the ZIP hash against the built file. Copy the actual ZIP, not its
+   symlink, to the top of a microSD card with one exFAT partition and room for
+   a 216 MiB backup. No sideload, internal storage or USB stick: the installer
+   accepts only a medium of type SD. (This SD slot reports `removable=0`.)
+3. In trusted TWRP, transfer the private files to tmpfs only. Check that the
+   key matches deploy/known_hosts. Open Install and select Micro SD card as the
+   storage, because TWRP mounts internal storage again while it is selected.
+   Then unmount the target, which TWRP mounts at two paths. The installer
+   refuses a mounted target and names the paths.
 
    ```
    adb push ~/.local/share/mountainous/hostkeys/tabs9u/ssh_host_ed25519_key /tmp/ssh_host_ed25519_key
    adb push firmware /tmp/firmware
+   adb shell 'umount /sdcard; umount /data'
    ```
 
-3. Select the named ZIP in TWRP Install. Verify the target before confirming.
-   The script prints it, checks model, device, slot, sizes, vbmeta and hashes,
-   saves and compares the four current images on the card, streams the root,
-   reads it back, plants private files, then replaces and compares the boot set.
-   Keep the card. Do not reboot after an error until the set is known good.
-4. On first boot check root growth and Nix registration. Connect USB, use DHCP
+4. Select the named ZIP in TWRP Install. It erases without another question.
+   Before the first write it checks the model, the card, the size and state of
+   the target, vbmeta, all four boot partitions, the key, the firmware and each
+   hash in the ZIP. It saves the current boot set on the card, writes the root,
+   reads it back, runs `e2fsck`, adds the private files and then replaces the
+   boot set. Keep the card. After an error, act on the last lines:
+
+   | TWRP shows | State | Do |
+   |---|---|---|
+   | `Nothing was written.` | as before | correct the reason above it, run the ZIP again |
+   | `The boot set was not changed.` and `... already erased` | old boot set, no old system | stay in TWRP, run the ZIP again |
+   | `previous set restored` and `... already erased` | old boot set, no old system | stay in TWRP, run the ZIP again |
+   | `MIXED BOOT SET. DO NOT REBOOT.` | cannot start | stay in TWRP, run the printed `restore.sh` command, then the ZIP again |
+
+5. On first boot check root growth and Nix registration. Connect USB, use DHCP
    or 10.42.91.2/24 and `ssh -F /dev/null -o HostKeyAlias=tabs9u -o UserKnownHostsFile=deploy/known_hosts root@10.42.91.1`.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
@@ -98,18 +123,33 @@ falls back to another target, or installs an Android switcher.
 Before changing generations record the system profile link and copy the last
 working boot set off-device. Keep the previous generation. From a configured
 builder client use `NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#tabs9u --target-host root@tabs9u`.
-The external boot hook also runs on switch. It saves `/var/lib/tabs9u/<epoch>/`
-before writing. Copy that set to the card before reboot. Never mix generations.
+The boot hook also runs on switch. It writes nothing when the four partitions
+already match. Otherwise it saves the current set in
+`/var/lib/tabs9u/tabs9u-boot-<epoch>/` and keeps the newest three. Copy that
+directory to the card before reboot. Never mix generations.
 
-There is no atomic slot change. In TWRP verify SM-X910 and the saved set with
-`sha256sum -c SHA256SUMS` in its directory. Restore **all four** `.img` files
-to matching by-name partitions with recovery's image writer and compare each
-partition with its file. For a Nix rollback also mount the root and restore
-`nix/var/nix/profiles/system` to the recorded `system-N-link` before reboot.
+When the hook fails, NixOS has already moved the system profile. The hook puts
+the old boot set back and prints the `nix-env ... --switch-generation N` command
+that puts the matching profile back. Run it before any reboot.
+
+There is no atomic slot change. Each saved set has its own `restore.sh`. It uses
+the same checks as the installer: model, hashes, vbmeta, sizes, read-only and
+mounted partitions. It writes only what differs and reads it back. In TWRP:
+
+```
+adb shell bash /external_sd/tabs9u-boot-<epoch>/restore.sh
+```
+
+As root on the running tablet: `bash /var/lib/tabs9u/tabs9u-boot-<epoch>/restore.sh`.
+For a Nix rollback from TWRP also mount the root and point
+`nix/var/nix/profiles/system` to the `system-N-link` whose `tabs9u-images/SHA256SUMS`
+has the same hashes. An interrupted write leaves the file `unfinished` beside
+the saved sets. It names the set to restore. Do not delete it.
+
 Restoring Android boot images cannot recover erased userdata. Use external
 backups and matching stock recovery if needed. No PIT changes for a whole-tablet install.
 
-Unproven: actual model properties, labels, recovery tool support, AVB and ABL
+Unproven: labels, the model properties on this tablet, AVB and ABL
 acceptance, DTB layout, bootconfig, initramfs size and label discovery, root
 growth, signed module loading, panel/UFS recovery, USB role and SSH, touch,
 GPU, Denial, nested Korri, network, charging and audio. Built-in drivers may
