@@ -1,11 +1,11 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i bash -p bash nodejs
 # shellcheck shell=bash
-# Run modules/quickshell/lanes.js against plain objects shaped like
+# Run modules/desktop/shell/quickshell/lanes.js against plain objects shaped like
 # Quickshell 0.3.1's Hyprland toplevels: a laptop panel and the tablet.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-LANES="$root/modules/quickshell/lanes.js" node - <<'EOF'
+LANES="$root/modules/desktop/shell/quickshell/lanes.js" node - <<'EOF'
 const fs = require("fs");
 const vm = require("vm");
 // QML's ".pragma library" line is not JavaScript; drop it.

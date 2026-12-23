@@ -1,6 +1,6 @@
 # Desktop lock
 
-`modules/lock.nix` installs hyprlock, its PAM service, hypridle and
+`modules/desktop/lock/lock.nix` installs hyprlock, its PAM service, hypridle and
 `mountainous-lock` in the desktop layer. Super+Escape asks logind to lock
 the session: hold Space (Super), then press the K+L chord, which is Kanata's
 Escape. Super+L stays the focus-right key. The Platinum Apple menu's Lock item

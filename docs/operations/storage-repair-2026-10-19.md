@@ -173,11 +173,11 @@ warning even after a controlled drain because scheduled copies do not free space
 Offline fixture preview on a graphical test session (no SSH):
 
 ```sh
-# Match modules/browser.nix using this flake's pinned Qt package.
+# Match modules/desktop/browser/browser.nix using this flake's pinned Qt package.
 qtwebsockets=$(nix --option builders '' build --no-link --print-out-paths \
   .#nixosConfigurations.myoko.pkgs.qt6.qtwebsockets)
 preview=$(mktemp -d)
-cp -r modules/quickshell/. "$preview/"
+cp -r modules/desktop/shell/quickshell/. "$preview/"
 cat > "$preview/preview.qml" <<'QML'
 import Quickshell
 import "theme-dev"

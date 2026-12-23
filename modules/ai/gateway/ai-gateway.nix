@@ -265,7 +265,7 @@ in
                 }
               ]
               ++ map (host: {
-                # Opensky (modules/opensky.nix): one screenshot and one tool
+                # Opensky (modules/desktop/opensky/opensky.nix): one screenshot and one tool
                 # call per Chat Completions request, and its spoken commands
                 # through whisper-1.
                 name = "opensky@${host}";

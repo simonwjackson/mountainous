@@ -5,7 +5,7 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-command_source="$repo/modules/hyprland/screenshot.sh"
+command_source="$repo/modules/desktop/session/hyprland/screenshot.sh"
 test -f "$command_source"
 
 temp=$(mktemp -d)

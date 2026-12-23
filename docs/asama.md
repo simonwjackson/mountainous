@@ -537,7 +537,7 @@ frameless X11 helper such as Opensky's bar shows without app rules:
   on Denial's public socket, as sway, labwc and Hyprland offer, through
   the same input routes as a mouse. Absolute motion spans the named output
   or every output's bounding box, as wlroots does. wlrctl and Opensky's
-  Denial driver (`modules/opensky.nix`) use it.
+  Denial driver (`modules/desktop/opensky/opensky.nix`) use it.
 
 Denial's own file picker (2026-12-20, upstream request denialwm/denial#471)
 is two branches built like the app chooser:
@@ -738,7 +738,7 @@ GNSS row below.
 
 ## ArtCraft apps
 
-The `artcraft` layer (`modules/artcraft.nix`, 2026-12-18) keeps ArtCraft
+The `artcraft` layer (`modules/desktop/apps/artcraft.nix`, 2026-12-18) keeps ArtCraft
 Launcher, PhotoCraft, FigCraft, CADCraft, Craft Anything and ArtCraft
 Studio installed as release AppImages in `~/Applications`. Nix declares the
 list, never the versions. The `artcraft-apps` user unit (a timer: after boot
@@ -756,7 +756,7 @@ of `mountainous.artcraft.apps` first; the unit puts back what is missing.
 ## Browser
 
 The browser is ungoogled-chromium 153 from nixpkgs (the
-`ungoogled-chromium` layer, `modules/ungoogled-chromium.nix`, since
+`ungoogled-chromium` layer, `modules/desktop/browser/ungoogled-chromium.nix`, since
 2026-12-14). Firefox stays. Plain Chromium is gone: nothing else on asama
 used it. The layer is for the phone only until Simon approves it; Myoko
 keeps the desktop layer's Chromium with CDP.
@@ -810,8 +810,8 @@ says "Your browser is managed"):
 
 **App windows.** `web-app <url>` opens `--app=<url>` in the running browser,
 so the window has no tab strip or address bar and shares Simon's
-sign-ins. Denial's launcher lists each app in `modules/web-apps.json`
-(Reddit, YouTube Music, Forgerie); `lib/web-apps.nix` makes the entries
+sign-ins. Denial's launcher lists each app in `modules/desktop/browser/web-apps.json`
+(Reddit, YouTube Music, Forgerie); `modules/desktop/browser/_lib/web-apps.nix` makes the entries
 and icons for this layer and for Myoko's. Add an app there.
 
 **AI control.** Agents drive Simon's real browser through Microsoft's
@@ -849,7 +849,7 @@ else in this setup tells Google that automation is in use.
 
 The 1Password desktop app, the `op` CLI and the 1Password extension in
 ungoogled-chromium, connected to the app (the `onepassword` layer,
-`modules/onepassword.nix`, since 2026-12-14; Simon: "1password installed
+`modules/desktop/browser/onepassword.nix`, since 2026-12-14; Simon: "1password installed
 with chrome"). Simon signs in himself; nothing in the flake holds an
 account or secret.
 

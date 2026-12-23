@@ -2,7 +2,7 @@
 -- session modules against scripts/lib/hypr-model.lua.
 local ROOT = assert(os.getenv("MOUNTAINOUS_ROOT"))
 local STATE = assert(os.getenv("XDG_STATE_HOME")) .. "/mountainous/session/snapshot.lua"
-local HYPR = ROOT .. "/modules/hyprland/"
+local HYPR = ROOT .. "/modules/desktop/session/hyprland/"
 package.path = ROOT .. "/scripts/lib/?.lua;" .. package.path
 local Model = require("hypr-model")
 local TERM = "io.github.simonwjackson.mountainous.term"
@@ -336,7 +336,7 @@ p:advance(5000)
 check(#p.launches == 0, "a populated desktop is left alone")
 
 -- ------------------------------------------- a second monitor below
--- The tablet attaches as SUNSHINE (modules/second-screen.py). Each screen
+-- The tablet attaches as SUNSHINE (modules/desktop/session/second-screen.py). Each screen
 -- walks its own pages, and pages are numbered across both.
 local s = boot(true)
 s:map("a", "a1")

@@ -33,22 +33,22 @@
       # Denial is the only session. Myoko's desktop layers (Hyprland,
       # Quickshell, the Platinum and Memphis themes, Hensou Files, session
       # restore) were removed on 2026-12-13 (Simon); docs/asama.md.
-      # Flatpak with Flathub (modules/flatpak.nix).
+      # Flatpak with Flathub (modules/desktop/apps/flatpak.nix).
       "flatpak"
       # The browser: ungoogled-chromium, AI control through the Playwright
-      # extension, app windows; no CDP port (modules/ungoogled-chromium.nix).
+      # extension, app windows; no CDP port (modules/desktop/browser/ungoogled-chromium.nix).
       "ungoogled-chromium"
       # 1Password, its CLI, and its extension in that browser, connected to
-      # the app (modules/onepassword.nix).
+      # the app (modules/desktop/browser/onepassword.nix).
       "onepassword"
       # Opensky, desktop control by typed text through the AI gateway
-      # (modules/opensky.nix).
+      # (modules/desktop/opensky/opensky.nix).
       "opensky"
       # Korri as one window in Denial (Korri ADR 0124, modules/devices/korri/korri-nested.nix).
       "korri-guest"
       "korri-nested"
       "korri-nested-host"
-      # ArtCraft apps as AppImages; the launcher updates them (modules/artcraft.nix).
+      # ArtCraft apps as AppImages; the launcher updates them (modules/desktop/apps/artcraft.nix).
       "artcraft"
       # A Pyxis core, paired with unzen's for the `default` account
       # (modules/service-apps/pyxis.nix). Its own settings are below.
@@ -57,8 +57,8 @@
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
     # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
     # unit never removes apps, so it was uninstalled by hand.
-    # The phone's own chromeless app windows (modules/ungoogled-chromium.nix),
-    # beside the shared ones in modules/web-apps.json. YouTube replaces the
+    # The phone's own chromeless app windows (modules/desktop/browser/ungoogled-chromium.nix),
+    # beside the shared ones in modules/desktop/browser/web-apps.json. YouTube replaces the
     # PWA installed in Chromium, which draws Chromium's web-app title bar.
     module =
       {

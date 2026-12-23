@@ -80,14 +80,14 @@
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
-    # start (modules/ungoogled-chromium.nix). A seed only: the extension
+    # start (modules/desktop/browser/ungoogled-chromium.nix). A seed only: the extension
     # updates itself from then on, so this pin never needs to move.
     chromium-web-store-crx = {
       url = "file+https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx";
       flake = false;
     };
     # The 1Password extension's store CRX, seeded once into asama's
-    # ungoogled-chromium (modules/onepassword.nix). The Chrome Web Store
+    # ungoogled-chromium (modules/desktop/browser/onepassword.nix). The Chrome Web Store
     # serves it at this version-named blob; chromium-web-store updates the
     # extension after the seed, so this pin never needs to move.
     onepassword-extension-crx = {
@@ -389,7 +389,7 @@
 
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # Bootvine, the boot and shutdown screen (modules/boot-screen.nix): a live
+    # Bootvine, the boot and shutdown screen (modules/desktop/boot/boot-screen.nix): a live
     # tree of systemd jobs on the console. Only its NixOS module is used;
     # each host builds the package from its own nixpkgs.
     bootvine = {
@@ -562,7 +562,7 @@
 
     # Sunshine tracks its newest release apart from the system pin, so a
     # Sunshine security fix does not wait on a whole-fleet nixpkgs bump.
-    # `nix flake update nixpkgs-sunshine` moves it. See modules/sunshine.nix.
+    # `nix flake update nixpkgs-sunshine` moves it. See modules/desktop/session/sunshine.nix.
     nixpkgs-sunshine = {
       url = "github:NixOS/nixpkgs/nixos-unstable";
       flake = false;
@@ -616,7 +616,7 @@
     # the `korri-guest` layer reads it, so no other Korri host moves with it.
     korri-asama.url = "github:korri-os/korri";
 
-    # Opensky (modules/opensky.nix): voice and text desktop control, an
+    # Opensky (modules/desktop/opensky/opensky.nix): voice and text desktop control, an
     # Electron app with no aarch64 release; built from source.
     opensky = {
       url = "github:saadkamal/opensky/4bed6b40cbf648816212bfc828b3fadd8fa1e202";
@@ -634,7 +634,7 @@
     # unpack a bare executable as an archive.
     #
     # One input per architecture keeps the release asset explicit.
-    # modules/herdr.nix picks between them on the host platform.
+    # modules/desktop/apps/herdr.nix picks between them on the host platform.
     herdr-bin-x86_64 = {
       url = "file+https://github.com/herdrdev/herdr/releases/download/v0.9.0/herdr-linux-x86_64";
       flake = false;

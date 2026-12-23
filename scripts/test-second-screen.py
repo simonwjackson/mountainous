@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-SOURCE = Path(__file__).parent.parent / "modules/second-screen.py"
+SOURCE = Path(__file__).parent.parent / "modules/desktop/session/second-screen.py"
 spec = importlib.util.spec_from_file_location("second_screen", SOURCE)
 screen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(screen)

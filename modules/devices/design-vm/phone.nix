@@ -9,7 +9,7 @@
     }:
     {
       mountainous.beszel.enable = false; # no device token before enrollment
-      # The twin theme, only where the host picks Plymouth (modules/boot-screen.nix).
+      # The twin theme, only where the host picks Plymouth (modules/desktop/boot/boot-screen.nix).
       boot.plymouth = lib.mkIf (config.mountainous.bootScreen.screen == "plymouth") {
         theme = lib.mkForce "mountainous-twin";
         extraConfig = "DeviceScale=1";
@@ -17,7 +17,7 @@
           (pkgs.runCommand "mountainous-twin-plymouth" { } ''
             dir=$out/share/plymouth/themes/mountainous-twin
             mkdir -p "$dir"
-            cp ${../../desktop-boot/mountainous-twin}/* "$dir/"
+            cp ${../../desktop/boot/desktop-boot/mountainous-twin}/* "$dir/"
             substituteInPlace "$dir/mountainous-twin.plymouth" --replace-fail /usr/share/plymouth "$out/share/plymouth"
           '')
         ];

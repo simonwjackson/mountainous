@@ -1,4 +1,4 @@
-# Keep kanata (the `kanata` layer, modules/kanata.nix) off the phone's own
+# Keep kanata (the `kanata` layer, modules/desktop/kanata/kanata.nix) off the phone's own
 # inputs, so it remaps only the docked USB and Bluetooth keyboards.
 #
 # Kanata grabs every device that reports any key code from 1 to 115. That

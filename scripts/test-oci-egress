@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-script = Path(__file__).resolve().parent.parent / "modules/quickshell/oci-egress-status.sh"
+script = Path(__file__).resolve().parent.parent / "modules/desktop/shell/quickshell/oci-egress-status.sh"
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     bin_dir = root / "bin"

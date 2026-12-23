@@ -8,7 +8,7 @@ root; without one it starts in stage 2. It follows the shutdown and a resume
 from hibernation, asks for LUKS passphrases in place, and shows each failed
 unit with its last journal lines. Plymouth stays available per host.
 
-The module is `modules/boot-screen.nix`, in the `base` layer. The flake input
+The module is `modules/desktop/boot/boot-screen.nix`, in the `base` layer. The flake input
 `bootvine` brings bootvine's NixOS module; each host builds the package from
 its own nixpkgs.
 
@@ -20,7 +20,7 @@ its own nixpkgs.
 | `mountainous.bootScreen.kmscon` | `true`, `false` | `true` in `desktop-shared`, else `false` |
 
 - `screen = "plymouth"` turns bootvine off. Plymouth is then as it was before:
-  the Platinum theme from `modules/desktop-boot.nix` on `desktop-shared`, the
+  the Platinum theme from `modules/desktop/boot/desktop-boot.nix` on `desktop-shared`, the
   `mountainous-twin` theme on `phone`, or Korri's splash on a Korri device.
 - `screen = "bootvine"` turns the mountainous Plymouth theme off. An
   assertion fails the build if Plymouth is still on, for example from Korri's
@@ -95,7 +95,7 @@ backend), so it has no VT and does not conflict.
 
 ## Test
 
-`checks.boot-screen` (`tests/boot-screen.nix`) boots a QEMU machine like
+`checks.boot-screen` (`modules/desktop/boot/_tests/boot-screen.nix`) boots a QEMU machine like
 myoko through this module: a systemd initrd with its GPU driver, kmscon,
 slow units in the initrd and stage 2, a greetd login and a slow stop at the
 shutdown. It checks that bootvine draws with the Nerd Font glyph set

@@ -63,7 +63,7 @@
   ];
 
   # The port's entry prints at loglevel 4 (nixos-nx809j sets it as a
-  # default); bootvine's default of 3 (modules/boot-screen.nix) does not
+  # default); bootvine's default of 3 (modules/desktop/boot/boot-screen.nix) does not
   # apply to the phone, as before the move.
   boot.consoleLogLevel = 4;
 

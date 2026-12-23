@@ -19,7 +19,7 @@
     layers = [
       "desktop"
       "desktop-shared"
-      # Simon's keyboard remap (modules/kanata.nix).
+      # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"
       "disk"
       "portable"

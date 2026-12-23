@@ -10,7 +10,7 @@ let
         pkgs.curl
         pkgs.jq
       ];
-      text = builtins.readFile ../../quickshell/beszel-status.sh;
+      text = builtins.readFile ../../desktop/shell/quickshell/beszel-status.sh;
     };
 in
 {
@@ -18,14 +18,14 @@ in
     { pkgs, ... }:
     {
       checks.beszel-model = pkgs.runCommand "beszel-model" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-        node ${../../quickshell/beszel-model.test.js} ${../../quickshell/beszel-model.js}
+        node ${../../desktop/shell/quickshell/beszel-model.test.js} ${../../desktop/shell/quickshell/beszel-model.js}
         touch $out
       '';
       # The Fleet view's layout levels and the glance space's layout, zoom
       # motion and widget registry, from the same files QML loads.
       checks.fleet-glance-model = pkgs.runCommand "fleet-glance-model" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-        node ${../../quickshell/fleet-plan.test.js} ${../../quickshell/fleet-plan.js}
-        node ${../../quickshell/glance-plan.test.js} ${../../quickshell/glance-plan.js} ${../../quickshell/glance-registry.js}
+        node ${../../desktop/shell/quickshell/fleet-plan.test.js} ${../../desktop/shell/quickshell/fleet-plan.js}
+        node ${../../desktop/shell/quickshell/glance-plan.test.js} ${../../desktop/shell/quickshell/glance-plan.js} ${../../desktop/shell/quickshell/glance-registry.js}
         touch $out
       '';
       checks.beszel-status =
@@ -39,7 +39,7 @@ in
             ];
           }
           ''
-            node ${../../quickshell/beszel-status.test.js} ${../../quickshell/beszel-status.sh}
+            node ${../../desktop/shell/quickshell/beszel-status.test.js} ${../../desktop/shell/quickshell/beszel-status.sh}
             test "$(BESZEL_MCP_TOKEN_FILE="$TMPDIR/missing-token" beszel-status)" = unavailable
             touch $out
           '';

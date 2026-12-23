@@ -27,7 +27,7 @@
           ''
             python3 ${./_tests/test_storage_health.py} \
               ${./storage-health-probe.sh} ${./storage-health-status.sh}
-            node ${./_tests/storage-health-model.js} ${../../quickshell/storage-health.js}
+            node ${./_tests/storage-health-model.js} ${../../desktop/shell/quickshell/storage-health.js}
             touch $out
           '';
     };

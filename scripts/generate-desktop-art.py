@@ -759,7 +759,7 @@ def platinum_icons(out, name, chi_nata, web_apps, font):
         "Mountainous Platinum",
         "Chi-Nata (DawnVespero, CC BY-SA 4.0) and Mountainous pixel icons",
         # A host's build-time tokens for apps without 32 px art come first
-        # (platinum-app-tokens.py, modules/desktop-art.nix); a lookup skips
+        # (platinum-app-tokens.py, modules/desktop/art/desktop-art.nix); a lookup skips
         # the theme where it does not exist.
         "Mountainous-platinum-apps,Adwaita,hicolor",
         directories,
@@ -865,8 +865,8 @@ def memphis_icons(out, name, chicago, web_apps, font):
 def lettermarks(declared, pwas):
     """Every web app's lettermark, webapp-<id>, with the window classes that
     draw it (app-icon.js): chrome-<host>__-Default for a declared --app web
-    app (modules/web-apps.json), chrome-<app id>-Default for a PWA that
-    Chromium installed (modules/web-app-pwas.json)."""
+    app (modules/desktop/browser/web-apps.json), chrome-<app id>-Default for a PWA that
+    Chromium installed (modules/desktop/browser/web-app-pwas.json)."""
     both = set(declared) & set(pwas)
     if both:
         raise SystemExit(f"web app ids in both lists: {sorted(both)}")

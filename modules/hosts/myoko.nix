@@ -16,18 +16,18 @@
     layers = [
       "desktop"
       "desktop-shared"
-      # Simon's keyboard remap (modules/kanata.nix).
+      # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"
       "disk"
       # Hensou Files: its service, the folder handler, the udisks2 rule
-      # (modules/hensou-files.nix).
+      # (modules/desktop/apps/hensou-files.nix).
       "files"
       "galaxy-book3"
       # Opensky, desktop control by text or voice through the AI gateway
-      # (modules/opensky.nix).
+      # (modules/desktop/opensky/opensky.nix).
       "opensky"
       "session-restore"
-      # Flatpak with Flathub (modules/flatpak.nix). The forgerie-rs app comes
+      # Flatpak with Flathub (modules/desktop/apps/flatpak.nix). The forgerie-rs app comes
       # from its own user remote, so it updates without a NixOS deploy.
       "flatpak"
     ];
@@ -46,7 +46,7 @@
           (map
             (part: {
               name = "ov02c10-26mhz-v3-${toString part}";
-              patch = ../galaxy-book3-camera/ov02c10-v3-${toString part}.patch;
+              patch = ../devices/galaxy-book3/galaxy-book3-camera/ov02c10-v3-${toString part}.patch;
             })
             [
               1

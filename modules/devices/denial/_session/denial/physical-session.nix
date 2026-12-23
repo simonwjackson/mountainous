@@ -28,7 +28,7 @@ in
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
       ${deviceSetup}
       # Take tty1 from bootvine's boot view, or logind never activates this
-      # session and deniald aborts after 5 s (modules/boot-screen.nix).
+      # session and deniald aborts after 5 s (modules/desktop/boot/boot-screen.nix).
       ${config.mountainous.bootScreen.handOverCommand}
       exec ${denial}/bin/denial-session${if startLocked then " --start-locked" else ""}
     fi
