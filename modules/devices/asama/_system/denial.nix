@@ -113,6 +113,16 @@ let
 in
 {
   imports = [
+    ./denial-virtual-output.nix
+    ../../denial/_session/denial/fonts.nix
+    ../../denial/_session/denial/battery.nix
+    ../../denial/_session/denial/dark-mode.nix
+    ../../denial/_session/denial/speech.nix
+    ../../denial/_session/denial/keyring.nix
+  ];
+
+  # Keep Simon's groups in this module, before the modem adds dmail.
+  config = lib.mkMerge [
     (import ../../denial/_session/denial/physical-session.nix {
       inherit config lib denial;
       startLocked = true;
@@ -136,70 +146,64 @@ in
         fi
       '';
     })
-    ./denial-virtual-output.nix
-    ../../denial/_session/denial/fonts.nix
-    ../../denial/_session/denial/battery.nix
-    ../../denial/_session/denial/dark-mode.nix
-    ../../denial/_session/denial/speech.nix
-    ../../denial/_session/denial/keyring.nix
+    {
+      services.getty.autologinUser = "simon";
+
+      # Only a first session without user output state takes these defaults.
+      environment.etc."denial/outputs.conf".source = ../../denial/_session/denial/outputs.conf;
+
+      environment.systemPackages = [
+        denial
+        markup
+        photoSearch
+        tasks
+        calls
+        callsManager
+        clip
+        screenRecord
+        ffmpeg
+        pkgs.xwayland
+        pkgs.firefox
+        # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.
+        # The terminal myoko's Super+N opens; Denial's shortcut starts it the same
+        # way (~/.config/denial/shortcuts.json, docs/decisions/kanata.md).
+        pkgs.ghostty
+      ];
+      # Chromium and Electron apps as native Wayland clients.
+      services.dbus.packages = [ denial photoSearch.activation ];
+      systemd.packages = [
+        photoSearch
+        denial
+        callsManager
+      ];
+      systemd.user.services.denial-photo-search.wantedBy = [ "graphical-session.target" ];
+      # NixOS skips a packaged unit's [Install]; this is its WantedBy. Only a
+      # user in the dmail group may follow the calls, as for callaudio.
+      systemd.user.services.calls-manager = {
+        wantedBy = [ "graphical-session.target" ];
+        unitConfig.ConditionGroup = "dmail";
+      };
+      # Portal routing from upstream's denial-portals.conf.
+      xdg.portal = {
+        enable = true;
+      }
+      // import ../../denial/_session/denial/portals.nix { inherit pkgs denial; };
+      # Removable drives for Denial's file picker (nutus's local/file-chooser):
+      # it lists UDisks2's filesystems on drives that can be removed and mounts
+      # one when it is opened, under udisks2's own rule for the active session.
+      services.udisks2.enable = true;
+      # System fonts: modules/devices/denial/_session/denial/fonts.nix. Adwaita Sans beside
+      # them: the face of the design-language theme (settings-defaults.json
+      # appearance.theme; denial's local/design-language-theme), which names
+      # it. fontconfig's defaults stay Noto Sans for the native apps.
+      fonts.packages = [ pkgs.adwaita-fonts ];
+
+      # Denial handles the power key (its own setting); logind must not act on
+      # a short press. A long press still powers off.
+      services.logind.settings.Login = {
+        HandlePowerKey = "ignore";
+        HandlePowerKeyLongPress = "poweroff";
+      };
+    }
   ];
-
-  services.getty.autologinUser = "simon";
-
-
-  # Only a first session without user output state takes these defaults.
-  environment.etc."denial/outputs.conf".source = ../../denial/_session/denial/outputs.conf;
-
-  environment.systemPackages = [
-    denial
-    markup
-    photoSearch
-    tasks
-    calls
-    callsManager
-    clip
-    screenRecord
-    ffmpeg
-    pkgs.xwayland
-    pkgs.firefox
-    # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.
-    # The terminal myoko's Super+N opens; Denial's shortcut starts it the same
-    # way (~/.config/denial/shortcuts.json, docs/decisions/kanata.md).
-    pkgs.ghostty
-  ];
-  # Chromium and Electron apps as native Wayland clients.
-  services.dbus.packages = [ denial photoSearch.activation ];
-  systemd.packages = [
-    photoSearch
-    denial
-    callsManager
-  ];
-  systemd.user.services.denial-photo-search.wantedBy = [ "graphical-session.target" ];
-  # NixOS skips a packaged unit's [Install]; this is its WantedBy. Only a
-  # user in the dmail group may follow the calls, as for callaudio.
-  systemd.user.services.calls-manager = {
-    wantedBy = [ "graphical-session.target" ];
-    unitConfig.ConditionGroup = "dmail";
-  };
-  # Portal routing from upstream's denial-portals.conf.
-  xdg.portal = {
-    enable = true;
-  }
-  // import ../../denial/_session/denial/portals.nix { inherit pkgs denial; };
-  # Removable drives for Denial's file picker (nutus's local/file-chooser):
-  # it lists UDisks2's filesystems on drives that can be removed and mounts
-  # one when it is opened, under udisks2's own rule for the active session.
-  services.udisks2.enable = true;
-  # System fonts: modules/devices/denial/_session/denial/fonts.nix. Adwaita Sans beside
-  # them: the face of the design-language theme (settings-defaults.json
-  # appearance.theme; denial's local/design-language-theme), which names
-  # it. fontconfig's defaults stay Noto Sans for the native apps.
-  fonts.packages = [ pkgs.adwaita-fonts ];
-
-  # Denial handles the power key (its own setting); logind must not act on
-  # a short press. A long press still powers off.
-  services.logind.settings.Login = {
-    HandlePowerKey = "ignore";
-    HandlePowerKeyLongPress = "poweroff";
-  };
 }

@@ -4,7 +4,9 @@
 { config, lib, denial, startLocked, setup }:
 let
   # This is a block in the tty1 conditional, not a separate shell.
-  deviceSetup = lib.replaceStrings [ "\n" ] [ "\n  " ] (lib.removeSuffix "\n" setup);
+  deviceSetup = lib.concatMapStringsSep "\n" (line: lib.optionalString (line != "") "  ${line}") (
+    lib.splitString "\n" (lib.removeSuffix "\n" setup)
+  );
 in
 {
   users.users.simon = {
@@ -26,7 +28,7 @@ in
       # Wait for msm: its render node appears only when the display pipe and
       # the GPU have bound. After 30 s Denial starts anyway.
       for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
-      ${deviceSetup}
+    ${deviceSetup}
       # Take tty1 from bootvine's boot view, or logind never activates this
       # session and deniald aborts after 5 s (modules/desktop/boot/boot-screen.nix).
       ${config.mountainous.bootScreen.handOverCommand}
