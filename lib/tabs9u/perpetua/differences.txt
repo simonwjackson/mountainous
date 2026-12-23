@@ -1,0 +1,33 @@
+# Differences between the port's DTB and the Perpetua tree: PATTERN | REASON.
+# compare-dtb.py fails on a difference that is not here, on a rule that
+# matches nothing, and on every voltage outside the port's range.
+
+/:compatible | ABL needs Qualcomm's names to select its DTB. ABL does not read this tree.
+/:qcom,board-id | Only ABL reads it.
+/:qcom,msm-id | Only ABL reads it.
+/chosen:bootargs | The kernel takes the arguments of this tree, not those of vendor_boot.
+/chosen/fdt-handoff | Tells the kernel which ABL tree this one replaces.
+
+/opp-table-cpu7/opp-3360000000 | The port adds it with an overlay (gts9u-performance.dtso), same values.
+/soc@0/gpu@3d00000/opp-table/opp-719000000 | The port adds it with an overlay (gts9u-performance.dtso), same values.
+
+/soc@0/cci@* | Cameras are left out.
+/soc@0/isp@acb7000* | Cameras are left out.
+/soc@0/geniqup@8c0000/i2c@884000* | The bus of the front ultra-wide camera only.
+/soc@0/pinctrl@f100000/cci1-1-* | The pins of the front camera's bus.
+
+/wcn7850-pmu:qcom,wlan-pdc-init | Perpetua's driver has another name for the same strings.
+/wcn7850-pmu:qcom,aoss-pdc-config | The strings of qcom,wlan-pdc-init.
+
+/smp2p-adsp/sleepstate-* | sm8550.dtsi: the ADSP's sleep state signal, as in Samsung's kernel.
+/smp2p-sleepstate | sm8550.dtsi: its driver only tells the ADSP that the system sleeps.
+/soc@0/crypto@1dfa000:status | sm8550.dtsi: the QCE driver is broken upstream. UFS encryption is another node.
+/soc@0/interrupt-controller@b220000:reg | sm8550.dtsi: the PDC's real size. No driver uses more.
+/soc@0/ipa@3f40000:* | sm8550.dtsi: the modem's IPA. It is disabled; this tablet has no modem.
+/soc@0/sram@14680000/* | sm8550.dtsi: IPA tables and the minidump target. No enabled node uses them.
+/soc@0/pcie@1c0?000:reg* | sm8550.dtsi: adds the MHI counters, for debugfs only.
+/soc@0/pcie@1c0?000:iommu-map | sm8550.dtsi: Linux 7.2.8 fixed the cell count. The stream IDs are the same.
+/soc@0/pcie@1c0?000:msi-map | Same map. Only the number of the ITS phandle differs.
+/soc@0/spmi@c400000/pmic@0/adc@9000:interrupts* | pmk8550.dtsi: the same two interrupts, written with their parent.
+/soc@0/spmi@c400000/pmic@0/adc@9000/channel@[013] | pmk8550.dtsi: reference and die temperature channels, read only.
+/soc@0/spmi@c400000/pmic@1/sensor@4700 | pm8550.dtsi: battery current limit sensor, for hwmon.

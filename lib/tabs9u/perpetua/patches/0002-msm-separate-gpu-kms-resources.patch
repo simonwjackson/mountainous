@@ -1,0 +1,35 @@
+Subject: [PATCH] drm/msm: empty KMS resources on the separate GPU device
+
+expose-separate-gpu-kms-resources of the gts9u port, for the changed context.
+
+---
+diff --git a/drivers/gpu/drm/msm/msm_drv.c b/drivers/gpu/drm/msm/msm_drv.c
+index 3734aa3..e3ae616 100644
+--- a/drivers/gpu/drm/msm/msm_drv.c
++++ b/drivers/gpu/drm/msm/msm_drv.c
+@@ -71,7 +71,10 @@ bool msm_gpu_no_components(void)
+ 	return separate_gpu_kms;
+ }
+ 
+-<<<<<<< perpetua
++static const struct drm_mode_config_funcs msm_gpu_mode_config_funcs = {
++	.fb_create = msm_framebuffer_create,
++};
++
+ static void msm_drm_priv_release(struct device *dev, void *res)
+ {
+ 	/* The devres core frees the allocation after this callback. */
+@@ -83,13 +86,6 @@ struct msm_drm_private *msm_drm_get_priv(struct device *dev)
+ }
+ 
+ static int msm_drm_uninit(struct device *dev)
+-=======
+-static const struct drm_mode_config_funcs msm_gpu_mode_config_funcs = {
+-	.fb_create = msm_framebuffer_create,
+-};
+-
+-static int msm_drm_uninit(struct device *dev, const struct component_ops *gpu_ops)
+->>>>>>> port
+ {
+ 	struct msm_drm_private *priv = msm_drm_get_priv(dev);
+ 	struct drm_device *ddev = priv->dev;

@@ -1,0 +1,194 @@
+Subject: [PATCH] gts9uwifi: Kconfig and Makefile entries for the drivers of the port
+
+The driver files come from the gts9u port (prepare.sh).
+
+---
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index ef29e3c..5454256 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -409,6 +409,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-mtp.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-oneplus-aston.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-motorola-rtwo.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-qrd.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-samsung-gts9uwifi.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-samsung-q5q.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-sony-xperia-yodo-pdx234.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8650-ayaneo-pocket-s2.dtb
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 90075a4..d6bd86f 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -1616,4 +1616,14 @@ config DRM_PANEL_XINPENG_XPP055C272
+ 	  Say Y here if you want to enable support for the Xinpeng
+ 	  XPP055C272 controller for 720x1280 LCD panels with MIPI/RGB/SPI
+ 	  system interfaces.
++config DRM_PANEL_SAMSUNG_ANA38407
++	tristate "Samsung ANA38407 AMSA46AS02 DSI command-mode panel"
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	select DRM_DISPLAY_DSC_HELPER
++	select DRM_DISPLAY_HELPER
++	help
++	  Panel of the Galaxy Tab S9 Ultra (SM-X910), 2960x1848 with DSC.
++
+ endmenu
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 33257bd..b5de404 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -153,3 +153,4 @@ obj-$(CONFIG_DRM_PANEL_WIDECHIPS_WS2401) += panel-widechips-ws2401.o
+ obj-$(CONFIG_DRM_PANEL_XIAOMI_PISSARRO_K16) += panel-xiaomi-pissarro-k16.o
+ obj-$(CONFIG_DRM_PANEL_XIAOMI_PUDDING_P3) += panel-xiaomi-pudding-p3.o
+ obj-$(CONFIG_DRM_PANEL_XINPENG_XPP055C272) += panel-xinpeng-xpp055c272.o
++obj-$(CONFIG_DRM_PANEL_SAMSUNG_ANA38407) += panel-samsung-ana38407.o
+diff --git a/drivers/input/keyboard/Kconfig b/drivers/input/keyboard/Kconfig
+index 776ae47..abc4d23 100644
+--- a/drivers/input/keyboard/Kconfig
++++ b/drivers/input/keyboard/Kconfig
+@@ -795,4 +795,13 @@ config KEYBOARD_CYPRESS_SF
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called cypress-sf.
+ 
++config KEYBOARD_SAMSUNG_STM32_POGO
++	tristate "Samsung SM-X910 STM32 pogo keyboard"
++	depends on I2C
++	depends on GPIOLIB
++	depends on REGULATOR
++	help
++	  Book Cover Keyboards of the Galaxy Tab S9 Ultra. KEYBOARD_SAMSUNG_POGO
++	  is the driver for the older protocol of the Galaxy Tab S7 FE.
++
+ endif
+diff --git a/drivers/input/keyboard/Makefile b/drivers/input/keyboard/Makefile
+index 30f4c0b..17b872e 100644
+--- a/drivers/input/keyboard/Makefile
++++ b/drivers/input/keyboard/Makefile
+@@ -73,3 +73,4 @@ obj-$(CONFIG_KEYBOARD_TEGRA)		+= tegra-kbc.o
+ obj-$(CONFIG_KEYBOARD_TM2_TOUCHKEY)	+= tm2-touchkey.o
+ obj-$(CONFIG_KEYBOARD_TWL4030)		+= twl4030_keypad.o
+ obj-$(CONFIG_KEYBOARD_XTKBD)		+= xtkbd.o
++obj-$(CONFIG_KEYBOARD_SAMSUNG_STM32_POGO) += samsung_stm32_pogo.o
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 8c25715..46ab1fc 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1454,6 +1454,13 @@ config TOUCHSCREEN_HIMAX_HX83112B
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called himax_hx83112b.
+ 
++config TOUCHSCREEN_SAMSUNG_WACOM_W90XX
++	tristate "Samsung SM-X910 Wacom W90xx EMR digitiser"
++	depends on I2C
++	help
++	  S Pen digitiser of the Galaxy Tab S9 Ultra. wacom_i2c, wacom_w9000 and
++	  wacom_w9021 read other report layouts.
++
+ endif
+ 
+ config TOUCHSCREEN_STFTS_SPI
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index 860fb02..ce6f41c 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -124,3 +124,4 @@ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
+ obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
+ obj-$(CONFIG_TOUCHSCREEN_NT36536_SPI)	+= nt36536/
+ obj-$(CONFIG_TOUCHSCREEN_STFTS_SPI) += stfts-spi.o
++obj-$(CONFIG_TOUCHSCREEN_SAMSUNG_WACOM_W90XX) += samsung_wacom_w90xx.o
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 2ae8b9d..e6eb92d 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1338,6 +1338,23 @@ config MACSMC_POWER
+ 
+ 	  Say Y or M here if you have an Apple Silicon based Mac.
+ 
++config BATTERY_SM5714_GTS9U
++	tristate "Silicon Mitus SM5714 charger and fuel gauge of the SM-X910"
++	depends on I2C
++	depends on IIO
++	help
++	  Charger, fuel gauge and USB detection for the Galaxy Tab S9 Ultra,
++	  with USB PD through TYPEC_SM5714. BATTERY_SM5714 is another driver
++	  for the same chip, for boards that do no USB PD.
++
++config CHARGER_SM5440_DIRECT
++	tristate "Silicon Mitus SM5440 direct charger of the SM-X910"
++	depends on I2C
++	depends on BATTERY_SM5714_GTS9U
++	help
++	  2:1 direct charging from a USB PD PPS supply on the Galaxy Tab S9
++	  Ultra, with fallback to the SM5714.
++
+ endif # POWER_SUPPLY
+ 
+ config BATTERY_BARBET
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 8cc6601..0795e85 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -149,3 +149,5 @@ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
+ obj-$(CONFIG_MACSMC_POWER)	+= macsmc-power.o
+ obj-$(CONFIG_CHARGER_MAX77759)	+= max77759_charger.o
+ obj-$(CONFIG_BATTERY_BARBET)	+= barbet_battery.o
++obj-$(CONFIG_BATTERY_SM5714_GTS9U)	+= sm5714_battery.o
++obj-$(CONFIG_CHARGER_SM5440_DIRECT)	+= sm5440_direct.o
+diff --git a/drivers/usb/typec/mux/Kconfig b/drivers/usb/typec/mux/Kconfig
+index 87c9a93..9b4c998 100644
+--- a/drivers/usb/typec/mux/Kconfig
++++ b/drivers/usb/typec/mux/Kconfig
+@@ -56,6 +56,17 @@ config TYPEC_MUX_NB7VPQ904M
+ 	  Say Y or M if your system has a On Semiconductor NB7VPQ904M Type-C
+ 	  redriver chip found on some devices with a Type-C port.
+ 
++config TYPEC_MUX_PS5169_GTS9U
++	tristate "Parade PS5169 Type-C redriver of the SM-X910"
++	depends on I2C
++	depends on TYPEC
++	depends on USB_ROLE_SWITCH
++	depends on TYPEC_MUX_PS5169=n
++	help
++	  The PS5169 of the Galaxy Tab S9 Ultra has no switched supply and no
++	  enable line, takes its tuning from the device tree and needs the USB
++	  role. TYPEC_MUX_PS5169 is the driver for other boards.
++
+ config TYPEC_MUX_PS5169
+ 	tristate "Parade PS5169 Type-C redriver driver"
+ 	depends on I2C
+diff --git a/drivers/usb/typec/mux/Makefile b/drivers/usb/typec/mux/Makefile
+index 500dcb2..7364a8e 100644
+--- a/drivers/usb/typec/mux/Makefile
++++ b/drivers/usb/typec/mux/Makefile
+@@ -11,3 +11,4 @@ obj-$(CONFIG_TYPEC_MUX_PS883X)		+= ps883x.o
+ obj-$(CONFIG_TYPEC_MUX_PTN36502)	+= ptn36502.o
+ obj-$(CONFIG_TYPEC_MUX_TUSB1046)	+= tusb1046.o
+ obj-$(CONFIG_TYPEC_MUX_WCD939X_USBSS)	+= wcd939x-usbss.o
++obj-$(CONFIG_TYPEC_MUX_PS5169_GTS9U)	+= ps5169-gts9u.o
+diff --git a/drivers/usb/typec/tcpm/Kconfig b/drivers/usb/typec/tcpm/Kconfig
+index d93405b..c1c8327 100644
+--- a/drivers/usb/typec/tcpm/Kconfig
++++ b/drivers/usb/typec/tcpm/Kconfig
+@@ -101,4 +101,12 @@ config TYPEC_QCOM_PMIC
+ 	  This driver enables Type-C role switching, orientation, Alternate
+ 	  mode and Power Delivery support both for VBUS and VCONN.
+ 
++config TYPEC_SM5714
++	tristate "Silicon Mitus SM5714 USB Type-C and PD controller"
++	depends on I2C
++	depends on BATTERY_SM5714_GTS9U
++	help
++	  USB Type-C CC and USB PD messages of the SM5714 in the Galaxy Tab S9
++	  Ultra. TCPM owns the policy.
++
+ endif # TYPEC_TCPM
+diff --git a/drivers/usb/typec/tcpm/Makefile b/drivers/usb/typec/tcpm/Makefile
+index 860dd95..6ae9308 100644
+--- a/drivers/usb/typec/tcpm/Makefile
++++ b/drivers/usb/typec/tcpm/Makefile
+@@ -11,3 +11,4 @@ obj-$(CONFIG_TYPEC_TCPCI_MT6375)	+= tcpci_mt6375.o
+ obj-$(CONFIG_TYPEC_TCPCI_MAXIM)		+= tcpci_maxim.o
+ tcpci_maxim-y				+= tcpci_maxim_core.o maxim_contaminant.o
+ obj-$(CONFIG_TYPEC_QCOM_PMIC)		+= qcom/
++obj-$(CONFIG_TYPEC_SM5714)		+= sm5714_usbpd.o

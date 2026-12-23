@@ -1,0 +1,42 @@
+Subject: [PATCH] phy: qcom: qmp-pcie: select the PHY as the PIPE clock source
+
+unpark-pcie0-pipe-mux of the gts9u port, for the changed context.
+
+---
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+index 6cb4c0b..00b4e8b 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -5805,14 +5805,6 @@ static int qmp_pcie_power_on(struct phy *phy)
+ 	if (ret)
+ 		return ret;
+ 
+-<<<<<<< perpetua
+-	if (!skip_reset) {
+-		ret = reset_control_deassert(qmp->nocsr_reset);
+-		if (ret) {
+-			dev_err(qmp->dev, "no-csr reset deassert failed\n");
+-			goto err_disable_pipe_clk;
+-		}
+-=======
+ 	/*
+ 	 * The GCC PIPE source muxes power up selecting the PHY output and no
+ 	 * mainline code switches them, but Samsung's X910 boot chain parks
+@@ -5824,11 +5816,12 @@ static int qmp_pcie_power_on(struct phy *phy)
+ 	 */
+ 	clk_set_rate(qmp->pipe_clks[0].clk, ULONG_MAX);
+ 
+-	ret = reset_control_deassert(qmp->nocsr_reset);
+-	if (ret) {
+-		dev_err(qmp->dev, "no-csr reset deassert failed\n");
+-		goto err_disable_pipe_clk;
+->>>>>>> port
++	if (!skip_reset) {
++		ret = reset_control_deassert(qmp->nocsr_reset);
++		if (ret) {
++			dev_err(qmp->dev, "no-csr reset deassert failed\n");
++			goto err_disable_pipe_clk;
++		}
+ 	}
+ 
+ 	if (qmp->skip_init)
