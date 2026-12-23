@@ -15,12 +15,19 @@ on a running Android installation.
 
 ## Build and boot
 
-**First enroll the tablet**, but only when it is here: set `enrolled = true` in
-`modules/hosts/daisen.nix`, commit it and build from that commit. The system in
-the ZIP gets its fleet secrets only then, so the ZIP does not build without it.
-From then on unzen also sends application updates to the tablet. The kernel,
-images and rootfs build without enrollment, to prove them. The rootfs of an
-unenrolled build is not the one to install.
+The final ZIP is built **before the tablet arrives**. Nothing may need a build
+after that.
+
+* The branch `tabs9u-final` is `tabs9u` plus one commit: `enrolled = true` in
+  `modules/hosts/daisen.nix`. Build the ZIP from it. The system in the ZIP gets
+  its fleet secrets only with that commit, so the ZIP does not build without it.
+* Do not land `tabs9u-final` on `cairn` before the tablet runs. Unzen deploys
+  application updates to each enrolled host, and it would fail on a host that
+  does not exist.
+* After a late change on `tabs9u`, rebase `tabs9u-final` on it and build again.
+  The table below gives the cost.
+* After the first successful boot, land `tabs9u-final` on `cairn`. From then on
+  unzen updates daisen.
 
 On Zao use configured builders only. Run these separately, stopping on failure:
 
@@ -29,6 +36,7 @@ for c in scripts build bundle installer hook; do timeout 30m nix build .#checks.
 timeout 4h nix build .#tabs9u-kernel
 timeout 30m nix build .#checks.x86_64-linux.tabs9u-images
 timeout 10m nix build .#tabs9u-images
+# On tabs9u-final only:
 timeout 4h nix build .#tabs9u-rootfs
 timeout 2h nix build .#tabs9u-installer -o tabs9u-erase-userdata.zip
 ```
@@ -92,7 +100,7 @@ falls back to another target, or installs an Android switcher. Each ZIP refuses
 when the other partition already has a root with the label `TABS9U_ROOT`, because
 init stops when it finds two.
 
-1. Build the ZIP from a commit with `enrolled = true` (see Build and boot).
+1. Take the finished ZIP of `tabs9u-final` (see Build and boot). Build nothing now.
 2. Verify the ZIP hash against the built file. Copy the actual ZIP, not its
    symlink, to the top of a microSD card with one exFAT partition and room for
    a 216 MiB backup. No sideload, internal storage or USB stick: the installer
@@ -136,6 +144,7 @@ init stops when it finds two.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
    waits for the diagnostic platform cycle. Ordinary suspend stays disabled.
+6. When this works, land `tabs9u-final` on `cairn`.
 
 ## Update and recover
 
