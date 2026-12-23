@@ -12,6 +12,11 @@ function M.attach()
         name = "opensky-windows",
         match = { class = "^[Oo]pensky$" },
         float = true,
+        -- The overlay is a clear window over the whole screen: blur behind
+        -- it would blur everything while a label shows.
+        no_blur = true,
+        no_shadow = true,
+        border_size = 0,
         ["hyprbars:no_bar"] = true,
     })
     hl.window_rule({

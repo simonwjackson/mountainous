@@ -11,6 +11,7 @@ dofile(arg[1]).attach()
 assert(binds["SUPER + ALT + O"] == "opensky")
 assert(binds["SUPER + ALT + Escape"] == "opensky --stop")
 assert(rules["opensky-overlay"].no_focus, "the overlay must not take focus")
+assert(rules["opensky-windows"].no_blur, "the overlay must not blur the screen")
 
 local file = assert(io.open(arg[2]))
 local config = file:read("*a")

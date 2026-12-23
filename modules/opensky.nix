@@ -132,7 +132,10 @@ in
           pkgs.wtype
           pkgs.xdg-utils
         ]
-        ++ lib.optional onHyprland config.programs.hyprland.package; # hyprctl
+        ++ lib.optionals onHyprland [
+          config.programs.hyprland.package # hyprctl
+          pkgs.jq
+        ];
         text = ''
           dir="''${XDG_CONFIG_HOME:-$HOME/.config}/Opensky"
           if [ ! -e "$dir/preferences.json" ]; then
@@ -144,7 +147,13 @@ in
             OPENSKY_CUSTOM_API_KEY=$(cat "$key")
             export OPENSKY_CUSTOM_API_KEY
           fi
-          export OPENSKY_CUSTOM_BASE_URL=${gatewayUrl}
+          export OPENSKY_CUSTOM_BASE_URL=${gatewayUrl}${lib.optionalString onHyprland ''
+
+            # XWayland windows are not scaled here (force_zero_scaling), so
+            # the bar would show at two thirds of its size on a 1.5 screen.
+            scale=$(hyprctl -j monitors | jq -r 'map(.scale) | max // 1') || scale=1
+            set -- "--force-device-scale-factor=''${scale:-1}" "$@"
+          ''}
           # X11 on the command line: Opensky asks for X11 only at run time,
           # after NIXOS_OZONE_WL's Wayland hint has chosen the browser's
           # platform, and its GPU process then crashed on the X11 one.
