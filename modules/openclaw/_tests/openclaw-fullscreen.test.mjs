@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
-import { apply, check } from '../lib/openclaw-fullscreen.mjs';
+import { apply, check } from '../_lib/openclaw-fullscreen.mjs';
 
 const before = 'mcp-app-view[display-mode=fullscreen]{z-index:1000;background:var(--bg);box-sizing:border-box;border:0;flex-direction:column;height:100dvh;margin:0;padding-top:40px;display:flex;position:fixed;inset:0}';
 const inline = 'mcp-app-view{width:100%;display:block}';

@@ -55,7 +55,7 @@ in
       }:
       {
         imports = [
-          (import ../pi/_household.nix { inherit inputs self; })
+          (import ../pi/_household.nix { inherit inputs; })
           (inputs.impermanence-rakku + "/nixos.nix")
           ../../disks/rakku-existing.nix
         ];

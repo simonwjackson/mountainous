@@ -33,8 +33,8 @@
       checks = {
         openclaw-fullscreen-patch = pkgs.runCommand "openclaw-fullscreen-patch" { } ''
           cp -r ${./_lib/openclaw-fullscreen.mjs} openclaw-fullscreen.mjs
-          mkdir -p lib tests
-          mv openclaw-fullscreen.mjs lib/
+          mkdir -p _lib tests
+          mv openclaw-fullscreen.mjs _lib/
           cp ${./_tests/openclaw-fullscreen.test.mjs} tests/openclaw-fullscreen.test.mjs
           ${pkgs.nodejs_24}/bin/node --test tests/openclaw-fullscreen.test.mjs
           touch $out

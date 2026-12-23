@@ -1,6 +1,6 @@
 # Household policy and app grants. Runtime switches belong to the host:
 # stopping a core must not revoke independent apps or remove their state.
-{ inputs, self }:
+{ inputs }:
 {
   config,
   lib,
@@ -150,5 +150,5 @@ in
       ];
     };
   };
-  imports = [ (import ./_credentials.nix { inherit self; }) ];
+  imports = [ ./_credentials.nix ];
 }

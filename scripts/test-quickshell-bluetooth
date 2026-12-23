@@ -8,7 +8,7 @@ qml_dir=$(realpath "${1:?pass the mountainous Quickshell directory}")
 panel="$qml_dir/BluetoothPanel.qml"
 shell="$qml_dir/shell.qml"
 bars="$qml_dir/../bars.nix"
-hyprland="$qml_dir/../hyprland/hyprland.lua"
+hyprland="$qml_dir/../../session/hyprland/hyprland.lua"
 
 [ -f "$panel" ] || { echo "QUICKSHELL_BLUETOOTH_PANEL_MISSING" >&2; exit 1; }
 [ -f "$shell" ] || { echo "QUICKSHELL_SHELL_MISSING" >&2; exit 1; }

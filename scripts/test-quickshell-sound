@@ -9,7 +9,7 @@ panel="$qml_dir/SoundPanel.qml"
 shell="$qml_dir/shell.qml"
 theme="$qml_dir/Theme.qml"
 bars="$qml_dir/../bars.nix"
-hyprland="$qml_dir/../hyprland/hyprland.lua"
+hyprland="$qml_dir/../../session/hyprland/hyprland.lua"
 
 for file in "$panel" "$shell" "$theme" "$bars" "$hyprland"; do
   test -f "$file"
