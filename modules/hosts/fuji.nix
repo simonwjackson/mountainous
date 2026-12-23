@@ -6,6 +6,9 @@
 # builder. Syncthing, the scheduled syncs, Borg and the hand-started game
 # streaming were left behind. See docs/plans/fuji-permafrost.md.
 { self, ... }:
+let
+  hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMKdNZb6qncSHcALFxtzADCDSEt+03VLhRQmNSn+rHa2";
+in
 {
   perSystem =
     { pkgs, lib, ... }:
@@ -31,9 +34,9 @@
   fleet.builders.fuji = {
     system = "aarch64-linux";
     cpus = 4;
-    hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMKdNZb6qncSHcALFxtzADCDSEt+03VLhRQmNSn+rHa2";
+    inherit hostKey;
   };
-  fleet.hostKeys.fuji = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMKdNZb6qncSHcALFxtzADCDSEt+03VLhRQmNSn+rHa2";
+  fleet.hostKeys.fuji = hostKey;
 
   nixos.hosts.fuji = {
     system = "aarch64-linux";
@@ -49,8 +52,6 @@
 
       # The `fuji-1` key from secrets/hosts/fuji.yaml.
       mountainous.builder.signingKey = true;
-
-      system.stateVersion = "24.11";
     };
   };
 }

@@ -1,6 +1,9 @@
 # Intel i7-9700K / ASRock Z390 Phantom Gaming-ITX/ac headless server.
 # Disko prepares the initial NVMe pool; applying it to hardware is destructive.
 { inputs, self, ... }:
+let
+  hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
+in
 {
   perSystem =
     { pkgs, lib, ... }:
@@ -89,9 +92,9 @@
       "kvm"
       "nixos-test"
     ];
-    hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
+    inherit hostKey;
   };
-  fleet.hostKeys.unzen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
+  fleet.hostKeys.unzen = hostKey;
 
   nixos.hosts.unzen = {
     system = "x86_64-linux";

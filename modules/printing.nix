@@ -5,9 +5,10 @@
 # machine a dependency of every other machine wanting to print. Moving the
 # service onto an always-on host turns a tethered device into a network one.
 #
-# `services.printing.ensurePrinters` does not exist in this nixpkgs revision,
-# so the queue is created by an idempotent oneshot unit instead: `lpadmin`
-# modifies an existing queue with the same name rather than failing.
+# hardware.printers.ensurePrinters runs lpadmin in CUPS post-start, before
+# the scheduler necessarily answers. Replace the oneshot when upstream waits
+# for lpstat readiness and can set the shared default queue at boot without
+# provisioning it again on every CUPS restart.
 #
 # Avahi publishes the queue over mDNS, which is what lets macOS, Windows and
 # other Linux hosts discover it without being told an address.

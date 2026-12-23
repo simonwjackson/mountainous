@@ -15,6 +15,9 @@
         "virtio_pci"
       ];
 
+      # Both boot volumes were installed on 24.11.
+      system.stateVersion = "24.11";
+
       # Keep the DHCP client that holds the VCN lease. NetworkManager adds
       # nothing on a VM with one virtual NIC.
       networking.networkmanager.enable = lib.mkForce false;

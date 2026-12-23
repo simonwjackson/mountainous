@@ -4,14 +4,17 @@
 # The disk layout is the permafrost layer (modules/permafrost.nix), installed
 # on 2026-10-12 with `nix run .#install`. Change it with `nixos-rebuild`. See
 # docs/plans/yari-forgerie-host.md.
+let
+  hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvcfPMD8iAvxwWA8Epfk95CvszjzsQSDpetkjgdPZPh";
+in
 {
   # aarch64 builder, at idle priority behind OpenClaw. No /dev/kvm.
   fleet.builders.yari = {
     system = "aarch64-linux";
     cpus = 4;
-    hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvcfPMD8iAvxwWA8Epfk95CvszjzsQSDpetkjgdPZPh";
+    inherit hostKey;
   };
-  fleet.hostKeys.yari = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvcfPMD8iAvxwWA8Epfk95CvszjzsQSDpetkjgdPZPh";
+  fleet.hostKeys.yari = hostKey;
 
   nixos.hosts.yari = {
     system = "aarch64-linux";
@@ -45,14 +48,8 @@
       # same in the RAM installer and the installed system.
       mountainous.permafrost.device = "/dev/disk/by-id/scsi-3600746698fac4cdbbc994001bebb9e91";
 
-      # OpenClaw comes first. Builds use the CPU and disk only when
-      # OpenClaw leaves them idle.
-      nix.daemonCPUSchedPolicy = "idle";
-      nix.daemonIOSchedClass = "idle";
-
-      # Set false only after Simon lifts the no-touch constraint at handoff.
+      # Serve the per-person gateways, not the legacy container.
       mountainous.features.openclaw.legacy.enable = false;
-      system.stateVersion = "24.11";
     };
   };
 }

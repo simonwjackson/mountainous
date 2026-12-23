@@ -261,7 +261,7 @@ in
       managed = false;
     };
     fleet.hostKeys = {
-      zao = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuVfNwnDbfncfJn0rmxnpbuI4AuwwTINc864esSjmqv";
+      zao = fleet.builders.zao.hostKey;
     };
     fleet.homeMacs = [ "14:21:03:fe:01:37" ];
 
