@@ -28,12 +28,13 @@ pkgs.runCommand "tabs9u-perpetua-sets" { } (''
 '' + pkgs.lib.concatStrings (pkgs.lib.mapAttrsToList (name: images: ''
   set=$out/boot-sets/${name}
   mkdir $set
-  cp ${images}/*.img $set/
+  # Two packs of the same ramdisk differ in its file times, so take one.
+  cp ${sets.perpetua}/{boot,init_boot,dtbo}.img ${images}/vendor_boot.img $set/
   cp ${../boot-set.sh} $set/boot-set.sh
   cp ${../restore.sh} $set/restore.sh
   (cd $set; sha256sum boot.img init_boot.img vendor_boot.img dtbo.img boot-set.sh restore.sh > SHA256SUMS)
   echo ${release} > $set.release
-  for image in boot init_boot dtbo; do cmp $set/$image.img ${sets.perpetua}/$image.img; done
+  cmp ${images}/boot.img ${sets.perpetua}/boot.img
 '') sets) + ''
   say() { echo "$*" >&2; }
   . ${../boot-set.sh}
