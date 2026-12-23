@@ -57,7 +57,7 @@ Syncthing. Zao is not a fleet host and is not a sync peer.
 
 ## Declarative trust
 
-`modules/fleet-sync.nix` owns the Syncthing configuration. A folder declares
+`modules/fleet/sync/fleet-sync.nix` owns the Syncthing configuration. A folder declares
 its hosts and allowed top-level file names under `mountainous.fleetSync`.
 All members must have identities before deployment. NixOS members use the
 public ID table. Non-NixOS members use `externalDevices.<name> = { deviceId =
@@ -155,13 +155,13 @@ Build `.#checks.x86_64-linux.app-pi`, `.#checks.x86_64-linux.app-profiles`
 and `.#checks.x86_64-linux.fleet-sync`. The latter evaluates trust, network
 and file allow-list policy across all hosts without a VM.
 
-`tests/fleet-sync-smoke.py --agent <upstream-agent-store-path> --settings <json> --external-settings <external-json>`
+`modules/fleet/sync/_tests/fleet-sync-smoke.py --agent <upstream-agent-store-path> --settings <json> --external-settings <external-json>`
 runs two local Syncthing processes using the evaluated pi folder/options.
 It tests pi's shipped SettingsManager writing through the link, model and
 scope changes in both directions, exclusion of auth.json, and startup logs
 without discovery, relays or QUIC. It also publishes and atomically replaces a
 synthetic phone export, and checks that private files stay on the phone.
-`external-json` is the `.settings` output of `tests/fleet-sync-external.nix`
+`external-json` is the `.settings` output of `modules/fleet/sync/_tests/fleet-sync-external.nix`
 evaluated with the flake's `inputs` and `lib`. Use `--syncthing <binary>` and
 `--runtime <bun>` to select the pinned host package and pi runtime. It does
 not contact the fleet or make inference requests. Full-suite and VM runs

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A fake nix-builder-gate for developing the bar control. Development only;
-# nothing installs this. The real gate is modules/build-federation.nix.
+# nothing installs this. The real gate is modules/fleet/builds/build-federation.nix.
 #
 # It follows the contract the bar is built against:
 #   nix-builder-gate status --json

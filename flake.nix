@@ -477,7 +477,7 @@
       flake = false;
     };
 
-    # gomod2nix-rakku and tests/fleet-sync-external.nix use this pin.
+    # gomod2nix-rakku and modules/fleet/sync/_tests/fleet-sync-external.nix use this pin.
     nixpkgs-rakku.url = "github:NixOS/nixpkgs/1306659b587dc277866c7b69eb97e5f07864d8c4";
     # Z-Wave JS server for Home Assistant (modules/home/home-automation.nix). It must
     # support the API schema that the pinned Home Assistant image asks for, so
@@ -486,7 +486,7 @@
       url = "github:zwave-js/zwave-js-server/3.12.0";
       flake = false;
     };
-    # Read-only MCP server for the Beszel hub. Bun app; see modules/beszel-mcp.nix.
+    # Read-only MCP server for the Beszel hub. Bun app; see modules/monitoring/beszel/beszel-mcp.nix.
     beszel-mcp = {
       url = "github:maxbth/beszel-mcp/v1.0.0";
       flake = false;

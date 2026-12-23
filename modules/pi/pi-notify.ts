@@ -1,5 +1,5 @@
 // Tell the ntfy hub on Rakku when an interactive pi session finishes a turn.
-// The fleet `notify` CLI (modules/notifications.nix) wraps the message in the
+// The fleet `notify` CLI (modules/monitoring/notifications/notifications.nix) wraps the message in the
 // envelope that notifyd accepts and reads its token from NOTIFY_TOKEN_FILE.
 // Raw ntfy posts (pi-ntfy) would be rejected by notifyd's schema.
 // Hosts without the CLI, and print/RPC sessions, send nothing.

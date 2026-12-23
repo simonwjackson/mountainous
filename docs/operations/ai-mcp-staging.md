@@ -39,7 +39,7 @@ row. The deployment record below describes stage 1 as it ran.
   lets `tag:claw` reach only the production `ai` front door, so `claw-simon`
   cannot reach `ai-staging`; Zao proves the allowed-caller path instead.
 - Caller lists are `mountainous.tailnetNames.<name>.mcpRoutes.<row>.callerNodeIds`
-  options: stable node IDs from `lib/tailnet-nodes.nix`, the source of truth.
+  options: stable node IDs from `modules/fleet/network/_lib/tailnet-nodes.nix`, the source of truth.
   WhoIs's `Node.StableID` is the identity. Stage 1 matched the node name, and a
   removed node's name can be registered again by another node. A rename keeps
   the ID, so the claw-simon to flakey rename needs no row change. Caller

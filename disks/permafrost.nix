@@ -1,7 +1,7 @@
 # The permafrost disk layout: one disk, an ESP, and one btrfs filesystem.
 #
 # `/` is a tmpfs, so everything not on a subvolume below is gone at boot.
-# modules/permafrost.nix uses this for real hosts; tests/permafrost.nix uses
+# modules/fleet/install/permafrost.nix uses this for real hosts; modules/fleet/install/_tests/permafrost.nix uses
 # the same function, so the test formats exactly what a host would get.
 { device, rootSize }:
 let

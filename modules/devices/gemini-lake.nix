@@ -61,7 +61,7 @@
       #
       # No `grub.device` is set here. disko already appends the install disk to
       # `grub.devices` whenever the layout carries an EF02 partition (see
-      # modules/disk.nix), so naming it again only duplicates the entry.
+      # modules/fleet/install/disk.nix), so naming it again only duplicates the entry.
       boot.loader.systemd-boot.enable = lib.mkForce false;
       boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
       boot.loader.grub = {

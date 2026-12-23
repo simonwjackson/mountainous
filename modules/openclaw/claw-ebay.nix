@@ -62,7 +62,7 @@
         mcpRoutes.ebay = {
           backend = "http://127.0.0.1:3191/mcp";
           callerNodeIds = map (
-            node: (import ../../lib/tailnet-nodes.nix).${node}
+            node: (import ../fleet/network/_lib/tailnet-nodes.nix).${node}
           ) (import ../ai/gateway/_lib/ai-mcp-rows.nix).ebay.callers;
           mcpTools = (import ../ai/gateway/_lib/ai-mcp-rows.nix).ebay.tools;
           # The MCP App views behind the cards.

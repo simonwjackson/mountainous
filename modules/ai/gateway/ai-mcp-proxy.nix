@@ -72,7 +72,7 @@
       # modules/ai/gateway/_lib/ai-mcp-rows.nix names, by stable node ID.
       sparkyTools = import ../../openclaw/_lib/openclaw-sparkyfitness-tools.nix;
       rows = import ./_lib/ai-mcp-rows.nix;
-      nodes = import ../../../lib/tailnet-nodes.nix;
+      nodes = import ../../fleet/network/_lib/tailnet-nodes.nix;
       flakey = nodes.flakey;
       googlePort = toString c.mountainous.features.pi-assistant.people.simon.apps.google.port;
       mapsPort = toString c.mountainous.features.pi-assistant.people.simon.apps.maps.port;

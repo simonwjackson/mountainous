@@ -54,7 +54,7 @@ type webSearchRoute struct {
 // The endpoint mode's only destination (main.go): the front door on loopback.
 const webSearchURL = "http://127.0.0.1:8430/v1/search"
 
-// systemd's SetCredential default (modules/tailnet-names.nix) when the sops
+// systemd's SetCredential default (modules/fleet/network/tailnet-names.nix) when the sops
 // file is missing. It is never a key or a password.
 const unavailableCredential = "unavailable credential"
 

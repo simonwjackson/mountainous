@@ -446,7 +446,7 @@ func TestMCPRoutesBadInitialTableKeepsFrontDoor(t *testing.T) {
 		"stage-one-table":    {`{"sparkyfitness":{"backend":"http://127.0.0.1:3010/mcp","callers":["claw-simon"],"mcpTools":["x"]}}`, nil},
 		"missing-credential": {"row", nil},
 		"empty-credential":   {"row", new(string)},
-		// systemd's SetCredential default (modules/tailnet-names.nix) when the sops file is absent.
+		// systemd's SetCredential default (modules/fleet/network/tailnet-names.nix) when the sops file is absent.
 		"systemd-default-credential": {"row", func() *string { v := "unavailable credential"; return &v }()},
 		"whitespace-credential":      {"row", func() *string { v := "server secret\n"; return &v }()},
 	} {

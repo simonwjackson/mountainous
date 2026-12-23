@@ -1194,7 +1194,7 @@ The exact-name session allowlist contains both sets of app tools, with the
 per-agent deny applied on top. No old `claw-scryer` server remains.
 
 `modules/openclaw/claw-scryer.nix` uses the existing per-person sops secrets.
-`modules/tailnet-names.nix` passes them with systemd LoadCredential and `%d`,
+`modules/fleet/network/tailnet-names.nix` passes them with systemd LoadCredential and `%d`,
 never the Nix store or environment. Secret rotation restarts the matching
 proxy as well as the existing Pi assistant. Neither proxy loads the admin
 password. Simon's Scryer account still has app-wide permissions and can see
@@ -2804,7 +2804,7 @@ derives from `nodeName`:
 | `mcp.apps.sandboxOrigin` (`https://flakey.hummingbird-lake.ts.net:8443`) | state `/var/lib/nixos-containers/claw-simon` (sessions, pairings, memory, workspace) |
 | `tailscale up --hostname` (first join only) and the OS hostname | `openclaw-wait-idle claw-simon`, the safe-switch and in-place scripts' container arguments |
 | Laure's `peerNodeName`, so her Session Share source's `--host` | the tests' and checks' `host.containers.claw-simon` lookups |
-| The key in `lib/tailnet-nodes.nix` (`flakey`, same ID) | the negative name inputs in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
+| The key in `modules/fleet/network/_lib/tailnet-nodes.nix` (`flakey`, same ID) | the negative name inputs in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
 | The HTTPS certificate: Tailscale Serve gets one for the node's current DNS name on the first TLS request | the historical evidence in these documents |
 
 The trusted-proxy settings name no host: `trustedProxies` is loopback, and
@@ -3066,7 +3066,7 @@ names the tailnet host derives from `nodeName`:
 | her `mcp.apps.sandboxOrigin` (`https://snowy.hummingbird-lake.ts.net:8443`) | state `/var/lib/nixos-containers/openclaw` (sessions, pairings, memory, workspace) |
 | `tailscale up --hostname` (first join only) and the OS hostname | `openclaw-wait-idle openclaw`, the switch scripts' container arguments |
 | flakey's `peerNodeName`, so flakey's Session Share source's `--host` | the checks' `host.containers.openclaw` lookups |
-| the key in `lib/tailnet-nodes.nix` and the row callers in `modules/ai/gateway/_lib/ai-mcp-rows.nix` (`snowy`, same ID) | the `"claw"` negative input in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
+| the key in `modules/fleet/network/_lib/tailnet-nodes.nix` and the row callers in `modules/ai/gateway/_lib/ai-mcp-rows.nix` (`snowy`, same ID) | the `"claw"` negative input in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
 | the HTTPS certificate: Serve gets one for the new DNS name on the first TLS request | the historical evidence in these documents |
 
 The trusted-proxy settings name no host (`trustedProxies` is loopback;

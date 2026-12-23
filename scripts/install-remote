@@ -5,7 +5,7 @@
 #
 #   nix run .#install -- tate root@192.168.1.189
 #
-# `nix run .#install` is the supported entry point (modules/install.nix). It
+# `nix run .#install` is the supported entry point (modules/fleet/install/install.nix). It
 # runs this script with pinned tools and the pinned nixos-anywhere. Running
 # the script directly still works, but takes its tools from NIX_PATH.
 #
@@ -133,7 +133,7 @@ echo
 # across kexec; do not disable checking before sending the new private key.
 INSTALL_ARGS=(--phases "${MOUNTAINOUS_INSTALL_PHASES:-kexec,disko,install,reboot}")
 # The fleet's RAM installer for the host's architecture. It carries the
-# target's Tailscale state through kexec (modules/kexec-installer.nix), so a
+# target's Tailscale state through kexec (modules/fleet/install/kexec-installer.nix), so a
 # host reachable only over Tailscale stays reachable.
 if [ -n "${MOUNTAINOUS_INSTALL_KEXEC:-}" ]; then
   KEXEC="$MOUNTAINOUS_INSTALL_KEXEC"

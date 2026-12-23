@@ -59,7 +59,7 @@ in
               # Callers from modules/ai/gateway/_lib/ai-mcp-rows.nix (flakey and zao). The front door holds the key;
               # OpenClaw holds none.
               callerNodeIds = map (
-                node: (import ../../../lib/tailnet-nodes.nix).${node}
+                node: (import ../../fleet/network/_lib/tailnet-nodes.nix).${node}
               ) (import ./_lib/ai-mcp-rows.nix).sparkyfitness.callers;
               mcpTools = import ../../openclaw/_lib/openclaw-sparkyfitness-tools.nix;
               bearerCredentialFile = config.sops.secrets.sparkyfitness-openclaw-api-key.path;
@@ -312,7 +312,7 @@ in
           row: route:
           let
             known = import ./_lib/ai-mcp-rows.nix;
-            nodes = import ../../../lib/tailnet-nodes.nix;
+            nodes = import ../../fleet/network/_lib/tailnet-nodes.nix;
           in
           {
             assertion =

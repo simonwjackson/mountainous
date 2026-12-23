@@ -1,7 +1,7 @@
 # Oracle Cloud Ampere A1 VM (aarch64): the OpenClaw host, and the fleet's
 # second aarch64 builder.
 #
-# The disk layout is the permafrost layer (modules/permafrost.nix), installed
+# The disk layout is the permafrost layer (modules/fleet/install/permafrost.nix), installed
 # on 2026-10-12 with `nix run .#install`. Change it with `nixos-rebuild`. See
 # docs/plans/yari-forgerie-host.md.
 let

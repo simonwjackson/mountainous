@@ -1,7 +1,7 @@
 { self, ... }:
 let
   rows = import ../ai/gateway/_lib/ai-mcp-rows.nix;
-  nodes = import ../../lib/tailnet-nodes.nix;
+  nodes = import ../fleet/network/_lib/tailnet-nodes.nix;
   # Each Scryer row on the production front door and the account it serves.
   accounts = {
     scryer = "simon";

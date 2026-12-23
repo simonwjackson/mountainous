@@ -77,7 +77,7 @@ in
         directory = "/var/lib/containers";
         mode = "0700";
       }
-      # modules/tailnet-names.nix persists /var/lib/tsnet-proxy-<name>.
+      # modules/fleet/network/tailnet-names.nix persists /var/lib/tsnet-proxy-<name>.
       {
         directory = "/home/simonwjackson";
         user = "simonwjackson";

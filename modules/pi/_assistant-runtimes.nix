@@ -68,7 +68,7 @@ let
       ASSISTANT_GROCERIES_TOKEN_PATH = "${stateOf name}/.config/assistant/groceries-service-token";
     };
 
-  # Whether an instance acts on GitHub as the operator (modules/github.nix).
+  # Whether an instance acts on GitHub as the operator (modules/fleet/access/github.nix).
   githubOf = instance: instance.github or false;
 in
 lib.mapAttrs' (

@@ -1,7 +1,7 @@
 { self, ... }:
 let
   rows = import ../ai/gateway/_lib/ai-mcp-rows.nix;
-  nodes = import ../../lib/tailnet-nodes.nix;
+  nodes = import ../fleet/network/_lib/tailnet-nodes.nix;
   # The rows on the production front door that reach Simon's assistant apps,
   # keyed by app. The callers and tools come from modules/ai/gateway/_lib/ai-mcp-rows.nix.
   appRows = {

@@ -9,7 +9,7 @@
 #     the store path, so a new build is never answered with a stale 304.
 #     /config.json, the HTML and the service worker are never cached; the
 #     content-hashed files in /assets/ are cached for a year.
-#   - the tailnet name `vela` (modules/tailnet-names.nix) in front of it.
+#   - the tailnet name `vela` (modules/fleet/network/tailnet-names.nix) in front of it.
 #
 # The browser calls each service directly from Vela's origin (Vela ADR 0001),
 # so that origin must be in each service's allowlist. The assistant's list is

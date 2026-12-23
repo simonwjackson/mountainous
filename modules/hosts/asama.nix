@@ -4,7 +4,7 @@
   # (docs/decisions/asama-heat.md: the phone itself does not build).
   fleet.hostKeys.asama = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm";
 
-  # simon's own key on the phone (modules/user-keys.nix), so the Forgerie app
+  # simon's own key on the phone (modules/fleet/access/user-keys.nix), so the Forgerie app
   # runs `waypipe ssh simon@unzen` and the same for aka. The private half is
   # simon-ssh-key in secrets/hosts/asama.yaml.
   fleet.userKeys.asama = {

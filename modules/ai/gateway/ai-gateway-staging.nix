@@ -8,7 +8,7 @@ let
     listenPort = 8420;
     egressPort = 8421;
   };
-  nodes = import ../../../lib/tailnet-nodes.nix;
+  nodes = import ../../fleet/network/_lib/tailnet-nodes.nix;
 in
 {
   perSystem = import ./_lib/ai-gateway-check.nix (

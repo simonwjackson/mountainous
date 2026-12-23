@@ -1,7 +1,7 @@
 # Every /mcp row on the production front door `ai`:
 # https://ai.hummingbird-lake.ts.net/mcp/<row> (docs/operations/ai-mcp-production.md).
 #
-# callers: the gateway nodes the row admits, as keys of lib/tailnet-nodes.nix.
+# callers: the gateway nodes the row admits, as keys of modules/fleet/network/_lib/tailnet-nodes.nix.
 #   The row matches their stable node IDs, never a name. Each gateway's
 #   person has the same key as its nodeName (modules/openclaw/_lib/openclaw-people.nix).
 # server: the MCP server name in each caller's OpenClaw. It stays the old

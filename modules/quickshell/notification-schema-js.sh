@@ -3,7 +3,7 @@
 #
 #   notification-schema-js.sh packages/notify-sync/schema/ui-socket.v1.json > notification-schema.js
 #
-# The one generator for it: modules/notification-view.nix runs it for the
+# The one generator for it: modules/monitoring/notifications/notification-view.nix runs it for the
 # installed file and the check, and notification-dev/capture.sh for the
 # headless session. The output is generated; never edit it by hand.
 set -euo pipefail

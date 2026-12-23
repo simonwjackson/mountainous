@@ -45,7 +45,7 @@
           '';
         });
         # The design guest is unenrolled, so it gets no fleet password
-        # (modules/users.nix) and both accounts would be locked: no way past
+        # (modules/fleet/access/users.nix) and both accounts would be locked: no way past
         # Denial's lock screen. A throwaway guest that holds no secrets and is
         # reachable only through Myoko's loopback keeps the old sandbox's
         # known password, "denial". Never copy this to the phone.

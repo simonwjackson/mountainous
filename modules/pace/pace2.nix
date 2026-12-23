@@ -5,7 +5,7 @@
     { config, lib, ... }:
     let
       rows = import ../ai/gateway/_lib/ai-mcp-rows.nix;
-      nodes = import ../../lib/tailnet-nodes.nix;
+      nodes = import ../fleet/network/_lib/tailnet-nodes.nix;
       secret = name: {
         sopsFile = ../../secrets/hosts/rakku.yaml;
         mode = "0400";

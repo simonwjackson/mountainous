@@ -1,7 +1,7 @@
 { self, ... }:
 let
   row = (import ../ai/gateway/_lib/ai-mcp-rows.nix).websearch;
-  nodes = import ../../lib/tailnet-nodes.nix;
+  nodes = import ../fleet/network/_lib/tailnet-nodes.nix;
 in
 {
   nixos.modules.claw-websearch =

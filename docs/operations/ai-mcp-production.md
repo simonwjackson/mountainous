@@ -41,7 +41,7 @@ The Sparkyfitness row no longer admits Zao (that caller was the Tarn prototype).
 | Front door | `ai` (`tsnet-proxy-ai`, backend `127.0.0.1:8430`) runs `packages.ai-mcp-tsnet-proxy` |
 | Table | `/etc/tsnet-proxy-ai-mcp.json`, one row |
 | Row | `/mcp/sparkyfitness` → `http://127.0.0.1:3010/mcp` (`services.sparkyfitness.port`) |
-| Callers | flakey only: stable node ID `nbQJZMcewG11CNTRL` (`lib/tailnet-nodes.nix`, key `flakey`; the node was `claw-simon` until 2026-11-14) |
+| Callers | flakey only: stable node ID `nbQJZMcewG11CNTRL` (`modules/fleet/network/_lib/tailnet-nodes.nix`, key `flakey`; the node was `claw-simon` until 2026-11-14) |
 | Tools | the 23 names in `modules/openclaw/_lib/openclaw-sparkyfitness-tools.nix` |
 | Upstream credential | `LoadCredential=mcp-sparkyfitness:/run/secrets/sparkyfitness-openclaw-api-key`, default `SetCredential=mcp-sparkyfitness:unavailable credential` |
 | Secret | sops `sparkyfitness-openclaw-api-key` in `secrets/hosts/rakku.yaml`, root `0400`, `restartUnits = [ "tsnet-proxy-ai.service" ]` |
@@ -101,9 +101,9 @@ The Sparkyfitness row no longer admits Zao (that caller was the Tarn prototype).
 
 The node was renamed in place from `claw-simon` to `flakey`
 (`openclaw-yari.md`, "Rename to flakey"). The stable ID survives a rename:
-no row changed, only the key in `lib/tailnet-nodes.nix`, and Rakku's system
+no row changed, only the key in `modules/fleet/network/_lib/tailnet-nodes.nix`, and Rakku's system
 did not change. If the node ever registers again instead, it gets a new ID:
-put the new ID in `lib/tailnet-nodes.nix` and in the literal in
+put the new ID in `modules/fleet/network/_lib/tailnet-nodes.nix` and in the literal in
 `checks.ai-mcp-proxy`. Until then the row returns 403 to it.
 
 ## Stage 5: Simon's own tools on /mcp rows
@@ -389,7 +389,7 @@ check (`openclaw config validate`, both people).
 
 The last per-tool tailnet nodes move to rows on this front door. Each row
 keeps the backend, tools and server-side key of the node it replaces and
-admits only the stable node IDs its callers have in `lib/tailnet-nodes.nix`.
+admits only the stable node IDs its callers have in `modules/fleet/network/_lib/tailnet-nodes.nix`.
 Both gateways keep every MCP server name, so tool names (`<server>__<tool>`),
 permissions, skills, `dispatch_action` IDs and the morning briefs do not
 change. Only the URLs move. OpenClaw holds no key.
@@ -403,7 +403,7 @@ change. Only the URLs move. OpenClaw holds no key.
 
 Afterwards `tailscale status` shows `ai`, `ai-staging`, `flakey` and `claw`
 for this feature, and no `claw-*` tool node. (Laure's node was later renamed
-in place to `snowy`, same ID: `lib/tailnet-nodes.nix` and the row callers use
+in place to `snowy`, same ID: `modules/fleet/network/_lib/tailnet-nodes.nix` and the row callers use
 the key `snowy`; the table did not change. See `openclaw-yari.md`, "Rename
 Laure's gateway to snowy".) No node changes its tags; the
 tailnet policy does not change (both gateways already reach `ai`, and every
@@ -413,7 +413,7 @@ the old node's request did).
 ### What changed
 
 - `modules/ai/gateway/_lib/ai-mcp-rows.nix` names each row's `callers` as keys of
-  `lib/tailnet-nodes.nix` (now with `claw`). Every row module reads its
+  `modules/fleet/network/_lib/tailnet-nodes.nix` (now with `claw`). Every row module reads its
   callers, tools and server from it. `ai`'s assertion now also refuses a row
   whose caller IDs differ from that list, as it refuses an unknown row or tool.
 - The router gains a native **web search** row kind beside loopback and
