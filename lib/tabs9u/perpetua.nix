@@ -112,7 +112,7 @@ in
     # this host. $1 = the DTB that ABL gets in vendor_boot.
     checkTree = pkgs.writeShellScript "tabs9u-check-tree" ''
       set -euo pipefail
-      export PATH=${lib.makeBinPath (with pkgs; [ coreutils dtc gnugrep gnused python3 stdenv.cc ])}
+      export PATH=${lib.makeBinPath (with pkgs; [ bash coreutils dtc gnugrep gnused python3 stdenv.cc ])}
       tree=${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb
       python3 ${./perpetua/compare-dtb.py} "$1" "$tree" ${./perpetua/differences.txt} | tail -1
       HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "$tree" "$1"
