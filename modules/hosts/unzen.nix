@@ -158,9 +158,11 @@
           environment = {
             PYXIS_ALLOWED_ORIGINS = "https://vela.hummingbird-lake.ts.net";
             # This core owns the Sonos speakers: a core drives an output only
-            # with this set (Pyxis D65, output_catalog.rs LanUrlRequired).
+            # with a LAN stream set (Pyxis D65, D150). The port alone: the core
+            # binds 0.0.0.0 and puts its address on the route to each speaker
+            # in the stream URL, so a new DHCP lease needs no change here.
             # checks.pyxis allows it on one host only.
-            PYXIS_LAN_BASE_URL = "http://192.168.1.114:9000";
+            PYXIS_LAN_STREAM_PORT = "9000";
           };
         };
         # Sonos fetches media from this LAN-only listener, not the RPC backend.

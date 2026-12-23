@@ -32,8 +32,9 @@
 # of 10 GiB and 5 % of the media filesystem, D111).
 #
 # Outputs (D65). A core can drive a Sonos speaker only with
-# PYXIS_LAN_BASE_URL set (services/pyxis/src/output_catalog.rs
-# `LanUrlRequired`), so the host that sets it owns the speakers.
+# PYXIS_LAN_STREAM_PORT (or the older PYXIS_LAN_BASE_URL) set
+# (services/pyxis/src/output_catalog.rs `LanUrlRequired`, D150), so the host
+# that sets it owns the speakers.
 # checks.pyxis keeps that to one host in the fleet.
 { self, ... }:
 {
@@ -77,7 +78,7 @@
       );
       sonosOwners = lib.attrNames (
         lib.filterAttrs (
-          _: system: system.config.mountainous.serviceApps.pyxis.environment ? PYXIS_LAN_BASE_URL
+          _: system: system.config.mountainous.serviceApps.pyxis.environment ? PYXIS_LAN_STREAM_PORT || system.config.mountainous.serviceApps.pyxis.environment ? PYXIS_LAN_BASE_URL
         ) cores
       );
       all =

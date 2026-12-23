@@ -133,7 +133,7 @@
         # - No tailnet name: the phone's own player reaches it on loopback.
         #   A second tsnet node would need a Tailscale login and keep a
         #   userspace node awake; `pyxis` stays unzen's name.
-        # - Sonos stays on unzen: no PYXIS_LAN_BASE_URL here, so this core
+        # - Sonos stays on unzen: no PYXIS_LAN_STREAM_PORT here, so this core
         #   refuses to play to an output (Pyxis D65). Soulseek and Pandora
         #   get no credentials here, so the fidelity upgrader stays idle and
         #   the Soulseek budget stays on unzen; ytmusic needs none.
