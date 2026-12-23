@@ -37,28 +37,7 @@
         system = pkgs.stdenv.hostPlatform.system;
         config.allowUnfree = true;
       };
-      apps = [
-        "sonarr"
-        "radarr"
-        "scryer"
-        "prowlarr"
-        "nzbget"
-        "nzbfast"
-        "transmission"
-      ];
-      present =
-        name:
-        cfg.placement.${name} == config.networking.hostName
-        && (
-          !(builtins.elem name [
-            "sonarr"
-            "radarr"
-          ])
-          || cfg.library != "scryer"
-        )
-        && (name != "scryer" || cfg.library != "arr")
-        && (name != "nzbget" || cfg.usenet != "nzbfast")
-        && (name != "nzbfast" || cfg.usenet != "nzbget");
+      inherit (import ./_media-selection.nix { inherit config lib; }) apps active;
       held = cfg.processing != "enabled";
       importsOnly = cfg.processing == "imports-only";
       nzbPaths = {
@@ -186,7 +165,7 @@
         users.groups.media.gid = cfg.mediaGid;
         services = {
           scryer = {
-            enable = present "scryer";
+            enable = active "scryer";
             # Keep the release until source builds pass the existing API key upgrade test.
             package = inputs.nix-extras.packages.${pkgs.stdenv.hostPlatform.system}.scryer;
             user = "scryer";
@@ -220,28 +199,28 @@
             ];
           };
           sonarr = {
-            enable = present "sonarr";
+            enable = active "sonarr";
             package = media.sonarr;
             group = "media";
             dataDir = "/var/lib/sonarr/.config/NzbDrone";
           };
           radarr = {
-            enable = present "radarr";
+            enable = active "radarr";
             package = media.radarr;
             group = "media";
             dataDir = "/var/lib/radarr/.config/Radarr";
           };
           prowlarr = {
-            enable = present "prowlarr";
+            enable = active "prowlarr";
             package = media.prowlarr;
           };
           nzbget = {
-            enable = present "nzbget";
+            enable = active "nzbget";
             package = media.nzbget;
             group = "media";
           };
           nzbfast = {
-            enable = present "nzbfast";
+            enable = active "nzbfast";
             user = "nzbfast";
             group = "media";
             stateDir = "/var/lib/nzbfast";
@@ -251,7 +230,7 @@
             openFirewall = false;
           };
           transmission = {
-            enable = present "transmission";
+            enable = active "transmission";
             package = media.transmission_4;
             group = "media";
             home = "/var/lib/transmission";
@@ -269,7 +248,7 @@
           };
         };
         systemd.services = lib.mkMerge [
-          (lib.genAttrs (lib.filter present apps) (name: {
+          (lib.genAttrs (lib.filter active apps) (name: {
             # Both conditions must pass. Missing state never starts a setup wizard.
             unitConfig = {
               ConditionPathExists = "/var/lib/media-migration/ready/${name}";
@@ -310,14 +289,14 @@
             };
           }))
           {
-            scryer = lib.mkIf (present "scryer") {
+            scryer = lib.mkIf (active "scryer") {
               serviceConfig = {
                 # A later host bind mount otherwise bypasses ReadOnlyPaths.
                 MountFlags = lib.mkIf (cfg.library == "both") "private";
                 InaccessiblePaths = [ "/srv/media-access" ];
               };
             };
-            nzbget = lib.mkIf (present "nzbget") {
+            nzbget = lib.mkIf (active "nzbget") {
               path = lib.mkForce [
                 media.unrar
                 media.p7zip
@@ -330,7 +309,7 @@
               } /var/lib/nzbget/nzbget.conf ${nzbFlags}";
               serviceConfig.ExecStop = lib.mkForce "${media.nzbget}/bin/nzbget --quit --configfile /var/lib/nzbget/nzbget.conf";
             };
-            nzbfast = lib.mkIf (present "nzbfast") {
+            nzbfast = lib.mkIf (active "nzbfast") {
               # Bound permanent preStart refusals (~25s with RestartSec=5).
               # Five starts also leave room for short VPN recovery sequences.
               unitConfig = {
@@ -350,7 +329,7 @@
                 }
               '';
             };
-            transmission = lib.mkIf (present "transmission") {
+            transmission = lib.mkIf (active "transmission") {
               # Retry crashes, never an operator stop or a dependency shutdown.
               unitConfig.StartLimitIntervalSec = 900;
               unitConfig.StartLimitBurst = 3;

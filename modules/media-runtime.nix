@@ -14,34 +14,8 @@
       placement = config.mountainous.features.media-applications.placement;
       host = config.networking.hostName;
       applications = config.mountainous.features.media-applications;
-      local = name: placement.${name} == host;
-      active =
-        name:
-        local name
-        && (
-          !(builtins.elem name [
-            "sonarr"
-            "radarr"
-          ])
-          || applications.library != "scryer"
-        )
-        && (name != "scryer" || applications.library != "arr")
-        && (name != "nzbget" || applications.usenet != "nzbfast")
-        && (name != "nzbfast" || applications.usenet != "nzbget");
-      downloaders = [
-        "nzbget"
-        "transmission"
-      ];
-      vpnApps = [
-        "nzbfast"
-        "nzbget"
-        "transmission"
-        "prowlarr"
-      ];
-      arr = [
-        "sonarr"
-        "radarr"
-      ];
+      inherit (import ./_media-selection.nix { inherit config lib; }) local active libraryConsumers vpnApps;
+      downloaders = [ "nzbget" "transmission" ];
       hasVpn = lib.any active vpnApps;
       nscd = config.services.nscd.enable;
       # The host's name-service cache (nscd) runs outside the VPN namespace.
@@ -58,7 +32,6 @@
           ln -s "$module" "$out/"
         done
       '';
-      libraryConsumers = arr ++ lib.optional (applications.library != "arr") "scryer";
       hasLibraryConsumer = lib.any active libraryConsumers;
       isLibraryHost = cfg.libraryHost == host;
       hasLibraryAccess = hasLibraryConsumer || isLibraryHost;

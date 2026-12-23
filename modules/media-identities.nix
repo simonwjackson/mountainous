@@ -10,38 +10,7 @@
     }:
     let
       cfg = config.mountainous.features.media-identities;
-      applications = config.mountainous.features.media-applications;
-      placement = config.mountainous.features.media-applications.placement;
-      apps = [
-        "sonarr"
-        "radarr"
-        "scryer"
-        "prowlarr"
-        "nzbget"
-        "transmission"
-      ];
-      # NZBFAST's dashboard is public unless optional login is configured.
-      # Keep the usenet identity off in nzbfast mode, not redirected to it.
-      # See docs/media-nzbfast.md for the pinned route/authentication evidence.
-      here = lib.filter (
-        name:
-        placement.${name} == config.networking.hostName
-        && (
-          !(builtins.elem name [
-            "sonarr"
-            "radarr"
-          ])
-          || applications.library != "scryer"
-        )
-        && (name != "scryer" || (applications.library != "arr" && applications.scryerTailnet))
-        && (name != "nzbget" || config.mountainous.features.media-applications.usenet != "nzbfast")
-      ) apps;
-      vpnApps = [
-        "nzbfast"
-        "nzbget"
-        "transmission"
-        "prowlarr"
-      ];
+      inherit (import ./_media-selection.nix { inherit config lib; }) published vpnApps;
       names = {
         scryer = "scryer";
         sonarr = "tv";
@@ -161,7 +130,7 @@
                   ];
                 };
               }
-            ) here
+            ) published
           );
         })
       ];
