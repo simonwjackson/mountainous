@@ -39,9 +39,14 @@ in
         exit 0
       fi
     '';
-    # For a panel that answers but stays dark.
+    # For a panel that answers but stays dark. At a signal (Ctrl-C, a lost SSH
+    # connection) the port's script would go on to a real suspend. A signal that
+    # is ignored here stays ignored there.
     environment.systemPackages = [
-      (pkgs.writeShellScriptBin "tabs9u-panel-cycle" "exec ${pkgs.bash}/bin/bash ${cycle}")
+      (pkgs.writeShellScriptBin "tabs9u-panel-cycle" ''
+        trap "" HUP INT TERM
+        exec ${pkgs.bash}/bin/bash ${cycle}
+      '')
     ];
 
     # A speaker amplifier that sleeps loses its clock setting, and the driver does
