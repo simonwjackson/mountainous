@@ -37,8 +37,7 @@
       # lose it.
       hardware.enableRedistributableFirmware = true;
 
-      # Every x86 machine in the fleet is Intel. On another CPU the update is
-      # simply not applied, so this costs nothing to be wrong about.
+      # Include Intel microcode on x86_64. AMD CPUs such as Aka's ignore it.
       hardware.cpu.intel.updateMicrocode = lib.mkDefault pkgs.stdenv.hostPlatform.isx86_64;
 
       # Compressed swap in RAM, for memory that is touched once and then left.
