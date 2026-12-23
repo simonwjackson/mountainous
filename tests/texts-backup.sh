@@ -68,6 +68,26 @@ texts-backup-dump "$copy" "$state"
 kill -0 "$writer" || fail "the writer ended before the copy did"
 wait "$writer" || fail "a copy stopped somebody who writes"
 echo "texts written during the copies, and the longest took (s): $(cat "$root/writer")"
+# Another program comes to the same checksums, so they are about the data and
+# not about how one version of sqlite3 prints it.
+python3 - "$copy" <<'PY' || fail "the checksums depend on who computes them"
+import hashlib, sqlite3, sys
+db = sqlite3.connect(sys.argv[1] + "/messages.db")
+db.text_factory = bytes
+kinds = {int: "integer", bytes: "text", type(None): "null"}
+for line in open(sys.argv[1] + "/tables.tsv"):
+    name, rows, want = line.rstrip("\n").split("\t")
+    types = [row[2] for row in db.execute(f"pragma table_info({name})")]
+    own = hashlib.sha256()
+    for row in db.execute(f"select * from {name} order by rowid"):
+        cells = []
+        for value, kind in zip(row, types):
+            said = "blob" if kind == b"BLOB" else kinds[type(value)]
+            data = value if isinstance(value, bytes) else b"" if value is None else str(value).encode()
+            cells.append(said + data.hex().upper())
+        own.update((",".join(cells) + "\n").encode())
+    assert own.hexdigest() == want, name
+PY
 backup
 drill >"$root/out" || { cat "$root/out"; fail "a good backup did not restore"; }
 grep -v '^created\|^restoring' "$root/out"
