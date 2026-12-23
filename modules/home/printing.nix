@@ -62,6 +62,8 @@
           default = "Office";
         };
 
+        # A queue-specific driver list replaces brlaser. Putting brlaser
+        # directly in services.printing.drivers would append it instead.
         drivers = mkOption {
           type = types.listOf types.package;
           default = [ pkgs.brlaser ];

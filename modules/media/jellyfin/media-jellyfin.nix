@@ -64,6 +64,9 @@
           default = "watch";
           description = "Preserved tailnet name of the moved identity.";
         };
+        # These defaults apply only to the library host. Aliasing them to
+        # Jellyfin would also set the firewall and device when this layer
+        # is disabled, and would expose the upstream defaults instead.
         lanAccess = lib.mkOption {
           type = lib.types.bool;
           default = true;

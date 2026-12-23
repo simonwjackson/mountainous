@@ -29,6 +29,9 @@ let
       cfg = config.mountainous.memoryGuard;
     in
     {
+      # Public flake.lib.memoryGuardModule contract: the daemon limits are
+      # strings, not arbitrary unit settings. Apply the merged policy at
+      # normal priority. Upstream also defaults user slices to off, not on.
       options.mountainous.memoryGuard = {
         userSlices = lib.mkOption {
           type = lib.types.bool;

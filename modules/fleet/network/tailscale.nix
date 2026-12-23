@@ -251,6 +251,9 @@
           '';
         };
 
+        # Registration policy defaults to client, not upstream's none. Keep
+        # the server layer's mkDefault below host settings and apply the
+        # result only while joined. A direct alias would forward priority.
         routingFeatures = mkOption {
           type = types.enum [
             "none"
