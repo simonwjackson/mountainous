@@ -1,14 +1,12 @@
 #!/bin/busybox sh
-# Runs before the real /init: gives the VM a USB controller. With `vm.rescue`
+# Runs before the real /init: gives the VM a USB controller. With `vm_rescue=1`
 # on the command line it also plays the computer at the other end of the cable
 # and types commands into the rescue shell of lib/tabs9u/init.
 b=/bin/busybox
 $b mknod /dev/null c 1 3 # a background job needs it, before /init mounts /dev
 for module in /vm/*.ko; do $b insmod "$module"; done
 say() { echo "<3>vm-computer: $*" > /dev/kmsg; }
-(
-  until [ -r /proc/cmdline ]; do $b sleep 1; done
-  $b grep -q vm.rescue /proc/cmdline || exit 0
+[ -z "${vm_rescue:-}" ] || (
   until [ -c /dev/ttyACM0 ]; do $b sleep 1; done
   $b stty -F /dev/ttyACM0 raw -echo || say "stty failed"
   $b timeout 25 $b cat /dev/ttyACM0 > /vm/answer 2>&1 &
