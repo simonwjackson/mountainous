@@ -101,7 +101,7 @@ let
             # The hand-over below is a polkit rule; without polkit, systemctl stop fails.
             security.polkit.enable = lib.mkIf (cfg.handOverUsers != [ ]) true;
             security.polkit.extraConfig = lib.mkIf (cfg.handOverUsers != [ ]) ''
-              // modules/boot-screen.nix: a tty login takes the console from bootvine.
+              // modules/desktop/boot/boot-screen.nix: a tty login takes the console from bootvine.
               polkit.addRule(function(action, subject) {
                 if (action.id == "org.freedesktop.systemd1.manage-units" &&
                     action.lookup("unit") == "bootvine.service" &&

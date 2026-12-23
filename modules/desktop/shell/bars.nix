@@ -141,8 +141,8 @@
         } %i"
       ];
 
-      # Discover new controls and icons without a second Nix file list. The
-      # notification view retains ownership of its files and generated schema.
+      # Deliver static shell files, including the notification views, from
+      # one tree. The notification module generates notification-schema.js.
       hjem.users.simon.files =
         let
           collect =

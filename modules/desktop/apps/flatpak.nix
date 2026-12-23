@@ -7,10 +7,8 @@
 # updates apps, so a hand-installed app or a user's update is left alone;
 # `flatpak update` stays a manual or app-store action.
 #
-# Flatpak apps bring their own runtime, so they do not see host-only drivers
-# such as asama's Iris VA-API driver (lib/nx809j/system/video.nix): video in
-# a Flatpak player decodes in software unless the runtime has a driver for
-# the hardware.
+# Installing a VA-API driver on the host alone does not give a Flatpak
+# player hardware decoding. Its runtime needs a compatible driver too.
 {
   nixos.modules.flatpak =
     {

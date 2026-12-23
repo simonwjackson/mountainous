@@ -1,4 +1,4 @@
--- Kamoi on a desktop. See modules/hyprland.nix for provenance.
+-- Kamoi on a desktop. See modules/desktop/session/hyprland.nix for provenance.
 
 local mod = "SUPER"
 
@@ -38,7 +38,7 @@ if package.searchpath("host-outputs", package.path) then
     end
 end
 
--- The pointer follows the desktop theme (modules/desktop-art.nix).
+-- The pointer follows the desktop theme (modules/desktop/art/desktop-art.nix).
 -- desktop-theme writes ~/.icons/Mountainous-cursors, a theme that only
 -- inherits the current one, and runs `setcursor` on a switch. XCursor
 -- clients name the stable alias, so even a process started before the
@@ -255,7 +255,7 @@ hl.bind(mod .. " + C", hl.dsp.window.close())
 local page_layout = require("page-layout").attach()
 
 -- Floating windows fit the usable screen: Hyprland moves a float inside the
--- work area but never shrinks it (modules/hyprland/float-fit.lua). The title
+-- work area but never shrinks it (modules/desktop/session/hyprland/float-fit.lua). The title
 -- bar's height comes from the theme that draws it, 0 when none does.
 local float_fit = require("float-fit")
 page_layout.after_float = float_fit.attach({
@@ -554,7 +554,7 @@ hl.bind(mod .. " + CTRL + mouse_down", hl.dsp.exec_cmd("hypr-scale fine-down"))
 -- toggles an empty overlay. Wrong, but finite, and it stops.
 --
 -- The dock and the omni bar need no change to ignore it. Both filter
--- on workspace.id > 0 (modules/bars.nix, modules/omni.nix) and
+-- on workspace.id > 0 (modules/desktop/shell/bars.nix, modules/desktop/shell/omni.nix) and
 -- special workspace ids are negative, so the overlay stays out of
 -- the window list and out of the strip.
 --
@@ -572,7 +572,7 @@ hl.bind(mod .. " + CTRL + mouse_down", hl.dsp.exec_cmd("hypr-scale fine-down"))
 --   herdr    Launch or attach to the persistent session
 --
 -- So the overlay never has to decide between creating and resuming,
--- and two launches cannot produce two sessions. See modules/herdr.nix.
+-- and two launches cannot produce two sessions. See modules/desktop/apps/herdr.nix.
 --
 -- DEFERRED: the machines. herdr reaches other hosts with `herdr
 -- machine add <ssh-target>`, which needs those hosts reachable over
@@ -652,7 +652,7 @@ hl.bind(mod .. " + T", function()
 end)
 
 --------------------------------------------------------------------
--- The omni bar. See modules/omni.nix.
+-- The omni bar. See modules/desktop/shell/omni.nix.
 --
 -- Kamoi reserves F1 for it so a keyboard with no Escape key can
 -- still reach Settings, and binds a second chord straight into the
@@ -666,7 +666,7 @@ hl.bind("F1",                  hl.dsp.exec_cmd("qs -c mountainous ipc call omni 
 hl.bind(mod .. " + SHIFT + P", hl.dsp.exec_cmd("qs -c mountainous ipc call omni gotowindow"))
 
 --------------------------------------------------------------------
--- Hold-to-talk dictation. See modules/dictation.nix.
+-- Hold-to-talk dictation. See modules/desktop/audio/dictation.nix.
 --
 -- Alt_R is the physical Right Alt key that Kanata leaves untouched. The
 -- release binding ignores modifiers so releasing Right Alt still ends the
@@ -687,7 +687,7 @@ hl.bind("Escape", function()
 end, { ignore_mods = true, auto_consuming = true })
 
 --------------------------------------------------------------------
--- Appearance. See modules/theme.nix.
+-- Appearance. See modules/desktop/theme/theme.nix.
 --
 -- One command, and every layer that can follow changes with it: the
 -- XDG portal republishes the color scheme for Chromium, GTK and Qt,
@@ -698,14 +698,14 @@ end, { ignore_mods = true, auto_consuming = true })
 hl.bind(mod .. " + X", hl.dsp.exec_cmd("desktop-theme toggle"))
 
 --------------------------------------------------------------------
--- Files and the desktop (Hensou Files, modules/hensou-files.nix).
+-- Files and the desktop (Hensou Files, modules/desktop/apps/hensou-files.nix).
 --
 -- SUPER+E opens the Computer window ("Myoko" in Platinum, My Computer in
 -- Memphis); a running Files takes the request over its socket. The
 -- command exists only where the hensou-files package is installed.
 -- SUPER+D is Show Desktop, as in Windows (SUPER+X flips light and dark): the
 -- shell parks the shown page's windows and brings them back
--- (modules/quickshell/show-desktop.js).
+-- (modules/desktop/shell/quickshell/show-desktop.js).
 --------------------------------------------------------------------
 hl.bind(mod .. " + E", hl.dsp.exec_cmd("hensou-files"))
 hl.bind(mod .. " + D", hl.dsp.exec_cmd("qs -c mountainous ipc call showDesktop toggle"))
@@ -745,7 +745,7 @@ hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("mountainous-screenshot window"))
 -- Hardware keys
 --------------------------------------------------------------------
 -- One level for every screen: the panel and each DDC/CI monitor move
--- together. See modules/brightness.nix.
+-- together. See modules/desktop/brightness.nix.
 hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("mountainous-brightness up"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("mountainous-brightness down"), { locked = true, repeating = true })
 hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
@@ -758,7 +758,7 @@ hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl --player=pyxamp next
 hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl --player=pyxamp previous"), { locked = true })
 
 -- Kamoi Meta+I hides the top bar and the dock together for immersive
--- browsing. The bars are Quickshell; see modules/bars.nix.
+-- browsing. The bars are Quickshell; see modules/desktop/shell/bars.nix.
 hl.bind(mod .. " + I", hl.dsp.exec_cmd("qs -c mountainous ipc call chrome toggle"))
 
 -- The Fleet window (Beszel's fleet health) and the glance space it shares
@@ -793,7 +793,7 @@ hl.bind(mod .. " + O", function()
 end)
 
 -- Memphis's Start key. While the Memphis desktop theme is active (see
--- modules/theme.nix: theme-name), Ctrl+Esc opens its Start menu; under any
+-- modules/desktop/theme/theme.nix: theme-name), Ctrl+Esc opens its Start menu; under any
 -- other theme the keys go to the focused window as before. A lone Super is
 -- not bound: Kanata's held Space is Super, so a lone Super release would
 -- fire whenever a held Space times out without a chord.
@@ -852,7 +852,7 @@ end)
 hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
 
 --------------------------------------------------------------------
--- Platinum window title bars. modules/hyprland.nix installs
+-- Platinum window title bars. modules/desktop/session/hyprland.nix installs
 -- titlebars.lua and the plugin it loads; a host without them skips this.
 --------------------------------------------------------------------
 if package.searchpath("titlebars", package.path) then
@@ -865,13 +865,13 @@ if package.searchpath("titlebars", package.path) then
 end
 
 --------------------------------------------------------------------
--- Session restore, on hosts that install it. modules/session-restore.nix
+-- Session restore, on hosts that install it. modules/desktop/session/session-restore.nix
 -- puts session-restore.lua next to this file; other hosts skip this.
 -- It shares the strip's capacity table and may hold compaction.
 --------------------------------------------------------------------
 --------------------------------------------------------------------
 -- A Moonlight client as a second monitor, on hosts that run Sunshine.
--- modules/sunshine.nix installs second-screen.lua; other hosts skip this.
+-- modules/desktop/session/sunshine.nix installs second-screen.lua; other hosts skip this.
 --------------------------------------------------------------------
 if package.searchpath("second-screen", package.path) then
     local ok, err = pcall(function() require("second-screen").attach() end)
@@ -881,7 +881,7 @@ if package.searchpath("second-screen", package.path) then
 end
 
 -- Opensky's shortcuts and windows, on hosts with the opensky layer.
--- modules/opensky.nix installs opensky.lua; other hosts skip this.
+-- modules/desktop/opensky/opensky.nix installs opensky.lua; other hosts skip this.
 if package.searchpath("opensky", package.path) then
     local ok, err = pcall(function() require("opensky").attach() end)
     if not ok then
