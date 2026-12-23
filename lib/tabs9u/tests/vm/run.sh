@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start the virtual tablet in the current directory: run.sh [extra kernel args]
-# prepare.py makes the other files. No way out: `restrict=on` drops everything
+# prepare.py makes the other files. DISK=ufs.qcow2 takes an overlay instead. No way out: `restrict=on` drops everything
 # except the forward to SSH, and the link starts without DHCP answers beyond it.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
@@ -14,7 +14,7 @@ exec $qemu -M "$machine" $cpu -accel tcg,thread=multi -dtb tablet.dtb \
   -chardev "socket,id=serial,path=serial.sock,server=on,wait=off,logfile=serial.log,logappend=on" -serial chardev:serial \
   -qmp unix:qmp.sock,server=on,wait=off -display ${DISPLAY_ARGS:-none} \
   -device virtio-scsi-device,bus=virtio-mmio-bus.0,id=ufs \
-  -drive file=ufs.img,format=raw,if=none,id=disk,cache=unsafe,discard=unmap,detect-zeroes=unmap \
+  -drive file=${DISK:-ufs.img},if=none,id=disk,cache=unsafe,discard=unmap,detect-zeroes=unmap \
   -device scsi-hd,bus=ufs.0,drive=disk,logical_block_size=4096,physical_block_size=4096 \
   -netdev "user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:${SSH_PORT:-2291}-:22" \
   -device virtio-net-pci,netdev=net,mac=52:54:00:91:00:01,id=nic \
