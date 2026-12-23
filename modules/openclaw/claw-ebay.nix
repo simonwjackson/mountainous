@@ -87,7 +87,7 @@
       containers = self.nixosConfigurations.yari.config.containers;
       simon = containers.claw-simon.config.services.openclaw-gateway.config;
       laure = containers.openclaw.config.services.openclaw-gateway.config;
-      proxy = ../../packages/media-tsnet-proxy;
+      proxy = ../media/identities/_packages/media-tsnet-proxy;
     in
     {
       checks.claw-ebay =

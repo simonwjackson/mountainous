@@ -127,7 +127,7 @@ stage="$work/shell"
 mkdir -p "$stage"
 bash "$shell_dir/stage-runtime.sh" "$shell_dir" "$stage"
 bash "$shell_dir/notification-schema-js.sh" \
-  "$shell_dir/../../../../packages/notify-sync/schema/ui-socket.v1.json" > "$stage/notification-schema.js"
+  "$shell_dir/../../../../modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json" > "$stage/notification-schema.js"
 
 theme() { printf '%s\n' "$1" > "$XDG_STATE_HOME/mountainous/theme"; }
 theme dark

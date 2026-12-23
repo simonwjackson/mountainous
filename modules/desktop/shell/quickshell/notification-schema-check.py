@@ -3,7 +3,7 @@
 
     notification-schema-check.py SCHEMA NOTIFYD_HARNESS CORPUS_OUT
 
-SCHEMA is packages/notify-sync/schema/ui-socket.v1.json. This script:
+SCHEMA is modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json. This script:
 
 1. checks that the schema is valid JSON Schema 2020-12;
 2. validates every event the development daemon (NOTIFYD_HARNESS --dump) can

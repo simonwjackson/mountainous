@@ -1,6 +1,6 @@
 // Run notification-model.js, the same file QML loads, without a compositor.
 //   node notification-model.test.js notification-model.js ui-socket.v1.json corpus.json [notification-schema.js]
-// The schema is packages/notify-sync/schema/ui-socket.v1.json. The corpus is
+// The schema is modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json. The corpus is
 // written by notification-schema-check.py: lines that the reference
 // validator (python jsonschema) labelled valid or invalid.
 const fs = require("fs");

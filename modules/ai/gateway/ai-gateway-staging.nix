@@ -95,7 +95,7 @@ in
           description = "Harmless staging-only MCP no-op tool";
           wantedBy = [ "multi-user.target" ];
           serviceConfig = {
-            ExecStart = "${pkgs.python3}/bin/python3 ${../../../packages/ai-mcp-echo.py}";
+            ExecStart = "${pkgs.python3}/bin/python3 ${./_packages/ai-mcp-echo.py}";
             DynamicUser = true;
             NoNewPrivileges = true;
             ProtectSystem = "strict";

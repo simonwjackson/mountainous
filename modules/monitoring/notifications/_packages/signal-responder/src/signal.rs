@@ -27,7 +27,7 @@ impl NtfyMessage {
     }
 
     /// The sender metadata that the notify CLI puts in an `ns1_` tag
-    /// (packages/notify-sync/types.go). `None` when there is no such tag.
+    /// (modules/monitoring/notifications/_packages/notify-sync/types.go). `None` when there is no such tag.
     pub fn sender(&self) -> Option<Sender> {
         self.tags.iter().find_map(|tag| {
             let encoded = tag.strip_prefix("ns1_")?;

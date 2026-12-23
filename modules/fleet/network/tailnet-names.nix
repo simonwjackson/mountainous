@@ -108,7 +108,7 @@
           row.webSearch.keyFile
         else
           row.bearerCredentialFile;
-      # Scryer's own tools (packages/media-tsnet-proxy/scryer.go, scryer_app.go).
+      # Scryer's own tools (modules/media/identities/_packages/media-tsnet-proxy/scryer.go, scryer_app.go).
       scryerTools = import ../../openclaw/_lib/openclaw-scryer-tools.nix;
       directory = name: "/var/lib/tsnet-proxy-${name}";
       # A new subdirectory: the old, dead TS_AUTHKEY state stays beside it.

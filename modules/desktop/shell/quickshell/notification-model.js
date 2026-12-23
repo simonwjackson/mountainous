@@ -16,7 +16,7 @@ function emptyStatus() {
 
 // ---------------------------------------------------------------- schema
 //
-// packages/notify-sync/schema/ui-socket.v1.json is the one definition of the
+// modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json is the one definition of the
 // socket's payloads. This is a validator for the JSON Schema 2020-12
 // keywords that file uses, and only those: schemaKeywordsSupported refuses a
 // schema with any other keyword, so a schema change cannot quietly weaken

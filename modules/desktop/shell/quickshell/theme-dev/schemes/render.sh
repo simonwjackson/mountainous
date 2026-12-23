@@ -53,7 +53,7 @@ if [ -z "${MEMPHIS_DEV_TOOLS:-}" ]; then
   printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>%s/share/fonts</dir><dir>%s/share/fonts</dir><dir>%s/share/fonts</dir><cachedir>%s/fontcache</cachedir></fontconfig>\n' \
     "$font" "$chicago" "$dejavu" "$out" > "$cfg"
   export FONTCONFIG_FILE="$cfg"
-  bash "$shell_src/notification-schema-js.sh" "$repo/packages/notify-sync/schema/ui-socket.v1.json" > "$out/notification-schema.js"
+  bash "$shell_src/notification-schema-js.sh" "$repo/modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json" > "$out/notification-schema.js"
   export SESSION_SCHEMA="$out/notification-schema.js"
 fi
 

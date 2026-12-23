@@ -80,7 +80,7 @@
         node ${quickshell}/themes/memphis/picker-plan.test.js ${quickshell}/themes/memphis/picker-plan.js
         node ${quickshell}/themes/memphis/task-model.test.js ${quickshell}/themes/memphis/task-model.js \
           ${quickshell}/themes/memphis/session-model.js ${quickshell}/page-names.js
-        bash ${quickshell}/notification-schema-js.sh ${../../../packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
+        bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
         export SESSION_SCHEMA=$TMPDIR/notification-schema.js
         bash ${quickshell}/theme-dev/memphis/behaviour.sh ${quickshell} $TMPDIR/behaviour
         bash ${quickshell}/theme-dev/memphis/switch.sh ${quickshell} $TMPDIR/switch
@@ -96,7 +96,7 @@
         export HOME=$TMPDIR
         node ${quickshell}/themes/memphis/fleet-plan.test.js ${quickshell}/themes/memphis/fleet-plan.js ${quickshell}/glance-plan.js \
           ${quickshell}/themes/memphis/tab-strip.js ${quickshell}/themes/memphis/host-icon.js
-        bash ${quickshell}/notification-schema-js.sh ${../../../packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
+        bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
         export SESSION_SCHEMA=$TMPDIR/notification-schema.js
         bash ${quickshell}/theme-dev/memphis/fleet.sh ${quickshell} $TMPDIR/fleet
         touch $out
@@ -114,7 +114,7 @@
         node ${quickshell}/app-model.test.js ${quickshell}/app-model.js
         node ${quickshell}/window-hide.test.js ${quickshell}/window-hide.js
         node ${quickshell}/window-motion.test.js ${quickshell}/window-motion.js ${quickshell}/glance-plan.js
-        bash ${quickshell}/notification-schema-js.sh ${../../../packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
+        bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
         export SESSION_SCHEMA=$TMPDIR/notification-schema.js
         bash ${quickshell}/theme-dev/memphis/taskbar.sh ${quickshell} $TMPDIR/taskbar
         touch $out
@@ -143,7 +143,7 @@
           ''
             export HOME=$TMPDIR
             node ${quickshell}/app-icon.test.js ${quickshell} ${../browser/web-apps.json} ${../browser/web-app-pwas.json}
-            bash ${quickshell}/notification-schema-js.sh ${../../../packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
+            bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
             export SESSION_SCHEMA=$TMPDIR/notification-schema.js
             bash ${quickshell}/theme-dev/memphis/app-icons.sh ${quickshell} $TMPDIR/app-icons $out
           '';
@@ -178,7 +178,7 @@
           )
           ''
             export HOME=$TMPDIR
-            bash ${quickshell}/notification-schema-js.sh ${../../../packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
+            bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
             export SESSION_SCHEMA=$TMPDIR/notification-schema.js
             bash ${quickshell}/theme-dev/memphis/capture-chrome.sh ${quickshell} $TMPDIR/chrome $out
           '';
@@ -218,7 +218,7 @@
           ''
             export HOME=$TMPDIR
             node ${quickshell}/themes/platinum/strip-plan.test.js ${quickshell}/themes/platinum/strip-plan.js ${quickshell}/page-names.js
-            bash ${quickshell}/notification-schema-js.sh ${../../../packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
+            bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
             export SESSION_SCHEMA=$TMPDIR/notification-schema.js
             bash ${quickshell}/theme-dev/platinum-strip.sh ${quickshell} $TMPDIR/platinum-strip $out
           '';

@@ -4,7 +4,7 @@
 pkgs.buildGoModule {
   pname = "claw-identity-proxy";
   version = "1.0.0";
-  src = ../../../packages/claw-identity-proxy;
+  src = ../_packages/claw-identity-proxy;
   vendorHash = null;
   env.CGO_ENABLED = "0";
   ldflags = [

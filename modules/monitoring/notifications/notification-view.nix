@@ -6,7 +6,7 @@
 # $XDG_RUNTIME_DIR/notify-sync/ui.sock, one JSON object per line, and never
 # starts a NotificationServer of its own. The desktop shell owns static file delivery.
 #
-# packages/notify-sync/schema/ui-socket.v1.json defines every line on that
+# modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json defines every line on that
 # socket. The view validates against it at run time through the generated
 # notification-schema.js, and the check below holds the view's parser, its
 # ops, and the development daemon's output to it.
@@ -18,7 +18,7 @@
 # script for screenshots. Those files are for development and are not
 # installed.
 let
-  schemaFile = ../../../packages/notify-sync/schema/ui-socket.v1.json;
+  schemaFile = ./_packages/notify-sync/schema/ui-socket.v1.json;
 
   # The one generator, notification-schema-js.sh, also serves capture.sh.
   schemaJs =

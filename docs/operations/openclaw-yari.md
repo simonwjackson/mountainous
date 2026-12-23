@@ -449,7 +449,7 @@ an MCP request, local-client WhoIs must identify the actual remote peer;
 forwarding headers do not establish identity. Tailnet ACLs still decide which
 peers can connect. A non-tailnet peer is refused.
 
-`packages/media-tsnet-proxy/mcp-filter.go` enforces the boundary independently
+`modules/media/identities/_packages/media-tsnet-proxy/mcp-filter.go` enforces the boundary independently
 of OpenClaw. Only POST `/mcp` is accepted. `initialize` advertises only tools;
 `notifications/initialized` is acknowledged locally. `tools/list` returns only
 allowed descriptors and no pagination cursor. `tools/call` requires an exact
@@ -501,7 +501,7 @@ on Rakku's persistence volume. Only MCP initialization, notification of
 initialization, tool listing and the exact tool call are supported. Resources,
 prompts, unknown tools and batches fail closed.
 
-`packages/media-tsnet-proxy/websearch.go` copies pi-web-access's `openai`
+`modules/media/identities/_packages/media-tsnet-proxy/websearch.go` copies pi-web-access's `openai`
 Responses request shape: user `input_text`, `web_search`, required tool choice,
 parallel tool calls, `include=["web_search_call.action.sources"]`, `store=false`,
 `stream=true`, and `OpenAI-Beta: responses=experimental`. It calls
@@ -1355,8 +1355,8 @@ served by each account-scoped endpoint and draws two card shapes:
 Every write ends with a fresh read of the title, and the card draws only that
 read. After a failure, the card reads again (the title, or the search for an
 add). There are no delete, file, restore or settings buttons; those stay in
-chat with the skill's confirmation rules. Code: `packages/media-tsnet-proxy/scryer_app.go`
-(tools) and `packages/media-tsnet-proxy/scryer-view/` (view, committed built page,
+chat with the skill's confirmation rules. Code: `modules/media/identities/_packages/media-tsnet-proxy/scryer_app.go`
+(tools) and `modules/media/identities/_packages/media-tsnet-proxy/scryer-view/` (view, committed built page,
 harness with a fake endpoint, `README.md` with the data contract).
 
 What makes the buttons work in OpenClaw 2026.11.3:
@@ -2804,7 +2804,7 @@ derives from `nodeName`:
 | `mcp.apps.sandboxOrigin` (`https://flakey.hummingbird-lake.ts.net:8443`) | state `/var/lib/nixos-containers/claw-simon` (sessions, pairings, memory, workspace) |
 | `tailscale up --hostname` (first join only) and the OS hostname | `openclaw-wait-idle claw-simon`, the safe-switch and in-place scripts' container arguments |
 | Laure's `peerNodeName`, so her Session Share source's `--host` | the tests' and checks' `host.containers.claw-simon` lookups |
-| The key in `modules/fleet/network/_lib/tailnet-nodes.nix` (`flakey`, same ID) | the negative name inputs in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
+| The key in `modules/fleet/network/_lib/tailnet-nodes.nix` (`flakey`, same ID) | the negative name inputs in `modules/ai/gateway/_packages/ai-mcp-tsnet-proxy/routes_test.go` |
 | The HTTPS certificate: Tailscale Serve gets one for the node's current DNS name on the first TLS request | the historical evidence in these documents |
 
 The trusted-proxy settings name no host: `trustedProxies` is loopback, and
@@ -3066,7 +3066,7 @@ names the tailnet host derives from `nodeName`:
 | her `mcp.apps.sandboxOrigin` (`https://snowy.hummingbird-lake.ts.net:8443`) | state `/var/lib/nixos-containers/openclaw` (sessions, pairings, memory, workspace) |
 | `tailscale up --hostname` (first join only) and the OS hostname | `openclaw-wait-idle openclaw`, the switch scripts' container arguments |
 | flakey's `peerNodeName`, so flakey's Session Share source's `--host` | the checks' `host.containers.openclaw` lookups |
-| the key in `modules/fleet/network/_lib/tailnet-nodes.nix` and the row callers in `modules/ai/gateway/_lib/ai-mcp-rows.nix` (`snowy`, same ID) | the `"claw"` negative input in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
+| the key in `modules/fleet/network/_lib/tailnet-nodes.nix` and the row callers in `modules/ai/gateway/_lib/ai-mcp-rows.nix` (`snowy`, same ID) | the `"claw"` negative input in `modules/ai/gateway/_packages/ai-mcp-tsnet-proxy/routes_test.go` |
 | the HTTPS certificate: Serve gets one for the new DNS name on the first TLS request | the historical evidence in these documents |
 
 The trusted-proxy settings name no host (`trustedProxies` is loopback;
@@ -3500,7 +3500,7 @@ Yari generation 70, desktop/phone acceptance, complete TEST cleanup, unchanged
 
 ## Image kit on both gateways — 2026-11-17
 
-`claw-image-kit` (`packages/claw-image-kit`, `modules/openclaw/_lib/claw-image-kit.nix`) is a
+`claw-image-kit` (`modules/openclaw/_packages/claw-image-kit`, `modules/openclaw/_lib/claw-image-kit.nix`) is a
 local stdio MCP server in each container with ten fixed tools: `image_info`,
 `fit_page`, `crop`, `split`, `enlarge`, `make_transparent`, `vectorize`,
 `render_svg`, `compare`, `pdf`. It runs in the container, not on the front

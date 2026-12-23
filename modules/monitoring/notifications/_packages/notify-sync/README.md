@@ -46,6 +46,6 @@ NOTIFY_SYNC_MEASURE_IDLE=1 NTFY_BIN=/path/to/ntfy \
   go test -count=1 -v -run '^TestMeasureRealIdleRate$' .
 ```
 
-Run `gomod2nix --dir packages/notify-sync` after changing Go dependencies.
+Run `gomod2nix --dir modules/monitoring/notifications/_packages/notify-sync` after changing Go dependencies.
 
 See `docs/decisions/notifications.md` for ordering, crash and scale limits.

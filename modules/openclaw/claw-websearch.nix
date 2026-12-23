@@ -28,7 +28,7 @@ in
     let
       cfg = self.nixosConfigurations.rakku.config;
       route = cfg.mountainous.tailnetNames.ai.mcpRoutes.websearch;
-      proxy = ../../packages/media-tsnet-proxy;
+      proxy = ../media/identities/_packages/media-tsnet-proxy;
     in
     {
       checks.claw-websearch =

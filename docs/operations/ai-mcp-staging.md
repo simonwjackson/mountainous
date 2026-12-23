@@ -95,9 +95,9 @@ For a local Go run against the same assembled source:
 
 ```sh
 work=$(mktemp -d /tmp/ai-mcp-go.XXXXXX)
-cp -a packages/media-tsnet-proxy/. "$work/"
-patch -d "$work" -p1 < packages/ai-mcp-tsnet-proxy/routing.patch
-cp packages/ai-mcp-tsnet-proxy/routes*.go "$work/"
+cp -a modules/media/identities/_packages/media-tsnet-proxy/. "$work/"
+patch -d "$work" -p1 < modules/ai/gateway/_packages/ai-mcp-tsnet-proxy/routing.patch
+cp modules/ai/gateway/_packages/ai-mcp-tsnet-proxy/routes*.go "$work/"
 (cd "$work" && CGO_ENABLED=0 go test -v ./... && CGO_ENABLED=0 go vet ./...)
 # With a compiler available, also run: go test -race -run TestMCPRoutes ./...
 ```

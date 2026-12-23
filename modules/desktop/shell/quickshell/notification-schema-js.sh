@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Write notification-schema.js, the QML-importable copy of the socket schema.
 #
-#   notification-schema-js.sh packages/notify-sync/schema/ui-socket.v1.json > notification-schema.js
+#   notification-schema-js.sh modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json > notification-schema.js
 #
 # The one generator for it: modules/monitoring/notifications/notification-view.nix runs it for the
 # installed file and the check, and notification-dev/capture.sh for the

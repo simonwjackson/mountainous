@@ -2,7 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "notification-model.js" as Model
-// Generated from packages/notify-sync/schema/ui-socket.v1.json; see
+// Generated from modules/monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json; see
 // notification-schema-js.sh.
 import "notification-schema.js" as Schema
 

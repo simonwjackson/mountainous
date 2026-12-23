@@ -197,8 +197,8 @@ in
           == "46g7he3srihobgru1lmoegsar8@group.calendar.google.com";
         pkgs.runCommand "claw-tools-boundary" { nativeBuildInputs = [ pkgs.go ]; } ''
           export HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache CGO_ENABLED=0
-          go test -v ${../../packages/media-tsnet-proxy/mcp-filter.go} ${../../packages/media-tsnet-proxy/mcp-filter_test.go}
-          go vet ${../../packages/media-tsnet-proxy/mcp-filter.go}
+          go test -v ${../media/identities/_packages/media-tsnet-proxy/mcp-filter.go} ${../media/identities/_packages/media-tsnet-proxy/mcp-filter_test.go}
+          go vet ${../media/identities/_packages/media-tsnet-proxy/mcp-filter.go}
           touch $out
         '';
     };

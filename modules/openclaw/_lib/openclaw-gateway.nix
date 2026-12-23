@@ -37,7 +37,7 @@ let
       maxTokens = 65536;
     };
   };
-  # The Scryer MCP App's tools (packages/media-tsnet-proxy/scryer_app.go).
+  # The Scryer MCP App's tools (modules/media/identities/_packages/media-tsnet-proxy/scryer_app.go).
   scryerAppTools = [
     "scryer_search"
     "scryer_title"

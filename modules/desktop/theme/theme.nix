@@ -470,7 +470,7 @@ in
           }
           ''
             export NOTIFICATION_SCHEMA_JS="$TMPDIR/notification-schema.js"
-            bash ${../shell/quickshell/notification-schema-js.sh} ${../../../packages/notify-sync/schema/ui-socket.v1.json} > "$NOTIFICATION_SCHEMA_JS"
+            bash ${../shell/quickshell/notification-schema-js.sh} ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > "$NOTIFICATION_SCHEMA_JS"
             python3 ${../../../scripts/test-theme-appearance-host.py} ${../shell/quickshell} \
               ${inputs.hensou.packages.${pkgs.stdenv.hostPlatform.system}.hensou-qml}/lib/qt-6/qml \
               ${pkgs.quickshell}/bin/qs ${pkgs.labwc}/bin/labwc

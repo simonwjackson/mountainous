@@ -5,7 +5,7 @@
 # named tools; the gateway keeps denying group:runtime.
 { pkgs }:
 let
-  src = ../../../packages/claw-image-kit;
+  src = ../_packages/claw-image-kit;
   tools = [
     pkgs.imagemagick
     pkgs.resvg

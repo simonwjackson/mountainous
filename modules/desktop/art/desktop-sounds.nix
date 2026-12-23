@@ -43,7 +43,7 @@
           export HOME="$TMPDIR/home" XDG_CACHE_HOME="$TMPDIR/cache"
           mkdir -p "$HOME" "$out"
           export EVIDENCE_DIR="$out"
-          bash ${../shell/quickshell/notification-schema-js.sh} ${../../../packages/notify-sync/schema/ui-socket.v1.json} > notification-schema.js
+          bash ${../shell/quickshell/notification-schema-js.sh} ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > notification-schema.js
           node ${../shell/quickshell/theme-dev/sound-picker.test.js} ${../shell/quickshell} ${config.packages.desktop-theme}/bin/desktop-theme "$PWD/notification-schema.js"
           node ${../shell/quickshell/theme-dev/sound-bank.test.js} ${../shell/quickshell}
           node ${../shell/quickshell/theme-dev/sounds.test.js} ${../shell/quickshell}

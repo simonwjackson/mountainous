@@ -34,8 +34,8 @@ in
         {
           pname = "notify-sync";
           version = "1.0.0";
-          src = ../../../packages/notify-sync;
-          modules = ../../../packages/notify-sync/gomod2nix.toml;
+          src = ./_packages/notify-sync;
+          modules = ./_packages/notify-sync/gomod2nix.toml;
           go = pkgs.go;
           CGO_ENABLED = 0;
           nativeCheckInputs = [

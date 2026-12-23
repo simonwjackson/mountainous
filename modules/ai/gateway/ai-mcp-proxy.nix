@@ -6,10 +6,10 @@
     let
       package = self.packages.${pkgs.stdenv.hostPlatform.system}.media-tsnet-proxy.overrideAttrs (old: {
         pname = "ai-mcp-tsnet-proxy";
-        patches = (old.patches or [ ]) ++ [ ../../../packages/ai-mcp-tsnet-proxy/routing.patch ];
+        patches = (old.patches or [ ]) ++ [ ./_packages/ai-mcp-tsnet-proxy/routing.patch ];
         postPatch = (old.postPatch or "") + ''
-          cp ${../../../packages/ai-mcp-tsnet-proxy/routes.go} routes.go
-          cp ${../../../packages/ai-mcp-tsnet-proxy/routes_test.go} routes_test.go
+          cp ${./_packages/ai-mcp-tsnet-proxy/routes.go} routes.go
+          cp ${./_packages/ai-mcp-tsnet-proxy/routes_test.go} routes_test.go
         '';
         postCheck = (old.postCheck or "") + ''
           go vet ./...
@@ -524,7 +524,7 @@
         assert !(unit.serviceConfig ? SetCredential);
         pkgs.runCommand "ai-mcp-proxy-boundary" { nativeBuildInputs = [ pkgs.python3 ]; } ''
           test -x ${package}/bin/tsnet-proxy
-          python3 ${./_tests/ai-mcp-echo.py} ${../../../packages/ai-mcp-echo.py}
+          python3 ${./_tests/ai-mcp-echo.py} ${./_packages/ai-mcp-echo.py}
           touch $out
         '';
     };

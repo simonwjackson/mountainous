@@ -11,7 +11,7 @@
 #
 # Adding a source touches no code: a sender that uses `notify send`, a rule
 # below, and a playbook in modules/monitoring/notifications/signal-playbooks/. See
-# packages/signal-responder for the gate's rules and tests.
+# modules/monitoring/notifications/_packages/signal-responder for the gate's rules and tests.
 #
 # Known limit: the service reaches the assistant through its unauthenticated
 # loopback RPC, as every local client does today. Alerts about rakku itself
@@ -25,8 +25,8 @@
       packages.signal-responder = pkgs.rustPlatform.buildRustPackage {
         pname = "signal-responder";
         version = "0.1.0";
-        src = ../../../packages/signal-responder;
-        cargoLock.lockFile = ../../../packages/signal-responder/Cargo.lock;
+        src = ./_packages/signal-responder;
+        cargoLock.lockFile = ./_packages/signal-responder/Cargo.lock;
         meta.mainProgram = "signal-responder";
       };
       # The package build runs the crate's unit tests.

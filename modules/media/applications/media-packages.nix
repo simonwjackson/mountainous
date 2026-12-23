@@ -44,8 +44,8 @@
           {
             pname = "media-tsnet-proxy";
             version = "1.1.0";
-            src = ../../../packages/media-tsnet-proxy;
-            modules = ../../../packages/media-tsnet-proxy/gomod2nix.toml;
+            src = ../identities/_packages/media-tsnet-proxy;
+            modules = ../identities/_packages/media-tsnet-proxy/gomod2nix.toml;
             ldflags = [
               "-s"
               "-w"

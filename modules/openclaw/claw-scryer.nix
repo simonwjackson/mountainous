@@ -34,7 +34,7 @@ in
     { pkgs, lib, ... }:
     let
       cfg = self.nixosConfigurations.rakku.config;
-      proxy = ../../packages/media-tsnet-proxy;
+      proxy = ../media/identities/_packages/media-tsnet-proxy;
     in
     {
       checks.claw-scryer =
