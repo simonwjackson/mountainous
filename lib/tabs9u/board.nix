@@ -60,6 +60,8 @@ in {
   system.build.tabs9uImages = images;
   system.build.tabs9uMakeImages = makeImages; # For the variants in ./perpetua/sets.nix.
   # The hook uses this to find the generation that belongs to a boot set.
+  # For the module of the other kernel (perpetua/module.nix).
+  system.build.tabs9uGuarded = guarded;
   system.systemBuilderCommands = "ln -s ${images} $out/tabs9u-images";
   boot.kernelParams = [ "lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf" ];
   # The kernel is cross-built on x86_64, and NixOS takes the file name from the
