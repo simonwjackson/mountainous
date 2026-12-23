@@ -17,7 +17,6 @@
   libxkbcommon,
   polkit,
   pam,
-  keyring ? false,
   libglvnd,
   vulkan-loader,
   wayland,
@@ -39,8 +38,10 @@ let
     libxkbcommon
     vulkan-loader
     wayland
-    # The keyring card verifies the account password via dlopen.
-  ] ++ lib.optional keyring pam;
+    # The keyring card verifies the account password via dlopen. The program
+    # names libpam in every build, so the check below asks for it on every host.
+    pam
+  ];
 in
 rustPlatform.buildRustPackage {
   pname = "denial-polkit-agent";

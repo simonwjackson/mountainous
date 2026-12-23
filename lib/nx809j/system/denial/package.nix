@@ -116,7 +116,6 @@ let
       themeApps polkitSource (
         callPackage ./polkit.nix {
           denialAppsSource = polkitSource;
-          keyring = keyringApps != null;
           inherit gpuiSource;
         }
       );
