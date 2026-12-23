@@ -27,7 +27,9 @@ let
   rootWith = prepare: pkgs.runCommand "tabs9u-fake-root" { nativeBuildInputs = [ pkgs.e2fsprogs ]; } ''
     img=$out
     mkdir -p files/etc; touch files/etc/NIXOS
-    truncate -s 16M $img
+    # No two pieces may be equal, or a test cannot see that they are swapped.
+    seq 2500000 > files/data
+    truncate -s 32M $img
     mkfs.ext4 -q -L TABS9U_ROOT -d files $img
     ${prepare}
   '';
@@ -38,6 +40,7 @@ let
     images = new;
     enrolled = true;
     scripts = "${scripts}/installer";
+    pieceMib = 8;
   } // args);
   installerZip = target: installerWith { inherit target; };
   zips = pkgs.runCommand "tabs9u-fault-zips" { nativeBuildInputs = with pkgs; [ unzip zip ]; } ''
@@ -48,7 +51,11 @@ let
     variant() { cp -r good "$1"; chmod -R u+w "$1"; }
     pack() { (cd "$1"; zip -q -1 -r "$out/$1.zip" .); }
     # Good CRCs, wrong contents: only the hashes in the installer can tell.
-    variant corrupt-root; printf x | dd of=corrupt-root/root.ext4 bs=1 seek=5000000 conv=notrunc; pack corrupt-root
+    variant corrupt-root; printf x | dd of=corrupt-root/root.001 bs=1 seek=5000000 conv=notrunc; pack corrupt-root
+    variant swapped-pieces; (cd swapped-pieces; ! cmp root.001 root.002; mv root.001 x; mv root.002 root.001; mv x root.002); pack swapped-pieces
+    variant empty-piece; : > empty-piece/root.002; pack empty-piece
+    variant missing-piece; rm missing-piece/root.002; pack missing-piece
+    variant extra-piece; cp extra-piece/root.000 extra-piece/root.999; pack extra-piece
     variant corrupt-boot; printf x | dd of=corrupt-boot/boot.img bs=1 seek=5000000 conv=notrunc; pack corrupt-boot
     variant no-code; rm no-code/boot-set.sh; pack no-code
     variant short-boot; truncate -s 95M short-boot/boot.img
@@ -103,10 +110,10 @@ in {
     grep -F 'Build it from the branch tabs9u-final, which sets enrolled = true' \
       ${refusal (installerWith { enrolled = false; })}/testBuildFailure.log
     grep -F 'e2fsck in TWRP cannot check this root image' \
-      ${refusal (installer.zipRoot (rootWith ""))}/testBuildFailure.log
+      ${refusal (installer.zipRoot { root = rootWith ""; })}/testBuildFailure.log
     grep -F 'but the firmware needs 200 MiB' \
       ${refusal (rootWith (installer.prepareRoot { growMib = 128; }))}/testBuildFailure.log
-    test "$(stat -c%s ${rootWith (installer.prepareRoot { })})" = $((272 * 1024 * 1024))
+    test "$(stat -c%s ${rootWith (installer.prepareRoot { })})" = $((288 * 1024 * 1024))
     touch $out
   '';
   tabs9u-installer = faultTest "installer" { USERLAND = userland; ZIPS = zips; ROOT = root; };
@@ -132,7 +139,7 @@ in {
     }
     for script in $scripts init; do bash -n "$script"; done
     forbid '\] *&&' 'set -e ignores a failed test on the left of &&'
-    forbid 'unzip -l' 'TWRP returns 0 for an absent member'
+    forbid 'unzip -l +[^ ]+ +[^| ]' 'TWRP returns 0 for an absent member'
     forbid '\b(mkfs|mke2fs|make_f2fs|wipefs|sgdisk|gdisk|fdisk|sfdisk|parted|partx|fastboot|flash_image|erase_image)\b' 'format or partition'
     forbid '(^|[;|&]) *reboot\b' 'reboot'
     forbid '\b(super|efs|sec_efs|persist|modem|modemst1|modemst2|recovery|abl|xbl|sbl|pit|md5)\b' 'another partition'

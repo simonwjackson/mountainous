@@ -14,6 +14,7 @@ target=@TARGET@
 root_bytes=@ROOT_BYTES@
 root_hash=@ROOT_HASH@
 root_free_kib=@ROOT_FREE_KIB@
+root_pieces='@ROOT_PIECES@'
 key=/tmp/ssh_host_ed25519_key
 firmware=/tmp/firmware
 step='starting'
@@ -67,7 +68,7 @@ say "This ZIP ERASES $target, installs NixOS there and replaces boot init_boot v
 
 step='checking TWRP'
 for cmd in awk blockdev cat chmod cmp cp cut date dd dirname du e2fsck getprop grep head \
-  ls mkdir mktemp mount mv od readlink rm sha256sum stat sync tr umount unzip; do
+  ls mkdir mktemp mount mv od readlink rm sha256sum sort stat sync tr umount unzip; do
   command -v "$cmd" >/dev/null || die "this TWRP has no command $cmd"
 done
 zip=$(readlink -f "$3") || die "cannot find the ZIP $3"
@@ -148,15 +149,32 @@ esac
 [ "$((needed + 16384))" -le "$root_free_kib" ] ||
   die "$firmware has $needed KiB. The new root has only $root_free_kib KiB free, and 16384 must stay"
 
+step='checking the memory'
+# TWRP's unzip holds a whole member in memory before it writes it, and /tmp is
+# memory too: 216 MiB of boot images there, and 256 MiB for a piece of the root.
+memory=$(awk '$1 == "MemAvailable:" {print $2}' /proc/meminfo) || die "cannot read the free memory"
+case "$memory" in
+  ''|*[!0-9]*) die "cannot read the free memory" ;;
+esac
+[ "$memory" -ge 1048576 ] || die "only $((memory / 1024)) MiB of memory are free, and 1024 are needed. Restart TWRP and remove large files from /tmp"
+
 step='checking the ZIP'
 say "Checking the ZIP. This takes some minutes."
 for name in boot.img init_boot.img vendor_boot.img dtbo.img SHA256SUMS; do
   unzip -p "$zip" "$name" > "$work/$name" || die "cannot read $name from the ZIP"
 done
 check_set "$work" || exit 1
-root_image() { unzip -p "$zip" root.ext4; }
-actual=$(root_image | sha256sum | cut -d' ' -f1) || die "cannot read root.ext4 from the ZIP"
-[ "$actual" = "$root_hash" ] || die "root.ext4 in the ZIP is damaged. Copy the ZIP again"
+# The only way to read the root from the ZIP: every piece, in this order.
+root_image() {
+  for piece in $root_pieces; do
+    unzip -p "$zip" "$piece" || return 1
+  done
+}
+# The listing has no fixed order. The hash proves the order and the contents.
+found=$(unzip -l "$zip" | awk '$NF ~ /^root\./ {print $NF}' | sort | tr '\n' ' ') || die "cannot list the ZIP"
+[ "$found" = "$root_pieces " ] || die "the ZIP does not have exactly the pieces of the root. Copy the ZIP again"
+actual=$(root_image | sha256sum | cut -d' ' -f1) || die "cannot read the root from the ZIP"
+[ "$actual" = "$root_hash" ] || die "the root in the ZIP is damaged. Copy the ZIP again"
 
 step='saving the current boot set'
 save_current "$work" "$external" || exit 1
@@ -174,7 +192,7 @@ code=0
 e2fsck -f -p "$root" > "$work/fsck.log" 2>&1 || code=$?
 case "$code" in
   0|1) ;;
-  *) die "the filesystem check of $target failed with code $code: $(cat "$work/fsck.log")" ;;
+  *) die "the filesystem check of $target failed with code $code: $(head -c 2000 "$work/fsck.log")" ;;
 esac
 
 step="adding the private files to $target"

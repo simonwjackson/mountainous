@@ -35,16 +35,19 @@ let
     fi
   '';
   # The compressed root on its own. A change to a script or a boot image then
-  # copies it, and does not compress it again.
-  zipRoot = root: pkgs.runCommand "tabs9u-root-zip" {
+  # copies it, and does not compress it again. In pieces, because TWRP's unzip
+  # holds a whole member in memory: with one member of 15 GB the kernel killed
+  # it, once after the erase.
+  zipRoot = { root, pieceMib ? 256 }: pkgs.runCommand "tabs9u-root-zip" {
     nativeBuildInputs = with pkgs; [ e2fsprogs gawk unzip zip ];
   } ''
     if dumpe2fs -h ${root} | grep '^Filesystem features:.*orphan_file'; then
       echo "e2fsck in TWRP cannot check this root image"; exit 1
     fi
     mkdir "$out"
-    ln -s ${root} root.ext4
-    zip -1 "$out/root.zip" root.ext4
+    split -b ${toString pieceMib}M -d -a 3 ${root} root.
+    echo root.* > "$out/pieces"
+    zip -1 "$out/root.zip" root.*
     unzip -tq "$out/root.zip"
     stat -c%s ${root} > "$out/bytes"
     sha256sum ${root} | cut -d' ' -f1 > "$out/sha256"
@@ -52,8 +55,8 @@ let
   '';
   # The fault tests build a small ZIP with this function too. Without enrollment
   # it fails before it builds the root.
-  mkInstaller = { target, root, images, enrolled, scripts ? sources }: let
-    zipped = zipRoot root;
+  mkInstaller = { target, root, images, enrolled, scripts ? sources, pieceMib ? 256 }: let
+    zipped = zipRoot { inherit root pieceMib; };
   in pkgs.runCommand "tabs9u-erase-${target}.zip" {
     nativeBuildInputs = with pkgs; [ python3 unzip zip ];
   } (if !enrolled then ''
@@ -67,6 +70,7 @@ let
     sed -e 's/@TARGET@/${target}/' -e "s/@ROOT_BYTES@/$(cat ${zipped}/bytes)/" \
       -e "s/@ROOT_HASH@/$(cat ${zipped}/sha256)/" \
       -e "s/@ROOT_FREE_KIB@/$(cat ${zipped}/free-kib)/" \
+      -e "s/@ROOT_PIECES@/$(cat ${zipped}/pieces)/" \
       ${scripts}/update-binary > "$dir/update-binary"
     if grep -E '@[A-Z_]+@' "$dir/update-binary"; then exit 1; fi
     chmod +x "$dir/update-binary"
@@ -77,12 +81,16 @@ let
     # -g appends in place, so the compressed root keeps its bytes. Prove that:
     # unzip tests only the new members, and cmp the start of the file.
     zip -g -1 -r "$out" META-INF boot-set.sh restore.sh *.img SHA256SUMS
-    unzip -tq "$out" -x root.ext4
+    unzip -tq "$out" -x 'root.*'
     start=$(python3 -c 'import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).start_dir)' ${zipped}/root.zip)
     cmp -n "$start" ${zipped}/root.zip "$out"
     unzip -Z1 "$out" | grep -v '/$' | LC_ALL=C sort > members
     printf '%s\n' "$dir/update-binary" "$dir/updater-script" SHA256SUMS boot-set.sh boot.img \
-      dtbo.img init_boot.img restore.sh root.ext4 vendor_boot.img | diff - members
+      dtbo.img init_boot.img restore.sh $(cat ${zipped}/pieces) vendor_boot.img | diff - members
+    # What TWRP must hold in memory at once.
+    python3 -c 'import sys, zipfile
+    big = [i.filename for i in zipfile.ZipFile(sys.argv[1]).infolist() if i.file_size > 256 << 20]
+    sys.exit(f"too large for the memory of TWRP: {big}" if big else 0)' "$out"
   '');
 in {
   inherit prepareRoot zipRoot mkInstaller;

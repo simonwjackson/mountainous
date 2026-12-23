@@ -73,6 +73,7 @@ new_tablet() {
   # The Android linker reads it, when USERLAND is the real TWRP ramdisk.
   ln -s /system/bin/toybox "$r/proc/self/exe"
   echo 'rootfs / rootfs rw 0 0' > "$r/proc/mounts"
+  printf 'MemTotal: 12000000 kB\nMemAvailable: 1048576 kB\n' > "$r/proc/meminfo"
   echo '1 1 0:1 / / rw - rootfs rootfs rw' > "$r/proc/self/mountinfo"
 
   add_partition boot sda20 20 "$OLD/boot.img"

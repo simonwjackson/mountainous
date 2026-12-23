@@ -253,15 +253,27 @@ wrong_files() {
   twrp "refuses incomplete firmware"; rm "$r/tmp/firmware/ath12k/WCN7850/hw2.0/amss.bin"
   refused 'there is no firmware file .*/amss.bin'
   twrp "refuses a corrupt root image"; cp "$ZIPS/corrupt-root.zip" "$r$zip"
-  refused 'root.ext4 in the ZIP is damaged'
+  refused 'the root in the ZIP is damaged'
+  twrp "refuses swapped pieces of the root"; cp "$ZIPS/swapped-pieces.zip" "$r$zip"
+  refused 'the root in the ZIP is damaged'
+  twrp "refuses an empty piece of the root"; cp "$ZIPS/empty-piece.zip" "$r$zip"
+  refused 'the root in the ZIP is damaged'
+  twrp "refuses a missing piece of the root"; cp "$ZIPS/missing-piece.zip" "$r$zip"
+  refused 'the ZIP does not have exactly the pieces of the root'
+  twrp "refuses an extra piece of the root"; cp "$ZIPS/extra-piece.zip" "$r$zip"
+  refused 'the ZIP does not have exactly the pieces of the root'
+  twrp "refuses too little free memory"; echo 'MemAvailable: 1048575 kB' > "$r/proc/meminfo"
+  refused 'only 1023 MiB of memory are free, and 1024 are needed'
+  twrp "refuses unknown free memory"; echo 'MemTotal: 12000000 kB' > "$r/proc/meminfo"
+  refused 'cannot read the free memory'
   twrp "refuses a corrupt boot image"; cp "$ZIPS/corrupt-boot.zip" "$r$zip"
   refused 'is damaged'
   twrp "refuses a boot image with another size"; cp "$ZIPS/short-boot.zip" "$r$zip"
   refused 'boot.img has 99614720 bytes, not 100663296'
   twrp "refuses a boot image without a hash"; cp "$ZIPS/no-sum.zip" "$r$zip"
   refused 'SHA256SUMS has no entry for dtbo.img'
-  twrp "refuses a ZIP that cannot be read to its end"; at unzip-root.ext4-done 'exit 1'
-  refused 'cannot read root.ext4 from the ZIP'
+  twrp "refuses a ZIP that cannot be read to its end"; at unzip-root.002-done 'exit 1'
+  refused 'cannot read the root from the ZIP'
   twrp "refuses firmware that does not fit in the new root"
   head -c 40M /dev/zero | tr '\0' x > "$r/tmp/firmware/qcom/sm8550/adsp.b34"
   refused '/tmp/firmware has [0-9]+ KiB\. The new root has only [0-9]+ KiB free'
@@ -275,6 +287,10 @@ wrong_files() {
 # 4 vendor_boot, 5 dtbo.
 failed_root() {
   twrp "a failed root write leaves the old boot set"; echo 1 > "$r/fake/dd-fail"
+  fails_with_old_set 'cannot write userdata'
+  ok
+  twrp "a killed unzip in the middle of the root write is found"
+  at unzip-root.002 'if [ -s /fake/writes ]; then exit 137; fi'
   fails_with_old_set 'cannot write userdata'
   ok
   twrp "a root write that damages data without an error is found"; at written-1 flip
@@ -418,7 +434,7 @@ after_a_mixed_set() {
 
 signals() {
   local signal
-  twrp "a signal before the erase stops the installer"; at unzip-root.ext4 'kill -TERM "$pid"'
+  twrp "a signal before the erase stops the installer"; at unzip-root.001 'kill -TERM "$pid"'
   refused 'a signal stopped the installer'
   for signal in HUP INT TERM; do
     twrp "$signal during the root write says that the erase began"; at write-1 "kill -$signal \"\$pid\""
