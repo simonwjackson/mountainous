@@ -166,7 +166,17 @@ in {
   systemd.services.usb-gadget = {
     before = lib.mkForce [ ];
     unitConfig.StartLimitIntervalSec = 0;
-    serviceConfig = { TimeoutStartSec = 90; Restart = "on-failure"; RestartSec = 5; };
+    serviceConfig = {
+      TimeoutStartSec = 90;
+      Restart = "on-failure";
+      RestartSec = 5;
+      # networkd gives the port this address and DHCP, but only after udev has
+      # seen every device. SSH from 10.42.91.2 works without both.
+      ExecStartPost = [
+        "-${pkgs.iproute2}/bin/ip address replace ${config.services.korriProduct.usbGadget.address}/24 dev usb0"
+        "-${pkgs.iproute2}/bin/ip link set usb0 up"
+      ];
+    };
   };
   # Emergency mode is a prompt on a black screen without network. Go on booting.
   systemd.enableEmergencyMode = false;
