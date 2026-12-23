@@ -1,6 +1,11 @@
 { pkgs, inputs, config, lib, ... }:
 let
-  kernel = import ./kernel.nix { inherit pkgs inputs; };
+  # Kbuild with LLVM=1 cross-compiles for arm64, so aka builds the kernel. The
+  # aarch64 builders are about 8 times slower (4 shared cores, 2026-12-22).
+  kernel = import ./kernel.nix {
+    inherit inputs;
+    pkgs = import pkgs.path { system = "x86_64-linux"; };
+  };
   images = import ./images.nix { inherit pkgs inputs kernel; };
   device = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr";
   tools = lib.fileset.toSource {

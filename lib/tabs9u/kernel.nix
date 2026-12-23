@@ -18,7 +18,8 @@ in
     CONFIG_LSM = "landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf";
     CONFIG_IP_NF_MATCH_RPFILTER = "m";
   };
-  extraMeta.platforms = [ "aarch64-linux" ];
+  # The build host. The output is arm64 (ARCH=arm64 below).
+  extraMeta.platforms = [ "x86_64-linux" ];
 }).overrideAttrs (_: {
   pname = "linux-gts9uwifi";
   outputs = [ "out" "dev" ];
@@ -59,6 +60,8 @@ in
       grep -qx "CONFIG_$sym=y" "$obj/.config" || { echo "not built in: $sym"; exit 1; }
     done
     kmake Image Image.gz qcom/sm8550-samsung-gts9uwifi.dtb modules
+    # arm64 Image magic at byte 56: a build for the wrong machine stops here.
+    test "$(dd if="$obj/arch/arm64/boot/Image" bs=1 skip=56 count=4 status=none | tr -d '\0')" = ARMd
     kmake modules_install INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 DEPMOD=true
     mods=$out/lib/modules/${version}
     test -d "$mods"
