@@ -9,7 +9,7 @@ let
   piHosts = lib.filter (
     host: self.nixosConfigurations.${host}.config.mountainous.appProfiles.pi.enable or false
   ) (lib.attrNames self.nixosConfigurations);
-  openskyHosts = [ "asama" ];
+  openskyHosts = [ "asama" "daisen" ];
   instance = {
     name = "ai-gateway";
     tailnetName = "ai";
