@@ -103,7 +103,7 @@ in {
     grep -F 'Build it from the branch tabs9u-final, which sets enrolled = true' \
       ${refusal (installerWith { enrolled = false; })}/testBuildFailure.log
     grep -F 'e2fsck in TWRP cannot check this root image' \
-      ${refusal (installerWith { root = rootWith ""; })}/testBuildFailure.log
+      ${refusal (installer.zipRoot (rootWith ""))}/testBuildFailure.log
     grep -F 'but the firmware needs 200 MiB' \
       ${refusal (rootWith (installer.prepareRoot { growMib = 128; }))}/testBuildFailure.log
     test "$(stat -c%s ${rootWith (installer.prepareRoot { })})" = $((272 * 1024 * 1024))
