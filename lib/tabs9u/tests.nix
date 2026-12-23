@@ -113,6 +113,9 @@ in {
       ${refusal (installer.zipRoot { root = rootWith ""; })}/testBuildFailure.log
     grep -F 'but the firmware needs 200 MiB' \
       ${refusal (rootWith (installer.prepareRoot { growMib = 128; }))}/testBuildFailure.log
+    # A root of 288 MiB in one member.
+    grep -F "too large for the memory of TWRP: ['root.000']" \
+      ${refusal (installerWith { root = rootWith (installer.prepareRoot { }); pieceMib = 1024; })}/testBuildFailure.log
     test "$(stat -c%s ${rootWith (installer.prepareRoot { })})" = $((288 * 1024 * 1024))
     touch $out
   '';

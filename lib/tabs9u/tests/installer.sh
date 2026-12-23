@@ -105,6 +105,11 @@ good_installs() {
   installs linuxroot
   root_is_new userdata && fail "it wrote userdata too"
 
+  # TWRP lists the members in the order of a hash table.
+  twrp "installs when the ZIP listing has another order"
+  at unzip-installer.zip 'case "$args" in "-l "*) /system/bin/unzip $args | sort -r; exit 0 ;; esac'
+  installs userdata
+
   twrp "does not save or write a boot set that is already correct"
   for part in $parts; do cp --sparse=always "$NEW/$part.img" "$(node_of "$part")"; done
   install
