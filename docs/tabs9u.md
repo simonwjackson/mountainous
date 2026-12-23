@@ -187,6 +187,10 @@ the start (`dmesg -w`, `lsusb -d 1d6b:0104`).
 | `tabs9u rescue shell` | `/init` found a fault | open `/dev/ttyACM0` (115200) for a root shell. `dmesg \| grep tabs9u-init` has the reason. The storage is read-only until `blockdev --setrw` |
 | nothing | Linux stopped earlier, or the port is in host mode | plug the cable in again, wait a minute, then read the logs from TWRP |
 
+When SSH accepts the key and then seems to hang, wait three minutes. A login
+asks systemd for a session, and gives up after two minutes when a stuck display
+driver blocks systemd. Then the shell comes.
+
 Read the logs in TWRP before anything else starts, because each Linux boot
 writes over the kernel log. Power + Volume Down until black, then at once Power +
 Volume Up with the cable in.
