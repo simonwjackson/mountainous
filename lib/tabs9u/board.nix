@@ -29,6 +29,7 @@ in {
   imports = [ ../tabs6/configuration.nix ];
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor kernel);
   system.build.tabs9uImages = images;
+  boot.kernelParams = [ "lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf" ];
   boot.initrd.enable = false; # The v4 bundle carries its own small /init.
   boot.loader.grub.enable = false;
   boot.loader.external = { enable = true; installHook = "${hook}"; };
