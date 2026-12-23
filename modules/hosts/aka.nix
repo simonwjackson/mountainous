@@ -35,6 +35,7 @@ in
       "server"
       # Only Korri's server part: other devices bring the UI (korri ADR 0051).
       "korri-server"
+      "korri-pc"
     ];
 
     module =
@@ -134,24 +135,12 @@ in
           fi
         '';
 
-        # Korri's splash, not bootvine: korri-compositor takes a VT and DRM
-        # during the boot, and bootvine would take them back
-        # (docs/boot-screen.md).
-        mountainous.bootScreen.screen = "plymouth";
-
         boot.initrd.kernelModules = [ "amdgpu" ];
         # First in the list wins a name collision (hardware.firmware). The
         # initrd copies its amdgpu firmware from the same list.
         hardware.firmware = lib.mkBefore [ gc11Firmware ];
         boot.kernelModules = [ "kvm-amd" ];
         hardware.cpu.amd.updateMicrocode = true;
-        # Korri product devices run the Linux 7.2 series.
-        boot.kernelPackages = pkgs.linuxPackages_7_2;
-        hardware.graphics = {
-          enable = true;
-          enable32Bit = true;
-        };
-
         # Wake from off over the wired Intel I225-V.
         networking.interfaces.eno1.wakeOnLan.enable = true;
 
@@ -161,6 +150,7 @@ in
         # drives that plug. The board also has a Raphael iGPU (PCI 0f:00.0);
         # the RX 7900 is 03:00.0. Card numbers follow probe order, so name
         # the GPU by PCI path.
+        services.korriProduct.usbGadget.product = "Aka NixOS";
         services.korriLinuxHost.compositor = {
           backend = "drm";
           drmDevice = "/dev/dri/by-path/pci-0000:03:00.0-card";
@@ -180,19 +170,6 @@ in
           ];
         };
 
-        # The owner's `@simonwjackson` plugins are folders from the private
-        # plugin source on zao :8450 (korri ADR 0107); each source names its
-        # own cache key, so the device binds no publisher.
-
-        # amd-pstate-epp offers only performance and powersave. powersave is
-        # its load-following mode, the role schedutil has on other devices.
-        # korri-limits refuses to start on a governor the CPU lacks.
-        services.korri.clockGovernor.cpuGovernor = "powersave";
-
-        # simon holds UID 1000, Korri's default for its runtime account
-        # (see ibuki.nix). 56774 matches ibuki.
-        services.korriProduct.runtimeAccount.uid = 56774;
-
         # Hookshot's game runner, as the korri account, shares game memory
         # with the GPU through /dev/udmabuf. Without read/write there the
         # game runs at 16-20 fps instead of about 40. systemd gives the node
@@ -204,17 +181,6 @@ in
         services.udev.extraRules = ''
           ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="udmabuf", RUN+="${pkgs.acl}/bin/setfacl -m u:${config.users.users.korri.name}:rw /dev/%k"
         '';
-
-        # Korri requires USB gadget facts. A tower has no USB device
-        # controller, so the unit stays off.
-        services.korriProduct.usbGadget = {
-          name = "aka";
-          product = "Aka NixOS";
-          address = "10.42.250.1";
-          hostMac = "02:00:00:00:fa:01";
-          deviceMac = "02:00:00:00:fa:02";
-        };
-        systemd.services.usb-gadget.enable = false;
 
         # Korri's device-cache policy forces max-jobs to 0, meant for handheld
         # devices. Aka is a fleet builder (fleet.builders.aka above), so it must

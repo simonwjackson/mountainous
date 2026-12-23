@@ -84,10 +84,6 @@
         # The phone was installed at 26.11 (lib/nx809j/system). Korri's base
         # sets 25.11 for its own images; the installed state wins.
         system.stateVersion = lib.mkForce "26.11";
-        # The boot chain belongs to the nx809j layer (docs/asama.md). Korri's
-        # splash would change the initrd and the kernel command line, and
-        # its development specialisation would need its own ESP entry.
-        services.korri.bootSplash.enable = lib.mkForce false;
         # The proven systemd stage 1 (the 26.11 default); Korri's base
         # defaults to the scripted one. On linux-perpetua there is no
         # initrd: the kernel mounts the root (nixos-nx809j docs/perpetua.md).
@@ -98,26 +94,11 @@
         # freeze during games; without it, stopping a frozen game can fail.
         # Swapping systemd would restart most of the phone's services.
         systemd.package = lib.mkForce pkgs.systemd;
-        specialisation = lib.mkForce { };
-        # A build client of the fleet's federation (modules/build-federation.nix)
-        # with no local jobs: the phone does not build (docs/asama.md). Korri's
-        # device policy turns the federation off and forces empty builders
-        # (mkForce, priority 50); its own devices fetch everything. The phone
-        # is a host that also runs Korri, so the host's policy wins.
-        mountainous.federation.client = lib.mkForce true;
         # The time zone follows the network through GeoClue's Wi-Fi source
         # (lib/nx809j/system/denial-privacy.nix); Korri's base turns it off.
         services.geoclue2.enableWifi = lib.mkForce true;
         # The modem's GNSS feeds GeoClue over NMEA from dmail (nixos-nx809j gnss.nix).
         services.geoclue2.enableNmea = lib.mkForce true;
-        nix.distributedBuilds = lib.mkOverride 40 true;
-        nix.settings.builders = lib.mkOverride 40 "@/etc/nix/machines";
-        # The phone's two locales; Korri's base builds all of them, which
-        # would also change the initrd (systemd stage 1 carries them).
-        i18n.supportedLocales = lib.mkForce [
-          "C.UTF-8/UTF-8"
-          "en_US.UTF-8/UTF-8"
-        ];
         mountainous.artcraft.apps = [
           "artcraft-launcher"
           "photocraft"
