@@ -491,23 +491,23 @@
       url = "github:maxbth/beszel-mcp/v1.0.0";
       flake = false;
     };
-    # The Google Voice bridge on Yari (modules/matrix-gvoice.nix). Not in
-    # nixpkgs; packages/mautrix-gvoice builds the release tag. Move the tag
+    # The Google Voice bridge on Yari (modules/matrix/matrix-gvoice.nix). Not in
+    # nixpkgs; modules/matrix/_packages/mautrix-gvoice builds the release tag. Move the tag
     # and the vendorHash there together.
     mautrix-gvoice-src = {
       url = "github:mautrix/gvoice/v0.2612.0";
       flake = false;
     };
-    # The Telegram bridge on Yari (modules/matrix-telegram.nix): the Go
+    # The Telegram bridge on Yari (modules/matrix/matrix-telegram.nix): the Go
     # (bridgev2) rewrite. nixpkgs' mautrix-telegram is the old Python 0.15;
-    # packages/mautrix-telegram builds this release tag. Move the tag and the
+    # modules/matrix/_packages/mautrix-telegram builds this release tag. Move the tag and the
     # vendorHash there together.
     mautrix-telegram-src = {
       url = "github:mautrix/telegram/v0.2612.0";
       flake = false;
     };
-    # The Signal bridge on Yari (modules/matrix-signal.nix). nixpkgs has
-    # 26.09 on libsignal 0.102.2; packages/mautrix-signal builds this tag
+    # The Signal bridge on Yari (modules/matrix/matrix-signal.nix). nixpkgs has
+    # 26.09 on libsignal 0.102.2; modules/matrix/_packages/mautrix-signal builds this tag
     # with the libsignal tag below, the one its pkg/libsignalgo submodule
     # pins. Move both tags, the vendorHash and the cargo hash together.
     mautrix-signal-src = {
@@ -518,30 +518,30 @@
       url = "github:signalapp/libsignal/v0.109.3";
       flake = false;
     };
-    # The WhatsApp bridge on Yari (modules/matrix-whatsapp.nix). nixpkgs has
-    # 26.09; packages/mautrix-whatsapp builds this tag. Move the tag and the
+    # The WhatsApp bridge on Yari (modules/matrix/matrix-whatsapp.nix). nixpkgs has
+    # 26.09; modules/matrix/_packages/mautrix-whatsapp builds this tag. Move the tag and the
     # vendorHash together.
     mautrix-whatsapp-src = {
       url = "github:mautrix/whatsapp/v0.2612.0";
       flake = false;
     };
-    # The Microsoft Teams bridge on Yari (modules/matrix-teams.nix): a
+    # The Microsoft Teams bridge on Yari (modules/matrix/matrix-teams.nix): a
     # community mautrix-go (bridgev2) bridge, not in nixpkgs.
-    # packages/mautrix-teams builds this release tag. Move the tag, the
+    # modules/matrix/_packages/mautrix-teams builds this release tag. Move the tag, the
     # version and the vendorHash there together.
     mautrix-teams-src = {
       url = "github:YourSandwich/mautrix-teams/v34.1";
       flake = false;
     };
-    # The Discord bridge on Yari (modules/matrix-discord.nix): the legacy
+    # The Discord bridge on Yari (modules/matrix/matrix-discord.nix): the legacy
     # (pre-bridgev2) mautrix-go bridge, its latest release. Move the tag and
-    # the vendorHash in packages/mautrix-discord together.
+    # the vendorHash in modules/matrix/_packages/mautrix-discord together.
     mautrix-discord-src = {
       url = "github:mautrix/discord/v0.7.7";
       flake = false;
     };
-    # The LinkedIn bridge on Yari (modules/matrix-linkedin.nix). Not in
-    # nixpkgs; packages/mautrix-linkedin builds this release tag. Move the
+    # The LinkedIn bridge on Yari (modules/matrix/matrix-linkedin.nix). Not in
+    # nixpkgs; modules/matrix/_packages/mautrix-linkedin builds this release tag. Move the
     # tag and the vendorHash there together.
     mautrix-linkedin-src = {
       url = "github:mautrix/linkedin/v0.2611.0";

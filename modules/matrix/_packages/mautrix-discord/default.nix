@@ -1,6 +1,6 @@
 # mautrix-discord, the Matrix-Discord puppeting bridge, from the release tag
 # that the flake input mautrix-discord-src pins. It is a legacy mautrix-go
-# bridge, not bridgev2 (see lib/matrix-bridge.nix, layout "legacy").
+# bridge, not bridgev2 (see modules/matrix/_lib/matrix-bridge.nix, layout "legacy").
 #
 # No goolm here: the bridge pins the old mautrix-go bridge framework, whose
 # crypto/olm is only the cgo binding to libolm. nixpkgs marks libolm 3.2.16

@@ -1,5 +1,5 @@
 # Signal in Matrix: mautrix-signal as an appservice of the host's Synapse,
-# built by the shared bridge helper (lib/matrix-bridge.nix: config,
+# built by the shared bridge helper (modules/matrix/_lib/matrix-bridge.nix: config,
 # registration, secrets, database, router entry, unit). The bridge bot is
 # @signalbot:<server>, the name Sennit probes for; each Signal user is a
 # ghost, @signal_<uuid>:<server>. Sennit finds it in the client well-known
@@ -13,11 +13,11 @@
 # message); an old URL stops working then.
 #
 # The package pins libsignal to the version the bridge needs
-# (packages/mautrix-signal); Signal's servers stop accepting old libsignal
+# (modules/matrix/_packages/mautrix-signal); Signal's servers stop accepting old libsignal
 # clients, so update the bridge when they do.
 { inputs, self, ... }:
 let
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "signal";
     title = "Signal";
     port = 29328;
@@ -41,7 +41,7 @@ in
   perSystem =
     { pkgs, lib, ... }:
     let
-      package = pkgs.callPackage ../packages/mautrix-signal {
+      package = pkgs.callPackage ./_packages/mautrix-signal {
         src = inputs.mautrix-signal-src;
         libsignalSrc = inputs.libsignal-src;
       };

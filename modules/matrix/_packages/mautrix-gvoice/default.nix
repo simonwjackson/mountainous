@@ -7,7 +7,7 @@
 #
 # Electron is left out on purpose, as in upstream's own Docker image: the
 # bridge looks for `electron` on PATH only to sign outgoing messages, and runs
-# without it. See modules/matrix-gvoice.nix.
+# without it. See modules/matrix/matrix-gvoice.nix.
 {
   lib,
   # mautrix-go 0.34 imports encoding/json/v2, a default from Go 1.27 on.

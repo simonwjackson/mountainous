@@ -1,9 +1,9 @@
 # One mautrix bridge as an appservice of the host's Synapse
-# (modules/matrix.nix). Each bridge layer (modules/matrix-<name>.nix) calls
+# (modules/matrix/matrix.nix). Each bridge layer (modules/matrix-<name>.nix) calls
 # this with its spec and gets its NixOS module and the evaluated wiring
 # problems for its check; only what differs per network lives in the layer.
 #
-#   bridge = import ../lib/matrix-bridge.nix { inherit self; } { name = "gvoice"; ... };
+#   bridge = import ./matrix-bridge.nix { inherit self; } { name = "gvoice"; ... };
 #   nixos.modules.matrix-gvoice = bridge.module;
 #   problems = bridge.problems { inherit lib; } host system;
 #
@@ -16,7 +16,7 @@
 # Only the Matrix admin may use a bridge: bridge.permissions names that one
 # user as admin and nobody else. Logins go through the provisioning API,
 # which the router serves at https://matrix.<tailnet>/_sennit/bridges/<name>/
-# (modules/matrix-router.nix), or through the bot's chat (`login`).
+# (modules/matrix/matrix-router.nix), or through the bot's chat (`login`).
 #
 # State is in PostgreSQL (database mautrix-<name>, over the Unix socket), so
 # the bridge itself keeps no files. Its config and registration are sops
@@ -206,7 +206,7 @@ in
       matrix = config.mountainous.features.matrix;
       server = config.services.matrix-synapse.settings.server_name;
       ph = config.sops.placeholder;
-      hostSecrets = ../secrets/hosts/${config.networking.hostName}.yaml;
+      hostSecrets = ../../../secrets/hosts/${config.networking.hostName}.yaml;
       package = self.packages.${pkgs.stdenv.hostPlatform.system}.${unit};
       secret = {
         sopsFile = hostSecrets;

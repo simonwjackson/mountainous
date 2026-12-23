@@ -1,5 +1,5 @@
 # WhatsApp in Matrix: mautrix-whatsapp as an appservice of the host's
-# Synapse, built by the shared bridge helper (lib/matrix-bridge.nix: config,
+# Synapse, built by the shared bridge helper (modules/matrix/_lib/matrix-bridge.nix: config,
 # registration, secrets, database, router entry, unit). The bridge bot is
 # @whatsappbot:<server>, the name Sennit probes for; each WhatsApp user is a
 # ghost, @whatsapp_<id>:<server>. Sennit finds it in the client well-known
@@ -23,7 +23,7 @@
 # upstream's monthly release.
 { inputs, self, ... }:
 let
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "whatsapp";
     title = "WhatsApp";
     port = 29318;
@@ -76,7 +76,7 @@ in
       );
     in
     {
-      packages.mautrix-whatsapp = pkgs.callPackage ../packages/mautrix-whatsapp {
+      packages.mautrix-whatsapp = pkgs.callPackage ./_packages/mautrix-whatsapp {
         src = inputs.mautrix-whatsapp-src;
       };
       checks.matrix-whatsapp =

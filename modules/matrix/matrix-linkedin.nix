@@ -1,5 +1,5 @@
 # LinkedIn in Matrix: mautrix-linkedin (bridgev2) as an appservice of the
-# host's Synapse, built by the shared bridge helper (lib/matrix-bridge.nix:
+# host's Synapse, built by the shared bridge helper (modules/matrix/_lib/matrix-bridge.nix:
 # config, registration, secrets, database, router entry, unit). The bridge
 # bot is @linkedinbot:<server>, the name Sennit probes for; each LinkedIn
 # member is a ghost, @linkedin_<id>:<server>. Sennit finds it in the client
@@ -12,7 +12,7 @@
 # (and a 2FA code when asked).
 { inputs, self, ... }:
 let
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "linkedin";
     title = "LinkedIn";
     port = 29341;
@@ -51,7 +51,7 @@ in
       );
     in
     {
-      packages.mautrix-linkedin = pkgs.callPackage ../packages/mautrix-linkedin {
+      packages.mautrix-linkedin = pkgs.callPackage ./_packages/mautrix-linkedin {
         src = inputs.mautrix-linkedin-src;
       };
       checks.matrix-linkedin =

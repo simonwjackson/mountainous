@@ -3,7 +3,7 @@
 #   https://matrix.<tailnet>   the client API (the URL a client asks for)
 #
 # Synapse listens on loopback; its tailnet name is the only way in. The name
-# points at the Matrix router (modules/matrix-router.nix), which also serves
+# points at the Matrix router (modules/matrix/matrix-router.nix), which also serves
 # the bridges' provisioning APIs under the same URL. No port
 # opens on the host firewall, and federation is off: no federation listener,
 # an empty federation allow-list and no trusted key servers. The server name
@@ -22,7 +22,7 @@
 # account that exists. Change it in a client, then in sops.
 #
 # mautrix bridges are appservices (app_service_config_files), each in its own
-# layer built with lib/matrix-bridge.nix: matrix-gvoice, matrix-telegram,
+# layer built with modules/matrix/_lib/matrix-bridge.nix: matrix-gvoice, matrix-telegram,
 # matrix-signal, matrix-whatsapp, matrix-teams, matrix-discord, matrix-linkedin.
 { self, ... }:
 let
@@ -100,7 +100,7 @@ in
       synapse = config.services.matrix-synapse;
       secrets = config.sops.secrets;
       url = "http://127.0.0.1:${toString cfg.port}";
-      hostSecrets = ../secrets/hosts/${config.networking.hostName}.yaml;
+      hostSecrets = ../../secrets/hosts/${config.networking.hostName}.yaml;
     in
     {
       options.mountainous.features.matrix = {

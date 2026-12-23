@@ -1,12 +1,12 @@
 # Microsoft Teams in Matrix: mautrix-teams as an appservice of the host's
-# Synapse, built by the shared bridge helper (lib/matrix-bridge.nix: config,
+# Synapse, built by the shared bridge helper (modules/matrix/_lib/matrix-bridge.nix: config,
 # registration, secrets, database, router entry, unit). The bridge bot is
 # @teamsbot:<server>; each Teams user is a ghost, @teams_<id>:<server>.
 # The router lists it in the client well-known as `teams`. Sennit has no
 # Teams network yet (its ChatNetwork enum, 2026-12-18), so it shows the
 # bridge's chats under an unknown network; the bot's chat works regardless.
 #
-# The bridge is a community one (packages/mautrix-teams). It uses the Teams
+# The bridge is a community one (modules/matrix/_packages/mautrix-teams). It uses the Teams
 # web client's own APIs with Microsoft's Teams client id, so it needs no
 # Azure app and no tenant admin consent. Sign-in (`login` to the bot) is a
 # Microsoft device code: open microsoft.com/devicelogin on any browser and
@@ -18,7 +18,7 @@
 # no STUN server, so the bridge asks nobody but Microsoft for anything.
 { inputs, self, ... }:
 let
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "teams";
     title = "Microsoft Teams";
     port = 29337;
@@ -60,7 +60,7 @@ in
       );
     in
     {
-      packages.mautrix-teams = pkgs.callPackage ../packages/mautrix-teams {
+      packages.mautrix-teams = pkgs.callPackage ./_packages/mautrix-teams {
         src = inputs.mautrix-teams-src;
       };
       checks.matrix-teams =

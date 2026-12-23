@@ -17,7 +17,7 @@
     let
       cfg = config.mountainous.features.matrix;
       server = config.services.matrix-synapse.settings.server_name;
-      hostSecrets = ../secrets/hosts/${config.networking.hostName}.yaml;
+      hostSecrets = ../../secrets/hosts/${config.networking.hostName}.yaml;
       registration = "matrix-doublepuppet-registration.yaml";
       token = {
         sopsFile = hostSecrets;

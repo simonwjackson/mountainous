@@ -6,7 +6,7 @@
 #
 # Built with goolm, mautrix's pure-Go Olm: no libolm, which nixpkgs marks
 # insecure. CGO stays on for go-sqlite3, which the binary links even though
-# the bridge here uses PostgreSQL. Same recipe as packages/mautrix-telegram.
+# the bridge here uses PostgreSQL. Same recipe as modules/matrix/_packages/mautrix-telegram.
 {
   lib,
   # mautrix-go 0.34 imports encoding/json/v2, a default from Go 1.27 on.

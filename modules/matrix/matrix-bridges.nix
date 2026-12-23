@@ -1,5 +1,5 @@
 # checks.matrix-bridges: every mautrix bridge goes through the shared helper
-# (lib/matrix-bridge.nix), so a fix there reaches all of them.
+# (modules/matrix/_lib/matrix-bridge.nix), so a fix there reaches all of them.
 #
 # - No file under modules/ or lib/ sets an appservice registration's sender
 #   localpart except the helper and the double-puppet appservice.
@@ -15,15 +15,15 @@ let
   # Split, so this file does not match itself.
   needle = "sender_" + "localpart =";
   allowed = [
-    "lib/matrix-bridge.nix"
-    "modules/matrix-double-puppet.nix"
+    "modules/matrix/_lib/matrix-bridge.nix"
+    "modules/matrix/matrix-double-puppet.nix"
   ];
 in
 {
   perSystem =
     { pkgs, lib, ... }:
     let
-      root = ../.;
+      root = ../../.;
       # Every .nix file under a directory, as paths relative to the root.
       nixFiles =
         dir:
@@ -55,10 +55,10 @@ in
               tpl = c.sops.templates."${unit}-registration.yaml" or null;
             in
             lib.optional (!(c.mountainous.features.matrix.bridges or { } ? ${name}))
-              "${host}: ${unit} has no router entry (mountainous.features.matrix.bridges.${name}); use lib/matrix-bridge.nix"
+              "${host}: ${unit} has no router entry (mountainous.features.matrix.bridges.${name}); use modules/matrix/_lib/matrix-bridge.nix"
             ++ lib.optional (
               tpl == null || !(lib.elem tpl.path c.services.matrix-synapse.settings.app_service_config_files)
-            ) "${host}: Synapse does not load ${unit}-registration.yaml; use lib/matrix-bridge.nix";
+            ) "${host}: Synapse does not load ${unit}-registration.yaml; use modules/matrix/_lib/matrix-bridge.nix";
         in
         lib.concatMap one units ++ orphans c ++ sharedPorts c;
 
@@ -103,7 +103,7 @@ in
 
       problems =
         map (
-          f: "${f} writes an appservice registration; build the bridge with lib/matrix-bridge.nix"
+          f: "${f} writes an appservice registration; build the bridge with modules/matrix/_lib/matrix-bridge.nix"
         ) copies
         ++ lib.concatLists (lib.mapAttrsToList hostProblems self.nixosConfigurations);
     in

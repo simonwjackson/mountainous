@@ -1,6 +1,6 @@
 # Telegram in Matrix: mautrix-telegram (the Go, bridgev2 rewrite) as an
 # appservice of the host's Synapse, built by the shared bridge helper
-# (lib/matrix-bridge.nix: config, registration, secrets, database, router
+# (modules/matrix/_lib/matrix-bridge.nix: config, registration, secrets, database, router
 # entry, unit). The bridge bot is @telegrambot:<server>, the name Sennit
 # probes for; each Telegram user is a ghost, @telegram_<id>:<server>.
 # Sennit finds it in the client well-known as `telegram`.
@@ -33,7 +33,7 @@ let
       exit 1
     '';
 
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "telegram";
     title = "Telegram";
     port = 29317;
@@ -129,7 +129,7 @@ in
       );
     in
     {
-      packages.mautrix-telegram = pkgs.callPackage ../packages/mautrix-telegram {
+      packages.mautrix-telegram = pkgs.callPackage ./_packages/mautrix-telegram {
         src = inputs.mautrix-telegram-src;
       };
       # The evaluated wiring above, then the credentials gate on samples: the

@@ -1,5 +1,5 @@
 # Google Voice in Matrix: mautrix-gvoice as an appservice of the host's
-# Synapse, built by the shared bridge helper (lib/matrix-bridge.nix: config,
+# Synapse, built by the shared bridge helper (modules/matrix/_lib/matrix-bridge.nix: config,
 # registration, secrets, database, router entry, unit). The bridge bot is
 # @gvoicebot:<server>; each Google Voice contact is a ghost,
 # @gvoice_<id>:<server>. Sennit finds it in the client well-known as
@@ -14,7 +14,7 @@
 # them (a 429 the bridge reports in the room).
 { inputs, self, ... }:
 let
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "gvoice";
     title = "Google Voice";
     port = 29338;
@@ -36,7 +36,7 @@ in
       );
     in
     {
-      packages.mautrix-gvoice = pkgs.callPackage ../packages/mautrix-gvoice {
+      packages.mautrix-gvoice = pkgs.callPackage ./_packages/mautrix-gvoice {
         src = inputs.mautrix-gvoice-src;
       };
       checks.matrix-gvoice =

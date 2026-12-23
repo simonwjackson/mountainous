@@ -1,5 +1,5 @@
 # Discord in Matrix: mautrix-discord as an appservice of the host's Synapse,
-# built by the shared bridge helper (lib/matrix-bridge.nix, layout "legacy":
+# built by the shared bridge helper (modules/matrix/_lib/matrix-bridge.nix, layout "legacy":
 # config, registration, secrets, database, unit). The bridge bot is
 # @discordbot:<server>, the name Sennit probes for; each Discord user is a
 # ghost, @discord_<id>:<server>.
@@ -17,7 +17,7 @@
 # <id>`); direct messages are, with 50 messages of backfill.
 { inputs, self, ... }:
 let
-  bridge = import ../lib/matrix-bridge.nix { inherit self; } {
+  bridge = import ./_lib/matrix-bridge.nix { inherit self; } {
     name = "discord";
     title = "Discord";
     port = 29334;
@@ -75,7 +75,7 @@ in
       );
     in
     {
-      packages.mautrix-discord = pkgs.callPackage ../packages/mautrix-discord {
+      packages.mautrix-discord = pkgs.callPackage ./_packages/mautrix-discord {
         src = inputs.mautrix-discord-src;
       };
       checks.matrix-discord =
