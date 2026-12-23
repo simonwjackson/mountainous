@@ -58,7 +58,7 @@ system-palette block, with:
 
 ```sh
 python3 scripts/generate-native-themes.py \
-  --schemes scripts/system-colour-schemes.json --update-shell modules/quickshell
+  --schemes scripts/system-colour-schemes.json --update-shell modules/desktop/shell/quickshell
 ```
 
 GTK/Qt fields use Window/WindowText, selections use Highlight/HighlightText,

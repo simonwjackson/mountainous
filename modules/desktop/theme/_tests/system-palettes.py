@@ -5,6 +5,7 @@ import importlib.util
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 script, source, lua = map(Path, sys.argv[1:4])
@@ -85,4 +86,30 @@ if shell:
     assert (
         block[1].strip() == native.shell_tokens("platinum", p, "drawing-board").strip()
     )
+    # Regenerate in the source layout, never in the checkout or Nix store.
+    with tempfile.TemporaryDirectory() as tmp:
+        desktop = Path(tmp)
+        quickshell = desktop / "shell/quickshell"
+        titlebars = desktop / "session/hyprland/titlebars.lua"
+        expected = {}
+        for theme in ("memphis", "platinum"):
+            relative = Path("themes") / theme / "web.css"
+            target = quickshell / relative
+            target.parent.mkdir(parents=True)
+            expected[target] = (shell / relative).read_text()
+            target.write_text(expected[target].replace("/* @tokens ", "/* stale "))
+        before = {file: file.read_text() for file in expected}
+        try:
+            native.update_shell(quickshell, source)
+        except FileNotFoundError as error:
+            assert Path(error.filename) == titlebars.resolve()
+        else:
+            raise AssertionError("missing titlebars.lua was not detected")
+        assert all(file.read_text() == data for file, data in before.items())
+
+        titlebars.parent.mkdir(parents=True)
+        titlebars.write_text(text.replace('["brick"]', '["stale"]'))
+        native.update_shell(quickshell, source)
+        assert titlebars.read_text() == text
+        assert all(file.read_text() == data for file, data in expected.items())
 print("SYSTEM_PALETTES_PASSED: 20 source palettes, Drawing Board, source SHA256")

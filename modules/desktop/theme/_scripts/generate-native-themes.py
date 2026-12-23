@@ -11,6 +11,7 @@ import base64
 import copy
 import io
 import json
+import os
 import re
 import shutil
 import xml.etree.ElementTree as ET
@@ -250,16 +251,20 @@ def shell_tokens(theme, p, appearance):
 
 
 def update_shell(root, schemes):
+    root = root.resolve()
     variants = palettes(schemes)
+    updates = {}
     for theme in ("memphis", "platinum"):
         path = root / "themes" / theme / "web.css"
         text = path.read_text()
-        text = re.sub(
+        text, count = re.subn(
             r"/\* >>> Generated appearances BEGIN \*/.*?/\* <<< Generated appearances END \*/\n?",
             "",
             text,
             flags=re.DOTALL,
         )
+        if count != 1:
+            raise ValueError(f"{path}: expected one generated appearances block")
         blocks = []
         for appearance, p in variants[theme].items():
             if appearance in ("font", "light", "dark", "extra"):
@@ -273,10 +278,10 @@ def update_shell(root, schemes):
             + "\n".join(blocks)
             + "/* <<< Generated appearances END */\n"
         )
-        path.write_text(text)
+        updates[path] = text
     # Generated inline Lua data avoids a runtime JSON dependency or a second
     # preference store. Regeneration is checked against this exact source.
-    path = root.parent / "hyprland/titlebars.lua"
+    path = root.parent.parent / "session/hyprland/titlebars.lua"
     text = path.read_text()
     p = DRAWING_BOARD
     roles = {
@@ -294,7 +299,9 @@ def update_shell(root, schemes):
         + ", ".join(f'{key} = "{p[value][1:]}"' for key, value in roles.items())
         + ",\n    }"
     )
-    text = re.sub(r'\["drawing-board"\] = \{[^}]+\}', lambda _: board, text)
+    text, count = re.subn(r'\["drawing-board"\] = \{[^}]+\}', lambda _: board, text)
+    if count != 1:
+        raise ValueError(f"{path}: expected one Drawing Board palette")
     entries = []
     for appearance, p in variants["memphis"].items():
         if appearance in ("font", "light", "dark"):
@@ -320,13 +327,22 @@ def update_shell(root, schemes):
         + "\n".join(entries)
         + "\n}\n-- END GENERATED SYSTEM PALETTES"
     )
-    text = re.sub(
+    text, count = re.subn(
         r"-- BEGIN GENERATED SYSTEM PALETTES.*?-- END GENERATED SYSTEM PALETTES",
         lambda _: block,
         text,
         flags=re.DOTALL,
     )
-    path.write_text(text)
+    if count != 1:
+        raise ValueError(f"{path}: expected one generated system palettes block")
+    updates[path] = text
+
+    # A missing, malformed or read-only title bar must not leave new CSS behind.
+    for path in updates:
+        if not os.access(path, os.W_OK):
+            raise PermissionError(f"{path}: not writable")
+    for path, text in updates.items():
+        path.write_text(text)
 
 
 # Keep the desktop's existing readable ANSI ramps; the historical UI font,
