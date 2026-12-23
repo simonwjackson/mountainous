@@ -30,6 +30,8 @@ in
   buildInputs = with pkgs; [ openssl elfutils zlib ];
   dontStrip = true;
   buildPhase = ''
+    # Kbuild runs extract-cert and sign-file before Nix fixes up the output.
+    export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath [ pkgs.openssl pkgs.elfutils pkgs.zlib ]}
     export CC=${llvm.clang-unwrapped}/bin/clang HOSTCC=clang
     export UBUNTU_WORKDIR=$PWD/work KERNEL_WORKTREE=$PWD/linux
     export KERNEL_SRC=$KERNEL_WORKTREE LOCALVERSION=""
