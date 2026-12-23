@@ -17,7 +17,14 @@ pkgs.runCommand "tabs9u-android-v4" {
   install -m755 ${./init} ramdisk/init
   (cd ramdisk; find . | sort | cpio --reproducible -o -H newc) | lz4 -l -12 - "$INITRAMFS"
   cp -r ${inputs.gts9u}/configs .; chmod -R u+w configs
-  sed -i 's/root=LABEL=UBTS9U_UFS/root=LABEL=TABS9U_ROOT rw bootconfig lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf/' configs/vendor_boot/cmdline.txt
+  # The port hides the boot: only errors reach the kernel consoles. This panel
+  # is dark until userspace repairs it, so the log that TWRP shows after a reset
+  # must be complete. The serial console goes too: nobody can reach that port,
+  # and each write to it stops the boot (134 ms per open and close, measured in
+  # the port's ubuntu-gts9u-console-hold.service).
+  sed -i -e 's/root=LABEL=UBTS9U_UFS/root=LABEL=TABS9U_ROOT rw bootconfig lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf/' \
+    -e 's/ console=ttyMSM0,115200n8 earlycon loglevel=3 / loglevel=7 printk.devkmsg=on /' \
+    -e 's/ quiet splash systemd.show_status=false vt.global_cursor_default=0/ systemd.show_status=true/' configs/vendor_boot/cmdline.txt
   # Stop before the upstream vbmeta generator. Never ship a fifth image.
   sed '/^python3 .* make_vbmeta_image/,$d' ${inputs.gts9u}/scripts/build-android-v4-bundle.sh > scripts/bundle
   bash scripts/bundle

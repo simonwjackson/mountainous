@@ -1,25 +1,77 @@
 #!/bin/busybox sh
+# PID 1 of init_boot: find the NixOS root and start it. The panel is dark
+# here, so every message goes to the kernel log. TWRP shows that log after a
+# reset as /proc/last_kmsg. An exit of this script is a kernel panic, so every
+# failure ends in rescue().
 set -eu
 export PATH=/bin
-busybox --install -s /bin
+# The absolute path matters: /proc is not mounted yet, so busybox cannot find
+# itself in another way.
+/bin/busybox --install -s /bin
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
+log() { echo "<3>tabs9u-init: $*" > /dev/kmsg; }
+
+# A root shell on the USB cable: /dev/ttyACM0 on the computer. No password:
+# TWRP gives the same access to the same person.
+rescue() {
+  trap - EXIT
+  set +e
+  log "STOPPED: $*"
+  blkid | while read -r line; do log "$line"; done
+  mount -t configfs configfs /sys/kernel/config
+  gadget=/sys/kernel/config/usb_gadget/rescue
+  mkdir -p "$gadget/strings/0x409" "$gadget/configs/c.1" "$gadget/functions/acm.usb0"
+  echo 0x1d6b > "$gadget/idVendor"
+  echo 0x0104 > "$gadget/idProduct"
+  echo 'tabs9u rescue shell' > "$gadget/strings/0x409/product"
+  ln -s "$gadget/functions/acm.usb0" "$gadget/configs/c.1/"
+  while :; do
+    # The controller is absent while the port is a USB host.
+    udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+    if [ -n "$udc" ] && [ -z "$(cat "$gadget/UDC")" ]; then
+      echo "$udc" > "$gadget/UDC" && log "rescue shell on USB, /dev/ttyACM0 on the computer"
+    fi
+    if [ -c /dev/ttyGS0 ]; then
+      setsid sh -c 'echo "tabs9u-init stopped. Read dmesg. reboot -f restarts."; exec sh -i' \
+        < /dev/ttyGS0 > /dev/ttyGS0 2>&1
+    fi
+    sleep 1
+  done
+}
+trap 'rescue "unexpected error"' EXIT
+
+log "looking for the filesystem TABS9U_ROOT"
 # Only the two supported internal GPT partitions may carry our label.
-while :; do
-  found=
+found=
+for second in $(seq 1 60); do
   for entry in /sys/class/block/sd*/uevent; do
-    grep -Eq '^PARTNAME=(userdata|linuxroot)$' "$entry" || continue
+    grep -Eq '^PARTNAME=(userdata|linuxroot)$' "$entry" 2>/dev/null || continue
     dev=/dev/$(basename "${entry%/*}")
     blkid "$dev" | grep -q ' LABEL="TABS9U_ROOT"' || continue
-    [ -z "$found" ] || exit 1
+    [ -z "$found" ] || rescue "two filesystems have the label: $found and $dev"
     found=$dev
   done
   [ -z "$found" ] || break
   sleep 1
 done
-mount -t ext4 -o rw "$found" /root
-umount /sys
-umount /proc
-umount /dev
-exec switch_root /root /nix/var/nix/profiles/system/init
+[ -n "$found" ] || rescue "no filesystem TABS9U_ROOT after 60 seconds"
+log "mounting $found"
+mount -t ext4 -o rw "$found" /root || rescue "cannot mount $found"
+
+# Follow the profile by hand: its links are absolute inside the new root.
+system=/nix/var/nix/profiles/system
+while [ -L "/root$system" ]; do
+  link=$(readlink "/root$system")
+  case "$link" in
+    /*) system=$link ;;
+    *) system=${system%/*}/$link ;;
+  esac
+done
+[ -x "/root$system/init" ] || rescue "the system $system has no init"
+log "starting $system"
+umount /sys || umount -l /sys
+umount /proc || umount -l /proc
+umount /dev || umount -l /dev
+exec switch_root /root "$system/init"

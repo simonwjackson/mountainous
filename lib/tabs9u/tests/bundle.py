@@ -52,6 +52,8 @@ CASES = [
     # What images.nix packs when its sed does not match any more.
     ("no root=LABEL=TABS9U_ROOT", *line(b"root=LABEL=TABS9U_ROOT rw bootconfig", b"root=LABEL=UBTS9U_UFS")),
     ("does not enable landlock", *line(b"lsm=landlock,", b"lsm=")),
+    ("no loglevel=7", *line(b"loglevel=7", b"loglevel=3")),
+    ("has quiet", *line(b"loglevel=7", b"loglevel=7 quiet")),
     ("no msm.separate_gpu_kms=1", *line(b"msm.separate_gpu_kms=1 ", b"")),
 ]
 

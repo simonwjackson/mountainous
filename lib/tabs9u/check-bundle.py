@@ -58,11 +58,13 @@ def main():
 
     check(cmdline == " ".join(Path(cmdline_file).read_text().split()), "vendor_boot has another command line")
     words = cmdline.split()
-    for word in ("root=LABEL=TABS9U_ROOT", "rw", "bootconfig", "rootwait", "msm.separate_gpu_kms=1"):
+    for word in ("root=LABEL=TABS9U_ROOT", "rw", "bootconfig", "rootwait", "msm.separate_gpu_kms=1", "loglevel=7"):
         check(word in words, f"the command line has no {word}")
     check(sum(word.startswith("root=") for word in words) == 1, "the command line has more than one root=")
     check(any(w.startswith("lsm=landlock,") for w in words), "the command line does not enable landlock")
-    for text in ("UBTS9U", "ignore_console_null", "pmos."):
+    # A quiet boot leaves TWRP's /proc/last_kmsg empty.
+    check("quiet" not in words, "the command line has quiet")
+    for text in ("UBTS9U", "ignore_console_null", "pmos.", "ttyMSM"):
         check(text not in cmdline, f"the command line still has {text}")
     check(bootconfig.strip() == Path(bootconfig_file).read_text().strip(), "vendor_boot has another bootconfig")
     print("tabs9u bundle: all checks passed")
