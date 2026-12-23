@@ -86,6 +86,14 @@ if shell:
     assert (
         block[1].strip() == native.shell_tokens("platinum", p, "drawing-board").strip()
     )
+    def corrupt_generated(contents, begin, end, original, stale):
+        start = contents.index(begin) + len(begin)
+        stop = contents.index(end, start)
+        block = contents[start:stop]
+        changed = block.replace(original, stale)
+        assert changed != block, f"Missing {original} in {begin}"
+        return contents[:start] + changed + contents[stop:]
+
     # Regenerate in the source layout, never in the checkout or Nix store.
     with tempfile.TemporaryDirectory() as tmp:
         desktop = Path(tmp)
@@ -97,7 +105,15 @@ if shell:
             target = quickshell / relative
             target.parent.mkdir(parents=True)
             expected[target] = (shell / relative).read_text()
-            target.write_text(expected[target].replace("/* @tokens ", "/* stale "))
+            target.write_text(
+                corrupt_generated(
+                    expected[target],
+                    "/* >>> Generated appearances BEGIN */",
+                    "/* <<< Generated appearances END */",
+                    "/* @tokens ",
+                    "/* stale ",
+                )
+            )
         before = {file: file.read_text() for file in expected}
         try:
             native.update_shell(quickshell, source)
@@ -108,7 +124,15 @@ if shell:
         assert all(file.read_text() == data for file, data in before.items())
 
         titlebars.parent.mkdir(parents=True)
-        titlebars.write_text(text.replace('["brick"]', '["stale"]'))
+        titlebars.write_text(
+            corrupt_generated(
+                text,
+                "-- BEGIN GENERATED SYSTEM PALETTES",
+                "-- END GENERATED SYSTEM PALETTES",
+                '["brick"]',
+                '["stale"]',
+            )
+        )
         native.update_shell(quickshell, source)
         assert titlebars.read_text() == text
         assert all(file.read_text() == data for file, data in expected.items())
