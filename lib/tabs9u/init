@@ -64,7 +64,12 @@ for second in $(seq 1 60); do
 done
 [ -n "$found" ] || rescue "no filesystem TABS9U_ROOT after 60 seconds"
 log "mounting $found"
+# Twice. After a power cut in the middle of the growth, the new size is only in
+# the journal. The kernel reads the size before it replays the journal, and with
+# that old size the next growth is a kernel BUG that blocks every write.
 mount -t ext4 -o rw "$found" /root || rescue "cannot mount $found"
+umount /root
+mount -t ext4 -o rw "$found" /root || rescue "cannot mount $found again"
 
 # Follow the profile by hand: its links are absolute inside the new root.
 system=/nix/var/nix/profiles/system

@@ -93,7 +93,11 @@ in {
   systemd.services.tabs9u-panel = {
     wantedBy = [ "multi-user.target" ];
     before = [ "getty@tty1.service" "usb-gadget.service" ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      TimeoutStartSec = 60;
+      TimeoutStopSec = 5;
       # Never SIGTERM. The port's script handles it by switching the test mode
       # off, and then goes on to a real suspend that nothing ends.
       KillSignal = "SIGKILL";
