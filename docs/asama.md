@@ -449,7 +449,7 @@ the branch onto the new `main`, and the pin moves only by hand: an
 upstream GPUI change reaches Markup only when `gpui-markup-source` moves.
 
 What holds Settings and Polkit (2026-12-23). The two-finger patch does
-not: Markup and Clip use it. Settings builds from `denial-apps-source` with
+not: it is Markup's alone. Settings builds from `denial-apps-source` with
 `gpui-source`, and settings.nix asserts both are the commits that
 `asama-denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
 denial fork's `local/settings-lock`; today nutus af8c5d3c and gpui
@@ -457,7 +457,7 @@ c3cc30a6). Settings moves only with that lock: a nutus integration tag,
 then a denial integration whose lock names it, then
 `asama-denial-source`. Acceptance's theme must build against the new
 tag too (acceptance.nix only adds `picture_mark`). Until then,
-`asama-keyring-apps` carries the PIN keyring and Data usage on af8c5d3c
+`asama-keyring-apps` carries the keyring work as one commit on af8c5d3c
 (nutus `asama/keyring-pin`), used for Settings and Polkit both.
 
 The lock PIN opens the keyring (2026-12-23, keyring.nix). deniald hands
