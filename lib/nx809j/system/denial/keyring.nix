@@ -10,11 +10,27 @@
 # log. The daemon must be running already, so a user unit starts it with
 # the session; the module's auto_start would start a second one. Settings
 # moves the keyring to the PIN when the user asks (nutus local/ai-settings).
+#
+# A gate comes first: the hand-off runs only once Settings recorded that
+# the PIN opens the keyring (~/.local/state/denial/keyring-pin). Without
+# it, the first PIN unlock makes a second, empty keyring `login` beside
+# the account-password one. When the gate fails, the next two lines are
+# skipped and pam_permit ends the stack, so deniald logs no failure. The
+# gate gets no PIN (no expose_authtok); it costs one short exec per PIN
+# unlock, after the session opened.
 { pkgs, ... }:
+let
+  gate = pkgs.writeShellScript "denial-pin-gate" ''
+    home=$(${pkgs.getent}/bin/getent passwd "$PAM_USER" | ${pkgs.coreutils}/bin/cut -d: -f6)
+    [ -n "$home" ] && [ -e "$home/.local/state/denial/keyring-pin" ]
+  '';
+in
 {
   security.pam.services.denial-pin.text = ''
+    auth [success=ok default=2] ${pkgs.pam}/lib/security/pam_exec.so quiet ${gate}
     auth optional ${pkgs.pam}/lib/security/pam_exec.so expose_authtok quiet ${pkgs.coreutils}/bin/true
     auth optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so
+    auth required ${pkgs.pam}/lib/security/pam_permit.so
   '';
   # The Secret Service from the start of the session, for the PIN's hand-off.
   systemd.user.services.denial-secret-service = {

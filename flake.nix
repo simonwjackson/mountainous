@@ -271,9 +271,9 @@
     # Asama only: Settings and the keyring prompter share one workspace.
     # Base future Settings updates on nutus asama/keyring-pin, not on
     # deploy/asama-data-usage alone: that would drop the PIN keyring.
-    # This merges Data usage and its notifier (95d8b400) with PIN support (9de147b0).
+    # This merges Data usage and its notifier (95d8b400) with gated PIN support (4444fd70).
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/6b7a38a05e8a5da568756da4b12c21a362dee5c3";
+      url = "github:recompithecus/nutus/4444fd70b480b0ded53e865b4fdf995b96bd45fe";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.

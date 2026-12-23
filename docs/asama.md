@@ -464,7 +464,11 @@ The lock PIN opens the keyring (2026-12-23, keyring.nix). deniald hands
 each PIN that unlocked the session to the PAM service `denial-pin`
 (upstream denial 1a4895c0). Its stack is `pam_exec.so expose_authtok
 quiet` with the full store path of `true` (pam_exec runs it with no PATH),
-then `pam_gnome_keyring.so` without `auto_start`. The user unit
+A gate before them
+(`denial-pin-gate`) lets the hand-off run only once Settings recorded
+that the PIN opens the keyring (`~/.local/state/denial/keyring-pin`):
+without it the first PIN unlock made a second, empty `login` keyring
+beside the account-password one. then `pam_gnome_keyring.so` without `auto_start`. The user unit
 `denial-secret-service` starts the Secret Service with the session, so
 the hand-off finds the daemon. The module opens only the keyring whose id
 is `login`; Settings › Lock screen and security › Keyring moves an
