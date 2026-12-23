@@ -13,7 +13,7 @@
 #
 # Pure Maps starts in its "offline" profile, where OSM Scout Server provides
 # everything. Its "online" and "mixed" profiles route with Unzen's Valhalla
-# (modules/valhalla.nix) through the router `unzen`, made here from Pure
+# (modules/navigation/valhalla.nix) through the router `unzen`, made here from Pure
 # Maps' Stadia Maps router: Stadia Maps serves the Valhalla API, so only the
 # URL changes. Valhalla answers on the tailnet only, so that router needs the
 # phone on the tailnet. The substitutions fail the build when Pure Maps

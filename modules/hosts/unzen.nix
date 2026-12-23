@@ -36,7 +36,7 @@ in
       "tailnet-names"
       "valhalla"
       "traccar"
-      # A Pyxis core with peer federation on (modules/pyxis.nix).
+      # A Pyxis core with peer federation on (modules/service-apps/pyxis.nix).
       "pyxis"
       "pyxis-sonos"
       "pyxis-mcp"

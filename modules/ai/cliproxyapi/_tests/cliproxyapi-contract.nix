@@ -6,7 +6,7 @@ let
   persistence = map (
     entry: if builtins.isString entry then entry else entry.directory
   ) rakku.environment.persistence."/tundra/permafrost".directories;
-  ha = import ../../../../tests/rakku-contract.nix rakku;
+  ha = import ../../../home/_tests/rakku-contract.nix rakku;
 in
 assert ha.status == "pass";
 assert rakku.mountainous.features.cliproxyapi.enable;

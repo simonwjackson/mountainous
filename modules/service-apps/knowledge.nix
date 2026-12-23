@@ -1,7 +1,7 @@
 {
   nixos.modules.knowledge = { inputs, pkgs, ... }: {
     mountainous.serviceApps.knowledge =
-      (import ../../lib/knowledge-service.nix { inherit pkgs inputs; })
+      (import ./_lib/knowledge-service.nix { inherit pkgs inputs; })
       // {
         input = "knowledge";
         port = 4381;

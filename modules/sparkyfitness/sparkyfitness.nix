@@ -4,7 +4,7 @@
     { pkgs, lib, ... }:
     {
       checks.sparkyfitness =
-        assert import ../tests/sparkyfitness-contract.nix {
+        assert import ./_tests/sparkyfitness-contract.nix {
           rakku = self.nixosConfigurations.rakku.config;
           inherit lib;
         };
@@ -73,8 +73,8 @@
           frontendPackage = lib.mkDefault (
             packages.sparkyfitness-frontend.overrideAttrs (old: {
               patches = (old.patches or [ ]) ++ [
-                ./sparkyfitness/preset-equipment.patch
-                ./sparkyfitness/progression-warmups.patch
+                ./preset-equipment.patch
+                ./progression-warmups.patch
               ];
             })
           );
@@ -114,7 +114,7 @@
               "sparkyfitness-owner-password"
             ]
             (_: {
-              sopsFile = ../secrets/hosts/${config.networking.hostName}.yaml;
+              sopsFile = ../../secrets/hosts/${config.networking.hostName}.yaml;
               mode = "0400";
             });
         sops.templates."sparkyfitness.env" = {

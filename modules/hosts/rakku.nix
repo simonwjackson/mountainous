@@ -166,13 +166,13 @@ in
           mode = "0400";
         };
 
-        # Oura OAuth client secret for Logbook (modules/logbook.nix renders it).
+        # Oura OAuth client secret for Logbook (modules/logbook/logbook.nix renders it).
         sops.secrets.oura-api-key = {
           sopsFile = ../../secrets/hosts/rakku.yaml;
           mode = "0400";
         };
 
-        # Withings OAuth client secret for Logbook (modules/logbook.nix renders it).
+        # Withings OAuth client secret for Logbook (modules/logbook/logbook.nix renders it).
         sops.secrets.withings-api-key = {
           sopsFile = ../../secrets/hosts/rakku.yaml;
           mode = "0400";

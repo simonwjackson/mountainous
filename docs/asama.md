@@ -718,7 +718,7 @@ and `secrets/notify/asama.yaml` (unused until a layer reads them again).
 
 ## Maps
 
-The `maps` layer (`modules/maps.nix`) adds Wayfare to the Denial launcher
+The `maps` layer (`modules/navigation/maps.nix`) adds Wayfare to the Denial launcher
 beside Pure Maps and OSM Scout Server. Wayfare uses the Location portal
 and the fleet Valhalla service over the tailnet. Its map is offline, not its
 router. The `wayfare` input needs SSH read access to the private repository.

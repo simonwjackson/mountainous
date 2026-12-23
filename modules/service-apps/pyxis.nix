@@ -163,7 +163,7 @@
             PYXIS_FEDERATION_MEDIA_LIMIT_BYTES = toString cfg.media.limitBytes;
           };
           # The updater requires one schedule for every host of an app
-          # (modules/service-apps.nix); it builds and deploys both cores in one run.
+          # (modules/service-apps/service-apps.nix); it builds and deploys both cores in one run.
           schedule = "*-*-* 05:15:00 UTC";
           ytDlpSchedule = lib.mkDefault "*-*-* 03:30:00 America/Denver";
           smokeCommand = "${pkgs.curl}/bin/curl -fsS --max-time 5 http://127.0.0.1:4488/healthz >/dev/null";

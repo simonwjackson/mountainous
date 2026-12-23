@@ -1,7 +1,7 @@
 # Pyxis federation: unzen and asama
 
 Two Pyxis cores for Simon's `default` account: unzen (x86_64, the live core) and
-asama (the phone). Mountainous side: `modules/pyxis.nix` (the `pyxis` layer),
+asama (the phone). Mountainous side: `modules/service-apps/pyxis.nix` (the `pyxis` layer),
 `modules/hosts/unzen.nix`, `modules/hosts/asama.nix`, `checks.pyxis`.
 
 Pyxis references are at Pyxis `21a1a23d` (`main`). Shorthand:
@@ -24,7 +24,7 @@ Pyxis references are at Pyxis `21a1a23d` (`main`). Shorthand:
 | `PYXIS_FEDERATION_MEDIA_LIMIT_BYTES` | none | 64 GiB | MCFG; PLAN D111 |
 | Reserve | default: max(10 GiB, 5 %) | default (about 44 GiB of the 886 GiB root) | MCFG `reserve`; PLAN D111 |
 | `PYXIS_LAN_BASE_URL` (Sonos) | `http://192.168.1.114:9000` | unset | `output_catalog.rs` `LanUrlRequired`; PLAN D65 |
-| Tailnet name | `pyxis` (tsnet sidecar) | none: loopback `127.0.0.1:4488` only | `modules/service-apps.nix` `sidecar` |
+| Tailnet name | `pyxis` (tsnet sidecar) | none: loopback `127.0.0.1:4488` only | `modules/service-apps/service-apps.nix` `sidecar` |
 
 Unzen's `pyxis.service` changes only in its environment (the seven federation
 variables). `serviceConfig`, `ExecStart`, `path` and ordering are byte-identical
@@ -131,7 +131,7 @@ Also check Sonos still plays from the console: unzen keeps `PYXIS_LAN_BASE_URL`.
    This adds the `pyxis` account, `/var/lib/pyxis/{data,state}` (0700),
    `pyxis.service` gated on `/nix/var/nix/profiles/apps/pyxis/bin/pyxis`,
    the controller `pyxis-service-control`, and UDP 4490 on `tailscale0`. Nothing
-   starts yet: there is no app profile (`modules/service-apps.nix` `ConditionPathExists`).
+   starts yet: there is no app profile (`modules/service-apps/service-apps.nix` `ConditionPathExists`).
 2. The app profile. Use the updater, not a bare `deploy .#asama.pyxis`: the bare
    deploy would install the locked `4a9a7cd1`, which has no federation and could
    not sync with unzen (sync ALPN `pyxis/federation/sync/2`, PLAN D120). The

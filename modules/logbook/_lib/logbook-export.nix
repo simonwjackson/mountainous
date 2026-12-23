@@ -5,5 +5,5 @@ pkgs.writeShellApplication {
     pkgs.coreutils
     pkgs.sqlite
   ];
-  text = builtins.readFile ../modules/logbook-export.sh;
+  text = builtins.readFile ../logbook-export.sh;
 }

@@ -56,7 +56,7 @@ check_sources
 nix flake check "$stage" --option builders ''
 check_sources
 app=$(nix build --no-link --print-out-paths "$stage#application" --option builders '')
-bash "$root/tests/logbook-smoke.sh" "$app"
+bash "$root/modules/logbook/_tests/logbook-smoke.sh" "$app"
 activation=$(nix build --no-link --print-out-paths \
   "$stage#deploy.nodes.rakku.profiles.logbook.path" --option builders '')
 check_sources

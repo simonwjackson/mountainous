@@ -1,7 +1,7 @@
 # Home Assistant on Rakku
 
 Home Assistant runs on Rakku as the official container image. Z-Wave JS runs
-natively next to it. `modules/home-automation.nix` holds the setup.
+natively next to it. `modules/home/home-automation.nix` holds the setup.
 
 ## What needs a rebuild and what does not
 
@@ -10,9 +10,9 @@ natively next to it. `modules/home-automation.nix` holds the setup.
 | Automations, scripts, scenes, dashboards, helpers, areas | UI, REST/WebSocket API or MCP. No rebuild. |
 | Add or remove an integration, a custom component, HACS | UI or API. The image has every integration; custom ones install at runtime. No rebuild. |
 | `configuration.yaml` and the other YAML files | Edit `/var/lib/hass/*.yaml` on Rakku, then reload or restart HA. No rebuild. |
-| Home Assistant version | Change `image` (tag and index digest) in `modules/home-automation.nix`, then deploy. |
+| Home Assistant version | Change `image` (tag and index digest) in `modules/home/home-automation.nix`, then deploy. |
 | Z-Wave JS server version | Move the `zwave-js-server-src` input and `npmDepsHash`, then deploy. |
-| Serial devices, ports, persistence | `modules/home-automation.nix`, then deploy. |
+| Serial devices, ports, persistence | `modules/home/home-automation.nix`, then deploy. |
 
 ## Connect an agent
 

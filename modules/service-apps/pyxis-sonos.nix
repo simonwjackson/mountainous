@@ -1,7 +1,7 @@
 {
   nixos.modules.pyxis-sonos = { pkgs, ... }: {
     # The Pyxis core shared with asama is the `pyxis` layer
-    # (modules/pyxis.nix): port, state, schedule, federation. Here only
+    # (modules/service-apps/pyxis.nix): port, state, schedule, federation. Here only
     # what unzen alone has: the `pyxis` tailnet name the players use,
     # Vela's origin, and the Sonos speakers. Unzen keeps every copy
     # (no media limit): it holds the originals and the Soulseek budget.

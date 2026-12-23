@@ -27,7 +27,7 @@ For a repository-owned test app, use `package = system: import ./fixture {
 };` instead of `input`. `package` and `input` are mutually exclusive. A package-backed
 app gets the same units and signed deploy profile, but **no `appUpdates` entry**.
 Its package and tests travel with the pinned mountainous commit; no local flake
-input is needed. The canary imports `tests/fixtures/service-app-canary/default.nix`.
+input is needed. The canary imports `modules/service-apps/_fixtures/service-app-canary/default.nix`.
 
 Set `ytDlpSchedule` only for apps whose existing `<name>-ytdlp-update` binary
 refreshes mutable yt-dlp independently of the app input. The platform runs that

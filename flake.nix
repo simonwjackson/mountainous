@@ -400,13 +400,13 @@
     # Wayfare uses its own tested GPUI, wgpu, MapLibre and nixpkgs pins.
     wayfare.url = "git+ssh://git@github.com/simonwjackson/wayfare?ref=main&rev=780ba50effd566ba44497fdf2adf995f62254be8";
 
-    # Vela, the car dashboard (modules/vela.nix).
+    # Vela, the car dashboard (modules/navigation/vela.nix).
     vela = {
       url = "github:simonwjackson/vela";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # OSM Scout Server's support for Valhalla 3.6 and 3.8 (modules/maps.nix).
+    # OSM Scout Server's support for Valhalla 3.6 and 3.8 (modules/navigation/maps.nix).
     # Release 3.1.5 knows only Valhalla 3.4's configuration, and nixpkgs
     # builds it against Valhalla 3.8. Drop this once a release carries it.
     osmscout-server-valhalla38 = {
@@ -479,7 +479,7 @@
 
     # gomod2nix-rakku and tests/fleet-sync-external.nix use this pin.
     nixpkgs-rakku.url = "github:NixOS/nixpkgs/1306659b587dc277866c7b69eb97e5f07864d8c4";
-    # Z-Wave JS server for Home Assistant (modules/home-automation.nix). It must
+    # Z-Wave JS server for Home Assistant (modules/home/home-automation.nix). It must
     # support the API schema that the pinned Home Assistant image asks for, so
     # it moves with the image, not with nixpkgs.
     zwave-js-server-src = {
@@ -649,11 +649,6 @@
   outputs =
     inputs:
     inputs.flake-parts.lib.mkFlake { inherit inputs; } {
-      # Lists in shared layers (notably desktop and base) merge in registration
-      # order. Keep that order independent of the feature directory. import-tree
-      # skips /_ files and directories; those belong to their explicit callers.
-      imports = builtins.sort (a: b: builtins.baseNameOf a < builtins.baseNameOf b) (
-        inputs.import-tree.leaves ./modules
-      );
+      imports = import ./lib/registered-modules.nix { inherit inputs; };
     };
 }

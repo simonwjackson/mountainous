@@ -4,10 +4,10 @@
   nixos.modules.pace2 =
     { config, lib, ... }:
     let
-      rows = import ./ai/gateway/_lib/ai-mcp-rows.nix;
-      nodes = import ../lib/tailnet-nodes.nix;
+      rows = import ../ai/gateway/_lib/ai-mcp-rows.nix;
+      nodes = import ../../lib/tailnet-nodes.nix;
       secret = name: {
-        sopsFile = ../secrets/hosts/rakku.yaml;
+        sopsFile = ../../secrets/hosts/rakku.yaml;
         mode = "0400";
         restartUnits = [
           "pace2.service"
@@ -120,14 +120,14 @@
     { pkgs, lib, ... }:
     {
       checks.pace2 =
-        assert import ../tests/pace2.nix {
+        assert import ./_tests/pace2.nix {
           inherit lib;
           rakku = self.nixosConfigurations.rakku.config;
           yari = self.nixosConfigurations.yari.config;
         };
         pkgs.runCommand "pace2-contract" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-          cp ${../scripts/pace2-sync-log.py} pace2-sync-log.py
-          cp ${../scripts/test_pace2_sync_log.py} test_pace2_sync_log.py
+          cp ${../../scripts/pace2-sync-log.py} pace2-sync-log.py
+          cp ${../../scripts/test_pace2_sync_log.py} test_pace2_sync_log.py
           python3 test_pace2_sync_log.py
           touch $out
         '';

@@ -9,7 +9,7 @@ let
   ) rakku.environment.persistence."/tundra/permafrost".directories;
   sudo = builtins.filter (r: builtins.elem "logbook" r.users) rakku.security.sudo.extraRules;
 in
-assert (import ./rakku-contract.nix rakku).status == "pass";
+assert (import ../../home/_tests/rakku-contract.nix rakku).status == "pass";
 assert rakku.users.users.logbook.isSystemUser;
 assert rakku.users.users.logbook.home == state;
 assert !builtins.elem "wheel" rakku.users.users.logbook.extraGroups;

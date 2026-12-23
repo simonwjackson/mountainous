@@ -11,7 +11,7 @@ import threading
 import unittest
 from urllib.error import HTTPError
 
-SCRIPTS = Path(os.environ.get("SERVICE_APP_SCRIPTS", Path(__file__).parents[1] / "scripts"))
+SCRIPTS = Path(os.environ.get("SERVICE_APP_SCRIPTS", Path(__file__).parent.parent.parent.parent / "scripts"))
 sys.path.insert(0, str(SCRIPTS))
 from service_apps import Health, all_units_active, declared_units, migration_source_units, state_exclusions, package_canary_expression, recovery_units, require_cutover_ready
 

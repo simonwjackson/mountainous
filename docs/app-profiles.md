@@ -106,7 +106,7 @@ Keep this folder separate from all other phone data. On Rakku it lands at
 `/home/simon/.local/share/fleet-sync/gadgetbridge/Gadgetbridge.db`.
 
 The folder defaults off. Fill both `null` placeholders for
-`mountainous.fleetSync.externalDevices.phone` in `modules/logbook.nix`, then set
+`mountainous.fleetSync.externalDevices.phone` in `modules/logbook/logbook.nix`, then set
 `mountainous.fleetSync.folders.gadgetbridge.enable = true` there. An enabled
 folder with an incomplete identity fails Rakku's evaluation with the exact
 fields to fill in. With the folder disabled, neither Rakku nor other hosts

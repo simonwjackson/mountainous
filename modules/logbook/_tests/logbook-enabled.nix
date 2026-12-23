@@ -4,7 +4,7 @@ let
   trial =
     extra:
     inputs.flake-parts.lib.mkFlake { inherit inputs; } {
-      imports = [ (inputs.import-tree ../modules) ];
+      imports = import ../../../lib/registered-modules.nix { inherit inputs; };
       mountainous.fleetSync = lib.recursiveUpdate {
         folders.gadgetbridge.enable = true;
       } extra;

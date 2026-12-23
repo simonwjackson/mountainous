@@ -1,6 +1,6 @@
 # Preserve Knowledge's Pi model configuration without sharing an operator home.
 { pkgs, inputs }:
-(import ../modules/pi/_lib/pi-service-runtime.nix {
+(import ../../pi/_lib/pi-service-runtime.nix {
   inherit pkgs inputs;
   name = "knowledge";
 })

@@ -405,7 +405,7 @@ in
             )
           );
           sops.secrets = lib.mapAttrs (_: path: {
-            sopsFile = ../secrets/hosts/${config.networking.hostName}.yaml;
+            sopsFile = ../../secrets/hosts/${config.networking.hostName}.yaml;
             owner = name;
             group = name;
             mode = "0400";
@@ -598,7 +598,7 @@ in
   config.perSystem =
     { pkgs, system, ... }:
     let
-      tools = import ../lib/service-app-tools.nix { inherit pkgs lib; };
+      tools = import ./_lib/service-app-tools.nix { inherit pkgs lib; };
       scheduledCanary =
         (self.nixosConfigurations.rakku.extendModules {
           modules = [
@@ -662,13 +662,13 @@ in
               SERVICE_APP_SCRIPTS = "${tools}/libexec/service-apps";
             }
             ''
-              python3 ${../tests/test_service_apps.py}
+              python3 ${./_tests/test_service_apps.py}
               touch "$out"
             '';
         service-apps =
           assert builtins.isFunction self.lib.serviceAppCanaryDeployment;
           assert builtins.isFunction self.lib.memoryGuardModule;
-          assert import ../tests/service-apps.nix {
+          assert import ./_tests/service-apps.nix {
             rakku = self.nixosConfigurations.rakku.config;
             unzen = self.nixosConfigurations.unzen.config;
             inherit (self) deploy;

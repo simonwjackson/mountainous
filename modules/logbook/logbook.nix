@@ -28,13 +28,13 @@ in
   perSystem =
     { pkgs, ... }:
     let
-      bridge = import ../lib/logbook-export.nix { inherit pkgs; };
+      bridge = import ./_lib/logbook-export.nix { inherit pkgs; };
     in
     {
       checks.logbook =
-        assert import ../tests/logbook-enabled.nix { inherit inputs lib; };
+        assert import ./_tests/logbook-enabled.nix { inherit inputs lib; };
         assert (
-          import ../tests/logbook-contract.nix {
+          import ./_tests/logbook-contract.nix {
             rakku = self.nixosConfigurations.rakku.config;
             inherit lib;
           }
@@ -44,7 +44,7 @@ in
             nativeBuildInputs = [ pkgs.sqlite ];
           }
           ''
-            bash ${../tests/test_logbook_export.sh} ${bridge}/bin/logbook-export
+            bash ${./_tests/test_logbook_export.sh} ${bridge}/bin/logbook-export
             touch $out
           '';
     };
@@ -62,7 +62,7 @@ in
       destination = "${state}/inbox/gadgetbridge/Gadgetbridge.db";
       source = "${config.users.users.simon.home}/.local/share/fleet-sync/gadgetbridge/Gadgetbridge.db";
       syncEnabled = fleet.folders.gadgetbridge.enable;
-      bridge = import ../lib/logbook-export.nix { inherit pkgs; };
+      bridge = import ./_lib/logbook-export.nix { inherit pkgs; };
       # Logbook's Oura OAuth app. The client ID is public; the secret is the
       # host's `oura-api-key` sops secret, rendered into the client file.
       ouraClient = config.sops.secrets ? oura-api-key;

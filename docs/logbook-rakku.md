@@ -23,7 +23,7 @@ and `logbook-service-control stop` actions, which control only these two units.
 
 ## Gadgetbridge and ProtectHome
 
-The phone folder defaults off. In `modules/logbook.nix`, replace both `null`s:
+The phone folder defaults off. In `modules/logbook/logbook.nix`, replace both `null`s:
 
 - `mountainous.fleetSync.externalDevices.phone.deviceId`: the phone's existing
   eight-group public Syncthing device ID, copied from its Syncthing app.
@@ -35,7 +35,7 @@ The assertions run only for enabled folders on participating hosts. Leaving
 this disabled does not block Rakku's other services or another host's
 evaluation. The phone settings are in [Declarative trust](app-profiles.md).
 
-A root-only path/oneshot shell bridge (`modules/logbook-export.sh`, packaged
+A root-only path/oneshot shell bridge (`modules/logbook/logbook-export.sh`, packaged
 with coreutils and sqlite) watches exactly
 `/home/simon/.local/share/fleet-sync/gadgetbridge/Gadgetbridge.db`. It copies
 only a non-empty, regular, stable SQLite snapshot. It checks SQLite integrity,
@@ -144,7 +144,7 @@ The script builds on Unzen with remote builders disabled. It makes an ephemeral
 app-only flake from `deploy/logbook/flake.nix`, copies the authoritative SSH
 pins from `deploy/known_hosts`, and locks both source inputs to their full SHAs.
 It runs deploy-rs schema/activation checks, builds all three binaries, and tests
-a temporary server with `tests/logbook-smoke.sh` (bash, curl, and jq): exact
+a temporary server with `modules/logbook/_tests/logbook-smoke.sh` (bash, curl, and jq): exact
 health response, non-empty metrics RPC result, CLI status array, sidecar binary,
 and graceful SIGINT shutdown (with a five-second kill fallback). It does not
 join the tailnet. Before build and publication

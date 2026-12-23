@@ -5,7 +5,7 @@
 #   - valhalla-tiles: a oneshot, started by a monthly night timer. It downloads
 #     the OpenStreetMap extract, builds the routing tiles at low concurrency,
 #     writes one tile tar, checks that it routes, and renames it over the live
-#     one (modules/valhalla-tiles.sh).
+#     one (modules/navigation/valhalla-tiles.sh).
 #   - valhalla: the server. It memory-maps the tile tar (mjolnir.tile_extract)
 #     and listens on loopback only. The tailnet name is the only way in.
 #
@@ -128,7 +128,7 @@ in
           ''
             set -euo pipefail
             mkdir -p mirror data
-            osmium cat ${../tests/fixtures/valhalla/grid.osm} -o mirror/grid.osm.pbf
+            osmium cat ${./_tests/valhalla/grid.osm} -o mirror/grid.osm.pbf
             (cd mirror && md5sum grid.osm.pbf > grid.osm.pbf.md5)
             export VALHALLA_DATA=$PWD/data
             export VALHALLA_PBF_URL=file://$PWD/mirror/grid.osm.pbf

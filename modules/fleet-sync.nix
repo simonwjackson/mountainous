@@ -112,7 +112,7 @@ in
         }
         {
           assertion = builtins.all validExternal externalMembers;
-          message = "fleetSync: fill in mountainous.fleetSync.externalDevices.<name>.deviceId (the phone's 8-group Syncthing device ID) and tailnetName (its full <name>.hummingbird-lake.ts.net DNS name). For phone, edit the two null placeholders in modules/logbook.nix before enabling mountainous.fleetSync.folders.gadgetbridge.enable.";
+          message = "fleetSync: fill in mountainous.fleetSync.externalDevices.<name>.deviceId (the phone's 8-group Syncthing device ID) and tailnetName (its full <name>.hummingbird-lake.ts.net DNS name). For phone, edit the two null placeholders in modules/logbook/logbook.nix before enabling mountainous.fleetSync.folders.gadgetbridge.enable.";
         }
         {
           assertion = builtins.all (f: f.files != [ ] && (f.files == null || f.ignore == [ ])) (

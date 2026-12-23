@@ -20,9 +20,9 @@ let
 in
 pkgs.runCommand "service-app-tools" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
   mkdir -p "$out/bin" "$out/libexec/service-apps"
-  cp ${../scripts/service_apps.py} "$out/libexec/service-apps/service_apps.py"
+  cp ${../../../scripts/service_apps.py} "$out/libexec/service-apps/service_apps.py"
   ${lib.concatMapStringsSep "\n" (helper: ''
-    cp ${../scripts + "/${helper}"} "$out/libexec/service-apps/${helper}"
+    cp ${../../../scripts + "/${helper}"} "$out/libexec/service-apps/${helper}"
     makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/${helper}" \
       --add-flags "$out/libexec/service-apps/${helper}" \
       --prefix PATH : ${runtime}

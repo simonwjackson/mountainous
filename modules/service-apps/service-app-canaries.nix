@@ -4,7 +4,7 @@
     mountainous.serviceApps.service-app-canary = {
       package =
         system:
-        import ../../tests/fixtures/service-app-canary {
+        import ./_fixtures/service-app-canary {
           pkgs = inputs.nixpkgs.legacyPackages.${system};
         };
       rollbackCanary = true;
@@ -22,7 +22,7 @@
     mountainous.serviceApps.service-app-single-canary = {
       package =
         system:
-        import ../../tests/fixtures/service-app-single-canary {
+        import ./_fixtures/service-app-single-canary {
           pkgs = inputs.nixpkgs.legacyPackages.${system};
         };
       rollbackCanary = true;

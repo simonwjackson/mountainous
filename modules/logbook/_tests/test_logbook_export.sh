@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the real bridge with SQLite files in an unprivileged temporary home.
 set -euo pipefail
-# shellcheck source=../modules/logbook-export.sh
+# shellcheck source=../logbook-export.sh
 source "${1:?Usage: test_logbook_export.sh BRIDGE_SOURCE}"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT

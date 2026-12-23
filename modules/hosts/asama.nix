@@ -28,7 +28,7 @@
     layers = [
       "nx809j"
       "kanata"
-      # Pure Maps and OSM Scout Server (modules/maps.nix).
+      # Pure Maps and OSM Scout Server (modules/navigation/maps.nix).
       "maps"
       # Denial is the only session. Myoko's desktop layers (Hyprland,
       # Quickshell, the Platinum and Memphis themes, Hensou Files, session
@@ -51,7 +51,7 @@
       # ArtCraft apps as AppImages; the launcher updates them (modules/artcraft.nix).
       "artcraft"
       # A Pyxis core, paired with unzen's for the `default` account
-      # (modules/pyxis.nix). Its own settings are below.
+      # (modules/service-apps/pyxis.nix). Its own settings are below.
       "pyxis"
     ];
     # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
@@ -107,7 +107,7 @@
           "craft-anything"
           "artcraft"
         ];
-        # The phone's Pyxis core (modules/pyxis.nix): music when unzen is out
+        # The phone's Pyxis core (modules/service-apps/pyxis.nix): music when unzen is out
         # of reach. State in /var/lib/pyxis/data on the ext4 root.
         # - No tailnet name: the phone's own player reaches it on loopback.
         #   A second tsnet node would need a Tailscale login and keep a
