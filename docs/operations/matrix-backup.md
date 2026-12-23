@@ -27,9 +27,10 @@ To back up now: `systemctl reset-failed restic-backups-matrix; systemctl start
 restic-backups-matrix`. Without the reset, systemd refuses a fourth start in
 five hours.
 
-Alerts: "Failed services on yari" (Beszel) means that three tries failed. "No new
-Matrix backup from yari" comes from Aka when its newest snapshot is older than
-13 hours.
+Alerts: "Failed services on yari" (Beszel) means that three tries failed; it
+comes up to ten minutes after the last one, and "Services recovered" follows the
+next good run. "No new Matrix backup from yari" comes from Aka when its newest
+snapshot is older than 13 hours.
 
 ## Prove that a backup restores
 
