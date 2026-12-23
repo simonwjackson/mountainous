@@ -143,6 +143,12 @@
           ''
             export HOME=$TMPDIR
             node ${quickshell}/app-icon.test.js ${quickshell} ${../browser/web-apps.json} ${../browser/web-app-pwas.json}
+            # Standalone use finds the browser manifests relative to the test.
+            mkdir -p desktop/shell desktop/browser
+            cp -R ${quickshell} desktop/shell/quickshell
+            cp ${../browser/web-apps.json} desktop/browser/web-apps.json
+            cp ${../browser/web-app-pwas.json} desktop/browser/web-app-pwas.json
+            node desktop/shell/quickshell/app-icon.test.js
             bash ${quickshell}/notification-schema-js.sh ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > $TMPDIR/notification-schema.js
             export SESSION_SCHEMA=$TMPDIR/notification-schema.js
             bash ${quickshell}/theme-dev/memphis/app-icons.sh ${quickshell} $TMPDIR/app-icons $out

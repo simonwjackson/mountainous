@@ -1,5 +1,5 @@
 // app-icon.js: Chromium and web-app classes -> the art package's names.
-//   node app-icon.test.js <shell dir> <web-apps.json> <web-app-pwas.json>
+//   node app-icon.test.js [<shell dir> <web-apps.json> <web-app-pwas.json>]
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -8,8 +8,9 @@ const shell = path.resolve(process.argv[2] || __dirname);
 const read = (file) => fs.readFileSync(path.join(shell, file), 'utf8');
 const A = {};
 vm.runInNewContext(read('app-icon.js').replace(/^\.pragma library\s*$/m, ''), A);
-const webApps = JSON.parse(fs.readFileSync(process.argv[3] || path.join(shell, '../web-apps.json'), 'utf8'));
-const pwas = JSON.parse(fs.readFileSync(process.argv[4] || path.join(shell, '../web-app-pwas.json'), 'utf8'));
+const browser = path.join(shell, '../../browser');
+const webApps = JSON.parse(fs.readFileSync(process.argv[3] || path.join(browser, 'web-apps.json'), 'utf8'));
+const pwas = JSON.parse(fs.readFileSync(process.argv[4] || path.join(browser, 'web-app-pwas.json'), 'utf8'));
 
 // The browser, by either class, whatever its entry says.
 for (const id of ['chromium-browser', 'chromium', 'Chromium-browser'])
