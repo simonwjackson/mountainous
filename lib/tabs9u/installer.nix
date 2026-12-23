@@ -1,4 +1,7 @@
-{ pkgs, host, images, enrolled }:
+{ pkgs, host, images, enrolled
+  # A second system for the root image, as the generation before this one.
+, previous ? null
+}:
 let
   inherit (pkgs) lib;
   sources = lib.fileset.toSource {
@@ -6,13 +9,19 @@ let
     fileset = lib.fileset.unions [ ./update-binary ./boot-set.sh ./restore.sh ];
   };
   root = (pkgs.callPackage (pkgs.path + "/nixos/lib/make-ext4-fs.nix") {
-    storePaths = [ host.system.build.toplevel ];
+    storePaths = [ host.system.build.toplevel ] ++ lib.optional (previous != null) previous.system.build.toplevel;
     volumeLabel = "TABS9U_ROOT";
     populateImageCommands = ''
       mkdir -p files/nix/var/nix/profiles files/etc
       touch files/etc/NIXOS
       ln -s ${host.system.build.toplevel} files/nix/var/nix/profiles/system-1-link
       ln -s system-1-link files/nix/var/nix/profiles/system
+    '' + lib.optionalString (previous != null) ''
+      cd files/nix/var/nix/profiles
+      mv system-1-link system-2-link
+      ln -s ${previous.system.build.toplevel} system-1-link
+      ln -sfn system-2-link system
+      cd - >/dev/null
     '';
   }).overrideAttrs (old: { buildCommand = old.buildCommand + prepareRoot { }; });
   freeKib = image: ''$(dumpe2fs -h ${image} 2>/dev/null |

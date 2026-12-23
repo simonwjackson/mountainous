@@ -7,12 +7,14 @@ let
   perpetua = import ./perpetua.nix { inherit inputs; pkgs = buildPkgs; };
   onPerpetua = config.mountainous.tabs9u.kernel == "perpetua";
   kernel = if onPerpetua then perpetua else port;
-  images = import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
-    # ABL starts only with the port's DTB. The word lets the kernel replace it.
+  makeImages = words: import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
+    # ABL starts only with the port's DTB (docs/tabs9u-perpetua.md).
     ablKernel = port;
-    extraCmdline = " tabs9u.handoff";
+    extraCmdline = words;
     extraCheck = "${perpetua.checkTree pkgs} ${port}/dtbs/qcom/sm8550-samsung-gts9uwifi.dtb\n";
   });
+  # The word lets Perpetua replace ABL's tree by its own.
+  images = makeImages " tabs9u.handoff";
   device = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr";
   tools = lib.fileset.toSource {
     root = ./.;
@@ -54,6 +56,7 @@ in {
   imports = [ ../tabs6/configuration.nix ./perpetua/module.nix ];
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor kernel);
   system.build.tabs9uImages = images;
+  system.build.tabs9uMakeImages = makeImages; # For the variants in ./perpetua/sets.nix.
   # The hook uses this to find the generation that belongs to a boot set.
   system.systemBuilderCommands = "ln -s ${images} $out/tabs9u-images";
   boot.kernelParams = [ "lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf" ];

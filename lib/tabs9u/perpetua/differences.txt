@@ -10,6 +10,7 @@
 
 /opp-table-cpu7/opp-3360000000 | The port adds it with an overlay (gts9u-performance.dtso), same values.
 /soc@0/gpu@3d00000/opp-table/opp-719000000 | The port adds it with an overlay (gts9u-performance.dtso), same values.
+/sound/displayport-playback-dai-link | The port adds it with an overlay (gts9u-displayport-audio.dtso), same values.
 
 /soc@0/cci@* | Cameras are left out.
 /soc@0/isp@acb7000* | Cameras are left out.
