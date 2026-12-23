@@ -5,6 +5,9 @@
 b=/bin/busybox
 $b mknod /dev/null c 1 3 # a background job needs it, before /init mounts /dev
 for module in /vm/*.ko; do $b insmod "$module"; done
+# The network card for SSH from outside works without udev, which is slow here.
+$b ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up
+$b route add default gw 10.0.2.2
 say() { echo "<3>vm-computer: $*" > /dev/kmsg; }
 [ -z "${vm_rescue:-}" ] || (
   until [ -c /dev/ttyACM0 ]; do $b sleep 1; done
