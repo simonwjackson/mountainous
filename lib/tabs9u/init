@@ -1,0 +1,23 @@
+#!/bin/busybox sh
+set -eu
+export PATH=/bin
+busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+# Only the two supported internal GPT partitions may carry our label.
+while :; do
+  found=
+  for entry in /sys/class/block/sd*/uevent; do
+    grep -Eq '^PARTNAME=(userdata|linuxroot)$' "$entry" || continue
+    dev=/dev/$(basename "${entry%/*}")
+    blkid "$dev" | grep -q ' LABEL="TABS9U_ROOT"' || continue
+    [ -z "$found" ] || exit 1
+    found=$dev
+  done
+  [ -z "$found" ] || break
+  sleep 1
+done
+mount -t ext4 -o rw "$found" /root
+umount /sys /proc /dev
+exec switch_root /root /nix/var/nix/profiles/system/init

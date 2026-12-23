@@ -25,14 +25,14 @@ in
     export KERNEL_SRC=$KERNEL_WORKTREE LOCALVERSION=""
     cp -r ${inputs.gts9u-linux} linux
     chmod -R u+w linux
-    mkdir linux/.git scripts
+    mkdir linux/.git
     ln -s ${port}/{kernel,packaging} .
-    ln -s ${port}/scripts/*.py scripts/
+    cp -r ${port}/scripts scripts; chmod -R u+w scripts
     # Use the release preparation through olddefconfig and its fragment
     # assertions. Replace git show of the bootable DTS with the same pin.
     sed -e '/^git -C "\$repo" show /,+2c cp ${inputs.gts9u-base}/kernel/dts/sm8550-samsung-gts9uwifi.dts "$board_dts"' \
         -e '/^make .* -j/,$d' ${port}/scripts/build-mainline-kernel.sh > scripts/prepare
-    patchShebangs linux/scripts
+    patchShebangs linux/scripts scripts
     bash scripts/prepare
     obj=$UBUNTU_WORKDIR/build/linux-gts9uwifi
     linux/scripts/config --file "$obj/.config" -e MODULE_SIG_ALL -e PM_DEBUG -e PM_SLEEP_DEBUG \
