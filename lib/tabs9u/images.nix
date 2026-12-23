@@ -9,7 +9,7 @@ pkgs.runCommand "tabs9u-android-v4" {
   export UBUNTU_WORKDIR=$PWD/work ANDROID_TOOLS=$PWD/tools
   export KERNEL_OUT_DIR=$PWD/kernel BUNDLE_OUT_DIR=$out INITRAMFS=$PWD/init.lz4
   mkdir tools kernel scripts ramdisk ramdisk/{bin,proc,sys,dev,root}
-  for applet in blkid switch_root mount grep basename; do test -x ${pkgs.pkgsStatic.busybox}/bin/$applet; done
+  for applet in blkid blockdev switch_root mount grep basename; do test -x ${pkgs.pkgsStatic.busybox}/bin/$applet; done
   ln -s ${inputs.gts9u-mkbootimg}/{mkbootimg.py,gki} tools/
   ln -s ${inputs.gts9u-avb}/avbtool.py tools/
   ln -s ${kernel}/{Image.gz,config} ${kernel}/dtbs/qcom/*.dtb kernel/

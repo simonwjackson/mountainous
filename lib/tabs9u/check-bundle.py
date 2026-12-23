@@ -5,7 +5,9 @@ check-bundle.py BUNDLE DTB DTB_SHA256 CMDLINE BOOTCONFIG
 """
 
 import hashlib
+import re
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +37,22 @@ def vendor_boot(data):
     return cmdline, dtb, data[start : start + bootconfig_size].split(b"\0", 1)[0].decode()
 
 
+def packed_init(image):
+    """Return the text of /init in the LZ4 ramdisk of init_boot."""
+    size = struct.unpack_from("<I", image, 12)[0]
+    cpio = subprocess.run(["lz4", "-dc"], input=image[4096 : 4096 + size], capture_output=True, check=True).stdout
+    at = 0
+    while cpio[at : at + 6] == b"070701":
+        fields = [int(cpio[at + 6 + 8 * i : at + 14 + 8 * i], 16) for i in range(13)]
+        file_size, name_size = fields[6], fields[11]
+        name = cpio[at + 110 : at + 110 + name_size - 1].decode()
+        start = (at + 110 + name_size + 3) // 4 * 4
+        if name in ("init", "./init"):
+            return cpio[start : start + file_size].decode()
+        at = (start + file_size + 3) // 4 * 4
+    return ""
+
+
 def main():
     bundle, dtb_file, dtb_sha256, cmdline_file, bootconfig_file = sys.argv[1:]
     images = {name: (Path(bundle) / f"{name}.img").read_bytes() for name in SIZES}
@@ -44,6 +62,13 @@ def main():
     check(images["init_boot"][:8] == b"ANDROID!", "init_boot has no ANDROID! header")
     # Linux rejects any other compression after ABL joins the ramdisks.
     check(images["init_boot"][4096:4100] == b"\x02\x21\x4c\x18", "the init ramdisk is not legacy LZ4")
+    # Without /proc busybox finds itself only by its absolute path. A bare call
+    # is a kernel panic with a dark panel.
+    init = packed_init(images["init_boot"])
+    check(init.startswith("#!/bin/busybox sh\n"), "init_boot has no /init for busybox")
+    before_proc, found, _ = init.partition("mount -t proc ")
+    check(found, "/init does not mount /proc")
+    check(not re.search(r"^\s*busybox\b", before_proc, re.M), "/init calls busybox without a path before /proc")
     # With a DT table here ABL uses its own overlays and rejects our DTB.
     check(images["dtbo"][:4] != b"\xd7\xb7\xab\x1e", "dtbo is a DT table")
 

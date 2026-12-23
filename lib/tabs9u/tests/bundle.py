@@ -5,6 +5,7 @@ Usage: bundle.py CHECKER BUNDLE DTB BOOTCONFIG
 
 import hashlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,20 @@ def line(old, new):
     return "vendor_boot", lambda data: data[:28] + changed.ljust(2048, b"\0") + data[2076:], changed
 
 
+def init(old, new):
+    """Change /init in the packed ramdisk. The length must stay the same."""
+    def change(data):
+        size = struct.unpack_from("<I", data, 12)[0]
+        lz4 = lambda flags, text: subprocess.run(["lz4", *flags], input=text, capture_output=True, check=True).stdout
+        ramdisk = lz4(["-l", "-12", "-c"], replace(old, new.ljust(len(old)))(lz4(["-dc"], data[4096 : 4096 + size])))
+        return (data[:12] + struct.pack("<I", len(ramdisk)) + data[16:4096] + ramdisk).ljust(len(data), b"\0")
+    return "init_boot", change
+
+
 CASES = [
+    ("calls busybox without a path", *init(b"\n/bin/busybox --install", b"\nbusybox --install")),
+    ("does not mount /proc", *init(b"mount -t proc ", b"mount -t tmpfs")),
+    ("no /init for busybox", *init(b"#!/bin/busybox sh", b"#!/bin/sh")),
     ("vendor_boot has DTB", "vendor_boot", replace(dtb_bytes, dtb_bytes[:-2] + b"X\n")),
     ("boot does not have the DTB", "boot", replace(dtb_bytes, dtb_bytes[:-2] + b"X\n")),
     ("boot has no ANDROID!", "boot", lambda data: b"X" + data[1:]),

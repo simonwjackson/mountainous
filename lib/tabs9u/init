@@ -14,11 +14,13 @@ mount -t sysfs sysfs /sys
 log() { echo "<3>tabs9u-init: $*" > /dev/kmsg; }
 
 # A root shell on the USB cable: /dev/ttyACM0 on the computer. No password:
-# TWRP gives the same access to the same person.
+# TWRP gives the same access to the same person. The storage is read-only, so
+# that nothing here writes a partition unless somebody types blockdev --setrw.
 rescue() {
   trap - EXIT
   set +e
   log "STOPPED: $*"
+  umount /root 2>/dev/null
   blkid | while read -r line; do log "$line"; done
   mount -t configfs configfs /sys/kernel/config
   gadget=/sys/kernel/config/usb_gadget/rescue
@@ -30,11 +32,15 @@ rescue() {
   while :; do
     # The controller is absent while the port is a USB host.
     udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
-    if [ -n "$udc" ] && [ -z "$(cat "$gadget/UDC")" ]; then
-      echo "$udc" > "$gadget/UDC" && log "rescue shell on USB, /dev/ttyACM0 on the computer"
+    if [ -z "$(cat "$gadget/UDC")" ]; then
+      [ -z "$udc" ] || echo "$udc" > "$gadget/UDC" || log "cannot start USB on $udc"
     fi
+    # In the loop, because a disk can appear late.
+    for disk in /dev/sd*; do
+      [ ! -b "$disk" ] || blockdev --setro "$disk" || log "$disk is still writable"
+    done
     if [ -c /dev/ttyGS0 ]; then
-      setsid sh -c 'echo "tabs9u-init stopped. Read dmesg. reboot -f restarts."; exec sh -i' \
+      setsid sh -c 'echo "tabs9u-init stopped. Read dmesg. The storage is read-only. reboot -f restarts."; exec sh -i' \
         < /dev/ttyGS0 > /dev/ttyGS0 2>&1
     fi
     sleep 1
