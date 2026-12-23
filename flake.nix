@@ -33,6 +33,14 @@
       url = "github:recompithecus/phonewave/009a004bd9d4a66599b2c0da76e41e2fb33420fe";
       flake = false;
     };
+    # divergence, the mobile data count per SIM and billing cycle (slice 1
+    # of the Data Saver design): recompithecus/phonewave local/data-usage,
+    # on local/dmail-nm-link, the branch asama's dmail comes from.
+    # lib/nx809j/system/data-usage.nix.
+    nx809j-phonewave-data-usage = {
+      url = "github:recompithecus/phonewave/a0b55f8282552ec48f8c467021f537a0689f8ada";
+      flake = false;
+    };
     # The Camera app's braun client matches the braun daemon nixos-nx809j
     # runs: the Reixo0 fork, which alone has braun-loopback.
     nx809j-phonewave-camera.follows = "nixos-nx809j/nx809j-phonewave-camera";

@@ -26,6 +26,7 @@
     ./audio-policy.nix
     ./modem.nix
     ./mobile-data.nix
+    ./data-usage.nix
     ./fleet-ssh.nix
     ./tablet-monitor.nix
     ./droidloom.nix
