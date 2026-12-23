@@ -15,21 +15,6 @@
 acceptance:
 let
   slot = "libraries/denial-look/src/contributed.rs";
-  # Only newer Nutus tags require the extra field. Inherit the app default
-  # until Acceptance defines its own, without changing its text ratio.
-  themeFor = src:
-    let
-      theme = acceptance.lib.denialLookThemes;
-      api = builtins.readFile "${src}/libraries/denial-look/src/theme.rs";
-      contents = builtins.readFile theme;
-    in
-    if builtins.match ".*pub picture_mark: PictureMark,.*" api != null
-      && builtins.match ".*picture_mark:.*" contents == null then
-      builtins.toFile "contributed.rs" (builtins.replaceStrings
-        [ "pub const THEME: Theme = Theme {" ]
-        [ "pub const THEME: Theme = Theme { picture_mark: crate::theme::DENIAL.picture_mark," ]
-        contents)
-    else theme;
 in
 {
   plugin = acceptance.lib.localPlugins.acceptance;
@@ -43,7 +28,7 @@ in
         postPatch = (old.postPatch or "") + ''
           for slot in $(find "$NIX_BUILD_TOP" -path '*/denial-apps/${slot}' -not -path '*/cargo-vendor-dir/*'); do
             chmod u+w "$slot"
-            cp ${themeFor src} "$slot"
+            cp ${acceptance.lib.denialLookThemes} "$slot"
             echo "Acceptance in $slot"
           done
         '';
