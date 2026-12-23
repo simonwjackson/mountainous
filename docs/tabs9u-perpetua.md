@@ -52,6 +52,10 @@ nix build .#checks.x86_64-linux.tabs9u-perpetua-images
 nix build .#tabs9u-perpetua-installer  # ZIP; needs enrolled = true
 ```
 
+After a small change use the warm tree on aka instead. `warm.sh OUTPUT_DIR` in
+`lib/tabs9u/perpetua` gives a boot set and the modules in about 1 minute. A clean
+build has the final word.
+
 ## Try it
 
 **From the running tablet** (the 7.2.9 system). Copy the finished system, make it

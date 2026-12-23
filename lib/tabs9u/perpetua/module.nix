@@ -34,6 +34,14 @@ in
       (pkgs.writeShellScriptBin "tabs9u-panel-cycle" "exec ${pkgs.bash}/bin/bash ${cycle}")
     ];
 
+    # A speaker amplifier that sleeps loses its clock setting, and the driver does
+    # not see that, so it stays silent. The port keeps the four awake too
+    # (90-gts9u-cs35l45-no-hibernate.rules). The driver is a module here, so the
+    # device has no driver yet at "add".
+    services.udev.extraRules = ''
+      ACTION=="add|bind", SUBSYSTEM=="i2c", DRIVERS=="cs35l45", ATTR{power/control}="on"
+    '';
+
     # When the audio DSP starts during the cycle, the microphones stay silent,
     # and the Wi-Fi firmware can hang the resume. Both drivers are modules here,
     # so they can wait. A blacklisted module loads only by name.
