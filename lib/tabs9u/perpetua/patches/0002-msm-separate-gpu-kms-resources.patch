@@ -4,14 +4,13 @@ expose-separate-gpu-kms-resources of the gts9u port, for the changed context.
 
 ---
 diff --git a/drivers/gpu/drm/msm/msm_drv.c b/drivers/gpu/drm/msm/msm_drv.c
-index 3734aa3..e3ae616 100644
+index f1e55c5..e3ae616 100644
 --- a/drivers/gpu/drm/msm/msm_drv.c
 +++ b/drivers/gpu/drm/msm/msm_drv.c
-@@ -71,7 +71,10 @@ bool msm_gpu_no_components(void)
+@@ -71,6 +71,10 @@ bool msm_gpu_no_components(void)
  	return separate_gpu_kms;
  }
  
--<<<<<<< perpetua
 +static const struct drm_mode_config_funcs msm_gpu_mode_config_funcs = {
 +	.fb_create = msm_framebuffer_create,
 +};
@@ -19,17 +18,37 @@ index 3734aa3..e3ae616 100644
  static void msm_drm_priv_release(struct device *dev, void *res)
  {
  	/* The devres core frees the allocation after this callback. */
-@@ -83,13 +86,6 @@ struct msm_drm_private *msm_drm_get_priv(struct device *dev)
- }
+@@ -173,10 +177,19 @@ static int msm_drm_init(struct device *dev, const struct drm_driver *drv)
+ 	might_lock(&ddev->gem_lru_mutex);
+ 	fs_reclaim_release(GFP_KERNEL);
  
- static int msm_drm_uninit(struct device *dev)
--=======
--static const struct drm_mode_config_funcs msm_gpu_mode_config_funcs = {
--	.fb_create = msm_framebuffer_create,
--};
--
--static int msm_drm_uninit(struct device *dev, const struct component_ops *gpu_ops)
-->>>>>>> port
- {
- 	struct msm_drm_private *priv = msm_drm_get_priv(dev);
- 	struct drm_device *ddev = priv->dev;
+-	if (priv->kms_init) {
++	if (priv->kms_init ||
++	    drm_core_check_feature(ddev, DRIVER_MODESET)) {
+ 		ret = drmm_mode_config_init(ddev);
+ 		if (ret)
+ 			goto err_put_dev;
++
++		if (!priv->kms_init) {
++			ddev->mode_config.funcs = &msm_gpu_mode_config_funcs;
++			ddev->mode_config.min_width = 1;
++			ddev->mode_config.min_height = 1;
++			ddev->mode_config.max_width = 16384;
++			ddev->mode_config.max_height = 16384;
++		}
+ 	}
+ 
+ 	dma_set_max_seg_size(dev, UINT_MAX);
+@@ -935,9 +948,11 @@ static const struct drm_driver msm_kms_driver = {
+ };
+ 
+ static const struct drm_driver msm_gpu_driver = {
+-	.driver_features    = DRIVER_FEATURES_GPU,
++	.driver_features    = DRIVER_FEATURES_GPU | DRIVER_MODESET,
+ 	.open               = msm_open,
+ 	.postclose          = msm_postclose,
++	.dumb_create        = msm_gem_dumb_create,
++	.dumb_map_offset    = drm_gem_dumb_map_offset,
+ 	.gem_prime_import_sg_table = msm_gem_prime_import_sg_table,
+ #ifdef CONFIG_DEBUG_FS
+ 	.debugfs_init       = msm_debugfs_init,
