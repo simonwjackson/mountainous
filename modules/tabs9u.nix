@@ -13,13 +13,19 @@ in {
       tabs9u-kernel = host.boot.kernelPackages.kernel;
       tabs9u-images = images;
     };
-    # Only tabs9u-images needs the kernel. The others take minutes.
+    # Only tabs9u-images and tabs9u-kernel-needs use the kernel. The others take
+    # minutes.
     checks = import ../lib/tabs9u/tests.nix { inherit pkgs inputs; } // {
       # Complete only on tabs9u-final: five secrets come with the enrolment.
       daisen-secret-keys = import ../lib/secret-keys-check.nix {
         inherit pkgs;
         name = "daisen";
         secrets = host.sops.secrets;
+      };
+      tabs9u-kernel-needs = import ../lib/kernel-needs-check.nix {
+        inherit pkgs;
+        name = "tabs9u";
+        system = host;
       };
       tabs9u-images = pkgs.runCommand "check-tabs9u-images" { } ''
         say() { echo "$*" >&2; }
