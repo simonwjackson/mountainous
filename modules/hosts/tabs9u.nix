@@ -1,0 +1,71 @@
+{ inputs, ... }:
+{
+  fleet.hostKeys.tabs9u = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz";
+  nixos.hosts.tabs9u = {
+    system = "aarch64-linux";
+    nixpkgs = inputs.korri-asama.inputs.nixpkgs;
+    layers = [
+      "tabs9u" "kanata" "maps" "flatpak" "ungoogled-chromium"
+      "onepassword" "opensky" "korri-guest" "korri-nested"
+      "korri-nested-host" "artcraft" "pyxis"
+    ];
+    module = { lib, ... }: {
+      services.korriProduct.runtimeAccount.uid = lib.mkForce 1001;
+      services.korriProduct.kernel.overrideReason = "SM-X910 requires the gts9uwifi 7.2.9 port.";
+      system.stateVersion = lib.mkForce "26.11";
+      services.korri.bootSplash.enable = lib.mkForce false;
+      specialisation = lib.mkForce { };
+      hardware.enableRedistributableFirmware = lib.mkForce false;
+      boot.loader.systemd-boot.enable = lib.mkForce false;
+      boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
+      mountainous.federation.client = lib.mkForce true;
+      nix.distributedBuilds = lib.mkOverride 40 true;
+      nix.settings.builders = lib.mkOverride 40 "@/etc/nix/machines";
+      nix.settings.max-jobs = lib.mkForce 0;
+        mountainous.artcraft.apps = [
+          "artcraft-launcher"
+          "photocraft"
+          "figcraft"
+          "cadcraft"
+          "craft-anything"
+          "artcraft"
+        ];
+        mountainous.serviceApps.pyxis = {
+          sidecar = null;
+          # Without a sidecar this is the whole argv: loopback only.
+          serverArgs = [
+            "--host"
+            "127.0.0.1"
+            "--port"
+            "4488"
+            "--state-dir"
+            "/var/lib/pyxis/data"
+          ];
+        };
+        mountainous.features.pyxis.media.limitBytes = 64 * 1024 * 1024 * 1024;
+        mountainous.ungoogledChromium.webApps = {
+          youtube = {
+            name = "YouTube";
+            url = "https://www.youtube.com";
+            host = "www.youtube.com";
+            letter = "Y";
+            tint = "#ff0000";
+          };
+          jellyfin = {
+            name = "Jellyfin";
+            url = "https://watch.hummingbird-lake.ts.net/";
+            host = "watch.hummingbird-lake.ts.net";
+            letter = "J";
+            tint = "#0089c2";
+          };
+          ossicle = {
+            name = "Ossicle";
+            url = "https://podcasts.hummingbird-lake.ts.net/";
+            host = "podcasts.hummingbird-lake.ts.net";
+            letter = "O";
+            tint = "#0f766e";
+          };
+        };
+      };
+  };
+}
