@@ -116,6 +116,11 @@ suspend cycle only when it is wrong. The cycle also suspends the UFS, and a
 failure there loses the root filesystem. To run the cycle by hand, for a panel
 that answers but stays dark: `tabs9u-panel-cycle`.
 
+The port's DisplayPort driver waits for the end of a first suspend. When the cycle
+is not necessary, `tabs9u-panel` uses the kernel's `freezer` test for that. It
+stops the processes for a moment and suspends no device. With the set
+`perpetua-no-cycle` DisplayPort stays off.
+
 ## The port's patches
 
 60 files in `kernel/patches` of the port. "Carried" means `prepare.sh` takes the

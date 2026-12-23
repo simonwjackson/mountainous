@@ -26,6 +26,15 @@ in
     systemd.services.tabs9u-panel.script = lib.mkBefore ''
       if dmesg | grep 'ana38407 panel id' | tail -n1 | grep -q '80 00 04'; then
         echo "the panel answers with its ID; no suspend cycle"
+        # The DisplayPort driver waits for the end of a first suspend. This test
+        # level gives it one: it only freezes the processes for a moment.
+        delay=/sys/module/suspend/parameters/pm_test_delay
+        old=$(cat $delay)
+        echo 0 > $delay
+        echo freezer > /sys/power/pm_test
+        echo mem > /sys/power/state || echo "DisplayPort stays off until a suspend cycle"
+        echo none > /sys/power/pm_test
+        echo "$old" > $delay
         exit 0
       fi
     '';
