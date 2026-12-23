@@ -4,8 +4,7 @@
 # notifyd (modules/monitoring/notifications/notifications.nix) owns org.freedesktop.Notifications and
 # syncs through ntfy. Quickshell only draws: it reads and writes
 # $XDG_RUNTIME_DIR/notify-sync/ui.sock, one JSON object per line, and never
-# starts a NotificationServer of its own. shell.qml instantiates the files
-# below by name.
+# starts a NotificationServer of its own. The desktop shell owns static file delivery.
 #
 # packages/notify-sync/schema/ui-socket.v1.json defines every line on that
 # socket. The view validates against it at run time through the generated
@@ -19,16 +18,6 @@
 # script for screenshots. Those files are for development and are not
 # installed.
 let
-  qml = [
-    "Notifications.qml"
-    "NotificationPopups.qml"
-    "panels/NotificationCentre.qml"
-    "NotificationCard.qml"
-    "NotificationButton.qml"
-    "NotificationStyle.qml"
-    "notification-model.js"
-  ];
-
   schemaFile = ../../../packages/notify-sync/schema/ui-socket.v1.json;
 
   # The one generator, notification-schema-js.sh, also serves capture.sh.
@@ -68,15 +57,8 @@ in
   nixos.modules.desktop =
     { pkgs, ... }:
     {
-      hjem.users.simon.files =
-        builtins.listToAttrs (
-          map (name: {
-            name = ".config/quickshell/mountainous/${name}";
-            value.source = ../../desktop/shell/quickshell + "/${name}";
-          }) qml
-        )
-        // {
-          ".config/quickshell/mountainous/notification-schema.js".source = schemaJs pkgs;
-        };
+      # The shell owns all static QML and JS. Only the generated protocol
+      # schema depends on the notification service.
+      hjem.users.simon.files.".config/quickshell/mountainous/notification-schema.js".source = schemaJs pkgs;
     };
 }
