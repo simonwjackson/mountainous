@@ -20,10 +20,14 @@ let
   # The installer changes the image after the erase, when it is too late to
   # refuse. It copies the private firmware (42 MiB) into it, so make the room
   # here. It runs e2fsck 1.45.4 of TWRP, which refuses orphan_file.
+  #
+  # ext4 keeps 5% for root, which is all the free space of this image. Until the
+  # first growth ends no user could write: simon's files, syncthing and Korri
+  # failed on the first boot. So no reserve.
   prepareRoot = { growMib ? 256, minFreeMib ? 200 }: ''
     truncate -s +${toString growMib}M $img
     resize2fs $img
-    tune2fs -O ^orphan_file $img
+    tune2fs -m 0 -O ^orphan_file $img
     fsck.ext4 -n -f $img
     free=${freeKib "$img"}
     if [ "$free" -lt ${toString (minFreeMib * 1024)} ]; then
