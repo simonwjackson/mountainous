@@ -57,9 +57,11 @@ def boot(a):
     if a.module:
         # Only the build of the kernel can sign a module, and this kernel forces
         # lockdown. Let lockdown_is_locked_down() return 0; nothing else changes.
+        # linux-perpetua has no lockdown and takes any module.
         symbols = {f[2]: int(f[0], 16) for f in map(str.split, open(a.system_map))}
-        at = symbols['lockdown_is_locked_down'] - symbols['_text']
-        kernel = kernel[:at] + struct.pack('<III', 0xd503245f, 0x52800000, 0xd65f03c0) + kernel[at + 12:]
+        if 'lockdown_is_locked_down' in symbols:
+            at = symbols['lockdown_is_locked_down'] - symbols['_text']
+            kernel = kernel[:at] + struct.pack('<III', 0xd503245f, 0x52800000, 0xd65f03c0) + kernel[at + 12:]
     image = read_part(a.bootset, 21)
     assert image[:8] == b'ANDROID!'
     initrd = image[4096:4096 + struct.unpack_from('<I', image, 12)[0]]
