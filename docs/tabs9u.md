@@ -26,8 +26,13 @@ after that.
   does not exist.
 * After a late change on `tabs9u`, rebase `tabs9u-final` on it and build again.
   The table below gives the cost.
-* After the first successful boot, land `tabs9u-final` on `cairn`. From then on
-  unzen updates daisen.
+* After the first successful boot, land `tabs9u-final` on `cairn` and deploy rakku
+  and unzen. The enrolment commit also gives daisen its place on the AI gateway
+  of rakku (`openskyHosts` and the `pi@daisen` key). Until that deploy Opensky and
+  pi on daisen get no answer from the gateway. From then on unzen updates daisen.
+* `checks.x86_64-linux.daisen-secret-keys` compares every secret of daisen with
+  the key names in its file. Run it on `tabs9u-final`: five of the fourteen
+  secrets exist only there.
 
 On Zao use configured builders only. Run these separately, stopping on failure:
 
@@ -144,7 +149,7 @@ init stops when it finds two.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
    waits for the diagnostic platform cycle. Ordinary suspend stays disabled.
-6. When this works, land `tabs9u-final` on `cairn`.
+6. When this works, land `tabs9u-final` on `cairn`, then deploy rakku and unzen.
 
 ## Update and recover
 
