@@ -1,8 +1,10 @@
-# divergence counts mobile data per SIM and billing cycle (slice 1 of the
-# Data Saver design, 2026-12-23): the bytes of dmail's data link (cell0),
-# every 10 s while the session is up, kept by local day in
-# /var/lib/divergence/usage.json, and served on the system bus as
-# org.divergence.Usage1. It runs as its own user in group dmail.
+# divergence counts mobile data per SIM and billing cycle, and warns and
+# cuts mobile data off at the SIM's limit (slices 1 and 2 of the Data Saver
+# design, 2026-12-23): the bytes of dmail's data link (cell0), every 10 s
+# while the session is up (1 s near the limit), kept by local day in
+# /var/lib/divergence/usage.json, served on the system bus as
+# org.divergence.Usage1; the cut-off is dmail's Data1.SetEnabled(false).
+# It runs as its own user in group dmail. No limit is set by default.
 #
 # From recompithecus/phonewave local/data-usage (flake input
 # nx809j-phonewave-data-usage), which sits on local/dmail-nm-link, the branch
