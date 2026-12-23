@@ -111,7 +111,10 @@ in
         # drives that plug. The board also has a Raphael iGPU (PCI 0f:00.0);
         # the RX 7900 is 03:00.0. Card numbers follow probe order, so name
         # the GPU by PCI path.
-        services.korriProduct.usbGadget.product = "Aka NixOS";
+        services.korriProduct.usbGadget = {
+          name = "aka";
+          product = "Aka NixOS";
+        };
         services.korriLinuxHost.compositor = {
           backend = "drm";
           drmDevice = "/dev/dri/by-path/pci-0000:03:00.0-card";

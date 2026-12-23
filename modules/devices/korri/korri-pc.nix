@@ -1,6 +1,6 @@
 # Physical PCs running the product (Aka and Ibuki), not the phone VM.
 {
-  nixos.modules.korri-pc = { config, ... }: {
+  nixos.modules.korri-pc = {
     hardware.graphics = {
       enable = true;
       enable32Bit = true;
@@ -16,7 +16,6 @@
     # No USB device controller. Drop the placeholder facts and disablement
     # when Korri supports devices without a gadget (no /sys/class/udc).
     services.korriProduct.usbGadget = {
-      name = config.networking.hostName;
       address = "10.42.250.1";
       hostMac = "02:00:00:00:fa:01";
       deviceMac = "02:00:00:00:fa:02";

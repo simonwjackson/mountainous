@@ -36,7 +36,10 @@
       # number follows probe order (card1 behind simpledrm in the profile),
       # so the card is named by PCI path. The LG TV is on DP-1 and prefers
       # 3840x2160 at 60 Hz (docs/research/ibuki-hardware.md).
-      services.korriProduct.usbGadget.product = "Ibuki NixOS";
+      services.korriProduct.usbGadget = {
+        name = "ibuki";
+        product = "Ibuki NixOS";
+      };
       services.korriLinuxHost.compositor = {
         backend = "drm";
         localInput.enable = true;
