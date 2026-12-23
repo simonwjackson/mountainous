@@ -175,6 +175,9 @@ in {
   # NetworkManager may take ten minutes to start, and network.target waits for
   # it. sshd listens on every address, so it needs neither.
   systemd.services.sshd.after = lib.mkForce [ "sshd-keygen.service" ];
+  # Only the key that the installer brings. A first boot would else make a
+  # 4096-bit RSA key before sshd may start.
+  services.openssh.hostKeys = lib.mkForce [ { type = "ed25519"; path = "/etc/ssh/ssh_host_ed25519_key"; } ];
   networking.networkmanager.enable = true;
   hardware.bluetooth.enable = true;
   systemd.services.tabs9u-bluetooth-address = {
