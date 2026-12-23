@@ -12,6 +12,7 @@ runs the arm64 programs, and 16 MiB of each peak are its own.
 
 import gzip
 import hashlib
+import multiprocessing
 import os
 import re
 import struct
@@ -82,7 +83,12 @@ def control(unzip, directory):
 def main():
     image, archive = sys.argv[1], os.path.realpath(sys.argv[2])
     with tempfile.TemporaryDirectory(prefix="tabs9u-twrp-", dir=os.environ.get("TMPDIR", "/var/tmp")) as directory:
-        unpack_ramdisk(image, directory)
+        # In its own process, for the same reason as Unzip.read.
+        unpack = multiprocessing.Process(target=unpack_ramdisk, args=(image, directory))
+        unpack.start()
+        unpack.join()
+        if unpack.exitcode:
+            sys.exit("FAIL cannot unpack the TWRP image")
         unzip = Unzip(directory)
         control(unzip, directory)
 
@@ -111,4 +117,5 @@ def main():
         print(f"PASS {len(pieces)} pieces of the root and the boot images, unzip used at most {unzip.peak} MiB")
 
 
-main()
+if __name__ == "__main__":
+    main()
