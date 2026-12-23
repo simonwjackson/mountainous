@@ -44,10 +44,11 @@
 		stdout-path = "serial0:115200n8";
 
 		/*
-		 * The port's command line. The initramfs finds the root by its
-		 * label; it and /proc/bootconfig arrive in ABL's ramdisk.
+		 * The words of vendor_boot (images.nix), which this replaces. The
+		 * initramfs finds the root by its label; it and /proc/bootconfig
+		 * arrive in ABL's ramdisk.
 		 */
-		bootargs = "root=LABEL=TABS9U_ROOT rootfstype=ext4 rw rootwait bootconfig console=tty0 console=ttyMSM0,115200n8 earlycon loglevel=4 log_buf_len=4M panic=10 clk_ignore_unused pd_ignore_unused regulator_ignore_unused msm.separate_gpu_kms=1 lsm=landlock,yama,bpf vt.global_cursor_default=0";
+		bootargs = "root=LABEL=TABS9U_ROOT rootfstype=ext4 rw rootwait bootconfig console=tty0 loglevel=7 printk.devkmsg=on log_buf_len=4M panic=10 clk_ignore_unused pd_ignore_unused regulator_ignore_unused msm.separate_gpu_kms=1 lsm=landlock,yama,bpf systemd.show_status=true";
 
 		/*
 		 * ABL's tree is the port's DTB, so the names are the board's own.

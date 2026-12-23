@@ -9,8 +9,8 @@ let
     perpetua = perpetua.system.build.tabs9uImages;
     # The kernel keeps ABL's tree, the one of the port.
     perpetua-abl-tree = make "";
-    # All kernel messages, for /proc/last_kmsg in TWRP.
-    perpetua-loud = make " tabs9u.handoff loglevel=8 ignore_loglevel";
+    # Names each driver as it starts, for /proc/last_kmsg in TWRP.
+    perpetua-loud = make " tabs9u.handoff loglevel=8 ignore_loglevel initcall_debug";
     # No suspend cycle at boot: the panel stays dark, the rest must work.
     perpetua-no-cycle = make " tabs9u.handoff systemd.mask=tabs9u-panel.service";
   };
