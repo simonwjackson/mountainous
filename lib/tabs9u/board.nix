@@ -3,22 +3,15 @@ let
   kernel = import ./kernel.nix { inherit pkgs inputs; };
   images = import ./images.nix { inherit pkgs inputs kernel; };
   device = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr";
+  tools = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [ ./boot-set.sh ./restore.sh ];
+  };
   hook = pkgs.writeShellScript "tabs9u-install-boot" ''
-    set -eu
-    export PATH=${lib.makeBinPath (with pkgs; [ coreutils diffutils gnugrep util-linux ])}
-    umask 077
-    tr '\0' '\n' < /proc/device-tree/compatible | grep -Fxq samsung,gts9uwifi
-    grep -Eq '^androidboot.em.model = "SM-X910"$' /proc/bootconfig ||
-      grep -Eq '(^| )androidboot.em.model=SM-X910( |$)' /proc/cmdline
-    byname=/dev/disk/by-partlabel
+    export PATH=${lib.makeBinPath (with pkgs; [ coreutils diffutils gawk gnugrep util-linux ])}
     images=${images}
-    mkdir -p /var/lib/tabs9u
-    exec 9>/var/lib/tabs9u/lock
-    flock -n 9
-    save=/var/lib/tabs9u/$(date +%s)
-    . ${./boot-set.sh}
-    backup
-    flash
+    tools=${tools}
+    . ${./switch-hook.sh}
   '';
   ucm = pkgs.runCommand "tabs9u-ucm" {} ''
     cp -r ${pkgs.alsa-ucm-conf}/share/alsa/ucm2 "$out"
@@ -29,6 +22,8 @@ in {
   imports = [ ../tabs6/configuration.nix ];
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor kernel);
   system.build.tabs9uImages = images;
+  # The hook uses this to find the generation that belongs to a boot set.
+  system.systemBuilderCommands = "ln -s ${images} $out/tabs9u-images";
   boot.kernelParams = [ "lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf" ];
   boot.initrd.enable = false; # The v4 bundle carries its own small /init.
   boot.loader.grub.enable = false;
