@@ -19,7 +19,7 @@
     nixpkgs = inputs.korri-asama.inputs.nixpkgs;
     layers = [
       "tabs6"
-      # Korri as one window in Denial (Korri ADR 0124, modules/korri-nested.nix).
+      # Korri as one window in Denial (Korri ADR 0124, modules/devices/korri/korri-nested.nix).
       "korri-guest"
       "korri-nested"
       "korri-nested-host"

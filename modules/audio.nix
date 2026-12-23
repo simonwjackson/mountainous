@@ -37,7 +37,7 @@ let
     in
     {
       # Asama routes sound through its own role loopbacks and keeps its
-      # stored default (lib/nx809j/system/audio.nix); it turns this off.
+      # stored default (modules/devices/asama/_system/audio.nix); it turns this off.
       options.mountainous.audio.ranking.enable = lib.mkOption {
         type = lib.types.bool;
         default = true;

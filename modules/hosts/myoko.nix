@@ -61,7 +61,7 @@
             # takes a client_info argument. The locked kernel does not have it.
             {
               name = "ov02c10-get-selection-no-client-info";
-              patch = ../galaxy-book3-camera/ov02c10-get-selection-no-client-info.patch;
+              patch = ../devices/galaxy-book3/galaxy-book3-camera/ov02c10-get-selection-no-client-info.patch;
             }
           ];
 

@@ -85,7 +85,7 @@
         };
         # SSH only over Tailscale. Every machine is on the tailnet, so nothing
         # needs port 22 on a LAN or the internet. If tailscaled fails, use the
-        # console. Korri devices force it open (modules/korri.nix).
+        # console. Korri devices force it open (modules/devices/korri/korri.nix).
         openFirewall = lib.mkDefault false;
       };
       networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];

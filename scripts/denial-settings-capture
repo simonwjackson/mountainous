@@ -8,7 +8,7 @@
 
 Denial layers the user's ~/.config/denial/settings.json over
 /etc/xdg/denial/settings.json, which asama takes from
-lib/nx809j/system/denial/settings-defaults.json, and writes only the values
+modules/devices/denial/_session/denial/settings-defaults.json, and writes only the values
 that differ from the defaults. This reads the phone's file over
 `ssh root@asama`, layers it over the repo's defaults (objects merge key by
 key, other values replace), leaves out the volatile fields and prints the
@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULTS = ROOT / "lib/nx809j/system/denial/settings-defaults.json"
+DEFAULTS = ROOT / "modules/devices/denial/_session/denial/settings-defaults.json"
 USER_FILE = "/home/simon/.config/denial/settings.json"
 SYSTEM_FILE = "/etc/xdg/denial/settings.json"
 # Set by the live session, never declared: the revision counter, the

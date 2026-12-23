@@ -34,7 +34,7 @@ in
                 1000
             )
           ) "simon has the wrong uid"
-          # modules/korri.nix opens SSH beyond Tailscale on every Korri layer
+          # modules/devices/korri/korri.nix opens SSH beyond Tailscale on every Korri layer
           # (installs reach a Korri device by its LAN address); korri-guest is
           # one of them.
           ++ want (

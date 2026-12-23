@@ -4,7 +4,7 @@
 (SM8850, Kaanapali), 24 GB RAM, 1 TB UFS, a 1216×2688 panel. It runs NixOS with
 the Denial shell, dual-booted with Android. Brought up 2026-11-30 as `tsurugi`
 from korri; moved here 2026-12-01. The config is `modules/hosts/asama.nix`,
-`modules/nx809j.nix` and `lib/nx809j/`; the hardware support is the flake
+`modules/devices/asama/nx809j.nix` and `lib/nx809j/`; the hardware support is the flake
 [nixos-nx809j](https://github.com/simonwjackson/nixos-nx809j).
 
 **Never use the fleet installer.** It delegates partitioning to disko, and the
@@ -164,7 +164,7 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 
 ## Korri
 
-Korri runs as one window in Simon's Denial session (`modules/korri-nested.nix`,
+Korri runs as one window in Simon's Denial session (`modules/devices/korri/korri-nested.nix`,
 Korri ADR 0124): `korri-compositor` is Sway as the `korri` account with the
 wlroots Wayland backend, a client of `/run/user/1000/wayland-1`. The user
 service `korri-parent-wayland-access` follows `denial-session.target` and
@@ -334,13 +334,13 @@ records the screen from the shade's Record screen tile or Power plus
 Volume Up, shows a red pill in the status strip, and ends with the
 preview card (Edit, Share, Delete); denial's `docs/SCREEN_CAPTURE.md` has
 the contract. It needs three programs on deniald's PATH, all in
-`environment.systemPackages` (`lib/nx809j/system/denial.nix`):
+`environment.systemPackages` (`modules/devices/denial/_session/denial.nix`):
 
 | Program | From | For |
 |---|---|---|
-| `screen-record` | Phonewave `services/screen/screen-record` at the commit nixos-nx809j pins (`lib/nx809j/system/denial/screen-record.nix`) | The capture: without it the shell has no tile and the chord does nothing. It opens `/dev/dri/renderD128` (simon is in `render`) |
+| `screen-record` | Phonewave `services/screen/screen-record` at the commit nixos-nx809j pins (`modules/devices/denial/_session/denial/screen-record.nix`) | The capture: without it the shell has no tile and the chord does nothing. It opens `/dev/dri/renderD128` (simon is in `render`) |
 | `ffmpeg` | nixpkgs' `ffmpeg` | The recorder's encoder (libx264, AAC, `-movflags +hybrid_fragmented`), the sound (`-f pulse -i @DEFAULT_MONITOR@`, pipewire-pulse's socket `$XDG_RUNTIME_DIR/pulse/native`, which the phone already had: `services.pipewire.pulse.enable`), and the card's first frame |
-| `denial-clip` | nutus `local/clip`, its own `apps/clip/package.nix` (`lib/nx809j/system/denial/clip.nix`) | Edit and Share on the card; the launcher lists it for `video/mp4` |
+| `denial-clip` | nutus `local/clip`, its own `apps/clip/package.nix` (`modules/devices/denial/_session/denial/clip.nix`) | Edit and Share on the card; the launcher lists it for `video/mp4` |
 
 One ffmpeg serves all three: `ffmpeg-headless`, the Clip package's
 default, has no pulse, so Clip would play without sound.
@@ -383,7 +383,7 @@ and nutus integration/2026-12-18-534c539d3973):
   end of `idle_policy/tests.rs` after upstream's own.
 - `local/settings-lock` (6bec5e25) names nutus 2e652313; denial's `locks`
   check passes with it.
-- The virtual-output patches (`lib/nx809j/system/denial/patches`) are
+- The virtual-output patches (`modules/devices/denial/_session/denial/patches`) are
   rebased: 0004's `outputs.virtual.lease` lives in upstream's whole
   `output_control.rs`, beside upstream's `windows.get`.
 
@@ -436,7 +436,7 @@ a second finger makes the first touch a two-finger gesture, whose
 midpoint pans (scroll events) and whose spread pinches (`PinchEvent`s);
 a claimed touch drag younger than the slop or 100 ms is cancelled when
 the second finger lands, so Markup takes back the stroke it began. Only
-`lib/nx809j/system/denial/markup.nix` builds with it, through the flake
+`modules/devices/denial/_session/denial/markup.nix` builds with it, through the flake
 input `gpui-markup-source`; Settings and Tasks keep
 `gpui-source`, the revision Denial's `settings/SOURCE_LOCK.json` names
 (settings.nix asserts it). `checks.asama-denial-markup` keeps the split.
@@ -449,7 +449,7 @@ the branch onto the new `main`, and the pin moves only by hand: an
 upstream GPUI change reaches Markup only when `gpui-markup-source` moves.
 
 Tasks (2026-12-17): the task manager proposed upstream in
-denialwm/denial-apps#11, `lib/nx809j/system/denial/tasks.nix`. It lists
+denialwm/denial-apps#11, `modules/devices/denial/_session/denial/tasks.nix`. It lists
 open apps by window, the Android container, services and the system, and
 closes them. Window facts (paused, keeps the screen on, the game's CPU
 floors, and since 0.7.5 the sleep holds of sound and recording) come
@@ -468,7 +468,7 @@ shell shows a card with Edit, Share and Delete. Edit and Share run
 `denial-markup [--share] --fresh --scale S --from X,Y,W,H PATH` through
 `/bin/sh`; without `denial-markup` on deniald's PATH the card offers
 Delete only. deniald inherits the tty1 login shell's PATH, which holds
-`/run/current-system/sw/bin`, so `lib/nx809j/system/denial/markup.nix`
+`/run/current-system/sw/bin`, so `modules/devices/denial/_session/denial/markup.nix`
 in `environment.systemPackages` is enough; its `.desktop` and icon reach
 the launcher through `/run/current-system/sw/share`. The program is
 wrapped with wl-clipboard on PATH (Copy pipes the PNG to `wl-copy`).
@@ -549,7 +549,7 @@ is two branches built like the app chooser:
 - `local/file-chooser` (nutus): the Polkit agent's `--file-chooser`, a
   sheet on the phone and a window on the desk.
 
-asama runs both from source: `lib/nx809j/system/denial/portal.nix` builds
+asama runs both from source: `modules/devices/denial/_session/denial/portal.nix` builds
 denial-portal from denial-source and `polkit.nix` the agent from
 polkit-source (a nutus integration tag of its own, so it moves without
 Settings); `package.nix` installs them, with the source's `denial.portal`,
@@ -613,7 +613,7 @@ A new nutus branch moves that pin there, then both forks are rebuilt, and
 Denial's settings are declared in mountainous. The phone's Settings app and
 the shell still change them at once, without a deploy.
 
-- `lib/nx809j/system/denial/settings-defaults.json` becomes
+- `modules/devices/denial/_session/denial/settings-defaults.json` becomes
   `/etc/xdg/denial/settings.json` (`denial-settings.nix`, option
   `mountainous.nx809j.denial.settingsDefaults`; a copy, not a store link,
   so deniald's watch sees a deploy change it).
@@ -859,7 +859,7 @@ builds it for aarch64-linux from 1Password's arm64 tarball) with
 it, and `programs._1password` for `op`. Both are unfree; the layer allows
 only `1password` and `1password-cli`. The app is Electron: the nixpkgs
 wrapper adds `--ozone-platform-hint=auto` when `NIXOS_OZONE_WL` is set,
-and Denial's session sets it (`lib/nx809j/system/denial.nix`), so it runs
+and Denial's session sets it (`modules/devices/denial/_session/denial.nix`), so it runs
 as a native Wayland client. Its desktop entry (`1password.desktop`) is in
 `/run/current-system/sw/share/applications`, where Denial's launcher finds
 every app.
@@ -905,14 +905,14 @@ Then unlocking the app unlocks the extension.
 ## Droidloom
 
 [Droidloom](https://github.com/denialwm/droidloom) runs Android 17 apps as
-Denial windows (`lib/nx809j/system/droidloom.nix`, on since 2026-12-14).
+Denial windows (`modules/devices/asama/_system/droidloom.nix`, on since 2026-12-14).
 Only asama sets `mountainous.nx809j.droidloom.useFilum`. Its runtime and
 image (0.1.0-68) come from `recompithecus/filum` (`local/application-installer`),
 tag `integration/2026-12-19-35168ea593ee`. The app menu reads `application.installer`
 from `application_details` to open the installing store (denialwm/droidloom#170).
 The image supplies `services.jar` and the runtime supplies its strict reader.
 Update both `asama-droidloom-*` inputs together and record the package
-SHA-256s in `lib/nx809j/system/droidloom/filum.json`.
+SHA-256s in `modules/devices/asama/_system/droidloom/filum.json`.
 
 The base (0.1.0-49) and Google apps (4.9.20260513-49) still come from upstream.
 With `useFilum` off, all four archives come from upstream (`droidloom-arch-*`,
@@ -951,7 +951,7 @@ alarm while Wi-Fi is kept, resets Android's connections before Wi-Fi goes
 away, and disables the IPA and alarmtimer wakeup sources while the screen
 is off. Without droidloomd, Linux's wakeup sources are left alone.
 
-Not ported yet (lib/nx809j/system/README.md): `nx809j-droidloom-uplink`
+Not ported yet (modules/devices/asama/_system/README.md): `nx809j-droidloom-uplink`
 (Android has only its Wi-Fi-typed link `dlh1000`; no metered mobile link),
 `71-nx809j-rt-boost.conf`, `nx809j-media-key` and
 `50-nx809j-bluetooth-music.conf`.
@@ -960,7 +960,7 @@ Not ported yet (lib/nx809j/system/README.md): `nx809j-droidloom-uplink`
 
 Android apps resolve tailnet names (Sennit reaches
 `matrix.hummingbird-lake.ts.net`) through the host table
-`ip droidloom_tsdns` (`lib/nx809j/system/droidloom/tailnet-dns.nix`, on
+`ip droidloom_tsdns` (`modules/devices/asama/_system/droidloom/tailnet-dns.nix`, on
 since 2026-12-19). The cell's DHCP lease lists MagicDNS (100.100.100.100)
 first, then 1.1.1.1 and 8.8.8.8. Android's private DNS is "automatic":
 its DoT to 1.1.1.1 and 8.8.8.8 and DoH to dns.google validate, and Android
@@ -983,8 +983,8 @@ Off: `mountainous.nx809j.droidloom.tailnetDns.enable = false`.
 ## Tablet monitor
 
 The Galaxy Tab S11 Ultra is a wired monitor for the phone
-(`lib/nx809j/system/tablet-monitor.nix`, details and measurements in
-`lib/nx809j/system/tablet-monitor/README.md`). Moreland captures a Denial
+(`modules/devices/asama/_system/tablet-monitor.nix`, details and measurements in
+`modules/devices/asama/_system/tablet-monitor/README.md`). Moreland captures a Denial
 output, the Adreno converts it to NV12, and the Iris encoder produces
 HEVC. ADB carries it to the tablet's hardware decoder. Nothing
 runs in software. Plug the tablet into the dock, or into the phone and
@@ -1003,7 +1003,7 @@ kernel's own count (`2880x1800 at 24 bpp needs 8107 of 8640 Mbit/s`). On
 LTTPR(s) failed`) and the next one trained; whether the margin caused it
 is not known.
 
-`lib/nx809j/system/denial/outputs.conf` asks for `DP-1=608,0,50`: the
+`modules/devices/denial/_session/denial/outputs.conf` asks for `DP-1=608,0,50`: the
 monitor right of the panel, at its native resolution and the refresh
 rate nearest 50 Hz. Denial otherwise takes the fastest rate at the native
 size (`select_output_mode`). The monitor's own 50 Hz timing exists
@@ -1123,7 +1123,7 @@ Test plan, after the reboot, each step with
 
 WirePlumber 0.5 picks the default output and input by itself, docked and
 undocked. It runs as simon's user service. The policy has four layers
-(`lib/nx809j/system/audio-policy.nix`):
+(`modules/devices/asama/_system/audio-policy.nix`):
 
 1. **Simon's choice first.** WirePlumber's default-nodes state is on
    (`node.restore-default-targets`, the 0.5 default; the task's name
@@ -1156,7 +1156,7 @@ undocked. It runs as simon's user service. The policy has four layers
 3. **USB names.** `audio-usb-names.rules` (udev) names a USB sound card by
    its own product string when the USB ID database names another product.
    The Audioengine 2+ shares its IDs with an Mpow headset in the database.
-4. **The never-use list**, `lib/nx809j/system/denial/audio-never.json`: these
+4. **The never-use list**, `modules/devices/denial/_session/denial/audio-never.json`: these
    nodes are never created.
 
    | Entry | Match |
@@ -1199,7 +1199,7 @@ the same. To set a choice for a device that is not plugged in:
 
 The NPU is the CDSP, a Hexagon v81 DSP with its tensor unit (HTP). It is
 a native part of the phone since 2026-12-16: nixos-nx809j's
-`hardware.nx809j.npu` (its docs/npu.md), enabled in `modules/nx809j.nix`
+`hardware.nx809j.npu` (its docs/npu.md), enabled in `modules/devices/asama/nx809j.nix`
 with `qnn.enable` and `users = [ "simon" "korri" ]`.
 
 - Kernel patch 0021 boots the CDSP with the phone's own `cdsp.mbn`;
@@ -1284,7 +1284,7 @@ denialwm/phonewave#66), SMS, VoLTE registration and the modem's GNSS.
 GeoClue reads its NMEA socket `/run/dmail/nmea.sock`. Droidloom's Android
 apps read `org.dmail.Location1`, the only location source Droidloom has.
 The port's `nx809j-gnss` bridge and clatd no longer run.
-`lib/nx809j/system/modem.nix` holds the carrier's part: the APN
+`modules/devices/asama/_system/modem.nix` holds the carrier's part: the APN
 `fast.t-mobile.com`, and simon in group `dmail`, which Denial's status bar,
 Droidloom and Messages need to call dmail.
 
@@ -1296,7 +1296,7 @@ busctl get-property org.dmail /org/dmail org.dmail.Location1 State Position Sate
 ```
 
 Back to ModemManager: set `hardware.nx809j.modem.stack = "modemmanager"`
-in `lib/nx809j/system/modem.nix` (that file then brings back the
+in `modules/devices/asama/_system/modem.nix` (that file then brings back the
 NetworkManager profile and clatd), and reboot, or delete `rmnet_data0`
 after the switch. dmail reports the operator as the network's name
 ("BSTM" here), where ModemManager showed "T-Mobile".

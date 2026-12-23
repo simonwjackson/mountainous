@@ -44,7 +44,7 @@
       # Opensky, desktop control by typed text through the AI gateway
       # (modules/opensky.nix).
       "opensky"
-      # Korri as one window in Denial (Korri ADR 0124, modules/korri-nested.nix).
+      # Korri as one window in Denial (Korri ADR 0124, modules/devices/korri/korri-nested.nix).
       "korri-guest"
       "korri-nested"
       "korri-nested-host"
@@ -71,10 +71,10 @@
         # The app menu needs the Android package's installer (droidloom#170).
         mountainous.nx809j.droidloom.useFilum = true;
 
-        # The phone's USB lifeline (lib/nx809j/system/lifeline.nix) owns the
+        # The phone's USB lifeline (modules/devices/asama/_system/lifeline.nix) owns the
         # gadget and its network; Korri's would replace it.
         disabledModules = [ "${inputs.korri-asama}/nix/product/usb-gadget.nix" ];
-        # tty1 autologins simon into Denial (lib/nx809j/system/denial.nix);
+        # tty1 autologins simon into Denial (modules/devices/denial/_session/denial.nix);
         # Korri's base would log root in there.
         services.getty.autologinUser = lib.mkForce "simon";
         # Keep the running D-Bus implementation (the 26.11 default); Korri's
@@ -95,7 +95,7 @@
         # Swapping systemd would restart most of the phone's services.
         systemd.package = lib.mkForce pkgs.systemd;
         # The time zone follows the network through GeoClue's Wi-Fi source
-        # (lib/nx809j/system/denial-privacy.nix); Korri's base turns it off.
+        # (modules/devices/asama/_system/denial-privacy.nix); Korri's base turns it off.
         services.geoclue2.enableWifi = lib.mkForce true;
         # The modem's GNSS feeds GeoClue over NMEA from dmail (nixos-nx809j gnss.nix).
         services.geoclue2.enableNmea = lib.mkForce true;

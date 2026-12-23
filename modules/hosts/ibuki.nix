@@ -5,7 +5,7 @@
 {
   nixos.hosts.ibuki = {
     system = "x86_64-linux";
-    # modules/korri.nix: the Korri product needs Korri's own nixpkgs.
+    # modules/devices/korri/korri.nix: the Korri product needs Korri's own nixpkgs.
     nixpkgs = inputs.korri.inputs.nixpkgs;
     layers = [
       "disk"

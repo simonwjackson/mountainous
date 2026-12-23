@@ -23,7 +23,7 @@
           src = pkgs.applyPatches {
             name = "source";
             src = inputs.denial;
-            patches = [ ../asama-vm/0001-kms-mark-implicit-gbm-allocations-implicit.patch ];
+            patches = [ ../devices/design-vm/asama-vm/0001-kms-mark-implicit-gbm-allocations-implicit.patch ];
           };
         };
       in

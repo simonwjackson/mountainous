@@ -9,7 +9,7 @@
   inputs = {
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
-    # asama, the NX809J: its hardware support (modules/nx809j.nix).
+    # asama, the NX809J: its hardware support (modules/devices/asama/nx809j.nix).
     nixos-nx809j = {
       url = "github:simonwjackson/nixos-nx809j/b5b980d319f0dea1e2c4b59b734873921b3ed4a1";
       inputs.nixpkgs.follows = "korri/nixpkgs";
@@ -18,8 +18,8 @@
     # fork's local/* branches (local/speechd: dictation). Pin an
     # integration/* tag's commit; the branch is rebuilt nightly. Markup,
     # Tasks, Clip and screen-record find it beside denial-apps
-    # (lib/nx809j/system/denial.nix); speechd is built from it
-    # (lib/nx809j/system/denial/speech.nix). nixos-nx809j keeps its own pin.
+    # (modules/devices/denial/_session/denial.nix); speechd is built from it
+    # (modules/devices/denial/_session/denial/speech.nix). nixos-nx809j keeps its own pin.
     # integration/2026-12-22-d6dbf7dbb00a (upstream dfbb300).
     nx809j-phonewave = {
       url = "github:recompithecus/phonewave/d6dbf7dbb00a56a9ddac59282563213fda73fab8";
@@ -28,7 +28,7 @@
     # dmail with NetworkManager setting up mobile data (option A of the Data
     # Saver design): recompithecus/phonewave local/dmail-nm-link, which sits
     # on local/dmail-qmi-ipv6, the same source as nixos-nx809j's dmail
-    # (denialwm 452024e plus the IPv6 patch). lib/nx809j/system/mobile-data.nix.
+    # (denialwm 452024e plus the IPv6 patch). modules/devices/asama/_system/mobile-data.nix.
     nx809j-phonewave-dmail = {
       url = "github:recompithecus/phonewave/009a004bd9d4a66599b2c0da76e41e2fb33420fe";
       flake = false;
@@ -37,7 +37,7 @@
     # the warning and the cut-off at the limit (slices 1 and 2 of the Data
     # Saver design): recompithecus/phonewave local/data-usage,
     # on local/dmail-nm-link, the branch asama's dmail comes from.
-    # lib/nx809j/system/data-usage.nix.
+    # modules/devices/asama/_system/data-usage.nix.
     nx809j-phonewave-data-usage = {
       url = "github:recompithecus/phonewave/3403cb0bcc7318164258108accd6af98b3472327";
       flake = false;
@@ -61,12 +61,12 @@
       flake = false;
     };
     # Moreland: a Wayland output streamed to an Android tablet over ADB
-    # (lib/nx809j/system/tablet-monitor). Patched there for the Iris encoder.
+    # (modules/devices/asama/_system/tablet-monitor). Patched there for the Iris encoder.
     moreland = {
       url = "github:adiimanav/moreland/e333374e2fdefc4bade456de8169621e18db76ce";
       flake = false;
     };
-    # Denial's signed aarch64 Pacman packages (lib/nx809j/system/denial).
+    # Denial's signed aarch64 Pacman packages (modules/devices/denial/_session/denial).
     denial-arch-denial = {
       url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst";
       flake = false;
@@ -104,7 +104,7 @@
       url = "file+https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-image-0.1.0-68-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # Droidloom's aarch64 Pacman packages (lib/nx809j/system/droidloom).
+    # Droidloom's aarch64 Pacman packages (modules/devices/asama/_system/droidloom).
     # Unsigned: release.json there holds the SHA-256 of each from the
     # aarch64 droidloom.db, and the build checks them. Move all four together.
     droidloom-arch-runtime = {
@@ -192,7 +192,7 @@
       url = "github:recompithecus/denial/aa675dd66c82c91a38ac23972cda7dc7eafe3fa2";
       flake = false;
     };
-    # Settings from source (lib/nx809j/system/denial/settings.nix): the
+    # Settings from source (modules/devices/denial/_session/denial/settings.nix): the
     # commits denial-source's settings/SOURCE_LOCK.json names. af8c5d3c is
     # recompithecus/nutus integration af8c5d3c: denial-apps
     # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
@@ -229,7 +229,7 @@
       url = "github:denialwm/gpui/c3cc30a6287eb0f20d4fc9414f081be5cb5adebc";
       flake = false;
     };
-    # GPUI for Markup and Clip (lib/nx809j/system/denial/markup.nix,
+    # GPUI for Markup and Clip (modules/devices/denial/_session/denial/markup.nix,
     # clip.nix): the
     # integration fork recompithecus/fenestra, tag
     # integration/2026-12-17-a0868024aa82, is denialwm/gpui f81e0d23 (the
@@ -242,7 +242,7 @@
       url = "github:recompithecus/fenestra/a0868024aa826dae12184ad095c70ffcfd2b6a37";
       flake = false;
     };
-    # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
+    # Tasks alone (modules/devices/denial/_session/denial/tasks.nix): recompithecus/nutus
     # integration/2026-12-19-72b7d0199099 (denial-apps-source's later
     # commits change nothing in Tasks): Tasks reads upstream's windows.get
     # (sleep holds for sound and recording, inactive inhibitors left out).
@@ -251,7 +251,7 @@
       flake = false;
     };
     # The Polkit agent and its dialogs alone
-    # (lib/nx809j/system/denial/polkit.nix): the same nutus tag as
+    # (modules/devices/denial/_session/denial/polkit.nix): the same nutus tag as
     # denial-apps-source: upstream's `--file-chooser` (files.rs), and with
     # local/file-chooser `--denial-files`, Denial Files, which
     # denial-portal's denial-files backend starts: places, search, filters
@@ -281,7 +281,7 @@
       url = "github:recompithecus/nutus/d6d1f8097e02cf4d1bb4689a9f64ee6740275e60";
       flake = false;
     };
-    # The shell from source (lib/nx809j/system/denial/shell.nix): the
+    # The shell from source (modules/devices/denial/_session/denial/shell.nix): the
     # plugin collection that dart_shell/pubspec.lock pins (a dev dependency),
     # and the Dart SDK the plugin build kit's kit.json names.
     denial-plugins-source = {
@@ -292,7 +292,7 @@
     # into asama's shell:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
-    # service (lib/nx809j/system/denial/dark-mode.nix).
+    # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
       url = "github:simonwjackson/denial-plugins/5a67f889cde674c0306bed3ae014616b13f92074";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -300,7 +300,7 @@
     # Simon's theme, Acceptance (appearance.theme: design-language): the
     # shell's plugin (lib.localPlugins.acceptance) and denial-look's
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
-    # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
+    # apps (modules/devices/denial/_session/denial/acceptance.nix). The forks keep only
     # the theming capability. A flake with no inputs.
     acceptance.url = "github:simonwjackson/acceptance/9458de59b71ad95a3244f1532e1cf5437bdcd004";
     denial-dart-sdk = {

@@ -5,7 +5,7 @@
 # The `kanata` layer, on its own so a host can take the keyboard without the
 # desktop: hiyori and myoko (with `desktop`) and asama (the phone, under
 # Denial). A host whose own buttons look like keyboard keys to kanata adds
-# `linux-dev-names-exclude` to extraDefCfg (asama: lib/nx809j/system/keyboard.nix).
+# `linux-dev-names-exclude` to extraDefCfg (asama: modules/devices/asama/_system/keyboard.nix).
 let
   # Kanata's output device copies the i8042 bus type, so libinput calls it
   # internal. Keep that tag, because disable-while-typing pairs only internal

@@ -12,7 +12,7 @@ tracks Reixo0/nx809j-mainline. Change device support there, then
 What stays here is Simon's: `system/` (Denial, the lifeline's SSH keys,
 Tailscale, the T-Mobile profile and 464XLAT, Droidloom, the tablet
 monitor, the audio policy, asama's `nx809j-sleep` with Korri's frozen
-games). `modules/nx809j.nix` enables `hardware.nx809j` with this phone's
+games). `modules/devices/asama/nx809j.nix` enables `hardware.nx809j` with this phone's
 firmware hash and boot-chain files, and keeps the old package names
 (`nx809j-kernel`, `nx809j-esp-image`, `checks.x86_64-linux.nx809j-gpt`, ...).
 

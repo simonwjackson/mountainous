@@ -11,9 +11,9 @@ tar -xJf "$src" -C "$work" --wildcards 'linux-*/drivers/media/i2c/ov02c10.c' 'li
 base=$(find "$work" -maxdepth 1 -type d -name 'linux-*' -print -quit)
 [ -n "$base" ] || exit 2
 for part in 1 2 3 4 5; do
-  patch -d "$base" -p1 --batch --forward < "modules/galaxy-book3-camera/ov02c10-v3-${part}.patch"
+  patch -d "$base" -p1 --batch --forward < "modules/devices/galaxy-book3/galaxy-book3-camera/ov02c10-v3-${part}.patch"
 done
-patch -d "$base" -p1 --batch --forward < modules/galaxy-book3-camera/ov02c10-get-selection-no-client-info.patch
+patch -d "$base" -p1 --batch --forward < modules/devices/galaxy-book3/galaxy-book3-camera/ov02c10-get-selection-no-client-info.patch
 # The locked bridge lists this sensor with only 400 MHz. The series must add
 # the rate the 26 MHz driver advertises.
 grep -Fq 'IPU_SENSOR_CONFIG("OVTI02C1", 2, 400000000, 399479167)' "$base/drivers/media/pci/intel/ipu-bridge.c"
