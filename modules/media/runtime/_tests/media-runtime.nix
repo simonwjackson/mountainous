@@ -5,7 +5,7 @@ let
     (import ../../applications/media-applications.nix { inherit inputs; }).nixos.modules.media-applications;
   runtime = (import ../media-runtime.nix { inherit inputs; }).nixos.modules.media-runtime;
   identities =
-    (import ../../media-identities.nix { inherit inputs; }).nixos.modules.media-identities;
+    (import ../../identities/media-identities.nix { inherit inputs; }).nixos.modules.media-identities;
   assignments = {
     sonarr = "arr";
     radarr = "arr";

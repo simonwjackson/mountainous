@@ -10,7 +10,7 @@
     }:
     let
       cfg = config.mountainous.features.media-identities;
-      inherit (import ./_media-selection.nix { inherit config lib; }) published vpnApps;
+      inherit (import ../_media-selection.nix { inherit config lib; }) published vpnApps;
       names = {
         scryer = "scryer";
         sonarr = "tv";

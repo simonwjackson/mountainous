@@ -4,7 +4,7 @@ let
   applications =
     (import ../../applications/media-applications.nix { inherit inputs; }).nixos.modules.media-applications;
   identities =
-    (import ../../media-identities.nix { inherit inputs; }).nixos.modules.media-identities;
+    (import ../../identities/media-identities.nix { inherit inputs; }).nixos.modules.media-identities;
   runtime = (import ../../runtime/media-runtime.nix { inherit inputs; }).nixos.modules.media-runtime;
   tools = (import ../media-scryer.nix { inherit inputs; }).nixos.modules.media-scryer;
   node = mode: { lib, ... }: {
