@@ -1,4 +1,4 @@
-# nix eval --impure --expr 'import ./tests/media-scryer-rollback-contract.nix {}'
+# nix eval --impure --expr 'import ./modules/media/scryer/_tests/media-scryer-rollback-contract.nix {}'
 # ARR uses the original validator contents AND basename, retaining store paths.
 {
   flake ? builtins.getFlake (toString ../../../../.),

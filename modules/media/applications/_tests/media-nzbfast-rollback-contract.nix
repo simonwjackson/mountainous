@@ -1,4 +1,4 @@
-# Run with nix eval --impure --expr 'import ./tests/media-nzbfast-rollback-contract.nix'.
+# Run with nix eval --impure --expr 'import ./modules/media/applications/_tests/media-nzbfast-rollback-contract.nix'.
 # Compare the real rollback units with the admitted pre-NZBFAST Cairn revision.
 let
   repository = toString ../../../../.;

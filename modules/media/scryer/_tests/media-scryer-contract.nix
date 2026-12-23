@@ -1,4 +1,4 @@
-# nix eval --impure --expr 'import ./tests/media-scryer-contract.nix {}'
+# nix eval --impure --expr 'import ./modules/media/scryer/_tests/media-scryer-contract.nix {}'
 {
   flake ? builtins.getFlake (toString ../../../../.),
 }:

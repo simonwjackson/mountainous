@@ -6,7 +6,7 @@ its catalog, crash recovery or the production mounts. Run only with aka as
 the x86 builder and enough available memory for the disposable guest:
 
 ```sh
-timeout 240 nix build --no-link -L --impure --expr 'import ./tests/media-scryer-sole-writer.nix { pkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux; }'
+timeout 240 nix build --no-link -L --impure --expr 'import ./modules/media/scryer/_tests/media-scryer-sole-writer.nix { pkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux; }'
 ```
 
 `RENAME_NOREPLACE` protects the destination only. After preview, both reader

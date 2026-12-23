@@ -51,7 +51,7 @@ and its existing `usenet` proxy at `10.200.200.2:6789`, gated on `ready/nzbget`.
 `"both"` leaves NZBFAST unheld too; use `"nzbget"` if it must stop. Neither
 selection removes NZBFAST state or changes its port.
 
-Run `nix eval --impure --expr 'import ./tests/media-nzbfast-rollback-contract.nix'`
+Run `nix eval --impure --expr 'import ./modules/media/applications/_tests/media-nzbfast-rollback-contract.nix'`
 to compare NZBGet ExecStart/unitConfig and the complete generated proxy unit
 text with Cairn `02f89d053ac484302562e3b81e7880f721c5134e`. Both rollback modes
 must match. The comparison requires that revision in the local Git history.
