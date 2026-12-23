@@ -19,5 +19,7 @@ while :; do
   sleep 1
 done
 mount -t ext4 -o rw "$found" /root
-umount /sys /proc /dev
+umount /sys
+umount /proc
+umount /dev
 exec switch_root /root /nix/var/nix/profiles/system/init

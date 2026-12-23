@@ -27,6 +27,7 @@ images=$work
 save=$external/tabs9u-$(date +%s)
 unzip -p "$zip" boot-set.sh > "$work/boot-set.sh"
 . "$work/boot-set.sh"
+for cmd in cmp blockdev sha256sum head stat dd mount umount; do command -v "$cmd" >/dev/null; done
 root=$(partition "$target")
 case "${root##*/}" in sd[a-z][0-9]*) ;; *) exit 1 ;; esac
 sys=/sys/class/block/${root##*/}
@@ -46,6 +47,7 @@ done
 # Verify the entire stream before opening the target for writing.
 stream() { unzip -p "$zip" root.ext4; }
 [ "$(stream | sha256sum | cut -d' ' -f1)" = @ROOT_HASH@ ]
+[ "$(stream | wc -c | tr -d " ")" = @ROOT_BYTES@ ]
 backup
 ui "Saved boot set in $save. Erasing $target ($root) now."
 stream | dd of="$root" bs=1M conv=fsync

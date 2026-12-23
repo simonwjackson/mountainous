@@ -56,9 +56,10 @@ in {
     path = [ pkgs.util-linux ];
     script = ''
       grep -qw platform /sys/power/pm_test
-      exec bash ${device}/libexec/ubuntu-gts9u-panel-coldboot-recover
+      exec ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-panel-coldboot-recover
     '';
   };
+  systemd.services."serial-getty@ttyGS0".unitConfig.ConditionPathExists = "/run/tabs9u-enable-serial";
   services.korriProduct.usbGadget = {
     name = "tabs9u";
     product = "SM-X910 NixOS";
@@ -70,6 +71,15 @@ in {
   services.openssh.enable = true;
   networking.networkmanager.enable = true;
   hardware.bluetooth.enable = true;
+  systemd.services.tabs9u-bluetooth-address = {
+    wantedBy = [ "multi-user.target" ];
+    after = [ "bluetooth.service" ];
+    wants = [ "bluetooth.service" ];
+    unitConfig.ConditionPathExists = "/dev/disk/by-partlabel/efs";
+    path = [ pkgs.bluez pkgs.util-linux pkgs.gnused ];
+    serviceConfig = { Type = "oneshot"; TimeoutStartSec = 120; PrivateMounts = true; };
+    script = "exec ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-bluetooth-address";
+  };
   hardware.graphics.enable = true;
   boot.kernelModules = [ "ath12k" ];
   services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };
