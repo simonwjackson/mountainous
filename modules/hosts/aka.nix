@@ -59,7 +59,6 @@ in
             "subvol=${subvol}"
           ];
         };
-
       in
       {
         # The live layout, with the device names of the running fstab so a

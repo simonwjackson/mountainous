@@ -13,7 +13,7 @@
       ok =
         host:
         assert lib.assertMsg self.nixosConfigurations.${host}.config.services.upower.enable
-          "${host}: UPower is off, so Denial's Settings > Battery cannot read the battery; import lib/nx809j/system/denial/battery.nix";
+          "${host}: UPower is off, so Denial's Settings > Battery cannot read the battery; import modules/devices/denial/_session/denial/battery.nix";
         true;
     in
     {

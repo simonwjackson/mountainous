@@ -8,7 +8,7 @@
 # This stick can boot elsewhere, but its graphics and input are tuned for the
 # Samsung hardware.
 #
-# Everything above the disk is shared with summit. If the two ever disagree
+# Everything above the disk is shared with Myoko. If the two ever disagree
 # about the desktop, the difference is a bug in a layer, not in this file.
 {
   # Flash storage: it sends builds and never builds itself.

@@ -41,7 +41,7 @@
         assert lib.all ok hosts;
         assert lib.assertMsg (
           routing "tabs6" == routing "asama"
-        ) "tabs6 and asama route Denial's portals differently; keep one routing in lib/nx809j/system/denial/portals.nix";
+        ) "tabs6 and asama route Denial's portals differently; keep one routing in modules/devices/denial/_session/denial/portals.nix";
         pkgs.runCommand "denial-portals" { } "touch $out";
     };
 }

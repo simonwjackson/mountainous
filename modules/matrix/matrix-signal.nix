@@ -75,7 +75,7 @@ in
       packages.mautrix-signal = package;
       checks.matrix-signal =
         if !(lib.hasInfix ''const Version = "v${libsignal}"'' pinned) then
-          throw "matrix-signal: packages/mautrix-signal builds libsignal ${libsignal}, but the bridge's pkg/libsignalgo wants another; move libsignal-src with mautrix-signal-src"
+          throw "matrix-signal: modules/matrix/_packages/mautrix-signal builds libsignal ${libsignal}, but the bridge's pkg/libsignalgo wants another; move libsignal-src with mautrix-signal-src"
         else if problems == [ ] then
           pkgs.runCommand "matrix-signal" { } "touch $out"
         else
