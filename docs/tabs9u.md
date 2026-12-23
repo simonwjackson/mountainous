@@ -176,6 +176,42 @@ init stops when it finds two.
    waits for the diagnostic platform cycle. Ordinary suspend stays disabled.
 6. When this works, land `tabs9u-final` on `cairn`, then deploy rakku and unzen.
 
+## When a boot fails or the screen stays black
+
+Judge by USB, not by the screen. Look at the computer for three minutes after
+the start (`dmesg -w`, `lsusb -d 1d6b:0104`).
+
+| On USB | State | Do |
+|---|---|---|
+| `SM-X910 NixOS` | NixOS runs | `ip addr add 10.42.91.2/24 dev <port>`, then SSH to 10.42.91.1. The address needs neither udev nor DHCP |
+| `tabs9u rescue shell` | `/init` found a fault | open `/dev/ttyACM0` (115200) for a root shell. `dmesg \| grep tabs9u-init` has the reason. The storage is read-only until `blockdev --setrw` |
+| nothing | Linux stopped earlier, or the port is in host mode | plug the cable in again, wait a minute, then read the logs from TWRP |
+
+Read the logs in TWRP before anything else starts, because each Linux boot
+writes over the kernel log. Power + Volume Down until black, then at once Power +
+Volume Up with the cable in.
+
+1. `adb exec-out cat /proc/last_kmsg > last_kmsg`: the kernel log of the last
+   Linux. The kernel writes it into memory that TWRP knows, with the messages of
+   `/init` (`tabs9u-init`) and of systemd until the journal starts. Only lines of
+   the bootloader: Linux did not get as far as its drivers, or the bootloader
+   refused the images. `/sys/fs/pstore` stays empty on this tablet.
+2. The journal of all services, when `last_kmsg` shows `starting /nix/store/`:
+
+   ```
+   adb shell 'mkdir -p /tmp/r && mount -t ext4 -o ro /dev/block/by-name/userdata /tmp/r'
+   adb pull /tmp/r/var/log/journal && adb shell 'ls -la /tmp/r/var/lib/tabs9u; umount /tmp/r'
+   journalctl -D journal -b -o short-monotonic -p warning
+   ```
+
+   A hard stop loses at most the last 10 seconds.
+3. `/var/lib/tabs9u/panel-started` or `adsp-started` on the root: the panel cycle
+   or the audio DSP did not come back. The next boot leaves that step out, so
+   start again and use USB. Remove the file to try the step again.
+
+`lib/tabs9u/tests/vm` boots the finished boot set and root image in QEMU: the same
+kernel, `/init`, command line, partition names, USB gadget and kernel log.
+
 ## Update and recover
 
 Before changing generations record the system profile link and copy the last
