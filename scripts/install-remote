@@ -43,7 +43,7 @@ TARGET="${2:-}"
 Every disk in that host's disko layout is destroyed."
 
 [ "$HOST" != asama ] || die "refusing asama: the NX809J has protected UFS partitions"
-[ "$HOST" != tabs9u ] || die "refusing tabs9u: the SM-X910 has protected UFS partitions"
+[ "$HOST" != daisen ] || die "refusing daisen: the SM-X910 has protected UFS partitions"
 
 cd "$REPO"
 

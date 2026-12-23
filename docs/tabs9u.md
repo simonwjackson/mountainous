@@ -1,4 +1,8 @@
-# tabs9u — SM-X910 Wi-Fi only (gts9uwifi, SM8550)
+# tabs9u — SM-X910 Wi-Fi only (gts9uwifi, SM8550), host `daisen`
+
+`tabs9u` is the hardware: the layer, `lib/tabs9u`, the packages, the checks, the
+branches and the filesystem label. `daisen` is the one machine that has it: the
+host file, its keys, its secrets and its network name.
 
 **Not yet proven. Do not flash until the kernel, bundle checks and installer
 build pass.** No fastboot boot or A/B fallback. The fleet disk installer
@@ -12,7 +16,7 @@ on a running Android installation.
 ## Build and boot
 
 **First enroll the tablet**, but only when it is here: set `enrolled = true` in
-`modules/hosts/tabs9u.nix`, commit it and build from that commit. The system in
+`modules/hosts/daisen.nix`, commit it and build from that commit. The system in
 the ZIP gets its fleet secrets only then, so the ZIP does not build without it.
 From then on unzen also sends application updates to the tablet. The kernel,
 images and rootfs build without enrollment, to prove them. The rootfs of an
@@ -100,7 +104,7 @@ init stops when it finds two.
    refuses a mounted target and names the paths.
 
    ```
-   adb push ~/.local/share/mountainous/hostkeys/tabs9u/ssh_host_ed25519_key /tmp/ssh_host_ed25519_key
+   adb push ~/.local/share/mountainous/hostkeys/daisen/ssh_host_ed25519_key /tmp/ssh_host_ed25519_key
    adb push firmware /tmp/firmware
    adb shell 'umount /sdcard; umount /data'
    ```
@@ -128,7 +132,7 @@ init stops when it finds two.
    A reboot is safe only with `... was not erased.` and a boot set that is not mixed.
 
 5. On first boot check root growth and Nix registration. Connect USB, use DHCP
-   or 10.42.91.2/24 and `ssh -F /dev/null -o HostKeyAlias=tabs9u -o UserKnownHostsFile=deploy/known_hosts root@10.42.91.1`.
+   or 10.42.91.2/24 and `ssh -F /dev/null -o HostKeyAlias=daisen -o UserKnownHostsFile=deploy/known_hosts root@10.42.91.1`.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
    waits for the diagnostic platform cycle. Ordinary suspend stays disabled.
@@ -137,7 +141,7 @@ init stops when it finds two.
 
 Before changing generations record the system profile link and copy the last
 working boot set off-device. Keep the previous generation. From a configured
-builder client use `NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#tabs9u --target-host root@tabs9u`.
+builder client use `NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#daisen --target-host root@daisen`.
 The boot hook also runs on switch. It writes nothing when the four partitions
 already match. Otherwise it saves the current set in
 `/var/lib/tabs9u/tabs9u-boot-<epoch>/` and keeps the newest three. Copy that

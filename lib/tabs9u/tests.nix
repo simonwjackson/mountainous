@@ -100,7 +100,7 @@ let
 in {
   # Mistakes that must not give a ZIP.
   tabs9u-build = pkgs.runCommand "check-tabs9u-build" { } ''
-    grep -F 'Set enrolled = true in modules/hosts/tabs9u.nix' \
+    grep -F 'Build it from the branch tabs9u-final, which sets enrolled = true' \
       ${refusal (installerWith { enrolled = false; })}/testBuildFailure.log
     grep -F 'e2fsck in TWRP cannot check this root image' \
       ${refusal (installerWith { root = rootWith ""; })}/testBuildFailure.log

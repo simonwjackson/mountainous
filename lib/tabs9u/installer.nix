@@ -35,8 +35,8 @@ let
   mkInstaller = { target, root, images, enrolled, scripts ? sources }: pkgs.runCommand "tabs9u-erase-${target}.zip" {
     nativeBuildInputs = with pkgs; [ e2fsprogs gawk unzip zip ];
   } (if !enrolled then ''
-    echo "tabs9u is not enrolled, so this ZIP would install a system without fleet secrets."
-    echo "Set enrolled = true in modules/hosts/tabs9u.nix, commit it and build again (docs/tabs9u.md)."
+    echo "daisen is not enrolled, so this ZIP would install a system without fleet secrets."
+    echo "Build it from the branch tabs9u-final, which sets enrolled = true (docs/tabs9u.md)."
     exit 1
   '' else ''
     if dumpe2fs -h ${root} | grep '^Filesystem features:.*orphan_file'; then

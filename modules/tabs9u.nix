@@ -1,13 +1,14 @@
 { config, lib, inputs, ... }:
 let
-  host = config.flake.nixosConfigurations.tabs9u.config;
+  # The one host with this hardware.
+  host = config.flake.nixosConfigurations.daisen.config;
   images = host.system.build.tabs9uImages;
 in {
   nixos.modules.tabs9u = { imports = [ ../lib/tabs9u/board.nix ]; };
   perSystem = { system, pkgs, ... }: lib.optionalAttrs (system == "x86_64-linux") {
     packages = (import ../lib/tabs9u/installer.nix {
       inherit pkgs host images;
-      inherit (config.nixos.hosts.tabs9u) enrolled;
+      inherit (config.nixos.hosts.daisen) enrolled;
     }).packages // {
       tabs9u-kernel = host.boot.kernelPackages.kernel;
       tabs9u-images = images;
