@@ -2154,17 +2154,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798039298,
-        "narHash": "sha256-u9qraqJfeQ+A8u2xgMId6fwT9r+MPz3nfGNABmmnCCg=",
+        "lastModified": 1798040322,
+        "narHash": "sha256-K5XdftNaD+KQvQTy+39GtQdAFuisv34EaHd9ejioPGs=",
         "ref": "main",
-        "rev": "5a38c4afd24fd804ac9298281b4a5b45cb03e129",
-        "revCount": 7,
+        "rev": "e5848cba772982ed8d2c90bf902ddb52b1d5ed6e",
+        "revCount": 9,
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/nixos-gts9uwifi"
       },
       "original": {
         "ref": "main",
-        "rev": "5a38c4afd24fd804ac9298281b4a5b45cb03e129",
+        "rev": "e5848cba772982ed8d2c90bf902ddb52b1d5ed6e",
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/nixos-gts9uwifi"
       }

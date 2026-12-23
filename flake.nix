@@ -18,7 +18,7 @@
     # The nixpkgs of the host, so that the kernels keep their store paths. The
     # repository is private until the tablet has started; then use github:.
     nixos-gts9uwifi = {
-      url = "git+ssh://git@github.com/simonwjackson/nixos-gts9uwifi?ref=main&rev=5a38c4afd24fd804ac9298281b4a5b45cb03e129";
+      url = "git+ssh://git@github.com/simonwjackson/nixos-gts9uwifi?ref=main&rev=e5848cba772982ed8d2c90bf902ddb52b1d5ed6e";
       inputs.nixpkgs.follows = "korri-asama/nixpkgs";
     };
     # Phonewave through Simon's integration fork: upstream main plus the
