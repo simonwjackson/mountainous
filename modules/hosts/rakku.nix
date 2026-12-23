@@ -23,6 +23,13 @@ in
       "tailnet-names"
       "claw-tools"
       "claw-scryer"
+      "groceries"
+      "knowledge"
+      "meetings"
+      "storia"
+      "synth"
+      "pace"
+      "service-app-canaries"
       "pace2"
       "claw-ebay"
       "claw-websearch"
@@ -126,96 +133,6 @@ in
           bindsTo = [ "firewall.service" ];
           after = [ "firewall.service" ];
           partOf = [ "firewall.service" ];
-        };
-        mountainous.serviceApps.groceries = (import ../../lib/groceries-service.nix { inherit pkgs; }) // {
-          input = "groceries";
-          port = 4382;
-          schedule = "*-*-* 04:15:00 UTC";
-        };
-        mountainous.serviceApps.knowledge =
-          (import ../../lib/knowledge-service.nix { inherit pkgs inputs; })
-          // {
-            input = "knowledge";
-            port = 4381;
-            schedule = "*-*-* 04:35:00 UTC";
-          };
-        mountainous.serviceApps.meetings = {
-          input = "meetings";
-          port = 8179;
-          serverArgs = [ ];
-          environment.MEETINGS_DATA_DIR = "/var/lib/meetings/data";
-          schedule = "*-*-* 04:40:00 UTC";
-          smokeCommand = "${pkgs.curl}/bin/curl -fsS --max-time 3 http://127.0.0.1:8179/healthz >/dev/null";
-          checkCommand = ''
-            test "$("$APP_PACKAGE/bin/meetings-server" --version)" = "meetings-server $APP_VERSION"
-          '';
-        };
-        mountainous.serviceApps.storia = (import ../../lib/storia-service.nix { inherit pkgs; }) // {
-          input = "storia";
-          port = 4390;
-          schedule = "*-*-* 04:45:00 UTC";
-        };
-        mountainous.serviceApps.synth = {
-          input = "synth";
-          server = "synth-serve";
-          sidecar = null;
-          port = 4180;
-          serverArgs = [
-            "--name"
-            "synth"
-            "--expected-fqdn"
-            "synth.hummingbird-lake.ts.net"
-            "--assets-dir"
-            "/nix/var/nix/profiles/apps/synth/share/synth/client"
-            "--state"
-            "/var/lib/synth/state/tsnet"
-            "--local-addr"
-            "127.0.0.1:4180"
-          ];
-          schedule = "*-*-* 04:50:00 UTC";
-          smokeCommand = "${pkgs.curl}/bin/curl -fsS --max-time 3 http://127.0.0.1:4180/manifest.webmanifest >/dev/null";
-          checkCommand = ''test "$("$APP_PACKAGE/bin/synth-serve" --version)" = "synth-serve $APP_VERSION" '';
-        };
-        mountainous.serviceApps.pace = (import ../../lib/pace-service.nix { inherit pkgs inputs; }) // {
-          input = "pace";
-          port = 4321;
-          schedule = "*-*-* 04:55:00 UTC";
-        };
-        # Isolated rollback canary: no tailnet registration or production state.
-        mountainous.serviceApps.service-app-canary = {
-          package =
-            system:
-            import ../../tests/fixtures/service-app-canary {
-              pkgs = inputs.nixpkgs.legacyPackages.${system};
-            };
-          rollbackCanary = true;
-          port = 4398;
-          sidecarArgs = [
-            "--host"
-            "127.0.0.1"
-            "--port"
-            "4399"
-          ];
-          smokeCommand = "${pkgs.curl}/bin/curl -fsS --max-time 3 http://127.0.0.1:4398/healthz >/dev/null";
-          schedule = "*-*-* 04:30:00 UTC";
-        };
-        # Permanent one-process regression canary; no tailnet or credentials.
-        mountainous.serviceApps.service-app-single-canary = {
-          package =
-            system:
-            import ../../tests/fixtures/service-app-single-canary {
-              pkgs = inputs.nixpkgs.legacyPackages.${system};
-            };
-          rollbackCanary = true;
-          sidecar = null;
-          port = 4400;
-          serverArgs = [
-            "--host"
-            "127.0.0.1"
-            "--port"
-            "4400"
-          ];
-          smokeCommand = "${pkgs.curl}/bin/curl -fsS --max-time 3 http://127.0.0.1:4400/healthz >/dev/null";
         };
         mountainous.features.ai-gateway-staging.enable = true;
         mountainous.features.ai-gateway.enable = true;
