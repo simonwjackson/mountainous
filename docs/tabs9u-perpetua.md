@@ -181,23 +181,35 @@ One driver per device. Perpetua's driver was the first choice.
 
 ## What the virtual tablet proved
 
-The finished set and the finished root image, both systems inside, on 2026-12-23
+The final set and root image (the one inside the ZIP), on 2026-12-23
 (`lib/tabs9u/tests/vm`). QEMU has no SM8550, so this says nothing about the
 tablet's own hardware.
 
-* `/init` finds `TABS9U_ROOT` and NixOS starts on 7.3.7. SSH, NetworkManager, the
-  firewall, Denial and Xwayland run. The kernel log has no warning.
-* `tabs9u-panel` runs the suspend cycle, Wi-Fi's driver loads after it, and the
-  `freezer` test ends with the event that DisplayPort waits for.
-* The switch hook changes from Perpetua to 7.2.9 and back. After each switch all
-  four partitions are equal to the images of that system. The hook asks for the
-  model, which was set by hand there.
+* `/init` finds and mounts the root, and NixOS reaches `multi-user.target` on
+  7.3.7. The kernel log has no warning. Denial, `korrid` and the controller
+  receiver run. The root grows after SSH is up.
+* SSH over the USB link works, and only port 22 is open there. The firewall is
+  connected for IPv4 and IPv6.
+* The switch hook changes to 7.2.9: all four partitions are equal to the images of
+  that system, and 7.2.9 starts from that disk. The hook asks for the model, which
+  was set by hand there.
+* The kernel uses its own tree with `tabs9u.handoff`, ABL's tree without it, and
+  ABL's tree after a handoff that fails.
 
-These units fail there, and none because of this kernel: syncthing, beszel-agent
-and tailscale-join (no secrets), flatpak-apps and NetworkManager-wait-online (no
-internet). On a busy host udev is minutes late. Then bootvine and
-`denial-protect` can fail, and `korri-input-seat-receiver` gives up after 30 s,
-which keeps `korrid` down. Look at that one first on the tablet.
+Two things were changed by hand in the VM to reach `multi-user.target`:
+
+* `/etc/udev/rules.d` was made a real folder. systemd 261 compares the names of the
+  rule files with their resolved names. On NixOS that folder is a link, so udevd
+  reads all rules again at each check (every 3 seconds with events). That takes 0.1
+  seconds on an ARM server and 3 to 7 seconds in emulation, where udev then never
+  ends. 7.2.9 has the same fault.
+* `syncthing` was stopped. It has no key in the VM and starts again without end.
+
+These units fail there: syncthing, beszel-agent and tailscale-join (no secrets),
+flatpak-apps (no internet), bootvine (systemd answers too late in emulation).
+
+When `tabs9u-panel` is killed after 60 seconds, `/var/lib/tabs9u/panel-started`
+stays, and the next boot skips the panel cycle too. Then remove that file.
 
 ## Differences for the user
 
