@@ -172,6 +172,9 @@ in {
   };
   networking.firewall.interfaces.usb0.allowedTCPPorts = [ 22 ];
   services.openssh.enable = true;
+  # NetworkManager may take ten minutes to start, and network.target waits for
+  # it. sshd listens on every address, so it needs neither.
+  systemd.services.sshd.after = lib.mkForce [ "sshd-keygen.service" ];
   networking.networkmanager.enable = true;
   hardware.bluetooth.enable = true;
   systemd.services.tabs9u-bluetooth-address = {
