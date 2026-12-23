@@ -60,6 +60,7 @@
 			stock-compatible = "samsung,gts9uwifi";
 			stock-model = "Samsung Galaxy Tab S9 Ultra Wi-Fi";
 			stock-bootargs = "tabs9u.handoff";
+			stock-boots;
 			keep-initrd;
 			/* A later word wins, so vendor_boot can override these. */
 			keep-bootargs = "init=", "loglevel=", "ignore_loglevel",

@@ -1,0 +1,53 @@
+Subject: [PATCH] arm64: fdt-handoff: go on with a stock tree that also boots
+
+A failed handoff stops the kernel before it can log anything. ABL of the
+SM-X910 passes a mainline tree that runs this kernel too, so go on with it.
+
+---
+diff -urN a/arch/arm64/kernel/fdt-handoff.c b/arch/arm64/kernel/fdt-handoff.c
+--- a/arch/arm64/kernel/fdt-handoff.c	2026-12-23 07:51:25.795223417 +0000
++++ b/arch/arm64/kernel/fdt-handoff.c	2026-12-23 07:51:25.910076148 +0000
+@@ -835,6 +835,14 @@
+ 	return fdt_handoff_check(output);
+ }
+ 
++/* Whether the kernel also runs on the tree that the built-in one replaces. */
++static bool __init fdt_handoff_stock_boots(const void *builtin)
++{
++	int handoff = fdt_path_offset(builtin, "/chosen/fdt-handoff");
++
++	return handoff >= 0 && fdt_getprop(builtin, handoff, "stock-boots", NULL);
++}
++
+ /* The tree to boot must outlive init: it stays initial_boot_params. */
+ static u8 fdt_handoff_output[FDT_HANDOFF_CAPACITY] __aligned(8);
+ static struct fdt_handoff_work fdt_handoff_work __initdata;
+@@ -857,9 +865,11 @@
+ 		/*
+ 		 * The built-in tree is this device's, so the bootloader's tree
+ 		 * cannot run this kernel, and nothing can be reported this
+-		 * early. Stop here.
++		 * early. Stop here, unless the built-in tree says otherwise.
+ 		 */
+ 		pr_emerg("FDT handoff failed: %s\n", fdt_strerror(ret));
++		if (fdt_handoff_stock_boots(__dtb_start))
++			return NULL;
+ 		while (true)
+ 			cpu_relax();
+ 	}
+diff -urN a/Documentation/devicetree/bindings/arm/fdt-handoff.yaml b/Documentation/devicetree/bindings/arm/fdt-handoff.yaml
+--- a/Documentation/devicetree/bindings/arm/fdt-handoff.yaml	2026-12-23 07:51:25.823223086 +0000
++++ b/Documentation/devicetree/bindings/arm/fdt-handoff.yaml	2026-12-23 07:51:25.911197007 +0000
+@@ -59,6 +59,12 @@
+       The /chosen/bootargs of the bootloader's tree have one of these as a
+       word, separated by spaces or newlines.
+ 
++  stock-boots:
++    type: boolean
++    description:
++      The kernel also runs on the bootloader's tree. When the handoff fails, it
++      boots that tree instead of stopping.
++
+   keep-initrd:
+     type: boolean
+     description:
