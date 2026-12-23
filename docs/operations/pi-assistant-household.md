@@ -1,6 +1,6 @@
 # The household assistant on Rakku
 
-`modules/pi-assistant.nix` runs Simon's and Laure's Pi assistants and their
+`modules/pi/pi-assistant.nix` runs Simon's and Laure's Pi assistants and their
 shared Household assistant on Rakku, behind `https://assistant.hummingbird-lake.ts.net`.
 This note says how to deploy the application, how the move from Zao works,
 and how to roll it back.

@@ -9,7 +9,7 @@ once from `TZ` with a Denver default, and passed explicitly through the server.
 The normal suites and sandboxed package tests pass, including no-`TZ` coverage.
 
 Both people have the same tools. The front-door rows and gateway filters share
-`lib/ai-mcp-rows.nix`. Both gateways also need each exact projected tool name in
+`modules/ai/gateway/_lib/ai-mcp-rows.nix`. Both gateways also need each exact projected tool name in
 `tools.allow` until OpenClaw fixes MCP App tool ownership. The shared Pace skill
 explains writes, attribution, Changes and conversational Undo. The Change card
 resource joins the Status card and Overview on both front-door rows.

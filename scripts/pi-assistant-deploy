@@ -2,7 +2,7 @@
 #!nix-shell -i python3 -p python3 git gnutar nix
 """Build the household assistant's application and install it on Rakku.
 
-modules/pi-assistant.nix owns the users, storage, and units. The application
+modules/pi/pi-assistant.nix owns the users, storage, and units. The application
 is one closure under /nix/var/nix/profiles/per-user/pi-assistant/application:
 
   bin/assistant         the core (assistant/core, its flake package)

@@ -59,7 +59,7 @@ front door. No credential value is in the Nix store, TOML, environment or comman
 Three independent random 32-byte keys (hex encoded) are already encrypted for
 Simon and Rakku. No manual sops step is required for these initial grants.
 Existing encrypted entries are unchanged. The login-keeper declaration reads
-the same fleet key that `modules/pi.nix` puts in `CLIPROXYAPI_API_KEY` while
+the same fleet key that `modules/pi/pi.nix` puts in `CLIPROXYAPI_API_KEY` while
 calling the production CLIProxyAPI endpoint. It does not change Pi's secret
 ownership or its unit. Reading Pi's use verifies the intended existing client
 credential. No paid provider request was made to test it.

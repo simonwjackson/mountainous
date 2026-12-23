@@ -9,10 +9,10 @@
 }:
 let
   # The eBay seller tools and their runtime dependencies, locked in
-  # modules/pi-ebay-seller (runtime only: the upstream lock has entries
+  # modules/pi/pi-ebay-seller (runtime only: the upstream lock has entries
   # without integrity). Pi supplies the pi-* and typebox peers.
   ebaySellerModules = pkgs.importNpmLock.buildNodeModules {
-    npmRoot = ../pi-ebay-seller;
+    npmRoot = ./pi-ebay-seller;
     nodejs = pkgs.nodejs;
     derivationArgs.npmFlags = [
       "--legacy-peer-deps"

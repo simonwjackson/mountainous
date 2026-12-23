@@ -102,7 +102,7 @@ cp packages/ai-mcp-tsnet-proxy/routes*.go "$work/"
 # With a compiler available, also run: go test -race -run TestMCPRoutes ./...
 ```
 
-The before fixture is `tests/ai-mcp-proxy-units-before.json`, re-evaluated from
+The before fixture is `modules/ai/gateway/_tests/ai-mcp-proxy-units-before.json`, re-evaluated from
 cairn `89ccdd6b` without this change. Its 18 entries include rendered unit text, ExecStart,
 restartTriggers and reloadTriggers. Re-evaluate the same projection to compare:
 

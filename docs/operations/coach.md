@@ -6,7 +6,7 @@ This supersedes the historical therapy-OFF portions of wind-down-full.md.
 
 ## Installed contract
 
-`lib/openclaw-skills/simon/coach/` contains SKILL.md and six references:
+`modules/openclaw/_lib/openclaw-skills/simon/coach/` contains SKILL.md and six references:
 safety, crash-plan, patterns, evidence, parenting and sleep. Same persona,
 voice and soul; practical ADHD-type-trait framing, not diagnosis or treatment.
 The four daily wind-down boundaries are amber/red Scale, Projects choosing

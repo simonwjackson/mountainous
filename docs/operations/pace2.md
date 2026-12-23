@@ -178,7 +178,7 @@ instructions above belong to the initial credential/row rollout, not this update
 | Stable due-month Goal order for Goal cash and Recent pace | pace-service `535a46537c2af4dd448627091c2841ef0d23df7f`, mountainous input `211bcea5` | Rakku | 167 → 168 |
 
 Yari's running generation 63 equalled the parent commit's evaluated output.
-The source diff was only `lib/openclaw-skills/shared/pace/SKILL.md`. The built
+The source diff was only `modules/openclaw/_lib/openclaw-skills/shared/pace/SKILL.md`. The built
 comparison allowed only the two host container units and their system paths,
 only each guest's gateway unit, and only the shared Pace skill in the configs'
 skill directories. The Pace server contracts, personal skills and every other

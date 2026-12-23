@@ -236,7 +236,7 @@ The gmail row now adds three model tools, mail_queue, mail_triage and
 mail_send_card, and seven app-only tools, including mail_card_undo. Its exact
 resources are
 ui://gmail/queue.html, ui://gmail/send.html and ui://gmail/triage.html. Actual
-resource wiring belongs in modules/claw-tools.nix; modules/ai-mcp-proxy.nix checks
+resource wiring belongs in modules/openclaw/claw-tools.nix; modules/ai/gateway/ai-mcp-proxy.nix checks
 the rendered table. The connector excludes legacy mail_send from registration.
 The row still refuses it. App-only visibility must survive proxy forwarding.
 Main's blanket Gmail deny is replaced by denies for the seven reader tools and

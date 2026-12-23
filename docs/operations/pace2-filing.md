@@ -8,7 +8,7 @@ Rebase onto the latest working branch first: the writes deployment is concurrent
 ## Logged guesses
 
 - Model: `gemini-3.8-flash-high`. It is already granted to the assistant and
-  OpenClaw in `modules/ai-gateway.nix`. Choose the existing Flash text model,
+  OpenClaw in `modules/ai/gateway/ai-gateway.nix`. Choose the existing Flash text model,
   not an image model or the Opus model, for this small classification batch.
   This choice is a guess; no live benchmark or cost measurement was made.
 - Dialect: `chat_completions`, the only dialect on this new key. JSON mode.

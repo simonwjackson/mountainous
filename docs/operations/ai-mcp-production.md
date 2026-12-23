@@ -13,7 +13,7 @@ adds four more, two of them for Laure's gateway and two for both gateways,
 and retires the last per-tool nodes. The stage-2 sections describe the router
 and the sparkyfitness row as deployed then; where they say "one row", read
 "ten rows" since stage 7, and where they say "flakey only", read "the row's
-callers in `lib/ai-mcp-rows.nix`".
+callers in `modules/ai/gateway/_lib/ai-mcp-rows.nix`".
 
 ## Current calendar follow-up
 
@@ -23,7 +23,7 @@ flakey. His old `/mcp/family-calendar` row is retired; Family is one owned-calen
 choice. Laure's `/mcp/family-calendar-laure` stays read-only and unchanged.
 See [calendar cards](calendar-cards.md) for the app/ledger contract, Rakku 167 and
 Yari 63 deployment, browser acceptance, cleanup and forward rollback. Pace's two
-rows also remain; the complete current table is `lib/ai-mcp-rows.nix`, rather
+rows also remain; the complete current table is `modules/ai/gateway/_lib/ai-mcp-rows.nix`, rather
 than the historical stage-2 table below.
 
 ## Mindwtr retired (2026-11-27)
@@ -42,7 +42,7 @@ The Sparkyfitness row no longer admits Zao (that caller was the Tarn prototype).
 | Table | `/etc/tsnet-proxy-ai-mcp.json`, one row |
 | Row | `/mcp/sparkyfitness` → `http://127.0.0.1:3010/mcp` (`services.sparkyfitness.port`) |
 | Callers | flakey only: stable node ID `nbQJZMcewG11CNTRL` (`lib/tailnet-nodes.nix`, key `flakey`; the node was `claw-simon` until 2026-11-14) |
-| Tools | the 23 names in `lib/openclaw-sparkyfitness-tools.nix` |
+| Tools | the 23 names in `modules/openclaw/_lib/openclaw-sparkyfitness-tools.nix` |
 | Upstream credential | `LoadCredential=mcp-sparkyfitness:/run/secrets/sparkyfitness-openclaw-api-key`, default `SetCredential=mcp-sparkyfitness:unavailable credential` |
 | Secret | sops `sparkyfitness-openclaw-api-key` in `secrets/hosts/rakku.yaml`, root `0400`, `restartUnits = [ "tsnet-proxy-ai.service" ]` |
 | OpenClaw | flakey only: server `sparkyfitness`, `https://ai.hummingbird-lake.ts.net/mcp/sparkyfitness`, `streamable-http`, `toolFilter.include` = the same 23; tool permissions `sparkyfitness__<tool>`; skill `nutrition-fitness`; the wind-down skill and the morning brief read food, training, sleep and body data from it, read-only |
@@ -132,12 +132,12 @@ stay: `claw-maps`, `claw-websearch`, `claw-family-calendar` and
 
 ### How the rows work
 
-- `lib/ai-mcp-rows.nix` names every production row, its tools and the flakey
+- `modules/ai/gateway/_lib/ai-mcp-rows.nix` names every production row, its tools and the flakey
   server that uses it. It is the one allowlist for the row and for flakey's
   `toolFilter`. Each feature adds its own row: `claw-tools` (the three Google
   rows), `claw-ebay`, `claw-scryer`; `ai-gateway` keeps sparkyfitness.
-- `lib/openclaw-people.nix` gives each moved server `row = "<row>"`;
-  `lib/openclaw-container.nix` then writes
+- `modules/openclaw/_lib/openclaw-people.nix` gives each moved server `row = "<row>"`;
+  `modules/openclaw/_lib/openclaw-container.nix` then writes
   `https://ai.hummingbird-lake.ts.net/mcp/<row>`. A server without `row` keeps
   `https://<name>.hummingbird-lake.ts.net/mcp`, so Laure's entries are
   byte-identical.
@@ -157,7 +157,7 @@ stay: `claw-maps`, `claw-websearch`, `claw-family-calendar` and
   source and derivation still do not change, so no other proxy restarts.
 - Guards, each proved by `/tmp/claw/simon-tools-negative.py` (12 cases): a row
   with no callers or a node name fails the table's type; a row or tool not in
-  `lib/ai-mcp-rows.nix` (for example `mail_send`, `scryer_delete`, a 15th eBay
+  `modules/ai/gateway/_lib/ai-mcp-rows.nix` (for example `mail_send`, `scryer_delete`, a 15th eBay
   tool, an unnamed row) and a Scryer row that also has a backend fail the
   system's assertions; an extra caller fails `checks.ai-mcp-proxy` (exact
   table); a Laure server on a row, or a moved flakey server left on its node,
@@ -412,7 +412,7 @@ the old node's request did).
 
 ### What changed
 
-- `lib/ai-mcp-rows.nix` names each row's `callers` as keys of
+- `modules/ai/gateway/_lib/ai-mcp-rows.nix` names each row's `callers` as keys of
   `lib/tailnet-nodes.nix` (now with `claw`). Every row module reads its
   callers, tools and server from it. `ai`'s assertion now also refuses a row
   whose caller IDs differ from that list, as it refuses an unknown row or tool.
@@ -428,7 +428,7 @@ the old node's request did).
   `mcp-websearch`, each with its `SetCredential=…:unavailable credential`
   default. Both arrive in one Rakku switch: `ai` restarts once (and
   `ai-staging` for the new binary). Either secret's new value restarts `ai`.
-- Both gateways' servers have a `row`; `lib/openclaw-container.nix` writes
+- Both gateways' servers have a `row`; `modules/openclaw/_lib/openclaw-container.nix` writes
   `https://ai.hummingbird-lake.ts.net/mcp/<row>` for every tool server and
   fails evaluation for a server without one. The shared `claw-maps` and
   `claw-websearch` come from one place there.
@@ -451,7 +451,7 @@ search to another port, an unnamed row, Laure's calendar server on Simon's
 row, flakey's Scryer server on Laure's row, flakey added to Laure's row in
 the allowlist without a server, a Laure or shared server without a row, and
 a gateway unit without the config restart trigger.
-`tests/openclaw-people.nix` requires each gateway's URL servers to be exactly
+`modules/openclaw/_tests/openclaw-people.nix` requires each gateway's URL servers to be exactly
 the rows that admit its node, with the row's tools and no credential. The Go
 tests (49) cover the web search row: both callers served, others 403 without
 reaching the front door, only the row's key upstream, 19 invalid rows, and a
@@ -467,7 +467,7 @@ weekly cooldown (until 2026-11-21 01:12 UTC). Now:
   `openclaw@yari` key, which has the new `search` dialect. The row has no
   `model`; `tailnet-names.nix`, the route table, `routes.go` and the endpoint
   mode (`-websearch-key-file`, no `-websearch-model`) all dropped it.
-- The front door's `search.sources` (`modules/ai-gateway.nix`) are tried in
+- The front door's `search.sources` (`modules/ai/gateway/ai-gateway.nix`) are tried in
   order: `antigravity-gemini` (free, Google Search grounding through the
   Antigravity login), `claude` (`claude-sonnet-5-5`), `codex`
   (`gpt-6.1-sol`), then `brave` (paid, configured off). The front door skips a
@@ -487,7 +487,7 @@ weekly cooldown (until 2026-11-21 01:12 UTC). Now:
   `pi-assistant-brave-api-key`), its `LoadCredential`, `api.search.brave.com`
   on the egress allowlist, and a reviewed price.
 - Changing `websearch.go` and `main.go` changes the shared `media-tsnet-proxy`
-  store path. `tests/ai-mcp-proxy-units-before.json` was updated to the new
+  store path. `modules/ai/gateway/_tests/ai-mcp-proxy-units-before.json` was updated to the new
   path only; no other unit setting changed.
 - The `flake.nix` `ai-gateway` input points at the front door's
   `feat/search-cascade` head for testing. Landing re-pins it to the landed

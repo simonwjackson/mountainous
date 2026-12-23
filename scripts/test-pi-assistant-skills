@@ -2,7 +2,7 @@
 #!nix shell nixpkgs#bash nixpkgs#coreutils nixpkgs#shellcheck --command bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-helper=$root/modules/pi-assistant-skills.sh
+helper=$root/modules/pi/pi-assistant-skills.sh
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 shellcheck --shell=bash "$helper" "$0"

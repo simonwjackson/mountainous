@@ -34,10 +34,10 @@ The temporary rehearsal container and tailnet node `claw-laure` have been
 retired. Its cloned private state and synthetic profile were wiped before the
 real handoff. Its old node pairing was removed from Simon's gateway.
 
-Everything new comes from **one** `lib/openclaw-container.nix`.
-`lib/openclaw-people.nix` declares person/container/node identity, existing
+Everything new comes from **one** `modules/openclaw/_lib/openclaw-container.nix`.
+`modules/openclaw/_lib/openclaw-people.nix` declares person/container/node identity, existing
 workspace path, role name, login, personal servers, prompt and brief enablement.
-`lib/openclaw-instances.nix` derives the temporary rehearsal names while
+`modules/openclaw/_lib/openclaw-instances.nix` derives the temporary rehearsal names while
 `mountainous.features.openclaw.legacy.enable` is true. Setting it false switches
 Laure's **existing** container to the same shared definition, not a new placement.
 Simon's role is default `person`; sign-in accepts only his login. Laure keeps the
@@ -46,7 +46,7 @@ stored named role `laure`, and sign-in accepts only her login. Both retain
 role grants admin. Each has only its own calendar/Scryer servers, plus maps and
 MCP web search. Simon alone declares the clock and budget demos as extras.
 
-Shared skills live in `lib/openclaw-skills/shared/`; each loads its own sibling
+Shared skills live in `modules/openclaw/_lib/openclaw-skills/shared/`; each loads its own sibling
 folder too. Optional lists are `extraSkillFolders`, `extraMcpServers`,
 `extraPlugins`, and `extraToolPermissions`. Extra MCP entries use `{ name; value; }`
 or the pinned demo descriptor `{ name; bundledDemoTool; }`. Generated JSON drift
@@ -365,7 +365,7 @@ On 2026-11-11 Simon chose `sessions.others: "write"` for both roles so agent-cre
 
 Session tools use `tools.sessions.visibility = "agent"` and `tools.agentToAgent.enabled = false`: each agent can access only its own sessions, including same-agent sub-agents.
 
-Both agents share the research skill in `lib/openclaw-skills/research/SKILL.md`, with at most 8 children per parent and a 900-second timeout per researcher or auditor spawn.
+Both agents share the research skill in `modules/openclaw/_lib/openclaw-skills/research/SKILL.md`, with at most 8 children per parent and a 900-second timeout per researcher or auditor spawn.
 Research scope uses short angle-first child labels and stated-versus-assumed constraints after the final direct answer: pre-spawn skill text, yield acknowledgment, an unsupported system-section override, and an injected workspace AGENTS.md instruction all failed to produce scope text in OpenClaw 2026.11.3.
 
 The gateway has `TasksMax=2048`; the former 256-task limit exhausted under session MCP workers and caused `EAGAIN` on 2026-11-11.
@@ -409,7 +409,7 @@ console, outside this repository. Never relax it to make registration work.
 
 OpenClaw 2026.11.3 uses nix-openclaw's locked npm package, patches and Nix-mode
 wrapper. nix-openclaw has no aarch64-linux flake package, so
-`lib/openclaw-package.nix` supplies the pinned Node 24.22.1 ARM runtime.
+`modules/openclaw/_lib/openclaw-package.nix` supplies the pinned Node 24.22.1 ARM runtime.
 All external release files are flake inputs. The official MCP React clock demo
 2.0.4 is a pinned, self-contained release, tested offline over stdio. No runtime
 npm installation is needed. No marketplace skills, messaging channels or elevated tools are configured.
@@ -477,7 +477,7 @@ reach it before deploying Yari. OpenClaw's allowlist is defense in depth, not
 the authorization boundary.
 
 To remove these tools, remove Rakku's `claw-tools` layer and the imported remote
-servers in `lib/openclaw-container.nix`, retire `modules/claw-tools.nix` (including
+servers in `modules/openclaw/_lib/openclaw-container.nix`, retire `modules/openclaw/claw-tools.nix` (including
 its check) and the unused policy, then deploy Yari and Rakku. This stops
 the endpoints without changing Simon's assistant or deleting its Google auth.
 Retain proxy identity state for rollback. Removing saved identities or tailnet
@@ -493,7 +493,7 @@ agents can use it through the global streamable-HTTP server and its exact
 `toolFilter.include = [ "web_search" ]`. No plugin or outside search vendor
 is added. OpenClaw's own native-search custom-base-URL restriction is unchanged.
 
-`modules/claw-websearch.nix` declares this placement using the existing
+`modules/openclaw/claw-websearch.nix` declares this placement using the existing
 `media-tsnet-proxy` package. The identity has only `tag:claw-tools`, serves
 HTTPS 443, verifies the actual peer with WhoIs, and has no LAN listener or
 Funnel. Its saved identity is `/var/lib/tsnet-proxy-claw-websearch/tailnet`
@@ -619,7 +619,7 @@ key remains required by OpenClaw and must not be removed with this endpoint.
 The container also runs the official `@modelcontextprotocol/server-budget-allocator`
 **2.0.4**, matching the React clock release. The system-monitor demo was
 removed on 2026-11-10; its verification below is historical. Their exact npm tarballs and content hashes are flake inputs.
-`lib/openclaw-demo.nix` packages the self-contained JavaScript and HTML with the
+`modules/openclaw/_lib/openclaw-demo.nix` packages the self-contained JavaScript and HTML with the
 same ARM Node runtime as the clock. No npm installation, outside service,
 credentials, mounts, or additional permissions are needed. The servers use
 `--stdio` in declarative `mcp.servers`; neither opens an HTTP listener.
@@ -631,7 +631,7 @@ Move an allocation slider to try the card. The removed monitor's polling
 failure is recorded in the historical verification below.
 
 To remove only the budget demo, remove `interactiveDemos` and its server merge
-from `lib/openclaw-container.nix`, its corresponding input from `flake.nix` and
+from `modules/openclaw/_lib/openclaw-container.nix`, its corresponding input from `flake.nix` and
 `flake.lock`, and their names from the focused `openclaw` assertions. Keep the
 shared package/test for `basic-react`. Run the focused check, evaluate Yari,
 build the ARM config check and system on Yari, land on `cairn`, then deploy Yari.
@@ -686,8 +686,8 @@ that Atlas picks/Today, Logbook recovery and training, wind_down_state, grocerie
 and overnight Mail are unavailable. It assumes an ordinary day, never invents
 tasks or recovery data, and makes no substitute dashboard or external writes.
 
-The declaration is `lib/openclaw-morning-brief.nix`; its prompt is
-`lib/openclaw-morning-brief.md`. Change the cron expression or zone in the former,
+The declaration is `modules/openclaw/_lib/openclaw-morning-brief.nix`; its prompt is
+`modules/openclaw/_lib/openclaw-morning-brief.md`. Change the cron expression or zone in the former,
 or edit the latter, then run the focused `openclaw` check, evaluate Yari, land,
 and deploy Yari as below. Do not edit this job in the UI: deployment restores
 the declared definition, including enablement.
@@ -722,7 +722,7 @@ nixos-container run openclaw -- systemctl restart openclaw-morning-brief
 ```
 
 To remove only this brief, first remove the `openclaw-morning-brief` unit and
-its declaration from `lib/openclaw-container.nix`, remove the unused prompt,
+its declaration from `modules/openclaw/_lib/openclaw-container.nix`, remove the unused prompt,
 definition and focused test assertions, then deploy Yari. Remove the persisted
 job with `nixos-container run openclaw -- openclaw-admin cron rm JOB_ID`.
 Removing the job before removing the unit recreates it at the next reconciliation.
@@ -1193,7 +1193,7 @@ Main denies `claw-scryer-laure__*`; laure denies `claw-scryer-simon__*`.
 The exact-name session allowlist contains both sets of app tools, with the
 per-agent deny applied on top. No old `claw-scryer` server remains.
 
-`modules/claw-scryer.nix` uses the existing per-person sops secrets.
+`modules/openclaw/claw-scryer.nix` uses the existing per-person sops secrets.
 `modules/tailnet-names.nix` passes them with systemd LoadCredential and `%d`,
 never the Nix store or environment. Secret rotation restarts the matching
 proxy as well as the existing Pi assistant. Neither proxy loads the admin
@@ -1470,7 +1470,7 @@ Known limits:
 
 Display identity is Nix-managed at `agents.entries.laure.identity`: Snowy, ❄️, her interview's theme, and workspace-relative `avatars/avatar.png`; leave her user profile and role unchanged.
 
-`lib/openclaw-container.nix` declares two agents under `agents.entries` with
+`modules/openclaw/_lib/openclaw-container.nix` declares two agents under `agents.entries` with
 `agents.ownership = "explicit"`. OpenClaw 2026.11.3 rejects the legacy
 `default = true` marker in a multi-agent roster, so the config pins what that
 marker meant for `main`: its workspace, `agents.defaults.systemAgent`,
@@ -1575,7 +1575,7 @@ without patching OpenClaw or changing the working chat adapter.
 
 ### MCP App pending-session read patch
 
-`lib/openclaw-package.nix` applies `lib/openclaw-app-access-only.patch` to
+`modules/openclaw/_lib/openclaw-package.nix` applies `modules/openclaw/_lib/openclaw-app-access-only.patch` to
 both installed MCP App session reads. This is the access-only read already
 used by widgets, not a bypass of session identity or access checks. Remove
 the patch once upstream fixes openclaw/openclaw#199765.
@@ -2547,7 +2547,7 @@ Rakku/Pi/Logbook/SparkyFitness change was made.
 
 The Simon descriptor enables `openclaw-wind-down` and adds only `show_widget`
 to its existing exact tool policy. `group:runtime` remains denied. The skill
-is in `lib/openclaw-skills/simon/wind-down/SKILL.md`; Laure gets neither the
+is in `modules/openclaw/_lib/openclaw-skills/simon/wind-down/SKILL.md`; Laure gets neither the
 skill, job nor widget permission. Cards use the existing Canvas baseline.
 Ratings, capture and tomorrow notes write only to Flakey's private daily note.
 Unavailable integrations are stated, not replaced with invented measurements.
@@ -2794,7 +2794,7 @@ state. Only the name changes.
 
 ### What changes, what stays
 
-`lib/openclaw-people.nix` sets Simon's `nodeName = "flakey"`; his
+`modules/openclaw/_lib/openclaw-people.nix` sets Simon's `nodeName = "flakey"`; his
 `containerName` stays `claw-simon`. Everything that names the tailnet host
 derives from `nodeName`:
 
@@ -2842,7 +2842,7 @@ proxy for no behaviour change.
 A `container@` unit lists the container's system as a restart trigger, so any
 change to Laure's container system restarted her whole container and gateway.
 The first commit sets `reloadIfChanged` for her container only
-(`reloadContainerInPlace` in `lib/openclaw-people.nix`). The switch then
+(`reloadContainerInPlace` in `modules/openclaw/_lib/openclaw-people.nix`). The switch then
 reloads the unit: its `ExecReload` runs `switch-to-configuration test` inside
 the running container, and only the changed units restart. In this stage
 that is `openclaw-session-share` alone; her `openclaw.json`, gateway unit and
@@ -3056,7 +3056,7 @@ tailnet policy changes.
 
 ### What changes, what stays
 
-`lib/openclaw-people.nix` sets Laure's `nodeName = "snowy"`; her
+`modules/openclaw/_lib/openclaw-people.nix` sets Laure's `nodeName = "snowy"`; her
 `containerName` stays `openclaw`. As in the flakey rename, everything that
 names the tailnet host derives from `nodeName`:
 
@@ -3066,7 +3066,7 @@ names the tailnet host derives from `nodeName`:
 | her `mcp.apps.sandboxOrigin` (`https://snowy.hummingbird-lake.ts.net:8443`) | state `/var/lib/nixos-containers/openclaw` (sessions, pairings, memory, workspace) |
 | `tailscale up --hostname` (first join only) and the OS hostname | `openclaw-wait-idle openclaw`, the switch scripts' container arguments |
 | flakey's `peerNodeName`, so flakey's Session Share source's `--host` | the checks' `host.containers.openclaw` lookups |
-| the key in `lib/tailnet-nodes.nix` and the row callers in `lib/ai-mcp-rows.nix` (`snowy`, same ID) | the `"claw"` negative input in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
+| the key in `lib/tailnet-nodes.nix` and the row callers in `modules/ai/gateway/_lib/ai-mcp-rows.nix` (`snowy`, same ID) | the `"claw"` negative input in `packages/ai-mcp-tsnet-proxy/routes_test.go` |
 | the HTTPS certificate: Serve gets one for the new DNS name on the first TLS request | the historical evidence in these documents |
 
 The trusted-proxy settings name no host (`trustedProxies` is loopback;
@@ -3305,7 +3305,7 @@ calendar.events.owned and existing gmail.modify. No further wizard was started.
 **Current route supersedes the original per-tool endpoint above:** stage 5/7
 retired the old tailnet nodes. The serving MCP server keeps the name
 `claw-family-calendar-simon`, but its deployed URL is now
-`https://ai.hummingbird-lake.ts.net/mcp/family-calendar` (`lib/ai-mcp-rows.nix`,
+`https://ai.hummingbird-lake.ts.net/mcp/family-calendar` (`modules/ai/gateway/_lib/ai-mcp-rows.nix`,
 caller only flakey). See `ai-mcp-production.md`. The first pre-write read against
 the retired DNS name failed; no write was attempted there. No endpoint was
 restored, no system deployed and no service restarted by this completion step.
@@ -3500,14 +3500,14 @@ Yari generation 70, desktop/phone acceptance, complete TEST cleanup, unchanged
 
 ## Image kit on both gateways — 2026-11-17
 
-`claw-image-kit` (`packages/claw-image-kit`, `lib/claw-image-kit.nix`) is a
+`claw-image-kit` (`packages/claw-image-kit`, `modules/openclaw/_lib/claw-image-kit.nix`) is a
 local stdio MCP server in each container with ten fixed tools: `image_info`,
 `fit_page`, `crop`, `split`, `enlarge`, `make_transparent`, `vectorize`,
 `render_svg`, `compare`, `pdf`. It runs in the container, not on the front
 door, because its inputs are files only that container holds. It reads only
 the person's workspace and `/var/lib/openclaw/media`, writes only new files in
 `/var/lib/openclaw/media/image-kit`, and never overwrites. `group:runtime`
-stays denied. The shared skill `lib/openclaw-skills/shared/image-iteration`
+stays denied. The shared skill `modules/openclaw/_lib/openclaw-skills/shared/image-iteration`
 carries the iteration rules and explains look-only delivery turns.
 
 Changing it changes both gateways' `openclaw.json`, so both gateways restart

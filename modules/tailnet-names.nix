@@ -109,7 +109,7 @@
         else
           row.bearerCredentialFile;
       # Scryer's own tools (packages/media-tsnet-proxy/scryer.go, scryer_app.go).
-      scryerTools = import ../lib/openclaw-scryer-tools.nix;
+      scryerTools = import ./openclaw/_lib/openclaw-scryer-tools.nix;
       directory = name: "/var/lib/tsnet-proxy-${name}";
       # A new subdirectory: the old, dead TS_AUTHKEY state stays beside it.
       state = name: "${directory name}/tailnet";
@@ -308,7 +308,7 @@
                     else
                       true
                   );
-                message = "${name}: /mcp/${tool} needs exactly one of a loopback backend, a Scryer account or web search; a Scryer row has no key or resources and only Scryer's tools (lib/openclaw-scryer-tools.nix); a web search row has no key or resources and only web_search.";
+                message = "${name}: /mcp/${tool} needs exactly one of a loopback backend, a Scryer account or web search; a Scryer row has no key or resources and only Scryer's tools (modules/openclaw/_lib/openclaw-scryer-tools.nix); a web search row has no key or resources and only web_search.";
               }) cfg.mcpRoutes
             ) names
           )

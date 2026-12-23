@@ -26,7 +26,7 @@
 # ~/.config/denial/shortcuts.json (docs/decisions/kanata.md). Opensky's own
 # Ctrl+Space works only while an X11 window has focus.
 #
-# The model is the fleet's AI gateway (modules/ai-gateway.nix), as
+# The model is the fleet's AI gateway (modules/ai/gateway/ai-gateway.nix), as
 # Opensky's "OpenAI-compatible API" connection, with the host's own grant
 # opensky@<host>. Each model turn sends the request text and one JPEG of the
 # screen to https://ai.<tailnet>/v1. The key stays in sops; the launcher
@@ -200,7 +200,7 @@ in
           opensky
           desktop
         ];
-        # The host's grant on the AI gateway (modules/ai-gateway.nix).
+        # The host's grant on the AI gateway (modules/ai/gateway/ai-gateway.nix).
         sops.secrets.opensky-ai-gateway-api-key = {
           sopsFile = ../secrets/hosts/${host}.yaml;
           key = "ai-gateway-key-opensky-${host}";

@@ -6,7 +6,7 @@ Family is one of his owned calendars, not the sole destination. Laure's
 
 ## Boundary and tools
 
-`lib/ai-mcp-rows.nix` owns the production row **`calendar`**, server
+`modules/ai/gateway/_lib/ai-mcp-rows.nix` owns the production row **`calendar`**, server
 **`claw-calendar`**, URL **https://ai.hummingbird-lake.ts.net/mcp/calendar**.
 It admits only flakey's stable node ID `nbQJZMcewG11CNTRL`. The old Simon
 `family-calendar` row/server is retired. No credential is installed in OpenClaw.
@@ -57,7 +57,7 @@ branch is exercised by fixtures, not by deleting the real event.
 
 ## Calendar skill and cards
 
-`lib/openclaw-skills/simon/calendar/SKILL.md` replaces `family-calendar`.
+`modules/openclaw/_lib/openclaw-skills/simon/calendar/SKILL.md` replaces `family-calendar`.
 Clear plan **and clear calendar** add immediately. Otherwise, one **Add to
 calendar?** card shows the proposed event and uncertainty/reason, then all
 owned calendars as wrapping chips with their own color dots. Family is the

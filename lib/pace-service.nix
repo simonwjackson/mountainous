@@ -1,6 +1,6 @@
 { pkgs, inputs }:
 let
-  runtime = import ./pi-service-runtime.nix {
+  runtime = import ../modules/pi/_lib/pi-service-runtime.nix {
     inherit pkgs inputs;
     name = "pace";
   };

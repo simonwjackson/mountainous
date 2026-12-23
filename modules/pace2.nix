@@ -4,7 +4,7 @@
   nixos.modules.pace2 =
     { config, lib, ... }:
     let
-      rows = import ../lib/ai-mcp-rows.nix;
+      rows = import ./ai/gateway/_lib/ai-mcp-rows.nix;
       nodes = import ../lib/tailnet-nodes.nix;
       secret = name: {
         sopsFile = ../secrets/hosts/rakku.yaml;

@@ -363,7 +363,7 @@
     pace.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace?ref=service-app-rakku";
 
     pi.url = "github:lukasl-dev/pi.nix";
-    # Pi extensions, each loaded with -e by the pi wrapper (modules/pi.nix).
+    # Pi extensions, each loaded with -e by the pi wrapper (modules/pi/pi.nix).
     pi-durable-processes = {
       url = "github:simonwjackson/pi-durable-processes/v0.1.0";
       flake = false;

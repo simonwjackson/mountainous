@@ -20,7 +20,7 @@ roll back its historical stages to add voice.
   stable node ID **`nbQJZMcewG11CNTRL`**. Laure: **https://snowy.hummingbird-lake.ts.net**,
   container `openclaw`. Container names have not changed.
 - Tools remain `https://ai.hummingbird-lake.ts.net/mcp/<row>`. The complete
-  current rows and caller locks come from `lib/ai-mcp-rows.nix`. Voice changes
+  current rows and caller locks come from `modules/ai/gateway/_lib/ai-mcp-rows.nix`. Voice changes
   no row, proxy flag, credential, tag, ACL or tailnet identity. The rendered
   `tsnet-proxy-ai` and staging proxy units and their store paths are identical
   to cairn. Do not restart either proxy.
@@ -119,7 +119,7 @@ sample the real HTTPS `/v1/models` status throughout activation.
 ### Prove Yari's apply before activation
 
 `reloadContainerInPlace=true` for both people feeds `reloadIfChanged` in
-`modules/openclaw.nix`. The rendered unit must have `X-ReloadIfChanged=true` and
+`modules/openclaw/openclaw.nix`. The rendered unit must have `X-ReloadIfChanged=true` and
 an `ExecReload` that runs the target container's `switch-to-configuration test`
 inside the existing container. Inspect `X-RestartIfChanged`, `X-ReloadIfChanged`,
 restart/reload trigger bytes/store paths and that script. A changed restart

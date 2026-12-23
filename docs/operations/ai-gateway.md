@@ -21,7 +21,7 @@ failed on that source as expected. The test restored the real input in a
 
 The `ai-gateway` layer declares `mountainous.features.ai-gateway.enable`.
 Rakku enables it beside the unchanged staging feature. Both instances use
-`lib/ai-gateway-instance.nix` and the same sandbox and provider allowlist.
+`modules/ai/gateway/_lib/ai-gateway-instance.nix` and the same sandbox and provider allowlist.
 Their identities, accounts, state, ports and gateway keys remain separate.
 
 | Instance | Front door | Egress | Account and state | Tailnet name |
@@ -236,7 +236,7 @@ The gateway returns to denying image calls for `pi@zao`; its key does not rotate
 Every paid provider account (Gemini, OpenRouter, xAI, ElevenLabs, Typesafe and
 Upstage) is prepaid with auto-recharge off. Its balance is the real limit, and
 Simon refills it by hand. Production therefore marks each of them
-`prepaid = true` (`prepaidProviders` in `modules/ai-gateway.nix`). This is
+`prepaid = true` (`prepaidProviders` in `modules/ai/gateway/ai-gateway.nix`). This is
 recording-only metadata. Rate limits stay. `/usage` records every paid call,
 including prepaid calls and in-flight cost estimates. New providers have the
 same accounting-only behavior. Staging keeps its account metadata and rate
