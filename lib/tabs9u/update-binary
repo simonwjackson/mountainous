@@ -1,0 +1,65 @@
+#!/sbin/sh
+set -eu
+set -o pipefail
+umask 077
+ui() { echo "ui_print $*" >"/proc/self/fd/$fd"; }
+fd=$2
+zip=$(readlink -f "$3")
+target=@TARGET@
+case "$target" in userdata|linuxroot) ;; *) exit 1 ;; esac
+ui "ERASE $target and replace boot init_boot vendor_boot dtbo. GPT unchanged."
+[ "$(getprop ro.boot.em.model)" = SM-X910 ]
+[ "$(getprop ro.product.device)" = gts9uwifi ]
+[ -z "$(getprop ro.boot.slot_suffix)" ]
+byname=/dev/block/by-name
+# Require the ZIP and backup on a directly mounted removable microSD.
+# Reject /data/media, dm, FUSE, sideload, bind aliases and nested mounts.
+external=$(dirname "$zip")
+[ -f "$zip" ] && [ ! -L "$zip" ]
+source=$(awk -v d="$external" '$2==d {print $1}' /proc/mounts)
+card=$(readlink -f "$source")
+case "${card##*/}" in mmcblk[0-9]p[0-9]) ;; *) exit 1 ;; esac
+parent=${card##*/}; parent=${parent%p*}
+[ -b "$card" ] && [ "$(cat /sys/class/block/${parent}/removable)" = 1 ]
+[ "$(stat -c%d "$zip")" = "$(stat -c%d "$external")" ]
+work=$(mktemp -d /tmp/tabs9u.XXXXXX)
+images=$work
+save=$external/tabs9u-$(date +%s)
+unzip -p "$zip" boot-set.sh > "$work/boot-set.sh"
+. "$work/boot-set.sh"
+root=$(partition "$target")
+case "${root##*/}" in sd[a-z][0-9]*) ;; *) exit 1 ;; esac
+sys=/sys/class/block/${root##*/}
+[ -z "$(ls -A "$sys/holders")" ]
+awk -v id="$(cat "$sys/dev")" '$3==id {exit 1}' /proc/self/mountinfo
+[ "$(blockdev --getro "$root")" = 0 ]
+[ "$(blockdev --getsize64 "$root")" -ge @ROOT_BYTES@ ]
+vb=$(partition vbmeta)
+[ "$(blockdev --getsize64 "$vb")" = 131072 ]
+[ "$(head -c4 "$vb")" = AVB0 ]
+[ "$(dd if="$vb" bs=1 skip=120 count=4 | od -An -tx1 | tr -d ' \n')" = 00000002 ]
+key=/tmp/ssh_host_ed25519_key
+[ -s "$key" ] && [ -d /tmp/firmware ]
+for name in boot.img init_boot.img vendor_boot.img dtbo.img SHA256SUMS; do
+  unzip -p "$zip" "$name" > "$images/$name"
+done
+# Verify the entire stream before opening the target for writing.
+stream() { unzip -p "$zip" root.ext4; }
+[ "$(stream | sha256sum | cut -d' ' -f1)" = @ROOT_HASH@ ]
+backup
+ui "Saved boot set in $save. Erasing $target ($root) now."
+stream | dd of="$root" bs=1M conv=fsync
+blockdev --flushbufs "$root"
+[ "$(head -c @ROOT_BYTES@ "$root" | sha256sum | cut -d' ' -f1)" = @ROOT_HASH@ ]
+mkdir "$work/root"
+mount -t ext4 "$root" "$work/root"
+trap 'umount "$work/root"' EXIT
+mkdir -p "$work/root/etc/ssh" "$work/root/lib/firmware"
+cp "$key" "$work/root/etc/ssh/ssh_host_ed25519_key"
+chmod 600 "$work/root/etc/ssh/ssh_host_ed25519_key"
+cp -R /tmp/firmware/. "$work/root/lib/firmware/"
+sync
+umount "$work/root"
+trap - EXIT
+flash
+ui "Verified boot set. Keep $save for recovery."

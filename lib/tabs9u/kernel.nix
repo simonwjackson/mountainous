@@ -21,6 +21,8 @@ in
   buildInputs = with pkgs; [ openssl elfutils zlib ];
   dontStrip = true;
   buildPhase = ''
+    export CC=${llvm.clang-unwrapped}/bin/clang HOSTCC=clang
+    export KCFLAGS=-Wno-unused-command-line-argument
     export UBUNTU_WORKDIR=$PWD/work KERNEL_WORKTREE=$PWD/linux
     export KERNEL_SRC=$KERNEL_WORKTREE LOCALVERSION=""
     cp -r ${inputs.gts9u-linux} linux
@@ -37,7 +39,7 @@ in
     obj=$UBUNTU_WORKDIR/build/linux-gts9uwifi
     linux/scripts/config --file "$obj/.config" -e MODULE_SIG_ALL -e PM_DEBUG -e PM_SLEEP_DEBUG \
       -e DEVTMPFS_MOUNT -e USB_CONFIGFS_ECM -d DEBUG_INFO_BTF -e DEBUG_INFO_NONE
-    kmake() { make -C linux O="$obj" ARCH=arm64 LLVM=1 -j"$NIX_BUILD_CORES" "$@"; }
+    kmake() { make -C linux O="$obj" ARCH=arm64 LLVM=1 CC="$CC" -j"$NIX_BUILD_CORES" "$@"; }
     kmake olddefconfig
     for sym in BLK_DEV_SD SCSI_UFS_QCOM PHY_QCOM_QMP_UFS EXT4_FS EFI_PARTITION DEVTMPFS_MOUNT MODULE_SIG_ALL PM_SLEEP_DEBUG USB_CONFIGFS_ECM; do
       grep -qx "CONFIG_$sym=y" "$obj/.config" || { echo "not built in: $sym"; exit 1; }
