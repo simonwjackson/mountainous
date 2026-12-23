@@ -1,4 +1,8 @@
-{ pkgs, inputs, kernel }:
+{ pkgs, inputs, kernel
+  # The only DTB that has started on the hardware: ABL resets on others. The
+  # port checks it in the part of its kernel script that kernel.nix leaves out.
+, dtbSha256 ? "613b3bb7729d55d1c60aaeda348a098163b79aed1efbf24cdcc582ff0d58ccc4"
+}:
 pkgs.runCommand "tabs9u-android-v4" {
   nativeBuildInputs = with pkgs; [ python3 openssl cpio lz4 ];
 } ''
@@ -17,10 +21,9 @@ pkgs.runCommand "tabs9u-android-v4" {
   # Stop before the upstream vbmeta generator. Never ship a fifth image.
   sed '/^python3 .* make_vbmeta_image/,$d' ${inputs.gts9u}/scripts/build-android-v4-bundle.sh > scripts/bundle
   bash scripts/bundle
+  # sed returns 0 when nothing matches. The checks read the packed command line.
+  python3 ${./check-bundle.py} "$out" kernel/sm8550-samsung-gts9uwifi.dtb ${dtbSha256} \
+    configs/vendor_boot/cmdline.txt configs/vendor_boot/bootconfig.txt
   cd "$out"
-  test $(stat -c%s boot.img) = 100663296
-  test $(stat -c%s init_boot.img) = 8388608
-  test $(stat -c%s vendor_boot.img) = 100663296
-  test $(stat -c%s dtbo.img) = 16777216
   sha256sum *.img > SHA256SUMS
 ''
