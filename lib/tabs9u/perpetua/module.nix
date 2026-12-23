@@ -1,5 +1,8 @@
 # The choice between the two kernels, and what the system needs with Perpetua.
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, inputs, ... }:
+let
+  cycle = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-panel-coldboot-recover";
+in
 {
   options.mountainous.tabs9u.kernel = lib.mkOption {
     type = lib.types.enum [ "port" "perpetua" ];
@@ -15,13 +18,28 @@
     services.korriProduct.kernel.overrideReason =
       lib.mkForce "SM-X910 runs linux-perpetua with the drivers of the gts9uwifi port.";
 
-    # The panel starts only after one suspend cycle (tabs9u-panel). When the
-    # audio DSP starts during that cycle, the microphones stay silent, and the
-    # Wi-Fi firmware can hang the resume. Both drivers are modules here, so
-    # they can wait. A blacklisted module loads only by name.
+    # After a cold boot the port's kernel finds the panel's controller dead (ID
+    # 00 00 00) until one suspend cycle restarts the display hardware. Perpetua
+    # switches that hardware off and on itself on SM8550 (mdss_probe), so the
+    # panel can be alive already. Then skip the cycle: it also suspends the UFS,
+    # the one step of this boot that can lose the root filesystem.
+    systemd.services.tabs9u-panel.script = lib.mkBefore ''
+      if dmesg | grep 'ana38407 panel id' | tail -n1 | grep -q '80 00 04'; then
+        echo "the panel answers with its ID; no suspend cycle"
+        exit 0
+      fi
+    '';
+    # For a panel that answers but stays dark.
+    environment.systemPackages = [
+      (pkgs.writeShellScriptBin "tabs9u-panel-cycle" "exec ${pkgs.bash}/bin/bash ${cycle}")
+    ];
+
+    # When the audio DSP starts during the cycle, the microphones stay silent,
+    # and the Wi-Fi firmware can hang the resume. Both drivers are modules here,
+    # so they can wait. A blacklisted module loads only by name.
     boot.blacklistedKernelModules = [ "qcom_q6v5_pas" "ath12k_wifi7" ];
     systemd.services.tabs9u-late-drivers = {
-      description = "Start the audio DSP and Wi-Fi after the panel's suspend cycle";
+      description = "Start the audio DSP and Wi-Fi after the panel";
       wantedBy = [ "multi-user.target" ];
       after = [ "tabs9u-panel.service" ];
       path = [ pkgs.kmod ];

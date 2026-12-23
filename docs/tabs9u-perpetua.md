@@ -32,6 +32,9 @@ only when `keep-bootargs` in the DTS names it.
 * When the handoff fails, the kernel also goes on with ABL's tree
   (`patches/0006`). Perpetua itself would stop there without a message.
 
+Both were seen in QEMU with this kernel and the proven DTB. The kernel stops there
+soon after, because QEMU has no SM8550.
+
 `check-handoff.sh` runs the kernel's own handoff code on the build host with the
 proven DTB, and `compare-dtb.py` compares the two trees. The boot images do not
 build when either one fails. `differences.txt` gives a reason for each
@@ -86,6 +89,16 @@ writes it. All folders start the same system with the same kernel. Read
 | Nothing, or a reset, and no Linux text in last_kmsg | `perpetua-abl-tree` | The kernel keeps ABL's tree, the one that 7.2.9 runs on |
 | Linux text that ends early | `perpetua-loud` | Names each driver as it starts |
 | The system stops or the root turns read-only at `tabs9u-panel` | `perpetua-no-cycle` | No suspend cycle. The panel stays dark; use SSH over USB |
+
+## The panel after a cold boot
+
+The port's kernel finds the panel's controller dead (ID `00 00 00`) until one
+suspend cycle restarts the display hardware. Perpetua switches that hardware off
+and on once on every SM8550, for the same kind of fault on another device. It is
+not known if that is enough here. `tabs9u-panel` looks at the ID and runs the
+suspend cycle only when it is wrong. The cycle also suspends the UFS, and a
+failure there loses the root filesystem. To run the cycle by hand, for a panel
+that answers but stays dark: `tabs9u-panel-cycle`.
 
 ## The port's patches
 
@@ -147,7 +160,9 @@ One driver per device. Perpetua's driver was the first choice.
 
 ## Differences for the user
 
-* The audio DSP and Wi-Fi are modules. `tabs9u-late-drivers` loads them after the
-  panel's suspend cycle.
+* The audio DSP and Wi-Fi are modules. `tabs9u-late-drivers` loads them after
+  `tabs9u-panel`.
+* Every driver that is built in and finds a device was built in in the port too.
+  Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
 * No fingerprint, cameras, NPU, Gunyah or sensors.
