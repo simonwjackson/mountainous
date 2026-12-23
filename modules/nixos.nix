@@ -1,7 +1,7 @@
 # The only file that knows how a host becomes a nixosConfiguration.
 #
 # Every other module in this tree writes to `nixos.modules.<layer>` or
-# declares a host under `nixos.hosts.<name>`. Nothing else imports nixpkgs.
+# declares a host under `nixos.hosts.<name>`. The host selects its own nixpkgs.
 {
   config,
   lib,

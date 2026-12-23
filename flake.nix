@@ -633,7 +633,6 @@
     # flake.lock records what shipped. file+https keeps Nix from trying to
     # unpack a bare executable as an archive.
     #
-    # One input per architecture, each named after the asset it holds. A single
     # One input per architecture keeps the release asset explicit.
     # modules/herdr.nix picks between them on the host platform.
     herdr-bin-x86_64 = {
@@ -647,5 +646,14 @@
     };
   };
 
-  outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
+  outputs =
+    inputs:
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } {
+      # Lists in shared layers (notably desktop and base) merge in registration
+      # order. Keep that order independent of the feature directory. import-tree
+      # skips /_ files and directories; those belong to their explicit callers.
+      imports = builtins.sort (a: b: builtins.baseNameOf a < builtins.baseNameOf b) (
+        inputs.import-tree.leaves ./modules
+      );
+    };
 }
