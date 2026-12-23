@@ -133,9 +133,9 @@ assert lib.all
   ];
 assert lib.hasInfix
   "When asked to see the goals, Budgets or Overview, call `pace_overview`. Never draw your own widget, chart or table from Pace figures."
-  (builtins.readFile ../modules/openclaw/_lib/openclaw-skills/shared/pace/SKILL.md);
+  (builtins.readFile ../../openclaw/_lib/openclaw-skills/shared/pace/SKILL.md);
 assert lib.all
-  (tool: lib.hasInfix "`${tool}`" (builtins.readFile ../modules/openclaw/_lib/openclaw-skills/shared/pace/SKILL.md))
+  (tool: lib.hasInfix "`${tool}`" (builtins.readFile ../../openclaw/_lib/openclaw-skills/shared/pace/SKILL.md))
   [
     "pace_goal_set"
     "pace_goal_add"
@@ -151,9 +151,9 @@ assert lib.all
     "pace_goal_paid_answer"
   ];
 assert lib.hasInfix "Never invent or recompute figures" (
-  builtins.readFile ../modules/openclaw/_lib/openclaw-skills/shared/pace/SKILL.md
+  builtins.readFile ../../openclaw/_lib/openclaw-skills/shared/pace/SKILL.md
 );
 assert lib.hasInfix "even after the card is gone" (
-  builtins.readFile ../modules/openclaw/_lib/openclaw-skills/shared/pace/SKILL.md
+  builtins.readFile ../../openclaw/_lib/openclaw-skills/shared/pace/SKILL.md
 );
 true
