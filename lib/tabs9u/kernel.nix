@@ -31,7 +31,7 @@ in
   dontStrip = true;
   buildPhase = ''
     # Kbuild runs extract-cert and sign-file before Nix fixes up the output.
-    export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath [ pkgs.openssl pkgs.elfutils pkgs.zlib ]}
+    export HOSTLDFLAGS="-Wl,-rpath,${pkgs.lib.getLib pkgs.openssl}/lib"
     export CC=${llvm.clang-unwrapped}/bin/clang HOSTCC=clang
     export UBUNTU_WORKDIR=$PWD/work KERNEL_WORKTREE=$PWD/linux
     export KERNEL_SRC=$KERNEL_WORKTREE LOCALVERSION=""
@@ -51,7 +51,7 @@ in
     linux/scripts/config --file "$obj/.config" -e BOOT_CONFIG -e MODULE_SIG_ALL -e PM_DEBUG -e PM_SLEEP_DEBUG \
       -e SECURITY_LANDLOCK -m IP_NF_RAW -m IP6_NF_RAW -m IP_NF_MATCH_RPFILTER -m IP6_NF_MATCH_RPFILTER \
       -e DEVTMPFS_MOUNT -e USB_CONFIGFS_ECM -d DEBUG_INFO_BTF -e DEBUG_INFO_NONE
-    kmake() { make -C linux O="$obj" ARCH=arm64 LLVM=1 CC="$CC" -j"$NIX_BUILD_CORES" "$@"; }
+    kmake() { make -C linux O="$obj" ARCH=arm64 LLVM=1 CC="$CC" HOSTCC="${llvm.clang}/bin/clang" HOSTLDFLAGS="$HOSTLDFLAGS" -j"$NIX_BUILD_CORES" "$@"; }
     kmake olddefconfig
     grep -q "^CONFIG_IP_NF_MATCH_RPFILTER=[ym]" "$obj/.config"
     grep -q "^CONFIG_LSM=.*landlock" "$obj/.config"
