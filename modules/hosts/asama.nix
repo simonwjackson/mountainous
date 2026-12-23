@@ -45,6 +45,7 @@
       # (modules/desktop/opensky/opensky.nix).
       "opensky"
       # Korri as one window in Denial (Korri ADR 0124, modules/devices/korri/korri-nested.nix).
+      "remote-builds"
       "korri-guest"
       "korri-nested"
       "korri-nested-host"

@@ -25,6 +25,7 @@
       "legacy-boot-disk"
       "encrypted-root"
       "portable"
+      "remote-builds"
       "galaxy-book3"
     ];
 
@@ -33,11 +34,6 @@
       # The installed system never reads this; it finds its filesystems
       # through /dev/disk/by-partlabel/.
       mountainous.disk.device = "/dev/sdi";
-
-      # Builds would wear the stick and fill its RAM: every build goes to the
-      # fleet's builders. With none reachable, a build fails; cached paths
-      # still download.
-      nix.settings.max-jobs = 0;
     };
   };
 }

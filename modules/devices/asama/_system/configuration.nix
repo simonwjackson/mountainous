@@ -67,18 +67,6 @@
   # apply to the phone, as before the move.
   boot.consoleLogLevel = 4;
 
-  i18n.defaultLocale = "en_US.UTF-8";
-
-  nix.settings = {
-    experimental-features = [
-      "nix-command"
-      "flakes"
-    ];
-    trusted-users = [ "root" ];
-    # The phone does not build (owner, 2026-12-14; docs/decisions/asama-heat.md
-    # decision 3). Every derivation goes to fuji and yari, its builders.
-    max-jobs = 0;
-  };
   nix.gc = {
     automatic = true;
     dates = "weekly";

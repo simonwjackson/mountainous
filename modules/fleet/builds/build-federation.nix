@@ -274,6 +274,10 @@ in
 
     nixos.modules.base = federation fleet;
 
+    # On flash storage we can send work, but never build locally. Unlike
+    # no-builds, this does not opt the host out of the federation.
+    nixos.modules.remote-builds.nix.settings.max-jobs = 0;
+
     # Korri devices lock distributed builds off, and hosts that never build
     # need no builders.
     nixos.modules.korri = {

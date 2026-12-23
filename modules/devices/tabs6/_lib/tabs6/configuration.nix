@@ -22,15 +22,4 @@
     AllowSuspendThenHibernate = "no";
   };
 
-  i18n.defaultLocale = "en_US.UTF-8";
-
-  nix.settings = {
-    experimental-features = [
-      "nix-command"
-      "flakes"
-    ];
-    trusted-users = [ "root" ];
-    # The tablet never builds (Simon): it only receives closures.
-    max-jobs = 0;
-  };
 }
