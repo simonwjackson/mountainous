@@ -962,7 +962,7 @@ def main():
         "Mountainous desktop art, generated at build time.\n\n"
         "Mountainous-platinum icons: Chi-Nata by DawnVespero, CC BY-SA 4.0\n"
         "(https://github.com/DawnVespero/Chi-Nata), linked unchanged; the app\n"
-        "cubes and web-app lettermarks are drawn by modules/desktop/art/_scripts/generate-desktop-art.py.\n"
+        "cubes and web-app lettermarks are drawn by scripts/generate-desktop-art.py.\n"
         "Mountainous-platinum-cursors: Retrosmart X11 cursors by Manuel Domínguez\n"
         "López, GPL-3.0, black variant, scaled by whole factors.\n"
         "Mountainous-memphis icons and cursors: Chicago95 by grassmunk\n"
