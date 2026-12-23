@@ -25,6 +25,9 @@ let
   inherit (lib) mkOption types;
   fleet = config.fleet;
 
+  # Overriding the builder's SSH pin must not authorize a new build client.
+  zaoHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuVfNwnDbfncfJn0rmxnpbuI4AuwwTINc864esSjmqv";
+
   # Zao's remote-build key from before the federation. Zao still runs
   # `unified`, where root signs in with it; drop it when Zao moves to cairn.
   zaoLegacyKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAW4YRgdrxZjOPks6Jy8q4txJ4LZTVUFhNadApat21AG root@zao for remote builders";
@@ -257,12 +260,10 @@ in
         "kvm"
         "nixos-test"
       ];
-      hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuVfNwnDbfncfJn0rmxnpbuI4AuwwTINc864esSjmqv";
+      hostKey = zaoHostKey;
       managed = false;
     };
-    fleet.hostKeys = {
-      zao = fleet.builders.zao.hostKey;
-    };
+    fleet.hostKeys.zao = zaoHostKey;
     fleet.homeMacs = [ "14:21:03:fe:01:37" ];
 
     # One registry for `unified` to copy: nix eval --json .#fleet
