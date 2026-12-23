@@ -69,6 +69,18 @@ ssh root@TABLET 'nix-env -p /nix/var/nix/profiles/system --set SYSTEM && SYSTEM/
 The switch hook writes the four partitions and keeps the old set in
 `/var/lib/tabs9u`.
 
+**From TWRP, with the 7.2.9 system installed.** This changes only the kernel. The
+system stays the 7.2.9 one, so it runs the suspend cycle and loads the audio DSP
+without waiting. Copy `boot-sets/` and `modules/` of `tabs9u-perpetua-sets` into
+the flashing kit, then:
+
+```
+~/gts9u/bin/push-boot-set.sh perpetua
+```
+
+It puts the modules into `/lib/modules` of the root and writes the four images.
+`push-boot-set.sh normal` goes back.
+
 **From TWRP, without a working system:** install the Perpetua ZIP as
 `docs/tabs9u.md` describes. It erases userdata. It has both systems: Perpetua is
 generation 2 and starts, 7.2.9 is generation 1.
@@ -84,8 +96,8 @@ generation 2 and starts, 7.2.9 is generation 1.
 
 ## When the first boot fails
 
-`tabs9u-perpetua-sets` has one folder per case. `bash FOLDER/restore.sh` in TWRP
-writes it. All folders start the same system with the same kernel. Read
+`tabs9u-perpetua-sets` has one folder per case in `boot-sets/`. `bash
+FOLDER/restore.sh` in TWRP writes it. All folders start the same system with the same kernel. Read
 `/proc/last_kmsg` in TWRP first.
 
 | What you see | Set | What it changes |

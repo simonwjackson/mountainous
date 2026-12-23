@@ -1,28 +1,41 @@
-# Boot sets of linux-perpetua as finished folders, for TWRP and for a running
-# system: `bash FOLDER/restore.sh` writes one. The normal set is the one of the
-# Perpetua system. The others start the same system and answer the most likely
-# failures of a first boot (docs/tabs9u-perpetua.md). Only vendor_boot differs.
+# Boot sets of linux-perpetua as finished folders, with its modules, in the
+# layout of the flashing kit (~/gts9u: push-boot-set.sh NAME). `bash
+# boot-sets/NAME/restore.sh` writes one from TWRP or from a running system.
+#
+# The set `perpetua` is the one of the Perpetua system. The others start the same
+# system and answer the most likely failures of a first boot
+# (docs/tabs9u-perpetua.md). Only vendor_boot differs.
 { pkgs, perpetua }:
 let
   make = perpetua.system.build.tabs9uMakeImages;
+  inherit (perpetua.boot.kernelPackages) kernel;
+  release = kernel.modDirVersion;
   sets = {
     perpetua = perpetua.system.build.tabs9uImages;
     # The kernel keeps ABL's tree, the one of the port.
     perpetua-abl-tree = make "";
     # Names each driver as it starts, for /proc/last_kmsg in TWRP.
     perpetua-loud = make " tabs9u.handoff loglevel=8 ignore_loglevel initcall_debug";
-    # No suspend cycle at boot: the panel stays dark, the rest must work.
+    # No suspend cycle at boot: the panel can stay dark, the rest must work.
     perpetua-no-cycle = make " tabs9u.handoff systemd.mask=tabs9u-panel.service";
   };
 in
-pkgs.runCommand "tabs9u-perpetua-sets" { } (pkgs.lib.concatStrings (pkgs.lib.mapAttrsToList (name: images: ''
-  mkdir -p $out/${name}
-  cp ${images}/*.img ${../boot-set.sh} ${../restore.sh} $out/${name}/
-  (cd $out/${name}; for f in *-boot-set.sh *-restore.sh; do mv "$f" "''${f#*-}"; done
-    sha256sum * > SHA256SUMS)
-  cmp ${images}/boot.img ${sets.perpetua}/boot.img
+pkgs.runCommand "tabs9u-perpetua-sets" { } (''
+  mkdir -p $out/boot-sets $out/modules
+  cp -r ${kernel}/lib/modules/${release} $out/modules/
+  (cd $out/modules/${release}; find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum) \
+    > $out/modules/${release}.sha256
+'' + pkgs.lib.concatStrings (pkgs.lib.mapAttrsToList (name: images: ''
+  set=$out/boot-sets/${name}
+  mkdir $set
+  cp ${images}/*.img $set/
+  cp ${../boot-set.sh} $set/boot-set.sh
+  cp ${../restore.sh} $set/restore.sh
+  (cd $set; sha256sum boot.img init_boot.img vendor_boot.img dtbo.img boot-set.sh restore.sh > SHA256SUMS)
+  echo ${release} > $set.release
+  for image in boot init_boot dtbo; do cmp $set/$image.img ${sets.perpetua}/$image.img; done
 '') sets) + ''
   say() { echo "$*" >&2; }
   . ${../boot-set.sh}
-  for set in $out/*; do check_set "$set"; done
+  for set in $out/boot-sets/*/; do check_set "$set"; done
 '')
