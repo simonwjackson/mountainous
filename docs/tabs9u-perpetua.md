@@ -206,7 +206,10 @@ Two things were changed by hand in the VM to reach `multi-user.target`:
 * `syncthing` was stopped. It has no key in the VM and starts again without end.
 
 These units fail there: syncthing, beszel-agent and tailscale-join (no secrets),
-flatpak-apps (no internet), bootvine (systemd answers too late in emulation).
+flatpak-apps (no internet) and bootvine, the picture during the boot. Its log says
+that systemd did not answer in time; the same call works later. It failed only
+with Perpetua, which is slower in emulation (a timer of 1000 Hz, 7.2.9 has 250).
+Look if it runs on the tablet. Nothing depends on it.
 
 When `tabs9u-panel` is killed after 60 seconds, `/var/lib/tabs9u/panel-started`
 stays, and the next boot skips the panel cycle too. Then remove that file.
