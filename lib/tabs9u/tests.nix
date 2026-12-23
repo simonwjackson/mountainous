@@ -3,7 +3,7 @@
 { pkgs, inputs }:
 let
   inherit (pkgs) lib;
-  installer = import ./installer.nix { inherit pkgs; host = null; images = null; };
+  installer = import ./installer.nix { inherit pkgs; host = null; images = null; enrolled = true; };
   # A plain file stands for each block device. Nothing else changes.
   scripts = pkgs.runCommand "tabs9u-scripts-for-files" { } ''
     mkdir -p $out/{installer,tools}
@@ -24,14 +24,22 @@ let
   '';
   old = bootSet "old";
   new = bootSet "new";
-  root = pkgs.runCommand "tabs9u-fake-root" { nativeBuildInputs = [ pkgs.e2fsprogs ]; } ''
+  rootWith = prepare: pkgs.runCommand "tabs9u-fake-root" { nativeBuildInputs = [ pkgs.e2fsprogs ]; } ''
     img=$out
     mkdir -p files/etc; touch files/etc/NIXOS
     truncate -s 16M $img
     mkfs.ext4 -q -L TABS9U_ROOT -d files $img
-    ${installer.forTwrp}
+    ${prepare}
   '';
-  installerZip = target: installer.mkInstaller { inherit target root; images = new; scripts = "${scripts}/installer"; };
+  root = rootWith (installer.prepareRoot { growMib = 16; minFreeMib = 8; });
+  installerWith = args: installer.mkInstaller ({
+    target = "userdata";
+    inherit root;
+    images = new;
+    enrolled = true;
+    scripts = "${scripts}/installer";
+  } // args);
+  installerZip = target: installerWith { inherit target; };
   zips = pkgs.runCommand "tabs9u-fault-zips" { nativeBuildInputs = with pkgs; [ unzip zip ]; } ''
     mkdir $out good
     cp ${installerZip "userdata"} $out/userdata.zip
@@ -43,6 +51,9 @@ let
     variant corrupt-root; printf x | dd of=corrupt-root/root.ext4 bs=1 seek=5000000 conv=notrunc; pack corrupt-root
     variant corrupt-boot; printf x | dd of=corrupt-boot/boot.img bs=1 seek=5000000 conv=notrunc; pack corrupt-boot
     variant no-code; rm no-code/boot-set.sh; pack no-code
+    variant short-boot; truncate -s 95M short-boot/boot.img
+    (cd short-boot; sha256sum *.img > SHA256SUMS); pack short-boot
+    variant no-sum; sed -i /dtbo/d no-sum/SHA256SUMS; pack no-sum
   '';
   # Only commands that TWRP-gts9u-V2.img has, so a new dependency fails here.
   userland = pkgs.runCommand "twrp-userland" { } ''
@@ -85,7 +96,19 @@ let
     timeout 1500 unshare -rm bash $TESTS/${name}.sh
     touch $out
   '';
+  refusal = pkgs.testers.testBuildFailure;
 in {
+  # Mistakes that must not give a ZIP.
+  tabs9u-build = pkgs.runCommand "check-tabs9u-build" { } ''
+    grep -F 'Set enrolled = true in modules/hosts/tabs9u.nix' \
+      ${refusal (installerWith { enrolled = false; })}/testBuildFailure.log
+    grep -F 'e2fsck in TWRP cannot check this root image' \
+      ${refusal (installerWith { root = rootWith ""; })}/testBuildFailure.log
+    grep -F 'but the firmware needs 200 MiB' \
+      ${refusal (rootWith (installer.prepareRoot { growMib = 128; }))}/testBuildFailure.log
+    test "$(stat -c%s ${rootWith (installer.prepareRoot { })})" = $((272 * 1024 * 1024))
+    touch $out
+  '';
   tabs9u-installer = faultTest "installer" { USERLAND = userland; ZIPS = zips; ROOT = root; };
   tabs9u-hook = faultTest "hook" {
     # The chroot sees only /nix/store and the fake files.

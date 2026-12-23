@@ -1,31 +1,40 @@
 #!/sbin/sh
 # Log each write to a block device. /fake/dd-fail lists the writes that fail:
-# they leave half a megabyte of garbage. /fake/dd-kill names one that kills
-# the caller, like a power loss.
+# they leave half a megabyte of garbage. Events: write-N and written-N for block
+# devices, copy-FILE and copied-FILE for saved sets.
+. /stubs/event
 to=
+fsync=
 for word; do
-  case "$word" in of=*) to=${word#of=} ;; esac
+  case "$word" in
+    of=*) to=${word#of=} ;;
+    conv=fsync) fsync=-fsync ;;
+  esac
 done
 case "$to" in
   /dev/*)
     echo "$to" >> /fake/writes
     n=$(wc -l < /fake/writes)
     n=$((n + 0))
+    echo "dd$fsync-${to##*/}" >> /fake/events
+    event "write-$n"
     if grep -qx "$n" /fake/dd-fail 2>/dev/null; then
-      yes garbage 2>/dev/null | head -c 524288 | /system/bin/dd of="$to" conv=notrunc 2>/dev/null
+      garbage
       echo "dd: $to: I/O error" >&2
       exit 1
     fi
-    if grep -qx "$n" /fake/dd-kill 2>/dev/null; then
-      yes garbage 2>/dev/null | head -c 524288 | /system/bin/dd of="$to" conv=notrunc 2>/dev/null
-      kill -9 "$(cat /fake/pid)"
-      exit 1
-    fi
     # A block device keeps its size. A plain file needs notrunc for that.
-    exec /system/bin/dd "$@" conv=notrunc
+    rc=0
+    /system/bin/dd "$@" conv=notrunc || rc=$?
+    event "written-$n"
+    exit "$rc"
     ;;
   /external_sd/*|/var/lib/*)
-    if [ -e /fake/card-full ]; then echo "dd: No space left on device" >&2; exit 1; fi
+    event "copy-${to##*/}"
+    rc=0
+    /system/bin/dd "$@" || rc=$?
+    event "copied-${to##*/}"
+    exit "$rc"
     ;;
 esac
 exec /system/bin/dd "$@"

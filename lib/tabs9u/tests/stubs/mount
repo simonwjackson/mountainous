@@ -1,4 +1,5 @@
 #!/sbin/sh
 # mount -t ext4 NODE DIR
+. /stubs/event
+event "mount-${3##*/}"
 echo "$3 $4" >> /fake/mounts
-[ ! -e /fake/mount-fail ]

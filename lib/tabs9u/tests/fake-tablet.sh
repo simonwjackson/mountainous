@@ -60,11 +60,13 @@ new_tablet() {
     nodes=/dev byname=/dev/disk/by-partlabel
   fi
   mkdir -p "$r"/{sbin,stubs,tmp,fake,external_sd,var/lib,run,proc/self/fd,sys/class/block}
-  mkdir -p "$r$nodes" "$r$byname" "$r"/fake/{getsize64,getro,flushbufs}
+  mkdir -p "$r$nodes" "$r$byname" "$r"/fake/{at,getsize64,getro,flushbufs}
   cp -P "$USERLAND"/sbin/* "$r/sbin/"
   cp "$STUBS"/* "$r/stubs/"
   echo 1800000000 > "$r/fake/date"
   : > "$r/fake/writes"
+  : > "$r/fake/events"
+  echo 0 > "$r/fake/pid"
   : > "$r/proc/self/fd/3"
   # The Android linker reads it, when USERLAND is the real TWRP ramdisk.
   ln -s /system/bin/toybox "$r/proc/self/exe"
@@ -82,6 +84,17 @@ new_tablet() {
   add_partition userdata sda34 34 1007985586176
 }
 
+# at EVENT SCRIPT: a stub runs SCRIPT at EVENT. See stubs/event.
+at() { printf '%s\n' "$2" > "$r/fake/at/$1"; }
+# Forget the faults and the log, but keep the tablet.
+next_run() {
+  case_name=$1
+  rm -rf "$r/fake/at" "$r/fake/dd-fail"
+  mkdir "$r/fake/at"
+  : > "$r/fake/writes"
+  : > "$r/fake/events"
+}
+
 vbmeta_flags() { printf "$1" | dd of="$(node_of vbmeta)" bs=1 seek=120 conv=notrunc status=none; }
 
 # Prints one line per partition. The target is 1 TB of holes: hash its start.
@@ -89,6 +102,24 @@ partition_hashes() {
   local part
   for part in $parts vbmeta; do echo "$part $(sha256sum < "$(node_of "$part")")"; done
   echo "userdata $(head -c 67108864 "$(node_of userdata)" | sha256sum)"
+}
+
+# Damage one byte that each fake image has.
+damage() { printf X | dd of="$1" bs=1 seek=300000 conv=notrunc status=none; }
+
+# Each written partition was flushed just before and just after a dd with fsync,
+# and each rename came after a sync.
+writes_are_durable() {
+  local node
+  for node in $(sed 's/.*[/]//' "$r/fake/writes" | sort -u); do
+    grep -E "^(flushbufs|dd|dd-fsync)-$node$" "$r/fake/events" | awk -v root="$1" -v node="$node" '
+      /^dd/ && !/^dd-fsync/ {exit 1}
+      /^dd/ && node != root && last !~ /^flush/ {exit 1}
+      last ~ /^dd/ && !/^flush/ {exit 1}
+      {last = $0}
+      END {if (last ~ /^dd/) exit 1}' || return 1
+  done
+  awk '/^mv-/ && !/-done$/ && last != "sync--done" {exit 1} {last = $0}' "$r/fake/events"
 }
 
 boot_set_is() {
