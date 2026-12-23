@@ -63,7 +63,7 @@
         {
           assertion = binaries ? ${system};
           message = ''
-            modules/herdr.nix has no herdr release for ${system}.
+            modules/desktop/apps/herdr.nix has no herdr release for ${system}.
             Add the matching asset from
             https://github.com/herdrdev/herdr/releases/tag/v0.9.0
             as a flake input and list it in `binaries` here.

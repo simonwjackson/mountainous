@@ -220,7 +220,7 @@ in
             };
           };
           description = ''
-            This host's own app windows, added to modules/web-apps.json. Same
+            This host's own app windows, added to modules/desktop/browser/web-apps.json. Same
             fields: name, url, host (exactly the URL's host), letter, tint.
           '';
         };

@@ -83,7 +83,7 @@
             # Sunshine's docs: "It is possible to capture virtual displays in
             # e.g. Hyprland using this method."
             capture = "wlr";
-            output_name = "SUNSHINE"; # modules/second-screen.py OUTPUT
+            output_name = "SUNSHINE"; # second-screen.py OUTPUT
 
             # Intel Iris Xe (Raptor Lake-P, i915), the only GPU. vainfo shows
             # H.264 and HEVC encode, no AV1. Sunshine's VA-API encoder has no
