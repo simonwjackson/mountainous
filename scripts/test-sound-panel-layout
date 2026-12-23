@@ -6,7 +6,7 @@
 # list keeps at least one whole row, and the card never exceeds its container.
 set -euo pipefail
 
-qml_dir=$(realpath "${1:-modules/quickshell}")
+qml_dir=$(realpath "${1:-modules/desktop/shell/quickshell}")
 panel="$qml_dir/SoundPanel.qml"
 test -f "$panel"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-source_dir=$(realpath "${1:-modules/quickshell}")
+source_dir=$(realpath "${1:-modules/desktop/shell/quickshell}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 bash "$source_dir/stage-runtime.sh" "$source_dir" "$work/runtime"

@@ -13,7 +13,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 shell_dir=$(cd "$here/../.." && pwd)
-repo=$(cd "$shell_dir/../.." && pwd)
+repo=$(cd "$shell_dir/../../../.." && pwd)
 out=$(realpath -m "${1:?outdir}")
 shift
 mkdir -p "$out/light" "$out/grey"

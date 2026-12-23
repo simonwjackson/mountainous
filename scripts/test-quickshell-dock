@@ -4,7 +4,7 @@
 # Validate the dock's Hyprland model reconciliation and QML syntax.
 set -euo pipefail
 
-qml_dir=$(realpath "${1:-modules/quickshell}")
+qml_dir=$(realpath "${1:-modules/desktop/shell/quickshell}")
 shell="$qml_dir/shell.qml"
 test -f "$shell"
 

@@ -18,7 +18,7 @@ import threading
 import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "modules" / "meetings-upload.sh"
+SCRIPT = ROOT / "modules/desktop/audio" / "meetings-upload.sh"
 
 # File name -> HTTP status the server answers with.
 ANSWERS = {

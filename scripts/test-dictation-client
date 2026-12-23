@@ -12,10 +12,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-HELPER = ROOT / "modules" / "dictation-submit.sh"
-MODULE = ROOT / "modules" / "dictation.nix"
-QML = ROOT / "modules" / "quickshell" / "Dictation.qml"
-HYPRLAND = ROOT / "modules" / "hyprland" / "hyprland.lua"
+HELPER = ROOT / "modules/desktop/audio" / "dictation-submit.sh"
+MODULE = ROOT / "modules/desktop/audio" / "dictation.nix"
+QML = ROOT / "modules/desktop/shell/quickshell" / "Dictation.qml"
+HYPRLAND = ROOT / "modules/desktop/session/hyprland" / "hyprland.lua"
 
 FIXTURE_COMMAND = r'''#!/usr/bin/env python3
 import json

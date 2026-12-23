@@ -4,7 +4,7 @@
 # Validate the native Quickshell sound panel and its top-bar keyboard route.
 set -euo pipefail
 
-qml_dir=$(realpath "${1:-modules/quickshell}")
+qml_dir=$(realpath "${1:-modules/desktop/shell/quickshell}")
 panel="$qml_dir/SoundPanel.qml"
 shell="$qml_dir/shell.qml"
 theme="$qml_dir/Theme.qml"

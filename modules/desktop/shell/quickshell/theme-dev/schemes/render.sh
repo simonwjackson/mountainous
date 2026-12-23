@@ -27,7 +27,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 shell_src=$(cd "$here/../.." && pwd)
-repo=$(cd "$shell_src/../.." && pwd)
+repo=$(cd "$shell_src/../../../.." && pwd)
 out=$(realpath -m "${1:?outdir}")
 shift
 parts=${*:-memphis platinum ladder}
