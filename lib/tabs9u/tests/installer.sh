@@ -37,8 +37,10 @@ install() {
   chmod +x "$r/tmp/update-binary"
   in_twrp /tmp/update-binary 3 3 "$zip"
 }
-screen() { grep -Eq "^ui_print .*$1" "$r/proc/self/fd/3" || fail "the screen does not show: $1"; }
-unscreen() { if grep -Eq "^ui_print .*$1" "$r/proc/self/fd/3"; then fail "the screen shows: $1"; fi; }
+# One message can have more lines, for example the error text of dd.
+shown() { sed 's/^ui_print//' "$r/proc/self/fd/3" | tr '\n' ' ' | grep -E "$1" >/dev/null; }
+screen() { shown "$1" || fail "the screen does not show: $1"; }
+unscreen() { if shown "$1"; then fail "the screen shows: $1"; fi; }
 
 # The installer must stop with this reason before any write.
 refused() {
@@ -223,7 +225,7 @@ failed_writes() {
   twrp "a damaged new root leaves the old boot set"; echo 4 > "$r/fake/fsck-code"
   install
   [ "$rc" -ne 0 ] || fail "it returned 0"
-  screen 'ERROR: the filesystem check of userdata failed with code 4: fake damage'
+  screen 'ERROR: the filesystem check of userdata failed with code 4: .*fake damage'
   screen 'userdata is already erased'
   [ ! -e "$r/fake/mounts" ] || fail "it mounted a damaged root"
   boot_set_is "$OLD" || fail "the boot set changed"

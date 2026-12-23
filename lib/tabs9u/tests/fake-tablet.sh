@@ -66,6 +66,8 @@ new_tablet() {
   echo 1800000000 > "$r/fake/date"
   : > "$r/fake/writes"
   : > "$r/proc/self/fd/3"
+  # The Android linker reads it, when USERLAND is the real TWRP ramdisk.
+  ln -s /system/bin/toybox "$r/proc/self/exe"
   echo 'rootfs / rootfs rw 0 0' > "$r/proc/mounts"
   echo '1 1 0:1 / / rw - rootfs rootfs rw' > "$r/proc/self/mountinfo"
 

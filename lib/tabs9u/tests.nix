@@ -57,10 +57,10 @@ let
       done
     done < ${./tests/twrp-commands.txt}
   '';
-  # The PATH of the hook in board.nix, and sed for the stubs.
+  # The PATH of the hook in board.nix, and bash to start it.
   nixosBin = pkgs.symlinkJoin {
     name = "hook-path";
-    paths = with pkgs; [ bash coreutils diffutils gawk gnugrep gnused util-linux ];
+    paths = with pkgs; [ bash coreutils diffutils gawk gnugrep util-linux ];
   };
   # images.nix packs this like the real kernel, so the bundle checks run in
   # minutes and not after a kernel build.
