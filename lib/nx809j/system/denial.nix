@@ -113,6 +113,29 @@ let
 in
 {
   imports = [
+    (import ./denial/physical-session.nix {
+      inherit config lib denial;
+      startLocked = true;
+      setup = ''
+        export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
+        export DENIAL_SHELL_PROFILE=mobile DENIAL_GPU_FLOOR_MHZ=578
+        # Exact libinput names: Moreland creates "Moreland Touchscreen" and
+        # "Moreland Pen" (moreland-touchscreen is Hyprland's normalized form).
+        ${lib.optionalString (virtualOutput != null) ''
+          export DENIAL_INPUT_OUTPUTS=${lib.escapeShellArg "Moreland Touchscreen=${config.mountainous.nx809j.tabletMonitor.output};Moreland Pen=${config.mountainous.nx809j.tabletMonitor.output}"}
+        ''}
+        # Bypass launcher synchronization for existing state: changing its
+        # declarative source would reset the saved rotation and refresh rate.
+        state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
+        if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && { [ -e "$state" ] || [ -L "$state" ]; }; then
+          if [ -L "$state" ] || [ ! -f "$state" ] || [ ! -r "$state" ] || [ ! -w "$state" ]; then
+            echo "Denial output state must be a writable regular file: $state" >&2
+            exit 1
+          fi
+          export DENIAL_OUTPUT_CONFIG="$state"
+        fi
+      '';
+    })
     ./denial-virtual-output.nix
     ./denial/fonts.nix
     ./denial/battery.nix
@@ -121,52 +144,8 @@ in
     ./denial/keyring.nix
   ];
 
-  users.users.simon = {
-    isNormalUser = true;
-    uid = 1000;
-    extraGroups = [
-      "wheel"
-      "video"
-      "render"
-      "input"
-      "audio"
-      "networkmanager"
-    ];
-  };
-  # simon has no password; root over SSH is the admin path. Denial's lock
-  # screen opens with a swipe for an account without a password.
-  security.sudo.wheelNeedsPassword = false;
-
   services.getty.autologinUser = "simon";
-  mountainous.bootScreen.handOverUsers = [ "simon" ];
-  environment.loginShellInit = ''
-    if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = simon ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
-      # Wait for msm: its render node appears only when the display pipe and
-      # the GPU have bound. After 30 s Denial starts anyway.
-      for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
-      export DENIAL_NO_VULKAN=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
-      export DENIAL_SHELL_PROFILE=mobile DENIAL_GPU_FLOOR_MHZ=578
-      # Exact libinput names: Moreland creates "Moreland Touchscreen" and
-      # "Moreland Pen" (moreland-touchscreen is Hyprland's normalized form).
-      ${lib.optionalString (virtualOutput != null) ''
-        export DENIAL_INPUT_OUTPUTS=${lib.escapeShellArg "Moreland Touchscreen=${config.mountainous.nx809j.tabletMonitor.output};Moreland Pen=${config.mountainous.nx809j.tabletMonitor.output}"}
-      ''}
-      # Bypass launcher synchronization for existing state: changing its
-      # declarative source would reset the saved rotation and refresh rate.
-      state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
-      if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && { [ -e "$state" ] || [ -L "$state" ]; }; then
-        if [ -L "$state" ] || [ ! -f "$state" ] || [ ! -r "$state" ] || [ ! -w "$state" ]; then
-          echo "Denial output state must be a writable regular file: $state" >&2
-          exit 1
-        fi
-        export DENIAL_OUTPUT_CONFIG="$state"
-      fi
-      # Take tty1 from bootvine's boot view, or logind never activates this
-      # session and deniald aborts after 5 s (modules/boot-screen.nix).
-      ${config.mountainous.bootScreen.handOverCommand}
-      exec ${denial}/bin/denial-session --start-locked
-    fi
-  '';
+
 
   # Only a first session without user output state takes these defaults.
   environment.etc."denial/outputs.conf".source = ./denial/outputs.conf;
@@ -189,7 +168,6 @@ in
     pkgs.ghostty
   ];
   # Chromium and Electron apps as native Wayland clients.
-  environment.sessionVariables.NIXOS_OZONE_WL = "1";
   services.dbus.packages = [ denial photoSearch.activation ];
   systemd.packages = [
     photoSearch
@@ -208,7 +186,6 @@ in
     enable = true;
   }
   // import ./denial/portals.nix { inherit pkgs denial; };
-  security.polkit.enable = true;
   # Removable drives for Denial's file picker (nutus's local/file-chooser):
   # it lists UDisks2's filesystems on drives that can be removed and mounts
   # one when it is opened, under udisks2's own rule for the active session.

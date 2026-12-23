@@ -38,47 +38,28 @@ let
   };
 in
 {
-  users.users.simon = {
-    isNormalUser = true;
-    uid = 1000;
-    extraGroups = [
-      "wheel"
-      "video"
-      "render"
-      "input"
-      "audio"
-      "networkmanager"
-    ];
-  };
-  # simon's password is the fleet password (sops, modules/users.nix), so
-  # Denial's lock screen asks for it; root over SSH is the admin path.
-  security.sudo.wheelNeedsPassword = false;
-
+  imports = [
+    (import ../nx809j/system/denial/physical-session.nix {
+      inherit config lib denial;
+      startLocked = false;
+      setup = ''
+        export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
+        export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1 FD_MESA_DEBUG=sysmem
+        env=/var/lib/denial-session/env
+        if [ -f "$env" ] && [ ! -L "$env" ] && [ "$(stat -c %u "$env")" = 0 ]; then
+          set -a
+          . "$env"
+          set +a
+        fi
+        state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
+        if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && [ -f "$state" ] && [ ! -L "$state" ]; then
+          export DENIAL_OUTPUT_CONFIG="$state"
+        fi
+      '';
+    })
+  ];
   services.getty.autologinUser = lib.mkForce "simon";
-  mountainous.bootScreen.handOverUsers = [ "simon" ];
-  environment.loginShellInit = ''
-    if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = simon ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
-      # Wait for msm: its render node appears only when the display pipe and
-      # the GPU have bound. After 30 s Denial starts anyway.
-      for _ in $(seq 1 300); do [ -e /dev/dri/renderD128 ] && break; sleep 0.1; done
-      export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
-      export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1 FD_MESA_DEBUG=sysmem
-      env=/var/lib/denial-session/env
-      if [ -f "$env" ] && [ ! -L "$env" ] && [ "$(stat -c %u "$env")" = 0 ]; then
-        set -a
-        . "$env"
-        set +a
-      fi
-      state="''${XDG_STATE_HOME:-$HOME/.local/state}/denial/outputs.conf"
-      if [ -z "''${DENIAL_OUTPUT_CONFIG:-}" ] && [ -f "$state" ] && [ ! -L "$state" ]; then
-        export DENIAL_OUTPUT_CONFIG="$state"
-      fi
-      # Take tty1 from bootvine's boot view, or logind never activates this
-      # session and deniald aborts after 5 s (modules/boot-screen.nix).
-      ${config.mountainous.bootScreen.handOverCommand}
-      exec ${denial}/bin/denial-session
-    fi
-  '';
+
   systemd.tmpfiles.rules = [ "d /var/lib/denial-session 0755 root root -" ];
 
   # Only a first session without user output state takes these defaults.
@@ -92,7 +73,6 @@ in
     pkgs.grim
     pkgs.wlr-randr
   ];
-  environment.sessionVariables.NIXOS_OZONE_WL = "1";
   services.dbus.packages = [ denial ];
   systemd.packages = [ denial ];
   # Portal routing from upstream's denial-portals.conf, as on asama.
@@ -100,7 +80,6 @@ in
     enable = lib.mkForce true;
   }
   // import ../nx809j/system/denial/portals.nix { inherit pkgs denial; };
-  security.polkit.enable = true;
   # System fonts: lib/nx809j/system/denial/fonts.nix.
 
   # Denial's GPU interaction floor, as on asama
