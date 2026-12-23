@@ -46,6 +46,19 @@ timeout 4h nix build .#tabs9u-rootfs
 timeout 2h nix build .#tabs9u-installer -o tabs9u-erase-userdata.zip
 ```
 
+Test every finished ZIP before it goes on a card, on aka in a user session:
+
+```
+timeout 30m nix run .#tabs9u-test-zip -- TWRP-gts9u-V2.img tabs9u-erase-userdata.zip
+```
+
+TWRP's `unzip` holds a whole member in memory before it writes it. A root in one
+member of 15 GB killed it on a tablet with 12 GB, once after the erase. So the
+root is in members of 256 MiB, and the ZIP build refuses a larger member. This
+test reads the ZIP with TWRP's own `unzip` under a limit of 1 GiB. It first makes
+a ZIP with one large member and must see it fail. The TWRP image has the sha256
+`c71f230a8542d525a46131bcf036a6dc7969f228dabf61e4b2380249b2aaab40`.
+
 A late change builds only what follows from it. The system has 13.2 GiB. Times
 are from aka under load, with 5 to 6 GiB of test data:
 

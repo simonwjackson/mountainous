@@ -12,6 +12,12 @@ in {
     }).packages // {
       tabs9u-kernel = host.boot.kernelPackages.kernel;
       tabs9u-images = images;
+      # nix run .#tabs9u-test-zip -- TWRP-gts9u-V2.img INSTALLER.zip
+      tabs9u-test-zip = pkgs.writeShellApplication {
+        name = "tabs9u-test-zip";
+        runtimeInputs = with pkgs; [ cpio python3 qemu-user ];
+        text = ''exec python3 ${../lib/tabs9u/tests/twrp-memory.py} "$@"'';
+      };
     };
     # Only tabs9u-images and tabs9u-kernel-needs use the kernel. The others take
     # minutes.
