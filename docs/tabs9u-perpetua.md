@@ -45,7 +45,7 @@ difference. A voltage outside the port's range cannot have an exception.
 On aka, as `~/gts9u/PREP.md` says:
 
 ```
-nix build .#tabs9u-perpetua-kernel     # the kernel, about 1 hour
+nix build .#tabs9u-perpetua-kernel     # the kernel, 27 to 33 minutes
 nix build .#tabs9u-perpetua-system     # the whole system
 nix build .#tabs9u-perpetua-sets       # finished boot sets, see below
 nix build .#checks.x86_64-linux.tabs9u-perpetua-images
@@ -178,6 +178,26 @@ One driver per device. Perpetua's driver was the first choice.
 | Touch GT9916 | Perpetua, with patch 0001 | |
 | Wi-Fi, Bluetooth, power sequencer | Perpetua | |
 | UFS, PCIe, USB, GPU, display, audio | Perpetua, with the patches above | |
+
+## What the virtual tablet proved
+
+The finished set and the finished root image, both systems inside, on 2026-12-23
+(`lib/tabs9u/tests/vm`). QEMU has no SM8550, so this says nothing about the
+tablet's own hardware.
+
+* `/init` finds `TABS9U_ROOT` and NixOS starts on 7.3.7. SSH, NetworkManager, the
+  firewall, Denial and Xwayland run. The kernel log has no warning.
+* `tabs9u-panel` runs the suspend cycle, `tabs9u-late-drivers` comes after it, and
+  the `freezer` test ends with the event that DisplayPort waits for.
+* The switch hook changes from Perpetua to 7.2.9 and back. After each switch all
+  four partitions are equal to the images of that system. The hook asks for the
+  model, which was set by hand there.
+
+These units fail there, and none because of this kernel: syncthing, beszel-agent
+and tailscale-join (no secrets), flatpak-apps and NetworkManager-wait-online (no
+internet). On a busy host udev is minutes late. Then bootvine and
+`denial-protect` can fail, and `korri-input-seat-receiver` gives up after 30 s,
+which keeps `korrid` down. Look at that one first on the tablet.
 
 ## Differences for the user
 
