@@ -18,6 +18,24 @@ let
     tools=${tools}
     . ${./switch-hook.sh}
   '';
+  # guarded NAME COMMAND...: run something that can hang or reset the tablet. The
+  # file NAME-started is on the disk before it starts and goes when it returns,
+  # so after a hang the next boot does without it and the way in stays open.
+  guarded = pkgs.writeShellScript "tabs9u-guarded" ''
+    started=/var/lib/tabs9u/$1-started; shift
+    if [ -e "$started" ]; then
+      echo "<3>The last start did not come back, so this boot skips it. To try again: rm $started, then reboot." >&2
+      exit 1
+    fi
+    mkdir -p /var/lib/tabs9u
+    touch "$started"
+    journalctl --sync || true
+    sync
+    code=0
+    "$@" || code=$?
+    rm "$started"
+    exit "$code"
+  '';
   ucm = pkgs.runCommand "tabs9u-ucm" {} ''
     cp -r ${pkgs.alsa-ucm-conf}/share/alsa/ucm2 "$out"
     chmod -R u+w "$out"
@@ -39,72 +57,98 @@ in {
   fileSystems."/" = {
     device = "/dev/disk/by-label/TABS9U_ROOT";
     fsType = "ext4";
-    autoResize = true;
+  };
+  # The root image is small. NixOS' own autoResize holds every other unit until
+  # the resize ends. This one starts when the ways in are up, no target waits for
+  # it, and after a power cut it goes on at the next boot. When the filesystem
+  # has its full size it does nothing.
+  systemd.services.tabs9u-grow = {
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tabs9u-panel.service" "usb-gadget.service" "sshd.service" ];
+    restartIfChanged = false;
+    serviceConfig = {
+      Type = "exec";
+      ExecStart = "${config.systemd.package}/lib/systemd/systemd-growfs /";
+      Restart = "on-failure";
+      RestartSec = 60;
+    };
   };
   systemd.services.tabs9u-register = {
     wantedBy = [ "sysinit.target" ];
     before = [ "sysinit.target" "nix-daemon.service" ];
     after = [ "local-fs.target" ];
     unitConfig = { ConditionPathExists = "/nix-path-registration"; DefaultDependencies = false; };
-    serviceConfig = { Type = "oneshot"; TimeoutStartSec = 600; };
+    serviceConfig = { Type = "oneshot"; TimeoutStartSec = 300; };
     script = ''
       ${config.nix.package}/bin/nix-store --load-db < /nix-path-registration
       rm /nix-path-registration
     '';
   };
   # The panel is black after a cold start until one platform suspend cycle.
-  # That cycle suspends every driver, so it comes before the USB gadget, it can
-  # fail or take its time without holding tty1 for more than 70 seconds, and a
-  # cycle that never came back is not repeated on the next boot.
+  # That cycle suspends every driver, so it comes before the USB gadget. It can
+  # fail or take its time without holding tty1 for more than 70 seconds.
   systemd.services.tabs9u-panel = {
     wantedBy = [ "multi-user.target" "getty@tty1.service" ];
     before = [ "getty@tty1.service" "usb-gadget.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      TimeoutStartSec = 60;
-      TimeoutStopSec = 5;
-    };
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5; };
     # A switch must not suspend the running tablet.
     restartIfChanged = false;
     path = [ pkgs.util-linux ];
     script = ''
-      started=/var/lib/tabs9u/panel-cycle-started
-      if [ -e "$started" ]; then
-        echo "<3>The last panel cycle did not come back, so this boot skips it. The screen stays black." >&2
-        echo "<3>To try again: rm $started, then reboot." >&2
-        exit 1
-      fi
       grep -qw platform /sys/power/pm_test
       # Drivers that still load would stop the cycle.
       udevadm settle --timeout=15 || true
-      mkdir -p /var/lib/tabs9u
-      touch "$started"
-      journalctl --sync || true
-      sync
-      code=0
-      ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-panel-coldboot-recover || code=$?
-      rm "$started"
-      exit "$code"
+      exec ${guarded} panel ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-panel-coldboot-recover
     '';
   };
-  # The audio DSP asks for its firmware before the root is mounted and then
-  # stays off. Start it again, after the panel cycle: the two do not mix (port,
-  # ubuntu-gts9u-adsp-boot). Without it there is no sound card.
+  # The drivers of the audio DSP and of Bluetooth are built in. They ask for
+  # their firmware before the root is mounted and then go without it.
+  #
+  # Sound: start the DSP again (port: ubuntu-gts9u-adsp-boot), after the panel
+  # cycle, because the two do not mix, and well after the boot. A timer, so no
+  # boot target waits for it.
+  systemd.timers.tabs9u-adsp = {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnBootSec = "90s";
+  };
   systemd.services.tabs9u-adsp = {
-    wantedBy = [ "multi-user.target" ];
     after = [ "tabs9u-panel.service" ];
     unitConfig.ConditionPathExists = "/lib/firmware/qcom/sm8550/adsp.mdt";
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; };
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5; };
+    restartIfChanged = false;
     script = ''
       for dsp in /sys/class/remoteproc/remoteproc*; do
         [ "$(cat "$dsp/name")" = adsp ] || continue
-        [ "$(cat "$dsp/state")" = running ] || echo start > "$dsp/state"
-        echo "adsp is $(cat "$dsp/state")"
-        exit 0
+        [ "$(cat "$dsp/state")" != running ] || exit 0
+        # A DSP that crashes does so in the first seconds.
+        exec ${guarded} adsp ${pkgs.bash}/bin/bash -c "echo start > $dsp/state && sleep 10 && cat $dsp/state"
       done
       echo "there is no adsp" >&2
       exit 1
+    '';
+  };
+  # Bluetooth: probe the serial device again, once, when the kernel had no
+  # firmware for it or made no controller.
+  systemd.services.tabs9u-bluetooth-firmware = {
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tabs9u-panel.service" ];
+    before = [ "bluetooth.service" "tabs9u-bluetooth-address.service" ];
+    unitConfig.ConditionPathExists = "/lib/firmware/qca/hmtbtfw20.tlv";
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 30; TimeoutStopSec = 5; };
+    restartIfChanged = false;
+    path = [ pkgs.util-linux ];
+    script = ''
+      if [ -e /sys/class/bluetooth/hci0 ] && ! dmesg | grep -q 'firmware load for qca/.* failed'; then
+        exit 0
+      fi
+      cd /sys/bus/serial/drivers/hci_uart_qca || exit 0
+      for port in /sys/bus/serial/devices/serial*/of_node/compatible; do
+        grep -zqx 'qcom,wcn7850-bt' "$port" || continue
+        name=''${port#/sys/bus/serial/devices/}; name=''${name%%/*}
+        echo "probing $name again"
+        [ ! -e "$name" ] || echo "$name" > unbind
+        echo "$name" > bind || true
+      done
     '';
   };
   # The way in when the screen is black. It holds up no other unit, and it tries
