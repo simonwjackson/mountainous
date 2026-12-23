@@ -35,6 +35,8 @@ in
       "server"
       # Only Korri's server part: other devices bring the UI (korri ADR 0051).
       "korri-server"
+      # Keeps the encrypted backups of Yari's Matrix server.
+      "matrix-backup-store"
     ];
 
     module =
