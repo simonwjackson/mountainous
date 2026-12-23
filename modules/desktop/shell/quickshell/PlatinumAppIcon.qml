@@ -27,7 +27,7 @@ Item {
     // Device px. > 0 (the Control Strip): every icon is a Platinum token
     // whose opaque bounds are this size, centred on the size slot: a site
     // icon's run-time token (WindowIcon.opticalExtent), else the build-time
-    // mountainous.strip.<name> token (scripts/platinum-app-tokens.py), else
+    // mountainous.strip.<name> token (modules/desktop/art/_scripts/platinum-app-tokens.py), else
     // the one for the name's fallback (a web app: Chromium's), drawn 1:1 at
     // artPixels. Only an app with neither falls back to its theme art.
     property int opticalExtent: 0

@@ -200,7 +200,7 @@ function runs(g) {
 function art(themeId, c, grid) {
     var g;
     if (themeOf(themeId) === "platinum") {
-        // cube() in scripts/generate-desktop-art.py.
+        // cube() in modules/desktop/art/_scripts/generate-desktop-art.py.
         g = canvas(32);
         polygon(g, [[19, 28], [26, 21], [30, 21], [30, 24], [24, 30], [19, 30]], "#50000000");
         polygon(g, [[3, 12], [10, 5], [25, 5], [18, 12]], c.light, c.edge);

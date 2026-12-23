@@ -10,8 +10,8 @@ let
       nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fonttools ])) ];
       buildPhase = ''
         python3 -m zipfile -e ${inputs.profont-src} profont
-        python3 ${../../../scripts/terminal-fonts.py} fixedsys ${inputs.fixedsys-src}/FSEX.ttx Fixedsys.ttf
-        python3 ${../../../scripts/terminal-fonts.py} profont profont/profontiix/ProFontIIx.ttf ProFontIIxGrid.ttf
+        python3 ${./_scripts/terminal-fonts.py} fixedsys ${inputs.fixedsys-src}/FSEX.ttx Fixedsys.ttf
+        python3 ${./_scripts/terminal-fonts.py} profont profont/profontiix/ProFontIIx.ttf ProFontIIxGrid.ttf
       '';
       installPhase = ''
         install -Dm644 Fixedsys.ttf "$out/share/fonts/truetype/Fixedsys.ttf"

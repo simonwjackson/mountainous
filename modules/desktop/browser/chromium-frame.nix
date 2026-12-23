@@ -14,7 +14,7 @@ let
       name = "chromium-frame";
       runtimeInputs = [ pkgs.python3 ];
       text = ''
-        exec python3 ${../../../scripts/chromium-frame.py}
+        exec python3 ${./_scripts/chromium-frame.py}
       '';
     };
 in
@@ -32,7 +32,7 @@ in
         {
           nativeBuildInputs = [ pkgs.python3 ];
           CLI = "${self.packages.${system}.chromium-frame}/bin/chromium-frame";
-          FRAME_SCRIPT = ../../../scripts/chromium-frame.py;
+          FRAME_SCRIPT = ./_scripts/chromium-frame.py;
         }
         ''
           python3 ${./_tests/test_chromium_frame.py}

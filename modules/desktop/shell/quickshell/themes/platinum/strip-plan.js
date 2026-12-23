@@ -30,7 +30,7 @@ var ICON_PAD = 6, POP_W = 7, POP_H = 5;
 // (the icon one device px down and right) included.
 var MIN_POP_GAP = 2;
 
-// The Platinum token renderer's margin (scripts/platinum_icons.py margin)
+// The Platinum token renderer's margin (modules/desktop/art/_scripts/platinum_icons.py margin)
 // and the smallest token canvas whose inner box is box px (canvas_for).
 function tokenMargin(size) { return Math.max(2, Math.floor(size / 16)); }
 function canvasFor(box) {

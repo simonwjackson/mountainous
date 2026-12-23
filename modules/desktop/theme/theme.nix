@@ -259,7 +259,7 @@ let
           dconf write /org/gnome/desktop/interface/icon-theme "'$icons'" || return
           dconf write /org/gnome/desktop/interface/cursor-theme "'$cursors'" || return
           dconf write /org/gnome/desktop/interface/cursor-size "$cursor_size" || return
-          python3 ${../../../scripts/apply-native-theme.py} ${nativeThemes} "$name" "$mode" "$extra_value" --appearance "$appearance_choice" --art ${desktopArt}
+          python3 ${./_scripts/apply-native-theme.py} ${nativeThemes} "$name" "$mode" "$extra_value" --appearance "$appearance_choice" --art ${desktopArt}
         }
 
         apply() {
@@ -345,7 +345,7 @@ let
           cursors
           # Unique bus connections cover default, custom-class and NON_UNIQUE
           # applications. The helper never auto-activates a missing terminal.
-          python3 ${../../../scripts/reload-ghostty.py} || true
+          python3 ${./_scripts/reload-ghostty.py} || true
         fi
       '';
     };
@@ -398,10 +398,10 @@ in
               pkgs.nodejs
             ];
             DBUS_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
-            SCHEMES_JSON = ../../../scripts/system-colour-schemes.json;
+            SCHEMES_JSON = ./_scripts/system-colour-schemes.json;
             KIT_PALETTES = kitPalettes;
             # Phase 4: icons, cursors and the desktop pattern, asserted after
-            # every set, toggle and reapply in scripts/test-native-themes.
+            # every set, toggle and reapply in modules/desktop/theme/_scripts/test-native-themes.
             DESKTOP_ART = import ../art/_lib/desktop-art.nix { inherit pkgs inputs; };
             DESKTOP_PATTERN_TEST = "${../shell/quickshell}/desktop-art.test.js";
             DESKTOP_PATTERN_JS = "${../shell/quickshell}/desktop-art.js";
@@ -422,11 +422,11 @@ in
             NATIVE_QT6_PROBE = "${qt6Probe}/bin/native-qt-probe";
           }
           ''
-            bash ${../../../scripts/test-native-themes} ${desktopThemeCommand pkgs}/bin/desktop-theme ${
+            bash ${./_scripts/test-native-themes} ${desktopThemeCommand pkgs}/bin/desktop-theme ${
               import ./_lib/native-themes.nix { inherit pkgs inputs; }
             }
             native=${import ./_lib/native-themes.nix { inherit pkgs inputs; }}
-            python3 ${./_tests/native-palettes.py} ${../../../scripts/generate-native-themes.py} ${kitPalettes} "$native"
+            python3 ${./_tests/native-palettes.py} ${./_scripts/generate-native-themes.py} ${kitPalettes} "$native"
             python3 ${../art/_tests/desktop-art.py} "$DESKTOP_ART" "$THEMES_JSON" ${../browser/web-apps.json} ${../browser/web-app-pwas.json}
             node "$DESKTOP_PATTERN_TEST" "$DESKTOP_PATTERN_JS" "$THEMES_JSON"
             export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_STATE_HOME="$TMPDIR/state" XDG_CACHE_HOME="$TMPDIR/cache"
@@ -444,7 +444,7 @@ in
               inherit pkgs;
               kit = inputs.hensou.packages.${pkgs.stdenv.hostPlatform.system}.hensou-qml;
             };
-            SCHEMES_JSON = ../../../scripts/system-colour-schemes.json;
+            SCHEMES_JSON = ./_scripts/system-colour-schemes.json;
             HENSOU_QML_ROOT = "${
               inputs.hensou.packages.${pkgs.stdenv.hostPlatform.system}.hensou-qml
             }/lib/qt-6/qml";
@@ -463,7 +463,7 @@ in
               pkgs.labwc
               pkgs.grim
             ];
-            SCHEMES_JSON = ../../../scripts/system-colour-schemes.json;
+            SCHEMES_JSON = ./_scripts/system-colour-schemes.json;
             QML2_IMPORT_PATH = "${pkgs.qt6.qtwebsockets}/lib/qt-6/qml:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml";
             QML_IMPORT_PATH = "${pkgs.qt6.qtwebsockets}/lib/qt-6/qml:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml";
             FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
@@ -471,7 +471,7 @@ in
           ''
             export NOTIFICATION_SCHEMA_JS="$TMPDIR/notification-schema.js"
             bash ${../shell/quickshell/notification-schema-js.sh} ${../../monitoring/notifications/_packages/notify-sync/schema/ui-socket.v1.json} > "$NOTIFICATION_SCHEMA_JS"
-            python3 ${../../../scripts/test-theme-appearance-host.py} ${../shell/quickshell} \
+            python3 ${./_scripts/test-theme-appearance-host.py} ${../shell/quickshell} \
               ${inputs.hensou.packages.${pkgs.stdenv.hostPlatform.system}.hensou-qml}/lib/qt-6/qml \
               ${pkgs.quickshell}/bin/qs ${pkgs.labwc}/bin/labwc
             touch $out
@@ -485,7 +485,7 @@ in
             ];
           }
           ''
-            python3 ${../../../scripts/test-theme-appearance-host.py} ${../shell/quickshell} \
+            python3 ${./_scripts/test-theme-appearance-host.py} ${../shell/quickshell} \
               ${inputs.hensou.packages.${pkgs.stdenv.hostPlatform.system}.hensou-qml}/lib/qt-6/qml \
               ${pkgs.quickshell}/bin/qs
             touch $out
@@ -499,7 +499,7 @@ in
             ];
           }
           ''
-            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- python3 ${./_tests/ghostty-reload.py} ${../../../scripts/reload-ghostty.py}
+            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- python3 ${./_tests/ghostty-reload.py} ${./_scripts/reload-ghostty.py}
             touch $out
           '';
       checks.desktop-theme =
@@ -524,7 +524,7 @@ in
           }
           ''
             export THEMES_JSON=${../shell/quickshell/themes.json}
-            bash ${../../../scripts/test-desktop-theme} ${desktopThemeCommand pkgs}/bin/desktop-theme
+            bash ${./_scripts/test-desktop-theme} ${desktopThemeCommand pkgs}/bin/desktop-theme
             touch $out
           '';
     };

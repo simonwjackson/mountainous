@@ -23,7 +23,7 @@
             ];
           }
           ''
-            bash ${../../../scripts/test-tailscale-join} ${join}
+            bash ${./_scripts/test-tailscale-join} ${join}
             touch $out
           '';
     };

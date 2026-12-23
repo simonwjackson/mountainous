@@ -5,7 +5,7 @@
 }:
 let
   idleCheck = pkgs.writeScriptBin "openclaw-wait-idle" (
-    "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ../../scripts/openclaw-wait-idle.py
+    "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ./_scripts/openclaw-wait-idle.py
   );
   controller = pkgs.writeShellApplication {
     name = "openclaw-profile-control";

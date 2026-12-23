@@ -8,8 +8,8 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.pillow ])) ];
   buildPhase = ''
     runHook preBuild
-    python3 ${../../../../scripts/generate-native-themes.py} \
-      --schemes ${../../../../scripts/system-colour-schemes.json} \
+    python3 ${../_scripts/generate-native-themes.py} \
+      --schemes ${../_scripts/system-colour-schemes.json} \
       --out "$out" --mac ${inputs.platinum-gtk-src} \
       --chicago ${inputs.chicago95-src} --kvantum ${inputs.platinum-kvantum-src}
     runHook postBuild

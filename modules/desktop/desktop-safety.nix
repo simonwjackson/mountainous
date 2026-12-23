@@ -60,7 +60,7 @@
           ''
             printf 'Evaluated Myoko settings: %s\n' ${lib.escapeShellArg evidence}
             printf '%s\n' ${lib.escapeShellArg evidence} > evaluated.json
-            python3 ${./shell/_tests/quickshell-switch.py} evaluated.json ${../../scripts/quickshell-after-hjem}
+            python3 ${./shell/_tests/quickshell-switch.py} evaluated.json ${./shell/_scripts/quickshell-after-hjem}
             node ${./shell/quickshell/launcher-model.test.js} ${./shell/quickshell/launcher-model.js} ${./shell/quickshell}
             node ${./shell/quickshell/desktop-safety.test.js} ${./shell/quickshell}
             printf '%s\n' ${lib.escapeShellArg evidence} > $out

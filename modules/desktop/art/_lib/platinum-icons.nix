@@ -13,9 +13,9 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [ pkgs.makeWrapper ];
   installPhase = ''
     mkdir -p "$out/lib/mountainous-icons" "$out/bin"
-    cp ${../../../../scripts/platinum_icons.py} "$out/lib/mountainous-icons/platinum_icons.py"
-    cp ${../../../../scripts/platinum-icon.py} "$out/lib/mountainous-icons/platinum-icon.py"
-    cp ${../../../../scripts/platinum-app-tokens.py} "$out/lib/mountainous-icons/platinum-app-tokens.py"
+    cp ${../_scripts/platinum_icons.py} "$out/lib/mountainous-icons/platinum_icons.py"
+    cp ${../_scripts/platinum-icon.py} "$out/lib/mountainous-icons/platinum-icon.py"
+    cp ${../_scripts/platinum-app-tokens.py} "$out/lib/mountainous-icons/platinum-app-tokens.py"
     makeWrapper ${python}/bin/python3 "$out/bin/mountainous-platinum-icon" \
       --add-flags "$out/lib/mountainous-icons/platinum-icon.py" \
       --set RSVG_CONVERT ${pkgs.librsvg}/bin/rsvg-convert \

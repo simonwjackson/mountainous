@@ -15,7 +15,7 @@ pkgs.stdenvNoCC.mkDerivation {
   ];
   buildPhase = ''
     runHook preBuild
-    python3 ${../../../../scripts/generate-desktop-art.py} --out "$out" \
+    python3 ${../_scripts/generate-desktop-art.py} --out "$out" \
       --registry ${../../shell/quickshell/themes.json} \
       --web-apps ${../../browser/web-apps.json} \
       --pwas ${../../browser/web-app-pwas.json} \

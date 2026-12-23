@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).parents[3] / "scripts/openclaw-wait-idle.py"
+SCRIPT = Path(__file__).parent.parent / "_scripts/openclaw-wait-idle.py"
 SPEC = importlib.util.spec_from_file_location("openclaw_wait_idle", SCRIPT)
 idle = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(idle)

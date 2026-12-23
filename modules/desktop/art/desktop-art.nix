@@ -26,10 +26,10 @@ in
             PLATINUM_ICON = "${icons}/bin/mountainous-platinum-icon";
           }
           ''
-            cp ${../../../scripts/platinum_icons.py} platinum_icons.py
-            cp ${../../../scripts/platinum-icon.py} platinum-icon.py
-            cp ${../../../scripts/platinum-app-tokens.py} platinum-app-tokens.py
-            cp ${../../../scripts/test-platinum-icons.py} test-platinum-icons.py
+            cp ${./_scripts/platinum_icons.py} platinum_icons.py
+            cp ${./_scripts/platinum-icon.py} platinum-icon.py
+            cp ${./_scripts/platinum-app-tokens.py} platinum-app-tokens.py
+            cp ${./_scripts/test-platinum-icons.py} test-platinum-icons.py
             python3 test-platinum-icons.py
             touch "$out"
           '';
@@ -61,7 +61,7 @@ in
       environment.systemPackages = lib.mkIf (!config.programs.hyprland.enable) (artPackages pkgs);
       # Platinum tokens drawn at build time into the Mountainous-platinum-apps
       # theme, which Mountainous-platinum inherits first
-      # (scripts/platinum-app-tokens.py): 32 px art for every app the theme
+      # (modules/desktop/art/_scripts/platinum-app-tokens.py): 32 px art for every app the theme
       # has none for, and the Control Strip's mountainous.strip.<name> tokens
       # for every app, at the strip's one optical size (26 px opaque at 1.5).
       # The strip draws them 1:1; nothing is resampled at run time.
@@ -78,7 +78,7 @@ in
         fi
       '';
       # A client with no XCURSOR_THEME loads "default"; send it to the alias
-      # desktop-theme keeps in ~/.icons (scripts/apply-native-theme.py).
+      # desktop-theme keeps in ~/.icons (modules/desktop/theme/_scripts/apply-native-theme.py).
       xdg.icons.fallbackCursorThemes = lib.mkBefore [
         "Mountainous-cursors"
         "Adwaita"

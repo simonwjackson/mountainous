@@ -135,7 +135,7 @@
                 pkgs.systemd
                 pkgs.coreutils
               ];
-              text = builtins.readFile ../../../scripts/quickshell-after-hjem;
+              text = builtins.readFile ./_scripts/quickshell-after-hjem;
             }
           )
         } %i"

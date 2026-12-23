@@ -13,7 +13,7 @@ from pathlib import Path
 SPEC = importlib.util.spec_from_file_location(
     "chromium_frame",
     os.environ.get(
-        "FRAME_SCRIPT", Path(__file__).parent.parent.parent.parent.parent / "scripts/chromium-frame.py"
+        "FRAME_SCRIPT", Path(__file__).parent.parent / "_scripts/chromium-frame.py"
     ),
 )
 frame = importlib.util.module_from_spec(SPEC)
