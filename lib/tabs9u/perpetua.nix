@@ -20,9 +20,19 @@ let
       ./perpetua/kernel.config ./perpetua/sm8550-samsung-gts9uwifi.dts
     ];
   };
-  # What NixOS and Korri read about the configuration. The build stops when the
-  # resolved configuration has another value.
-  configfile = builtins.toFile "tabs9u-perpetua.config" ''
+  # What NixOS and Korri read about the configuration, without a kernel build
+  # during evaluation: sysctl.nix (the ASLR limits) and Korri's host module (LSM).
+  # checkTree compares it with the configuration of the finished kernel.
+  configfile = builtins.toFile "tabs9u-perpetua-facts.config" ''
+    CONFIG_MODULES=y
+    CONFIG_SECURITY_LANDLOCK=y
+    CONFIG_IP_NF_MATCH_RPFILTER=m
+    CONFIG_LSM="landlock,yama,bpf"
+    CONFIG_ARCH_MMAP_RND_BITS_MAX=33
+    CONFIG_ARCH_MMAP_RND_COMPAT_BITS_MAX=16
+  '';
+  # What the build itself insists on. A new fact above must not rebuild the kernel.
+  required = builtins.toFile "tabs9u-perpetua.config" ''
     CONFIG_MODULES=y
     CONFIG_SECURITY_LANDLOCK=y
     CONFIG_IP_NF_MATCH_RPFILTER=m
@@ -30,7 +40,8 @@ let
   '';
 in
 (pkgs.linuxManualConfig {
-  inherit version modDirVersion src configfile;
+  inherit version modDirVersion src;
+  configfile = required;
   config = {
     CONFIG_MODULES = "y";
     CONFIG_SECURITY_LANDLOCK = "y";
@@ -78,7 +89,7 @@ in
         fi
       done > dropped
     if [ -s dropped ]; then cat dropped; exit 1; fi
-    if grep -Fxv -f "$obj/.config" ${configfile}; then echo "not in the resolved configuration"; exit 1; fi
+    if grep -Fxv -f "$obj/.config" ${required}; then echo "not in the resolved configuration"; exit 1; fi
     # The initramfs has no modules. A driver of the root filesystem, the panel,
     # USB or the buttons that becomes a module stops the boot.
     for sym in ARM64_FDT_HANDOFF BOOT_CONFIG BLK_DEV_INITRD RD_LZ4 DEVTMPFS EXT4_FS EFI_PARTITION \
@@ -108,11 +119,13 @@ in
     cp "$obj/System.map" "$out/"
   '';
   passthru = old.passthru or { } // {
+    inherit configfile;
     # Shell code that compares the two trees and runs the kernel's handoff on
     # this host. $1 = the DTB that ABL gets in vendor_boot.
     checkTree = pkgs.writeShellScript "tabs9u-check-tree" ''
       set -euo pipefail
       export PATH=${lib.makeBinPath (with pkgs; [ bash coreutils dtc gnugrep gnused python3 stdenv.cc ])}
+      if grep -Fxv -f ${finalAttrs.finalPackage}/config ${configfile}; then echo "the kernel has another value"; exit 1; fi
       tree=${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb
       python3 ${./perpetua/compare-dtb.py} "$1" "$tree" ${./perpetua/differences.txt} | tail -1
       HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "$tree" "$1"
