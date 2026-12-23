@@ -183,15 +183,14 @@
     # local/phone-split-* branches are retired for upstream's split groups;
     # local/lock-notes-scroll: the lock's notifications scroll first).
     # Its settings lock names nutus af8c5d3c and gpui c3cc30a6.
-    # Asama only: integration/2026-12-22-866682aba9a3 includes the photo drawer.
-    # e7bf4166 (branch scratch/asama-data-usage) is that tag plus
-    # local/data-usage, merged by hand until the next rebuild takes it:
+    # Asama only: integration/2026-12-23-4a44ff5555be keeps the photo drawer
+    # and the Mobile data tile and adds the keyring step after PIN unlock:
     # the Mobile data tile shows divergence's count ("6.8 GB left", a bar,
     # red at the limit) and a long press opens Settings' data-usage page;
     # Data Saver's tile and mark are built but not shown (Simon,
     # 2026-12-22: not until the per-app block exists).
     asama-denial-source = {
-      url = "github:recompithecus/denial/e7bf41662c7fee77823f342b18b24d0beb083ee5";
+      url = "github:recompithecus/denial/4a44ff5555bead5aaa195a8aaf7ec4f6374b6d2f";
       flake = false;
     };
     denial-source = {
@@ -270,11 +269,11 @@
       flake = false;
     };
     # Asama only: Settings and the keyring prompter share one workspace.
-    # denial-apps-source (af8c5d3c) plus Mobile network › Data usage and
-    # data-usage-notifier (nutus deploy/asama-data-usage 95d8b400; the same
-    # change is local/data-usage 2c46fad, for the next integration rebuild).
+    # Base future Settings updates on nutus asama/keyring-pin, not on
+    # deploy/asama-data-usage alone: that would drop the PIN keyring.
+    # This merges Data usage and its notifier (95d8b400) with PIN support (9de147b0).
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/95d8b4002dd0fd6b24ef7916c254848399ff7350";
+      url = "github:recompithecus/nutus/6b7a38a05e8a5da568756da4b12c21a362dee5c3";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.
