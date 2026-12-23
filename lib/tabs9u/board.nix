@@ -30,6 +30,9 @@ in {
   # The hook uses this to find the generation that belongs to a boot set.
   system.systemBuilderCommands = "ln -s ${images} $out/tabs9u-images";
   boot.kernelParams = [ "lsm=landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf" ];
+  # The kernel is cross-built on x86_64, and NixOS takes the file name from the
+  # build platform (bzImage). Every kernel for this tablet is an arm64 Image.
+  system.boot.loader.kernelFile = lib.mkForce "Image";
   boot.initrd.enable = false; # The v4 bundle carries its own small /init.
   boot.loader.grub.enable = false;
   boot.loader.external = { enable = true; installHook = "${hook}"; };
