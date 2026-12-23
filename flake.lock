@@ -1271,24 +1271,7 @@
         "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/groceries"
       }
     },
-    "gts9u": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1794715471,
-        "narHash": "sha256-oiK6KUsAtfjzl3MS0BUuH1UntxL1Q08Oz7kBbiED5js=",
-        "owner": "agcarbajo",
-        "repo": "ubuntu-galaxy-tab-s9-ultra",
-        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
-        "type": "github"
-      },
-      "original": {
-        "owner": "agcarbajo",
-        "repo": "ubuntu-galaxy-tab-s9-ultra",
-        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
-        "type": "github"
-      }
-    },
-    "gts9u-avb": {
+    "gts9uwifi-avb": {
       "flake": false,
       "locked": {
         "lastModified": 1791999332,
@@ -1305,24 +1288,7 @@
         "type": "github"
       }
     },
-    "gts9u-base": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1786629488,
-        "narHash": "sha256-LeY9TyFfTNNP9dwF9JvTsG2SK7p3tTtHyFsVayU3do0=",
-        "owner": "agcarbajo",
-        "repo": "ubuntu-galaxy-tab-s9-ultra",
-        "rev": "5046f92f507d80b13d2e25c53a5d743861ba5a97",
-        "type": "github"
-      },
-      "original": {
-        "owner": "agcarbajo",
-        "repo": "ubuntu-galaxy-tab-s9-ultra",
-        "rev": "5046f92f507d80b13d2e25c53a5d743861ba5a97",
-        "type": "github"
-      }
-    },
-    "gts9u-linux": {
+    "gts9uwifi-linux": {
       "flake": false,
       "locked": {
         "lastModified": 1791024196,
@@ -1339,7 +1305,7 @@
         "type": "github"
       }
     },
-    "gts9u-mkbootimg": {
+    "gts9uwifi-mkbootimg": {
       "flake": false,
       "locked": {
         "lastModified": 1741487646,
@@ -1353,6 +1319,57 @@
         "owner": "LineageOS",
         "ref": "lineage-22.2",
         "repo": "android_system_tools_mkbootimg",
+        "type": "github"
+      }
+    },
+    "gts9uwifi-perpetua": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797675034,
+        "narHash": "sha256-8FYa49cgaFDMnnrRCwr997uEYxhgroT7otX6HFCYAsA=",
+        "owner": "recompithecus",
+        "repo": "perpetuum",
+        "rev": "86aaf6d01cf0958128df1aae92baed101938cbc3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "ref": "integration/2026-12-19-86aaf6d01cf0",
+        "repo": "perpetuum",
+        "type": "github"
+      }
+    },
+    "gts9uwifi-port": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794715471,
+        "narHash": "sha256-oiK6KUsAtfjzl3MS0BUuH1UntxL1Q08Oz7kBbiED5js=",
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
+        "type": "github"
+      },
+      "original": {
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
+        "type": "github"
+      }
+    },
+    "gts9uwifi-port-dts": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1786629488,
+        "narHash": "sha256-LeY9TyFfTNNP9dwF9JvTsG2SK7p3tTtHyFsVayU3do0=",
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "5046f92f507d80b13d2e25c53a5d743861ba5a97",
+        "type": "github"
+      },
+      "original": {
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "5046f92f507d80b13d2e25c53a5d743861ba5a97",
         "type": "github"
       }
     },
@@ -2121,6 +2138,35 @@
         "owner": "nix-community",
         "repo": "nixos-anywhere",
         "type": "github"
+      }
+    },
+    "nixos-gts9uwifi": {
+      "inputs": {
+        "gts9uwifi-avb": "gts9uwifi-avb",
+        "gts9uwifi-linux": "gts9uwifi-linux",
+        "gts9uwifi-mkbootimg": "gts9uwifi-mkbootimg",
+        "gts9uwifi-perpetua": "gts9uwifi-perpetua",
+        "gts9uwifi-port": "gts9uwifi-port",
+        "gts9uwifi-port-dts": "gts9uwifi-port-dts",
+        "nixpkgs": [
+          "korri-asama",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798039298,
+        "narHash": "sha256-u9qraqJfeQ+A8u2xgMId6fwT9r+MPz3nfGNABmmnCCg=",
+        "ref": "main",
+        "rev": "5a38c4afd24fd804ac9298281b4a5b45cb03e129",
+        "revCount": 7,
+        "type": "git",
+        "url": "ssh://git@github.com/simonwjackson/nixos-gts9uwifi"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "5a38c4afd24fd804ac9298281b4a5b45cb03e129",
+        "type": "git",
+        "url": "ssh://git@github.com/simonwjackson/nixos-gts9uwifi"
       }
     },
     "nixos-images-src": {
@@ -3828,11 +3874,6 @@
         "gpui-markup-source": "gpui-markup-source",
         "gpui-source": "gpui-source",
         "groceries": "groceries",
-        "gts9u": "gts9u",
-        "gts9u-avb": "gts9u-avb",
-        "gts9u-base": "gts9u-base",
-        "gts9u-linux": "gts9u-linux",
-        "gts9u-mkbootimg": "gts9u-mkbootimg",
         "hensou": "hensou",
         "herdr-bin-aarch64": "herdr-bin-aarch64",
         "herdr-bin-x86_64": "herdr-bin-x86_64",
@@ -3858,6 +3899,7 @@
         "nix-extras": "nix-extras",
         "nix-openclaw": "nix-openclaw",
         "nixos-anywhere-src": "nixos-anywhere-src",
+        "nixos-gts9uwifi": "nixos-gts9uwifi",
         "nixos-images-src": "nixos-images-src",
         "nixos-nx809j": "nixos-nx809j",
         "nixpkgs": "nixpkgs_15",

@@ -7,17 +7,19 @@
   };
 
   inputs = {
-    gts9u-mkbootimg = { url = "github:LineageOS/android_system_tools_mkbootimg/lineage-22.2"; flake = false; };
-    gts9u-avb = { url = "github:LineageOS/android_external_avb/lineage-22.2"; flake = false; };
-    gts9u = { url = "github:agcarbajo/ubuntu-galaxy-tab-s9-ultra/dde87e426428f1b840d46f3729ca765de0e92445"; flake = false; };
-    gts9u-base = { url = "github:agcarbajo/ubuntu-galaxy-tab-s9-ultra/5046f92f507d80b13d2e25c53a5d743861ba5a97"; flake = false; };
-    gts9u-linux = { url = "github:gregkh/linux/5fce161649b4d779d1b76d9fcd52dc77779774b8"; flake = false; };
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
     # asama, the NX809J: its hardware support (modules/nx809j.nix).
     nixos-nx809j = {
       url = "github:simonwjackson/nixos-nx809j/b5b980d319f0dea1e2c4b59b734873921b3ed4a1";
       inputs.nixpkgs.follows = "korri/nixpkgs";
+    };
+    # daisen, the Galaxy Tab S9 Ultra: its hardware support (modules/tabs9u.nix).
+    # The nixpkgs of the host, so that the kernels keep their store paths. The
+    # repository is private until the tablet has started; then use github:.
+    nixos-gts9uwifi = {
+      url = "git+ssh://git@github.com/simonwjackson/nixos-gts9uwifi?ref=main&rev=5a38c4afd24fd804ac9298281b4a5b45cb03e129";
+      inputs.nixpkgs.follows = "korri-asama/nixpkgs";
     };
     # Phonewave through Simon's integration fork: upstream main plus the
     # fork's local/* branches (local/speechd: dictation). Pin an

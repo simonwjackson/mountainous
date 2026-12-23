@@ -1,2 +1,0 @@
-#!/sbin/sh
-sed -n "s/^$1=//p" /fake/props

@@ -1,7 +1,7 @@
 { inputs, ... }:
 {
   fleet.hostKeys.daisen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz";
-  # daisen, the Galaxy Tab S9 Ultra. The hardware is lib/tabs9u, layer "tabs9u".
+  # daisen, the Galaxy Tab S9 Ultra. The hardware is the flake nixos-gts9uwifi, layer "tabs9u".
   nixos.hosts.daisen = {
     # The tablet is not installed yet. The branch `tabs9u-final` sets this to true
     # for the installer ZIP. Land that only after the first boot (docs/tabs9u.md).
