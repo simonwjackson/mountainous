@@ -1,0 +1,97 @@
+# A tablet made of plain files, for installer.sh and hook.sh. They run the
+# shipped scripts with chroot, so each absolute path and #!/sbin/sh is real.
+# tests.nix changes one thing: `[ -b` is `[ -f`, because a plain file stands
+# for each block device.
+#
+# USERLAND has sbin/sh (mksh), sbin/bash and system/bin. OLD and NEW are boot
+# sets. Run this as root of a user namespace: unshare -rm.
+set -euo pipefail
+parts='boot init_boot vendor_boot dtbo'
+ufs=/sys/devices/platform/soc/1d84000.ufshc/host0/target0:0:0/0:0:0:0/block/sda
+r=$PWD/tablet
+passed=0
+
+fail() {
+  echo "FAIL: $case_name: $*"
+  echo "--- output"; cat "$r/log" 2>/dev/null || true
+  echo "--- screen"; cat "$r/proc/self/fd/3" 2>/dev/null || true
+  echo "--- writes"; cat "$r/fake/writes" 2>/dev/null || true
+  exit 1
+}
+ok() {
+  passed=$((passed + 1))
+  echo "ok $passed: $case_name"
+}
+
+# add_partition NAME NODE NUMBER SOURCE_FILE|SIZE
+add_partition() {
+  local sys=$r$ufs/$2
+  mkdir -p "$sys/holders"
+  echo "$3" > "$sys/partition"
+  printf 'DEVNAME=%s\nPARTN=%s\nPARTNAME=%s\n' "$2" "$3" "$1" > "$sys/uevent"
+  echo "259:$3" > "$sys/dev"
+  ln -s "$ufs/$2" "$r/sys/class/block/$2"
+  if [ -f "$4" ]; then
+    cp --sparse=always "$4" "$r$nodes/$2"
+  else
+    truncate -s "$4" "$r$nodes/$2"
+  fi
+  chmod u+w "$r$nodes/$2"
+  ln -s "$nodes/$2" "$r$byname/$1"
+}
+
+node_of() { echo "$r$(readlink "$r$byname/$1")"; }
+
+mkdir -p "$r"/{system,nix/store,dev}
+: > "$r/dev/null"
+mount --bind /dev/null "$r/dev/null"
+mount --bind "$USERLAND/system" "$r/system"
+mount --rbind "${STORE:-/nix/store}" "$r/nix/store"
+
+# $1 = twrp or nixos, $2 = the name of the case
+new_tablet() {
+  case_name=$2
+  # Everything but the three mounts below is new for each case.
+  rm -rf "$r"/{sbin,stubs,tmp,fake,external_sd,data,sideload,var,run,dev/block,dev/disk,proc,sys}
+  rm -rf "$r"/nix/var "$r"/dev/sd*
+  if [ "$1" = twrp ]; then
+    nodes=/dev/block byname=/dev/block/by-name
+  else
+    nodes=/dev byname=/dev/disk/by-partlabel
+  fi
+  mkdir -p "$r"/{sbin,stubs,tmp,fake,external_sd,var/lib,run,proc/self/fd,sys/class/block}
+  mkdir -p "$r$nodes" "$r$byname" "$r"/fake/{getsize64,getro,flushbufs}
+  cp -P "$USERLAND"/sbin/* "$r/sbin/"
+  cp "$STUBS"/* "$r/stubs/"
+  echo 1800000000 > "$r/fake/date"
+  : > "$r/fake/writes"
+  : > "$r/proc/self/fd/3"
+  echo 'rootfs / rootfs rw 0 0' > "$r/proc/mounts"
+  echo '1 1 0:1 / / rw - rootfs rootfs rw' > "$r/proc/self/mountinfo"
+
+  add_partition boot sda20 20 "$OLD/boot.img"
+  add_partition init_boot sda21 21 "$OLD/init_boot.img"
+  add_partition vendor_boot sda22 22 "$OLD/vendor_boot.img"
+  add_partition dtbo sda23 23 "$OLD/dtbo.img"
+  add_partition vbmeta sda24 24 131072
+  printf 'AVB0' | dd of="$(node_of vbmeta)" conv=notrunc status=none
+  vbmeta_flags '\0\0\0\2'
+  # The measured size of userdata on the SM-X910. It does not fit 32 bits.
+  add_partition userdata sda34 34 1007985586176
+}
+
+vbmeta_flags() { printf "$1" | dd of="$(node_of vbmeta)" bs=1 seek=120 conv=notrunc status=none; }
+
+# Prints one line per partition. The target is 1 TB of holes: hash its start.
+partition_hashes() {
+  local part
+  for part in $parts vbmeta; do echo "$part $(sha256sum < "$(node_of "$part")")"; done
+  echo "userdata $(head -c 67108864 "$(node_of userdata)" | sha256sum)"
+}
+
+boot_set_is() {
+  local part
+  for part in $parts; do cmp -s "$1/$part.img" "$(node_of "$part")" || return 1; done
+}
+
+saved_sets() { find "$1" -maxdepth 1 -name 'tabs9u-boot-*' | sort; }

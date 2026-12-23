@@ -1,0 +1,3 @@
+#!/sbin/sh
+if [ -e /fake/fsck-code ]; then echo "fake damage"; exit "$(cat /fake/fsck-code)"; fi
+exec /system/bin/e2fsck "$@"

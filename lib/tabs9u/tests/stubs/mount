@@ -1,0 +1,4 @@
+#!/sbin/sh
+# mount -t ext4 NODE DIR
+echo "$3 $4" >> /fake/mounts
+[ ! -e /fake/mount-fail ]

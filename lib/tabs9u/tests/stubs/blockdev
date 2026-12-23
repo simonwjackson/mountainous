@@ -1,0 +1,14 @@
+#!/sbin/sh
+# /fake/<option>/<node> overrides the answer. An empty override is a failure.
+name=${2##*/}
+answer=/fake/${1#--}/$name
+if [ -e "$answer" ]; then
+  [ -s "$answer" ] || exit 1
+  exec cat "$answer"
+fi
+case "$1" in
+  --getsize64) exec stat -c%s "$2" ;;
+  --getro) echo 0 ;;
+  --flushbufs) ;;
+  *) echo "blockdev stub: $1" >&2; exit 1 ;;
+esac

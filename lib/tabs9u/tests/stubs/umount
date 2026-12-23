@@ -1,0 +1,5 @@
+#!/sbin/sh
+if [ -e /fake/umount-fail ]; then echo "umount: busy" >&2; exit 1; fi
+mkdir -p /fake/root
+cp -pR "$1/." /fake/root/
+rm -rf "$1"/*
