@@ -22,6 +22,8 @@
       # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"
       "disk"
+      "legacy-boot-disk"
+      "encrypted-root"
       "portable"
       "galaxy-book3"
     ];
@@ -31,22 +33,6 @@
       # The installed system never reads this; it finds its filesystems
       # through /dev/disk/by-partlabel/.
       mountainous.disk.device = "/dev/sdi";
-      # Installed before the disk name defaulted to the host name. Its
-      # partition labels say "main"; a new name would not find them.
-      mountainous.disk.name = "main";
-
-      # A stick should boot machines with no UEFI at all.
-      mountainous.disk.biosBoot = true;
-
-      # A stick lives in a pocket, so it is the host most likely to be lost.
-      # LUKS2 with a passphrase typed at boot is the only option that fits: it
-      # moves between machines, so it cannot be sealed to one machine's TPM,
-      # and a stick that unlocks itself unlocks for whoever finds it.
-      #
-      # The cost is that hiyori alone does not satisfy "rejoins the tailnet
-      # unattended" -- someone has to type the passphrase. That is the right
-      # thing to give up here. A fixed machine keeps it, via TPM2.
-      mountainous.disk.encrypt = true;
 
       # Builds would wear the stick and fill its RAM: every build goes to the
       # fleet's builders. With none reachable, a build fails; cached paths

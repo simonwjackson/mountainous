@@ -8,6 +8,7 @@
     system = "x86_64-linux";
     layers = [
       "disk"
+      "legacy-boot-disk"
       "gemini-lake"
       "server"
       "printing"
@@ -16,12 +17,6 @@
 
     module = {
       mountainous.disk.device = "/dev/disk/by-id/mmc-CGND3R_0x96f945e3";
-      # Installed before the disk name defaulted to the host name. Its
-      # partition labels say "main"; a new name would not find them.
-      mountainous.disk.name = "main";
-      # Include a 1M EF02 BIOS boot partition alongside the 1G ESP so
-      # GRUB can boot under both legacy CSM and UEFI modes.
-      mountainous.disk.biosBoot = true;
 
       # The office Brother HL-L2300D moves its USB cable from zao to here.
       # The serial in the URI identifies that one physical unit, so the queue

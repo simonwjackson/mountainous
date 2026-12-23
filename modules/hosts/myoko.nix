@@ -23,6 +23,7 @@ in
       # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"
       "disk"
+      "encrypted-root"
       # Hensou Files: its service, the folder handler, the udisks2 rule
       # (modules/desktop/apps/hensou-files.nix).
       "files"
@@ -46,8 +47,6 @@ in
         # Verified on the Samsung: WDSN740-SDDPNQD-1T00-1004,
         # serial 22501B805583, 1024209543168 bytes, /dev/nvme0n1.
         mountainous.disk.device = "/dev/disk/by-id/nvme-WDSN740-SDDPNQD-1T00-1004_22501B805583";
-        # Like Hiyori: passphrase at every boot; only the root is encrypted.
-        mountainous.disk.encrypt = true;
 
         # Send downloaded meeting transcripts (.vtt) to the store on Zao.
         mountainous.features.meetings-upload.enable = true;
