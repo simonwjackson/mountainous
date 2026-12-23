@@ -880,6 +880,15 @@ if package.searchpath("second-screen", package.path) then
     end
 end
 
+-- Opensky's shortcuts and windows, on hosts with the opensky layer.
+-- modules/opensky.nix installs opensky.lua; other hosts skip this.
+if package.searchpath("opensky", package.path) then
+    local ok, err = pcall(function() require("opensky").attach() end)
+    if not ok then
+        hl.notification.create({ text = "Opensky did not load: " .. tostring(err), timeout = 8000 })
+    end
+end
+
 if package.searchpath("session-restore", package.path) then
     local ok, err = pcall(function()
         require("session-restore").attach({

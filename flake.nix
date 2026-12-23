@@ -622,6 +622,11 @@
       url = "github:saadkamal/opensky/4bed6b40cbf648816212bfc828b3fadd8fa1e202";
       flake = false;
     };
+    # v0.9.10, for Hyprland hosts. The Denial driver is still on 0.6.3.
+    opensky-hyprland = {
+      url = "github:saadkamal/opensky/507f4405883fc726b03998ecbee3a0716af8ca1d";
+      flake = false;
+    };
 
     # herdr is not in nixpkgs. These are the upstream release binaries, taken
     # as inputs rather than fetchurl so `nix flake update` can move them and

@@ -1,0 +1,272 @@
+diff --git a/app/i18n.js b/app/i18n.js
+index dc23523..1102a44 100644
+--- a/app/i18n.js
++++ b/app/i18n.js
+@@ -820,8 +820,7 @@ const korean = {
+     "디스플레이를 선택하고 원격 상호작용을 허용하세요.",
+   "Uses the same GNOME permission as desktop control.":
+     "데스크톱 제어와 같은 GNOME 권한을 사용합니다.",
+-  "Hyprland tools found. Use one display.":
+-    "Hyprland 도구가 준비됐습니다. 디스플레이를 하나만 사용하세요.",
++  "Hyprland tools found.": "Hyprland 도구가 준비됐습니다.",
+   "X11 input via xdotool.": "xdotool을 통해 X11 입력을 제어합니다.",
+   "Install grim to capture your display.":
+     "화면을 캡처하려면 grim을 설치하세요.",
+@@ -1676,8 +1675,7 @@ const simplifiedChinese = {
+     "选择一台显示器，并开启“允许远程交互”。",
+   "Uses the same GNOME permission as desktop control.":
+     "与桌面控制使用相同的 GNOME 权限。",
+-  "Hyprland tools found. Use one display.":
+-    "已找到 Hyprland 工具。请仅使用一台显示器。",
++  "Hyprland tools found.": "已找到 Hyprland 工具。",
+   "X11 input via xdotool.": "通过 xdotool 在 X11 中输入。",
+   "Install grim to capture your display.": "请安装 grim 以截取屏幕画面。",
+   "Drag to move Opensky": "拖动以移动 Opensky",
+@@ -2596,8 +2594,7 @@ const traditionalChinese = {
+     "選擇一台顯示器，並開啟「允許遠端互動」。",
+   "Uses the same GNOME permission as desktop control.":
+     "與桌面控制使用相同的 GNOME 權限。",
+-  "Hyprland tools found. Use one display.":
+-    "已找到 Hyprland 工具。請只使用一台顯示器。",
++  "Hyprland tools found.": "已找到 Hyprland 工具。",
+   "X11 input via xdotool.": "透過 xdotool 在 X11 中輸入。",
+   "Install grim to capture your display.": "請安裝 grim 以擷取螢幕畫面。",
+   "Drag to move Opensky": "拖曳以移動 Opensky",
+diff --git a/app/linux.js b/app/linux.js
+index c1fb1e8..9908b8f 100644
+--- a/app/linux.js
++++ b/app/linux.js
+@@ -214,7 +214,34 @@ function linux(env = process.env, exec = run) {
+       ? window.pid + ":" + window.address
+       : null;
+   }
+-  async function hyprMonitor(signal) {
++  // The output with the window the person is in. While Opensky's own bar has
++  // the keyboard, that's the window before it.
++  async function outputInUse(monitors, signal) {
++    const focused = Math.max(
++      0,
++      monitors.findIndex((m) => m.focused),
++    );
++    const window = await hyprWindow(signal);
++    if (window?.pid !== process.pid) return focused;
++    const data = await exec("hyprctl", ["-j", "clients"], undefined, signal);
++    let clients;
++    try {
++      clients = JSON.parse(data);
++    } catch {
++      // A parse error may include the title of a private document.
++      return focused;
++    }
++    const [before] = (Array.isArray(clients) ? clients : [])
++      .filter(
++        (c) => c?.pid !== process.pid && c?.mapped && c.focusHistoryID >= 0,
++      )
++      .sort((a, b) => a.focusHistoryID - b.focusHistoryID);
++    const index = monitors.findIndex((m) => m.id === before?.monitor);
++    return index < 0 ? focused : index;
++  }
++  // With several outputs, `pinned` names the one a request started on. `index`
++  // is its place in Hyprland's list, which is also XWayland's order.
++  async function hyprMonitor(signal, pinned) {
+     const data = await exec("hyprctl", ["-j", "monitors"], undefined, signal);
+     let monitors;
+     try {
+@@ -222,11 +249,20 @@ function linux(env = process.env, exec = run) {
+     } catch {
+       throw Error("Cannot read the Wayland session.");
+     }
+-    if (!Array.isArray(monitors) || monitors.length !== 1 || !monitors[0]?.name)
+-      throw Error(
+-        "Hyprland control currently requires a single active output.",
+-      );
+-    const { x, y, width, height, scale, transform, name } = monitors[0];
++    if (
++      !Array.isArray(monitors) ||
++      !monitors.length ||
++      monitors.some((m) => !m?.name)
++    )
++      throw Error("Hyprland shows no active output.");
++    const several = monitors.length > 1;
++    const index = pinned
++      ? monitors.findIndex((m) => m.name === pinned)
++      : several
++        ? await outputInUse(monitors, signal)
++        : 0;
++    if (index < 0) throw Error("Display changed. Ask again.");
++    const { x, y, width, height, scale, transform, name } = monitors[index];
+     const rotated = transform % 2 === 1;
+     return {
+       name,
+@@ -234,14 +270,15 @@ function linux(env = process.env, exec = run) {
+       y,
+       width: Math.round((rotated ? height : width) / scale),
+       height: Math.round((rotated ? width : height) / scale),
++      ...(several && { index }),
+     };
+   }
+   // Which window has the keyboard and where. Hyprland measures it on its own
+   // display, and Electron can count in other units there.
+-  async function hyprWindowAt(signal) {
++  async function hyprWindowAt(signal, pinned) {
+     const [window, bounds] = await Promise.all([
+       hyprWindow(signal),
+-      hyprMonitor(signal),
++      hyprMonitor(signal, pinned),
+     ]);
+     const source = target(window);
+     const { x, y, width, height } = window?.frame ?? {};
+diff --git a/app/main.js b/app/main.js
+index 38c3471..ea45d3d 100644
+--- a/app/main.js
++++ b/app/main.js
+@@ -428,13 +428,38 @@ const windowOnly = new WindowOnly(
+       fetchWindowIcons: false,
+     }),
+ );
+-// GNOME uses the portal's screen picker. Hyprland supports one output.
++// On Hyprland, a request stays on the output it started on, so the picture, the
++// checks and the input are always about the same screen.
++let workPlace;
++async function workOutput(signal) {
++  if (!driver.hypr) return driver.monitor(signal);
++  const token = epoch;
++  const pinned = () =>
++    workPlace?.token === token ? workPlace.name : undefined;
++  const start = pinned();
++  const output = await driver.monitor(signal, start);
++  // Another reader can have pinned this request meanwhile.
++  if (!start && pinned() && pinned() !== output.name) return workOutput(signal);
++  if (token === epoch)
++    workPlace = { token, name: output.name, index: output.index };
++  return output;
++}
++// The same screen for Opensky's own windows. XWayland puts the outputs in a row.
++function workDisplay() {
++  const displays = workScreen.all();
++  if (workPlace?.index == null || displays.length < 2)
++    return workScreen.display();
++  const row = [...displays].sort((a, b) => a.bounds.x - b.bounds.x);
++  return row[workPlace.index] ?? workScreen.display();
++}
++// GNOME uses the portal's screen picker. On Hyprland, see workOutput.
+ const manyScreens = !linux || driver.x11;
+ const multiple = () =>
+   !windowOnly.active && manyScreens && workScreen.all().length > 1;
+ // On GNOME the person picks which display to share.
+ const shared = () => {
+   if (windowOnly.active) return windowOnly.display();
++  if (driver.hypr) return workDisplay();
+   if (!driver.gnome) return workScreen.display();
+   const display = portalDisplay(screen.getAllDisplays(), driver.portal.bounds);
+   if (!display) throw Error("Can't verify the display selected in GNOME.");
+@@ -527,7 +552,8 @@ const guard = new Guard({
+   multiple,
+   area: sharedArea,
+   windowFrame,
+-  windowAt: () => driver.windowAt?.(guard.signal).catch(() => null),
++  windowAt: () =>
++    driver.windowAt?.(guard.signal, workPlace?.name).catch(() => null),
+   // Without any window in view, keys can't reach one on another screen.
+   anyFrame: () => {
+     const frame = topFrame();
+@@ -2080,7 +2106,7 @@ ipcMain.on("result", (event, id, value, error) => {
+   if (fromBar(event)) requests.get(id)?.(value, error);
+ });
+ async function capture(signal) {
+-  const output = await driver.monitor(signal);
++  const output = await workOutput(signal);
+   signal?.throwIfAborted();
+   const shot = await driver.screenshot(output.name, signal);
+   signal?.throwIfAborted();
+@@ -2464,7 +2490,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
+   let inputDisplay = usePixels && shared();
+   const area = () =>
+     inputDisplay ? monitorPixels(inputDisplay) : shared().bounds;
+-  let bounds = compositor ? await driver.monitor() : area();
++  let bounds = compositor ? await workOutput() : area();
+   const position = inputDisplay ? pointer.cursor : cursor;
+   const checkDisplay = () => {
+     if (!inputDisplay) return;
+diff --git a/app/permissions.js b/app/permissions.js
+index 9eafeff..362b43c 100644
+--- a/app/permissions.js
++++ b/app/permissions.js
+@@ -69,7 +69,7 @@ function permissions(
+       : missing.length
+         ? "Install " + missing.join(", ") + " and recheck."
+         : hypr
+-          ? "Hyprland tools found. Use one display."
++          ? "Hyprland tools found."
+           : "X11 input via xdotool.",
+     screenDetail:
+       hypr && !has("grim") ? "Install grim to capture your display." : null,
+diff --git a/test/linux.test.js b/test/linux.test.js
+index 8c8273c..8eb5159 100644
+--- a/test/linux.test.js
++++ b/test/linux.test.js
+@@ -110,9 +110,49 @@ test("Hyprland says which window gets the keys and where it is", async () => {
+     { ...window, size: [0, 1036] },
+   ])
+     assert.equal(await windowAt(signal), null);
++  // It's measured on the screen the request started on.
+   now = window;
+-  monitors = [monitor, monitor];
+-  await assert.rejects(windowAt(signal), /single active output/);
++  monitors = [
++    { ...monitor, id: 0, focused: true },
++    { ...monitor, id: 1, name: "DP-2", y: -1080 },
++  ];
++  assert.equal((await windowAt(signal, "DP-2")).bounds.y, -1080);
++  await assert.rejects(windowAt(signal, "DP-3"), /Display changed/);
++});
++test("Hyprland works on the output in use and stays on the pinned one", async () => {
++  const output = { y: 0, width: 2880, height: 1800, scale: 1.5, transform: 0 };
++  const monitors = [
++    { ...output, id: 0, name: "eDP-1", x: 0 },
++    { ...output, id: 1, name: "DP-1", x: 0, y: -1200, focused: true },
++  ];
++  const window = {
++    pid: process.pid + 42,
++    address: "0xabc123",
++    at: [10, 10],
++    size: [100, 100],
++  };
++  const bar = { ...window, pid: process.pid };
++  let active = window,
++    clients = "[]";
++  const { monitor } = linux(hypr, async (file, [, what]) => {
++    assert.equal(file, "hyprctl");
++    if (what === "clients") return clients;
++    return JSON.stringify(what === "monitors" ? monitors : active);
++  });
++  const above = { x: 0, y: -1200, width: 1920, height: 1200, index: 1 };
++  assert.deepEqual(await monitor(), { name: "DP-1", ...above });
++  assert.equal((await monitor(undefined, "eDP-1")).name, "eDP-1");
++  await assert.rejects(monitor(undefined, "HDMI-A-1"), /Display changed/);
++  // The bar is on DP-1. The window before it is on eDP-1.
++  active = bar;
++  clients = JSON.stringify([
++    { pid: process.pid, mapped: true, focusHistoryID: 0, monitor: 1 },
++    { pid: 7, mapped: true, focusHistoryID: 2, monitor: 1 },
++    { pid: 8, mapped: true, focusHistoryID: 1, monitor: 0 },
++  ]);
++  assert.equal((await monitor()).name, "eDP-1");
++  for (clients of ["[]", "private title", '[{"pid":8,"monitor":0}]'])
++    assert.equal((await monitor()).name, "DP-1");
+ });
+ test("Hyprland focus recovery only keeps a valid window address and process", async () => {
+   const { signal } = new AbortController();
+@@ -248,7 +288,11 @@ test("map a rotated, fractional-scale Hyprland monitor to logical coordinates",
+   });
+   await assert.rejects(
+     linux(hypr, async () => "[{},{}]").monitor(),
+-    /single active output/,
++    /no active output/,
++  );
++  await assert.rejects(
++    linux(hypr, async () => "[]").monitor(),
++    /no active output/,
+   );
+   await assert.rejects(
+     linux(hypr, async () => "private display details").monitor(),

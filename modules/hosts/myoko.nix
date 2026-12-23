@@ -23,6 +23,9 @@
       # (modules/hensou-files.nix).
       "files"
       "galaxy-book3"
+      # Opensky, desktop control by text or voice through the AI gateway
+      # (modules/opensky.nix).
+      "opensky"
       "session-restore"
       # Flatpak with Flathub (modules/flatpak.nix). The forgerie-rs app comes
       # from its own user remote, so it updates without a NixOS deploy.

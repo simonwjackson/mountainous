@@ -1,7 +1,15 @@
 # Opensky (github.com/saadkamal/opensky, MIT): control the desktop by text
-# or voice through a vision model. The `opensky` layer; asama takes it.
+# or voice through a vision model. The `opensky` layer; asama and myoko
+# take it. `mountainous.features.opensky.desktop` picks the build.
 #
-# Upstream drives only X11 and Hyprland on Linux. opensky/denial.patch adds
+# Hyprland (myoko) runs upstream v0.9.10. Upstream refuses more than one
+# active output there; opensky/hyprland-outputs.patch keeps each request on
+# the output with the window in use, from the picture to the click. The
+# shortcuts and window rules are opensky/hyprland.lua, which hyprland.lua
+# loads where it is installed. Screen recording still takes the panel only.
+#
+# Denial (asama) runs 0.6.3: denial.patch does not apply to later releases.
+# That upstream drives only X11 and Hyprland on Linux. opensky/denial.patch adds
 # a Denial driver: grim captures the output through wlr-screencopy, wtype
 # sends keys and text through virtual-keyboard, wlrctl moves, clicks and
 # scrolls through wlr-virtual-pointer, and denialctl names the outputs.
@@ -13,11 +21,10 @@
 # with a message. Docked, the driver captures the lit output (the largest,
 # if several).
 #
-# Start: the Opensky icon, or a Denial shortcut that runs `opensky` (Denial
-# shortcuts are phone state in ~/.config/denial/shortcuts.json; asama has
-# Super+Alt+O for `opensky` and Super+Alt+Escape for `opensky --stop`,
-# docs/decisions/kanata.md). Opensky's own Ctrl+Space works only while an
-# X11 window has focus.
+# Start: the Opensky icon, Super+Alt+O for `opensky` or Super+Alt+Escape
+# for `opensky --stop`. On Denial the shortcuts are phone state in
+# ~/.config/denial/shortcuts.json (docs/decisions/kanata.md). Opensky's own
+# Ctrl+Space works only while an X11 window has focus.
 #
 # The model is the fleet's AI gateway (modules/ai-gateway.nix), as
 # Opensky's "OpenAI-compatible API" connection, with the host's own grant
@@ -28,7 +35,7 @@
 # Speech: Opensky expects whisper-server on 127.0.0.1:8178. The user unit
 # opensky-whisper answers there (opensky/whisper-bridge.py) and sends each
 # clip to the gateway's whisper-1, which Zao runs. So spoken clips leave the
-# phone, unlike upstream's local Whisper.
+# device, unlike upstream's local Whisper.
 { inputs, ... }:
 let
   gatewayUrl = "https://ai.hummingbird-lake.ts.net/v1";
@@ -37,20 +44,25 @@ let
   # Haiku 5.5 0.9-1.4 s, GPT-6.3 Astra 2.3-3.4 s, Gemini 4 Neon low 3.1-4.5 s.
   model = "claude-haiku-5-5";
 
-  source =
-    pkgs:
-    pkgs.applyPatches {
+  sources = pkgs: {
+    denial = pkgs.applyPatches {
       name = "opensky-source";
       src = inputs.opensky;
       patches = [ ./opensky/denial.patch ];
     };
+    hyprland = pkgs.applyPatches {
+      name = "opensky-hyprland-source";
+      src = inputs.opensky-hyprland;
+      patches = [ ./opensky/hyprland-outputs.patch ];
+    };
+  };
 in
 {
   perSystem =
     { pkgs, ... }:
     {
-      # Upstream's Linux driver tests, with the Denial driver's test.
-      # and the Whisper bridge against a stand-in gateway.
+      # Upstream's Linux driver tests with each patch's own tests, the
+      # Hyprland shortcuts, and the Whisper bridge against a stand-in gateway.
       checks.opensky =
         pkgs.runCommand "opensky"
           {
@@ -58,10 +70,13 @@ in
               pkgs.nodejs
               pkgs.python3
               pkgs.curl
+              pkgs.lua
             ];
           }
           ''
-            (cd ${source pkgs} && node --test test/linux.test.js)
+            (cd ${(sources pkgs).denial} && node --test test/linux.test.js)
+            (cd ${(sources pkgs).hyprland} && node --test test/linux.test.js test/headless-capture.test.js)
+            lua ${./opensky/hyprland.test.lua} ${./opensky/hyprland.lua} ${./hyprland/hyprland.lua}
             bash ${./opensky/whisper-bridge-test.sh} ${./opensky/whisper-bridge.py}
             touch $out
           '';
@@ -75,8 +90,10 @@ in
       ...
     }:
     let
+      cfg = config.mountainous.features.opensky;
+      onHyprland = cfg.desktop == "hyprland";
       host = config.networking.hostName;
-      src = source pkgs;
+      src = (sources pkgs).${cfg.desktop};
       modules = pkgs.importNpmLock.buildNodeModules {
         npmRoot = src;
         nodejs = pkgs.nodejs;
@@ -95,12 +112,18 @@ in
       '';
       # First start only: connect to the gateway. Opensky reads the key from
       # the environment only while customBaseUrl equals OPENSKY_CUSTOM_BASE_URL.
-      preferences = builtins.toJSON {
-        provider = "custom";
-        customBaseUrl = gatewayUrl;
-        models.custom = model;
-        onboarded = true;
-      };
+      preferences = builtins.toJSON (
+        {
+          provider = "custom";
+          customBaseUrl = gatewayUrl;
+          models.custom = model;
+          onboarded = true;
+        }
+        // lib.optionalAttrs onHyprland {
+          # Nix brings the new versions.
+          automaticUpdates = false;
+        }
+      );
       opensky = pkgs.writeShellApplication {
         name = "opensky";
         runtimeInputs = [
@@ -108,7 +131,8 @@ in
           pkgs.wlrctl
           pkgs.wtype
           pkgs.xdg-utils
-        ];
+        ]
+        ++ lib.optional onHyprland config.programs.hyprland.package; # hyprctl
         text = ''
           dir="''${XDG_CONFIG_HOME:-$HOME/.config}/Opensky"
           if [ ! -e "$dir/preferences.json" ]; then
@@ -137,29 +161,43 @@ in
       };
     in
     {
-      systemd.user.services.opensky-whisper = {
-        description = "Opensky speech through the AI gateway's whisper-1";
-        wantedBy = [ "default.target" ];
-        environment = {
-          OPENSKY_GATEWAY_URL = gatewayUrl;
-          OPENSKY_KEY_FILE = config.sops.secrets.opensky-ai-gateway-api-key.path;
-        };
-        unitConfig.ConditionUser = "simon";
-        serviceConfig = {
-          ExecStart = "${pkgs.python3}/bin/python3 ${./opensky/whisper-bridge.py}";
-          Restart = "on-failure";
-        };
+      options.mountainous.features.opensky.desktop = lib.mkOption {
+        type = lib.types.enum [
+          "denial"
+          "hyprland"
+        ];
+        default = if config.programs.hyprland.enable then "hyprland" else "denial";
+        defaultText = lib.literalExpression ''if config.programs.hyprland.enable then "hyprland" else "denial"'';
+        description = "The desktop Opensky controls on this host.";
       };
-      environment.systemPackages = [
-        opensky
-        desktop
-      ];
-      # The host's grant on the AI gateway (modules/ai-gateway.nix).
-      sops.secrets.opensky-ai-gateway-api-key = {
-        sopsFile = ../secrets/hosts/${host}.yaml;
-        key = "ai-gateway-key-opensky-${host}";
-        owner = "simon";
-        mode = "0400";
+      config = {
+        hjem.users.simon.files.".config/hypr/opensky.lua" = lib.mkIf onHyprland {
+          source = ./opensky/hyprland.lua;
+        };
+        systemd.user.services.opensky-whisper = {
+          description = "Opensky speech through the AI gateway's whisper-1";
+          wantedBy = [ "default.target" ];
+          environment = {
+            OPENSKY_GATEWAY_URL = gatewayUrl;
+            OPENSKY_KEY_FILE = config.sops.secrets.opensky-ai-gateway-api-key.path;
+          };
+          unitConfig.ConditionUser = "simon";
+          serviceConfig = {
+            ExecStart = "${pkgs.python3}/bin/python3 ${./opensky/whisper-bridge.py}";
+            Restart = "on-failure";
+          };
+        };
+        environment.systemPackages = [
+          opensky
+          desktop
+        ];
+        # The host's grant on the AI gateway (modules/ai-gateway.nix).
+        sops.secrets.opensky-ai-gateway-api-key = {
+          sopsFile = ../secrets/hosts/${host}.yaml;
+          key = "ai-gateway-key-opensky-${host}";
+          owner = "simon";
+          mode = "0400";
+        };
       };
     };
 }
