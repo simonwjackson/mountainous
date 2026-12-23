@@ -90,6 +90,10 @@ good_switches() {
   done
   [ "$(saved_sets "$r/var/lib/tabs9u" | wc -l)" = 3 ] || fail "there are not three saved sets"
   printf 3 | cmp -n 1 - "$(saved_sets "$r/var/lib/tabs9u" | tail -n 1)/dtbo.img" || fail "the newest set is gone"
+  printf 1 | cmp -n 1 - "$(saved_sets "$r/var/lib/tabs9u" | head -n 1)/dtbo.img" || fail "the oldest set did not go first"
+  hook
+  says 'Nothing to write'
+  [ "$(saved_sets "$r/var/lib/tabs9u" | wc -l)" = 3 ] || fail "a switch without a write removed a set"
   ok
   case_name="the set just saved stays when the clock goes back"
   echo 1000000000 > "$r/fake/date"

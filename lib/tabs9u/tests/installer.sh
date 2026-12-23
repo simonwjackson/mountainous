@@ -279,6 +279,12 @@ wrong_files() {
   refused '/tmp/firmware has [0-9]+ KiB\. The new root has only [0-9]+ KiB free'
   twrp "refuses firmware of unknown size"; at du-firmware 'exit 1'
   refused 'cannot read the size of /tmp/firmware'
+  twrp "refuses a firmware size that is not a number"; at du-firmware 'echo unknown; exit 0'
+  refused 'cannot read the size of /tmp/firmware'
+  # TWRP's unzip returns 0 for a member that is not there.
+  twrp "refuses an absent member when unzip returns 0"; cp "$ZIPS/no-code.zip" "$r$zip"
+  at unzip-boot-set.sh-done 'exit 0'
+  refused 'the ZIP has no boot-set.sh'
   twrp "refuses a ZIP without the shared code"; cp "$ZIPS/no-code.zip" "$r$zip"
   refused '(the ZIP has no|cannot read) boot-set.sh'
 }
@@ -379,6 +385,14 @@ mixed_tablet() {
   next_run "$1"
 }
 
+# A complete saved set that is not the way back, with number $1.
+other_set() {
+  local other=$r/external_sd/tabs9u-boot-$1
+  cp -R --sparse=always "$(saved_sets "$r/external_sd" | grep boot-18)" "$other"
+  damage "$other/dtbo.img"
+  (cd "$other" && sha256sum *.img boot-set.sh restore.sh > SHA256SUMS)
+}
+
 after_a_mixed_set() {
   local set
   mixed_tablet "a run that is refused before the erase still says MIXED"
@@ -415,6 +429,12 @@ after_a_mixed_set() {
   : > "$r/external_sd/unfinished"
   cp -R --sparse=always "$(saved_sets "$r/external_sd")" "$r/external_sd/tabs9u-boot-1900000000"
   damage "$r/external_sd/tabs9u-boot-1900000000/boot.img"
+  other_set 1700000000
+  echo 3 > "$r/fake/dd-fail"
+  fails_with_old_set_after_mixed
+  ok
+  mixed_tablet "a marker names its set, also when a newer complete set is there"
+  other_set 1900000000
   echo 3 > "$r/fake/dd-fail"
   fails_with_old_set_after_mixed
   ok
@@ -436,6 +456,12 @@ signals() {
   local signal
   twrp "a signal before the erase stops the installer"; at unzip-root.001 'kill -TERM "$pid"'
   refused 'a signal stopped the installer'
+  twrp "a second signal does not cut the last message"
+  at cp-firmware 'exit 1'; at umount 'kill -TERM "$pid"'
+  fails_with_old_set 'cannot copy the firmware'
+  screen 'STOPPED while adding the private files to userdata'
+  unscreen 'a signal stopped the installer'
+  ok
   for signal in HUP INT TERM; do
     twrp "$signal during the root write says that the erase began"; at write-1 "kill -$signal \"\$pid\""
     fails_with_old_set 'a signal stopped the installer'
