@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the files of the tabs9u virtual tablet from a finished boot set.
 
-prepare.py BOOTSET ROOTFS OUTDIR [--disk-gib N] [--key FILE]
+prepare.py BOOTSET ROOTFS OUTDIR [--disk-gib N] [--key FILE] [--hcd FILE --system-map FILE]
 
 The disk is UFS-like: 4096-byte sectors, Samsung's partition names, the root
 image in userdata and the given boot set in the four boot partitions. Kernel,
@@ -15,7 +15,9 @@ MIB = 1 << 20
 ap = argparse.ArgumentParser()
 ap.add_argument('bootset'); ap.add_argument('rootfs'); ap.add_argument('out')
 ap.add_argument('--disk-gib', type=int, default=64)
-ap.add_argument('--key')
+ap.add_argument('--key', help='SSH host key, as the installer adds it')
+ap.add_argument('--hcd', help='dummy_hcd.ko; boot with rdinit=/vm-init')
+ap.add_argument('--system-map', help='System.map of the kernel, needed with --hcd')
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 out = lambda n: os.path.join(a.out, n)
@@ -29,6 +31,12 @@ ksize = struct.unpack_from('<I', boot, 8)[0]
 import zlib
 kernel = zlib.decompressobj(31).decompress(boot[4096:4096 + ksize])
 assert kernel[56:60] == b'ARMd'
+if a.hcd:
+    # Only the build of the kernel can sign a module, and this kernel forces
+    # lockdown. Let lockdown_is_locked_down() return 0; nothing else changes.
+    symbols = {f[2]: int(f[0], 16) for f in map(str.split, open(a.system_map))}
+    at = symbols['lockdown_is_locked_down'] - symbols['_text']
+    kernel = kernel[:at] + struct.pack('<III', 0xd503245f, 0x52800000, 0xd65f03c0) + kernel[at + 12:]
 open(out('Image'), 'wb').write(kernel)
 init = read('init_boot.img')
 assert init[:8] == b'ANDROID!'
@@ -52,7 +60,20 @@ bootconfig = vb[off:off + bcsize].rstrip(b'\0')
 bootconfig += b'androidboot.em.model=SM-X910\n'
 bootconfig += b'\0' * (-len(bootconfig) % 4 or 4)
 trailer = struct.pack('<II', len(bootconfig), sum(bootconfig) & 0xffffffff) + b'#BOOTCONFIG\n'
+def cpio(files):
+    data = b''
+    for number, (name, mode, content) in enumerate([*files, ('TRAILER!!!', 0, b'')], 0x7000):
+        fields = (number, mode, 0, 0, 1, 0, len(content), 0, 0, 0, 0, len(name) + 1, 0)
+        data += b'070701' + b''.join(b'%08X' % field for field in fields) + name.encode() + b'\0'
+        data += b'\0' * (-len(data) % 4) + content
+        data += b'\0' * (-len(data) % 4)
+    return data
 initrd = generic + vendor
+if a.hcd:
+    here = os.path.dirname(os.path.abspath(__file__))
+    initrd += b'\0' * (-len(initrd) % 512)
+    initrd += cpio([('vm', 0o40755, b''), ('vm/dummy_hcd.ko', 0o100644, open(a.hcd, 'rb').read()),
+                    ('vm-init', 0o100755, open(os.path.join(here, 'vm-init'), 'rb').read())])
 initrd += b'\0' * (-(len(initrd) + len(bootconfig)) % 4)
 open(out('initrd'), 'wb').write(initrd + bootconfig + trailer)
 open(out('cmdline'), 'w').write(cmdline)
