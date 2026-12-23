@@ -2,6 +2,8 @@
   # The kernel build that has the DTB for ABL, and more words for ABL's command line.
 , ablKernel ? kernel
 , extraCmdline ? ""
+  # The one program in the images that runs on the tablet. pkgs only packs.
+, busybox ? pkgs.pkgsStatic.busybox
   # More checks, as shell code. $out has the four images.
 , extraCheck ? ""
   # The only DTB that has started on the hardware: ABL resets on others. The
@@ -14,11 +16,11 @@ pkgs.runCommand "tabs9u-android-v4" {
   export UBUNTU_WORKDIR=$PWD/work ANDROID_TOOLS=$PWD/tools
   export KERNEL_OUT_DIR=$PWD/kernel BUNDLE_OUT_DIR=$out INITRAMFS=$PWD/init.lz4
   mkdir tools kernel scripts ramdisk ramdisk/{bin,proc,sys,dev,root}
-  for applet in blkid blockdev switch_root mount grep basename; do test -x ${pkgs.pkgsStatic.busybox}/bin/$applet; done
+  for applet in blkid blockdev switch_root mount grep basename; do test -x ${busybox}/bin/$applet; done
   ln -s ${inputs.gts9u-mkbootimg}/{mkbootimg.py,gki} tools/
   ln -s ${inputs.gts9u-avb}/avbtool.py tools/
   ln -s ${kernel}/{Image.gz,config} ${ablKernel}/dtbs/qcom/*.dtb kernel/
-  cp ${pkgs.pkgsStatic.busybox}/bin/busybox ramdisk/bin/
+  cp ${busybox}/bin/busybox ramdisk/bin/
   install -m755 ${./init} ramdisk/init
   (cd ramdisk; find . | sort | cpio --reproducible -o -H newc) | lz4 -l -12 - "$INITRAMFS"
   cp -r ${inputs.gts9u}/configs .; chmod -R u+w configs

@@ -109,8 +109,8 @@ in
   '';
   passthru = old.passthru or { } // {
     # Shell code that compares the two trees and runs the kernel's handoff on
-    # the build host of pkgs. $1 = the DTB that ABL gets in vendor_boot.
-    checkTree = pkgs: pkgs.writeShellScript "tabs9u-check-tree" ''
+    # this host. $1 = the DTB that ABL gets in vendor_boot.
+    checkTree = pkgs.writeShellScript "tabs9u-check-tree" ''
       set -euo pipefail
       export PATH=${lib.makeBinPath (with pkgs; [ coreutils dtc gnugrep gnused python3 stdenv.cc ])}
       tree=${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb
