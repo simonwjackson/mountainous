@@ -23,7 +23,7 @@ snapshot = load('snapshot', HERE / 'media-library-snapshot.py')
 parity = load('parity', HERE / 'media-scryer-parity.py')
 audit = load('audit', HERE / 'media-scryer-indexer-audit.py')
 provision = load('provision', HERE / 'media-scryer-provision.py')
-state = load('state', HERE.parent / 'modules/media-state-ready.py')
+state = load('state', HERE.parent / 'modules/media/applications/media-state-ready.py')
 
 
 class RenameTemplateTests(unittest.TestCase):

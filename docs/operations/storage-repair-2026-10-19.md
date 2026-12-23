@@ -15,7 +15,7 @@ not ongoing health guarantees. Do not publish private receipts or file lists.
 | --- | --- | --- |
 | Direct NFS root, `tv`, and `movies` stat succeeds. Both bindfs views return errno 116. Range roots stat succeeds. | The failed seam is the mapped view, not a missing NFS export. A union root check can conceal a failed branch. | Which exporter event first invalidated the retained handle. |
 | bindfs 1.18.1 `src/bindfs.c` opens `mntsrc_fd`, calls `fchdir(mntsrc_fd)` in `bindfs_init`, and resolves root as `.` in `process_path`. | The daemon retains the source directory identity rather than resolving the full source pathname on every request. | That remounting a healthy NFS mount is necessary. |
-| `tests/media-storage-health.nix` removes/recreates an empty exported directory over real NFS. Direct and union stat succeed; bindfs stat raises ESTALE. | A reproducible stale pinned-source mechanism. The test then exercises the shipped health guard, quiescence, and ordinary remount recovery. | Transparent cache-to-array migration or exporter reboot. These need the Zao integration fixture. |
+| `modules/media/runtime/_tests/media-storage-health.nix` removes/recreates an empty exported directory over real NFS. Direct and union stat succeed; bindfs stat raises ESTALE. | A reproducible stale pinned-source mechanism. The test then exercises the shipped health guard, quiescence, and ordinary remount recovery. | Transparent cache-to-array migration or exporter reboot. These need the Zao integration fixture. |
 | `/srv/basin/media` contains zero bytes in the survey. Downloads contain about 537,173,295,104 bytes. | Do not drain or delete downloader staging as if it were imported library data. | That a pending handoff exists on Unzen now. |
 
 A successful `systemctl is-active media-storage-ready` was a cached oneshot result.
@@ -184,7 +184,7 @@ import "theme-dev"
 Scope { StorageHealthPreview {} }
 QML
 QML2_IMPORT_PATH="$qtwebsockets/lib/qt-6/qml${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}" \
-  PATH="$PWD/tests/fixtures/storage-health-bin:$PATH" \
+  PATH="$PWD/modules/storage/health/_tests/storage-health-bin:$PATH" \
   STORAGE_HEALTH_ENABLED=1 STORAGE_HEALTH_PREVIEW=issues \
   quickshell -p "$preview/preview.qml"
 ```

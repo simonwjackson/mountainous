@@ -14,7 +14,7 @@ import time
 import unittest
 import urllib.request
 
-SOURCE = Path(__file__).parents[1] / "modules/media-nzbget-launch.py"
+SOURCE = Path(__file__).parents[1] / "modules/media/applications/media-nzbget-launch.py"
 spec = importlib.util.spec_from_file_location("media_nzbget_launch", SOURCE)
 launch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launch)

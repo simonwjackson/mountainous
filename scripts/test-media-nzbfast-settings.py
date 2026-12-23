@@ -11,7 +11,7 @@ import sys
 
 
 def load(name):
-    path = Path(__file__).parent.parent / "modules" / (name + ".py")
+    path = Path(__file__).parent.parent / "modules/media/applications" / (name + ".py")
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -8,7 +8,7 @@ import sqlite3
 import tempfile
 import unittest
 
-SOURCE = Path(__file__).parents[1] / "modules/media-state-ready.py"
+SOURCE = Path(__file__).parents[1] / "modules/media/applications/media-state-ready.py"
 spec = importlib.util.spec_from_file_location("media_state_ready", SOURCE)
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)

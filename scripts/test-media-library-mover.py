@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-spec = importlib.util.spec_from_file_location('mover', Path(__file__).parents[1] / 'modules/media-library-mover.py')
+spec = importlib.util.spec_from_file_location('mover', Path(__file__).parents[1] / 'modules/media/runtime/media-library-mover.py')
 mover = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mover)
 

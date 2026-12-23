@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location('cleanup', Path(__file__).parent.parent / 'modules/media-library-cleanup.py')
+spec = importlib.util.spec_from_file_location('cleanup', Path(__file__).parent.parent / 'modules/media/runtime/media-library-cleanup.py')
 cleanup = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cleanup)
 

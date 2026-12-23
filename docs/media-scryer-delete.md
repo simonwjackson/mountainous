@@ -4,7 +4,7 @@ Do not use `deleteMediaFile` as a recycle operation. Even with the recycle bin e
 
 ## What the official binary did
 
-`tests/media-scryer-delete.py` seeds one seven-byte MKV linked only to E02 as primary, a separate witness, three monitored episodes and a monitored title. Each case starts fresh. The test previews exactly one media file and no directories, submits the file ID, fingerprint and returned confirmation, then waits for the specific job to complete. It checks the catalog and disk separately. In all four cases the file row and episode mapping disappeared. The title, episode monitoring and witness survived. A restart and `BACKGROUND_LIBRARY_REFRESH_SERIES` did not change the observed wanted state. This is not a full rescan.
+`modules/media/scryer/_tests/media-scryer-delete.py` seeds one seven-byte MKV linked only to E02 as primary, a separate witness, three monitored episodes and a monitored title. Each case starts fresh. The test previews exactly one media file and no directories, submits the file ID, fingerprint and returned confirmation, then waits for the specific job to complete. It checks the catalog and disk separately. In all four cases the file row and episode mapping disappeared. The title, episode monitoring and witness survived. A restart and `BACKGROUND_LIBRARY_REFRESH_SERIES` did not change the observed wanted state. This is not a full rescan.
 
 | Case | Disk and E02 after job and refresh | Next native acquisition |
 | --- | --- | --- |
@@ -23,4 +23,4 @@ The standby case first lets Scryer rank two releases and submit one. As in `scry
 
 ## Reproduce only in isolation
 
-Copy the executable Nix-shebang test, `tests/{media-scryer-background,scryer_routing}.py`, `modules/media-reliability/{acquisition,daily,fixture}.py` and `scripts/media-scryer-common.py` preserving layout into a new private `/var/tmp` directory on aka. Use `scp -F /dev/null` then one `ssh -F /dev/null simon@aka` to run `timeout 175 /var/tmp/<copy>/tests/media-scryer-delete.py`. No arguments. The test creates a fresh `unshare -Urn` loopback-only VPN analogue, checks the official store path and 102 GiB reserve, and uses disposable `/var/tmp` homes and TMPDIRs. No live service, real providers or publication required.
+Copy the executable Nix-shebang test, `tests/{media-scryer-background,scryer_routing}.py`, `modules/media/reliability/media-reliability/{acquisition,daily,fixture}.py` and `scripts/media-scryer-common.py` preserving layout into a new private `/var/tmp` directory on aka. Use `scp -F /dev/null` then one `ssh -F /dev/null simon@aka` to run `timeout 175 /var/tmp/<copy>/modules/media/scryer/_tests/media-scryer-delete.py`. No arguments. The test creates a fresh `unshare -Urn` loopback-only VPN analogue, checks the official store path and 102 GiB reserve, and uses disposable `/var/tmp` homes and TMPDIRs. No live service, real providers or publication required.
