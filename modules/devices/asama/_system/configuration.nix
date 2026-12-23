@@ -67,6 +67,7 @@
   # apply to the phone, as before the move.
   boot.consoleLogLevel = 4;
 
+  nix.settings = import ../../denial/_session/nix-settings.nix;
   nix.gc = {
     automatic = true;
     dates = "weekly";

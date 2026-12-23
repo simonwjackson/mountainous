@@ -11,7 +11,7 @@
 # Everything above the disk is shared with summit. If the two ever disagree
 # about the desktop, the difference is a bug in a layer, not in this file.
 {
-  # A USB stick: it sends builds and never builds itself (see module).
+  # Flash storage: it sends builds and never builds itself.
   fleet.hostKeys.hiyori = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN6PZlpH4t+PXDhdXg5JNhbnJ9tdNmcb0U7AnbKVLF47";
 
   nixos.hosts.hiyori = {
@@ -23,6 +23,7 @@
       "kanata"
       "disk"
       "legacy-boot-disk"
+      # Passphrase on every boot: the stick must unlock on other machines.
       "encrypted-root"
       "portable"
       "remote-builds"

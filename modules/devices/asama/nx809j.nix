@@ -4,7 +4,7 @@
 # The hardware support is the public flake nixos-nx809j
 # (github:simonwjackson/nixos-nx809j): kernel, firmware import, the Canoe and
 # Mu-Silicium boot chain, audio, modem, sensors, sleep. This layer enables it
-# with this phone's own files and adds Simon's system (lib/nx809j/system).
+# with this phone's own files and adds Simon's system (modules/devices/asama/_system).
 # docs/asama.md describes the phone and its recovery.
 #
 # The phone's own files (firmware, uefi_a, ABL, vbmeta, gpt.txt) enter the

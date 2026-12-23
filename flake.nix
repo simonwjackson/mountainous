@@ -18,7 +18,7 @@
     # fork's local/* branches (local/speechd: dictation). Pin an
     # integration/* tag's commit; the branch is rebuilt nightly. Markup,
     # Tasks, Clip and screen-record find it beside denial-apps
-    # (modules/devices/denial/_session/denial.nix); speechd is built from it
+    # (modules/devices/asama/_system/denial.nix); speechd is built from it
     # (modules/devices/denial/_session/denial/speech.nix). nixos-nx809j keeps its own pin.
     # integration/2026-12-22-d6dbf7dbb00a (upstream dfbb300).
     nx809j-phonewave = {

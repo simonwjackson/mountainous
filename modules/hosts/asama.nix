@@ -75,14 +75,14 @@
         # The phone's USB lifeline (modules/devices/asama/_system/lifeline.nix) owns the
         # gadget and its network; Korri's would replace it.
         disabledModules = [ "${inputs.korri-asama}/nix/product/usb-gadget.nix" ];
-        # tty1 autologins simon into Denial (modules/devices/denial/_session/denial.nix);
+        # tty1 autologins simon into Denial (modules/devices/asama/_system/denial.nix);
         # Korri's base would log root in there.
         services.getty.autologinUser = lib.mkForce "simon";
         # Keep the running D-Bus implementation (the 26.11 default); Korri's
         # base picks dbus-daemon, and a switch would swap the system bus
         # under Denial's session.
         services.dbus.implementation = "broker";
-        # The phone was installed at 26.11 (lib/nx809j/system). Korri's base
+        # The phone was installed at 26.11 (modules/devices/asama/_system). Korri's base
         # sets 25.11 for its own images; the installed state wins.
         system.stateVersion = lib.mkForce "26.11";
         # The proven systemd stage 1 (the 26.11 default); Korri's base

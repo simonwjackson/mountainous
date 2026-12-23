@@ -22,4 +22,5 @@
     AllowSuspendThenHibernate = "no";
   };
 
+  nix.settings = import ../../../denial/_session/nix-settings.nix;
 }

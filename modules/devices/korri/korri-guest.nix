@@ -2,9 +2,6 @@
 # to the guest. Keep the two locales carried by the physical hosts.
 {
   nixos.modules.korri-guest = { lib, ... }: {
-    # Keep the product-side Nix list entries in addition to the base layer.
-    nix.settings.experimental-features = [ "nix-command" "flakes" ];
-    nix.settings.trusted-users = [ "root" ];
     services.korri.bootSplash.enable = lib.mkForce false;
     specialisation = lib.mkForce { };
     i18n.supportedLocales = lib.mkForce [
