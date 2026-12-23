@@ -25,7 +25,8 @@
 
   networking.firewall = {
     enable = true;
-    # mDNS queries from the LAN reach resolved's responder.
+    # mDNS queries from the LAN reach resolved's responder. nixos-nx809j's
+    # 10-nx809j-wlan.link keeps the name wlan0 on every boot (5d472252).
     interfaces.wlan0.allowedUDPPorts = [ 5353 ];
   };
 }

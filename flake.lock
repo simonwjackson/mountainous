@@ -2067,11 +2067,11 @@
         "nx809j-tqftpserv": "nx809j-tqftpserv"
       },
       "locked": {
-        "lastModified": 1797890261,
-        "narHash": "sha256-z+2koJv6XpAMBA3GdH0fM0BMPUPZhHjVj0pe2iK15+c=",
+        "lastModified": 1797990329,
+        "narHash": "sha256-YC53imjruqphjZVekhivcJFNoTA2a7YuzuuAEI1joUM=",
         "owner": "simonwjackson",
         "repo": "nixos-nx809j",
-        "rev": "a2ec4c99d444a5f3b4a442c745718359a83bcffd",
+        "rev": "5d472252d9ed031fec35714b09794f46f5a458c7",
         "type": "github"
       },
       "original": {
