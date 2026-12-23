@@ -110,6 +110,10 @@ rustPlatform.buildRustPackage {
         exit 1
       fi
     ''}
+    # A source with the data usage notifier ships it beside Settings.
+    if [ -e ${apps}/apps/settings/src/bin/data-usage-notifier.rs ]; then
+      test -x $out/bin/data-usage-notifier
+    fi
     rpath=$(patchelf --print-rpath "$program")
     for library in libwayland-client.so.0 libwayland-egl.so.1 libEGL.so.1 libvulkan.so.1; do
       grep -qaF "$library" "$program" || continue

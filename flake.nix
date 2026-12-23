@@ -264,9 +264,11 @@
       flake = false;
     };
     # Asama only: Settings and the keyring prompter share one workspace.
-    # The same commit as denial-apps-source (af8c5d3c).
+    # denial-apps-source (af8c5d3c) plus Mobile network › Data usage and
+    # data-usage-notifier (nutus deploy/asama-data-usage 5b80c52f; the same
+    # change is local/data-usage 4b524119, for the next integration rebuild).
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
+      url = "github:recompithecus/nutus/5b80c52f9783d7169adfb571965f9dd5a7ef52e6";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.

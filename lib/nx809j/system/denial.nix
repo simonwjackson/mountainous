@@ -203,6 +203,23 @@ in
     wantedBy = [ "graphical-session.target" ];
     unitConfig.ConditionGroup = "dmail";
   };
+  # Settings' data-usage-notifier (nutus apps/settings/packaging): the
+  # mobile data warning and limit as one notification, from divergence
+  # (./data-usage.nix), whose bus only group dmail reaches; its actions
+  # (Add 1 GB, Turn on anyway) go back to divergence under polkit's
+  # org.divergence.configure.
+  systemd.user.services.data-usage-notifier = lib.mkIf (denial ? settings) {
+    description = "Settings: the mobile data warning and limit notifications";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    unitConfig.ConditionGroup = "dmail";
+    serviceConfig = {
+      ExecStart = "${denial.settings}/bin/data-usage-notifier";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+  };
   # Portal routing from upstream's denial-portals.conf.
   xdg.portal = {
     enable = true;

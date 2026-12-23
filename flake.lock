@@ -95,17 +95,17 @@
     "asama-keyring-apps": {
       "flake": false,
       "locked": {
-        "lastModified": 1797958006,
-        "narHash": "sha256-s40978CDJoF+iHeJx2uNO1kRrkHogekc+AzVc7qAo90=",
+        "lastModified": 1798002407,
+        "narHash": "sha256-3SRZdrRe/dHnT1faCW4Gi5jGdy/La5R51rWfR216c4Q=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "5b80c52f9783d7169adfb571965f9dd5a7ef52e6",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "5b80c52f9783d7169adfb571965f9dd5a7ef52e6",
         "type": "github"
       }
     },
