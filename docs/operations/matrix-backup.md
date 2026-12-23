@@ -1,6 +1,6 @@
 # Matrix backup and restore
 
-Yari runs Synapse, PostgreSQL and seven mautrix bridges. Every six hours it
+Yari runs Synapse, PostgreSQL and eight mautrix bridges. Every six hours it
 sends an encrypted restic snapshot to Aka. `modules/matrix-backup.nix` says how
 and why. This page says how to get the server back.
 
@@ -10,7 +10,7 @@ and why. This page says how to get the server back.
 | Repository | Aka, `/var/lib/matrix-backup/repo`; from Yari `sftp:matrix-backup@aka:/repo` |
 | Password | sops, `secrets/hosts/yari.yaml`, key `matrix-backup-password` |
 | Kept | the last 8 snapshots, then 14 daily, 8 weekly, 12 monthly |
-| In it | all eight databases, the media store, the signing key, the tailnet identity of `matrix` |
+| In it | all nine databases, the media store, the signing key, the tailnet identity of `matrix` |
 | Not in it | configs, registrations and tokens (this flake and sops); rows of `e2e_one_time_keys_json` (clients upload new ones) |
 
 ## Look at the backups
@@ -139,7 +139,7 @@ Sign in with a client and open an old chat with a picture. Then start the
 bridges one at a time, and look at each log before the next:
 
 ```sh
-for b in discord gvoice linkedin signal teams telegram whatsapp; do
+for b in discord gvoice instagram linkedin signal teams telegram whatsapp; do
   systemctl start mautrix-$b; sleep 20; journalctl -u mautrix-$b -n 15 --no-pager -o cat
 done
 ```

@@ -554,6 +554,13 @@
       url = "github:mautrix/linkedin/v0.2611.0";
       flake = false;
     };
+    # The Instagram bridge on Yari (modules/matrix-instagram.nix). nixpkgs has
+    # 26.09; packages/mautrix-instagram builds the Instagram program of this
+    # tag. Move the tag and the vendorHash there together.
+    mautrix-meta-src = {
+      url = "github:mautrix/meta/v0.2612.0";
+      flake = false;
+    };
     airconnect-src = {
       url = "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip";
       flake = false;

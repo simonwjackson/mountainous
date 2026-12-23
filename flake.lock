@@ -1749,6 +1749,23 @@
         "type": "github"
       }
     },
+    "mautrix-meta-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797430167,
+        "narHash": "sha256-r3kwDCEwifBGK6xSdthK3o7eTMS5OLgBqGpFvkCYWDQ=",
+        "owner": "mautrix",
+        "repo": "meta",
+        "rev": "45192fc35cf42cbd19fea608a60b6d189ede4394",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.2612.0",
+        "repo": "meta",
+        "type": "github"
+      }
+    },
     "mautrix-signal-src": {
       "flake": false,
       "locked": {
@@ -3776,6 +3793,7 @@
         "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
         "mautrix-linkedin-src": "mautrix-linkedin-src",
+        "mautrix-meta-src": "mautrix-meta-src",
         "mautrix-signal-src": "mautrix-signal-src",
         "mautrix-teams-src": "mautrix-teams-src",
         "mautrix-telegram-src": "mautrix-telegram-src",
