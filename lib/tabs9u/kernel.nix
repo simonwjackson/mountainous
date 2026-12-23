@@ -51,10 +51,17 @@ in
     obj=$UBUNTU_WORKDIR/build/linux-gts9uwifi
     linux/scripts/config --file "$obj/.config" -e BOOT_CONFIG -e MODULE_SIG_ALL -e PM_DEBUG -e PM_SLEEP_DEBUG \
       -e SECURITY_LANDLOCK -m IP_NF_RAW -m IP6_NF_RAW -m IP_NF_MATCH_RPFILTER -m IP6_NF_MATCH_RPFILTER \
+      -m NETFILTER_XT_MATCH_PKTTYPE -e TCP_CONG_ADVANCED -m TCP_CONG_BBR \
       -e DEVTMPFS_MOUNT -e USB_CONFIGFS_ECM -d DEBUG_INFO_BTF -e DEBUG_INFO_NONE
     kmake() { make -C linux O="$obj" ARCH=arm64 LLVM=1 CC="$CC" HOSTCC="${llvm.clang}/bin/clang" HOSTLDFLAGS="$HOSTLDFLAGS" -j"$NIX_BUILD_CORES" "$@"; }
     kmake olddefconfig
     grep -q "^CONFIG_IP_NF_MATCH_RPFILTER=[ym]" "$obj/.config"
+    # NixOS's firewall script stops at a match that the kernel lacks, before it
+    # connects its chain to INPUT: the host then has no firewall at all.
+    # tcp_bbr is in the system's modules-load.d.
+    grep -qx "CONFIG_NETFILTER_XT_MATCH_PKTTYPE=m" "$obj/.config"
+    grep -qx "CONFIG_TCP_CONG_BBR=m" "$obj/.config"
+    grep -qx 'CONFIG_DEFAULT_TCP_CONG="cubic"' "$obj/.config"
     grep -q "^CONFIG_LSM=.*landlock" "$obj/.config"
     for sym in SECURITY_LANDLOCK BOOT_CONFIG BLK_DEV_SD SCSI_UFS_QCOM PHY_QCOM_QMP_UFS EXT4_FS EFI_PARTITION DEVTMPFS_MOUNT MODULE_SIG_ALL PM_SLEEP_DEBUG USB_CONFIGFS_ECM; do
       grep -qx "CONFIG_$sym=y" "$obj/.config" || { echo "not built in: $sym"; exit 1; }
