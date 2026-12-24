@@ -10,12 +10,16 @@
 let
   guarded = config.system.build.tabs9uGuarded;
   port = "${inputs.gts9u}/packaging";
+  # The port has the touch controller at /sys/bus/i2c/devices/13-005d. The number of
+  # the bus is another one with each kernel, so tabs9u-fingerprint looks for the
+  # controller by its driver and makes this link. Everything else uses the link.
+  touch = "/run/tabs9u-touch";
   inherit (import ./cross.nix { inherit pkgs; }) buildPkgs;
   inherit (import ./fingerprint-packages.nix {
-    inherit pkgs port;
+    inherit pkgs port touch;
     kernelHeaders = "${inputs.gts9u}/kernel/include";
   }) libfprint secureOwner shims;
-  # The port's two programs with the paths of this system. Data, so any machine
+  # The port's programs with the paths of this system. Data, so any machine
   # can build it.
   programs = buildPkgs.runCommand "tabs9u-fingerprint-programs" { } ''
     mkdir -p $out
@@ -27,6 +31,8 @@ let
       --replace-fail "Path('/var/lib/ubuntu-gts9u/android-secnvm-root')" "Path('$out/runtime')"
     substituteInPlace $out/secure \
       --replace-fail /usr/libexec/ubuntu-gts9u-fingerprint-secure-owner ${secureOwner}/bin/tabs9u-fingerprint-owner
+    cp ${port}/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-fingerprint-cleanup $out/cleanup
+    substituteInPlace $out/cleanup --replace-fail /sys/bus/i2c/devices/13-005d ${touch}
     # What the driver spss_utils says. Samsung's spdaemon reads it before the
     # driver runs.
     file='runtime/spdaemon-cwd/sys/devices/platform/soc/soc:qcom,spss_utils/firmware_name'
@@ -53,7 +59,7 @@ in
         RuntimeDirectory = "gts9u-fingerprint";
         RuntimeDirectoryMode = "0755";
         StateDirectory = "gts9u-fingerprint";
-        ExecStopPost = "${pkgs.bash}/bin/sh ${port}/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-fingerprint-cleanup";
+        ExecStopPost = "${pkgs.bash}/bin/sh ${programs}/cleanup";
       };
     };
 
@@ -69,6 +75,13 @@ in
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; };
       # fprintd looks for readers only when it starts.
       script = ''
+        shopt -s nullglob
+        found=(/sys/bus/i2c/drivers/goodix-berlin-i2c/*-005d/fod_enable)
+        if [ ''${#found[@]} = 1 ]; then
+          ln -sfn "''${found[0]%/fod_enable}" ${touch}
+        else
+          echo "<3>No touch controller that reports a finger at the reader, so a scan cannot work." >&2
+        fi
         ${guarded} fingerprint ${pkgs.bash}/bin/bash -c "modprobe egis_el721 && cat ${reader}/vendor ${reader}/name"
         systemctl try-restart fprintd.service
       '';

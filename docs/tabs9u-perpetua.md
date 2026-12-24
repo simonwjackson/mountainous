@@ -466,21 +466,49 @@ again, a loss there costs nothing.
 4. Never stop it. The secure world keeps memory of its processes until the tablet
    restarts. After an error read `/var/log/gts9u-fingerprint-secure` and restart.
 
-Still missing for a scan:
+### Can the scan work with this tablet's Android?
 
-* **A bright spot in Denial.** The sensor is a camera under the screen. The driver
-  switches the light on only when a program says that a white spot is on the screen at
-  the reader (`/run/gts9u-fingerprint-ui`). The port does this in GNOME Shell. Denial has
-  the parts (`/etc/denial/fingerprint.json`, the protocol `denial-fingerprint-v1`), but
-  for another kind of driver. For a first test there is a page:
-  `tabs9u-fingerprint-target page /tmp/target.html`, open it in full screen in landscape,
-  then run `tabs9u-fingerprint-target` as root while `fprintd-enroll simon` runs. Not
-  tried on the tablet.
-* **Another version of the applications.** The port was proven with those of One UI 8. This
-  tablet has the older ones of One UI 7. They are signed by Samsung and belong to the
-  firmware here, but their commands were not compared.
-* The path of the touch controller, `/sys/bus/i2c/devices/13-005d`, is fixed in the
-  driver. Check that it exists on Perpetua.
+The port was proven on one tablet, with One UI 8. Its author says that the reader on other
+tablets is not confirmed. This tablet has One UI 7 (X910XXS5CYG1). Compared by reading
+both sets, 2026-12-24:
+
+| Part | Against the port's |
+|---|---|
+| `sec_nvm`, `spdaemon`, `libspcom.so`, `libmdmdetect.so` | The same bytes |
+| `dualfp`, the reader's application | The same code but for two checks of a length and the version number |
+| `hwvault` | Some changes. The two commands that the driver uses are at the same place in the list, and the answer that it reads has the same text |
+| `skeymast` | A few more checks. The part for enrolling has the same texts |
+| `keymaster64`, part of the bootloader | Knows all commands of the start but `0x3121`, which is optional in the port too |
+| Firmware of the secure processor, `spss1p` | Cannot be compared, the port has no copy. It also does not install it, so its author probably put it there by hand. `fingerprint-files.py` copies it |
+
+Nothing here says that it cannot work. What reading cannot show: if the secure
+processor starts, and if a scan is good with `egoptbds.dat` of another tablet.
+
+Still missing: a test of the touch controller's part. `tabs9u-fingerprint` finds the
+controller by its driver and links it to `/run/tabs9u-touch`, because the number of its
+bus is another one with each kernel (13 in the port, 9 here).
+
+### The bright spot under the finger
+
+The sensor is a camera under the screen. The driver switches the light on only when a
+program says that a white spot is on the screen at the reader (`/run/gts9u-fingerprint-ui`).
+
+**For a first test there is a page**, not tried on the tablet:
+`tabs9u-fingerprint-target page /tmp/target.html`, open it in full screen in landscape,
+then run `tabs9u-fingerprint-target` as root while `fprintd-enroll simon` runs.
+
+**Denial needs no change.** It has all of its side: the protocol
+(`compositor/protocol/denial-fingerprint-v1.xml`), the picture, the darker surroundings and
+the light (`compositor/src/bin/deniald/fingerprint_presentation.rs` with `illumination.rs`),
+also for a panel that gets brighter as a whole, as this one does. Not built, the sizes are
+estimates:
+
+| Part | What | Size |
+|---|---|---|
+| Panel driver | `/dev/fp_illumination`, through which Denial switches the light. The port's driver has the light and its time limit already, as `fod_mode`. Example: Perpetua's `panel-samsung-ams643ag01-fp.h`, 254 lines | about 150 lines, a kernel build |
+| A client as root | Turns the driver's request for light into Denial's `present`, and Denial's `ready` into the driver's answer. Example: Phonewave's `services/fingerprint/uff/uff-denial-presentation.c`, 341 lines | about 250 lines of C |
+| `el721.c` | Must leave `fod_mode` to Denial | about 20 lines |
+| `/etc/denial/fingerprint.json` | Panel 2960x1848, spot 140x140 at 2733,854, `panel_fd`, and a `dim_layer` table from the port's formula. Denial refuses a link, so `environment.etc` needs a `mode` | 1 file |
 
 ## What the virtual tablet proved
 
