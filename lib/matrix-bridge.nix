@@ -414,7 +414,11 @@ in
       };
 
       # A legacy bridge has no route and no well-known entry (see above).
-      mountainous.features.matrix.bridges.${name}.provisioning = if legacy then null else url;
+      mountainous.features.matrix.bridges.${name} = {
+        provisioning = if legacy then null else url;
+        inherit title;
+        listener = url;
+      };
 
       users.users.${unit} = {
         isSystemUser = true;

@@ -240,6 +240,17 @@ in
                 example = "http://127.0.0.1:29338";
                 description = "Loopback address of the bridge's HTTP listener, which serves /_matrix/provision; null for a bridge Sennit reaches only through its bot.";
               };
+              # For modules/matrix-bridge-watch.nix; the router does not use them.
+              options.title = lib.mkOption {
+                type = lib.types.str;
+                example = "Google Voice";
+                description = "The network's name for people.";
+              };
+              options.listener = lib.mkOption {
+                type = lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+";
+                example = "http://127.0.0.1:29334";
+                description = "Loopback address of the bridge's HTTP listener, also when it is not published.";
+              };
             }
           );
         };
