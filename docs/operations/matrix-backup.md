@@ -144,6 +144,16 @@ for b in discord gvoice instagram linkedin signal teams telegram whatsapp; do
 done
 ```
 
+A bridge that runs is not yet connected. Ask for the real state of every account;
+each line must say `up`, or `none` where nobody ever signed in:
+
+```sh
+systemctl start matrix-bridge-watch; journalctl -u matrix-bridge-watch -n 12 --no-pager -o cat
+```
+
+The same watch runs every five minutes and tells the phone when an account has been
+gone for 30 minutes. Use it after every deploy that restarts a bridge.
+
 ### 8. Start the backups again and clean up
 
 ```sh
