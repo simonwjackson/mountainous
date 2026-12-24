@@ -328,8 +328,11 @@
     # shell's plugin (lib.localPlugins.acceptance) and denial-look's
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
     # apps (lib/nx809j/system/denial/acceptance.nix). The forks keep only
-    # the theming capability. A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/9458de59b71ad95a3244f1532e1cf5437bdcd004";
+    # the theming capability. The same theme as a package
+    # (lib.themePackages.design-language) is what asama's shell, Settings,
+    # Polkit agent and Calls take; the compiled one is their fallback.
+    # A flake with no inputs.
+    acceptance.url = "github:simonwjackson/acceptance/594ba9a30d12564784255a6d5b654c717ddcff4a";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;

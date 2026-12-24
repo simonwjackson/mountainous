@@ -5,6 +5,9 @@
 #
 # - plugin: the shell's theme, a Denial plugin package that provides
 #   ShellThemeContribution, in the shape shell.nix takes in localPlugins.
+# - package PKGS: the theme as data, share/denial/themes/design-language. A
+#   shell or app that reads theme packages takes it before what is compiled
+#   in; a folder of that name in ~/.local/share/denial/themes comes first.
 # - apps SRC DRV: DRV, a package built from the denial-apps source SRC
 #   (Settings, the Polkit agent, Calls, Clip, Markup, Tasks), with
 #   Acceptance in denial-look's src/contributed.rs, the slot
@@ -62,6 +65,14 @@ let
 in
 {
   plugin = acceptance.lib.localPlugins.acceptance;
+
+  package =
+    pkgs:
+    pkgs.runCommand "acceptance-theme" { } ''
+      mkdir -p $out/share/denial/themes
+      cp -r ${acceptance.lib.themePackages.design-language} $out/share/denial/themes/design-language
+      test -s $out/share/denial/themes/design-language/theme.json
+    '';
 
   apps =
     src: drv:

@@ -495,6 +495,18 @@ names the same nutus tag since 2026-12-24: the keyring work that nutus
 stays because naming it turns on Settings' AI providers and the agent's
 keyring prompter (from-inputs.nix).
 
+The theme as a package (2026-12-24). asama's shell, Settings, Polkit agent
+and Calls read theme packages, `share/denial/themes/<id>/` in the data
+folders. The config installs Acceptance's (acceptance.nix `package`, from
+the `acceptance` input); `appearance.theme` picks it. A folder of the same
+name in `~/.local/share/denial/themes` hides it, so remove a hand-copied
+one. Without the package, or when it is refused, they use the compiled
+Acceptance, which inherits Denial's values for the fields it lacks. The
+other apps still have only the compiled theme. A new package shows after
+Denial and the apps start again: they do not see a profile switch.
+`asama-denial-source` and `asama-keyring-apps` run ahead of the tags for
+this, until the theme branches are in them.
+
 The lock PIN opens the keyring (2026-12-23, keyring.nix). deniald hands
 each PIN that unlocked the session to the PAM service `denial-pin`
 (upstream denial 1a4895c0). Its stack is `pam_exec.so expose_authtok

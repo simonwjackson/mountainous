@@ -172,8 +172,11 @@ in
   # Only a first session without user output state takes these defaults.
   environment.etc."denial/outputs.conf".source = ./denial/outputs.conf;
 
+  # Theme packages are found through XDG_DATA_DIRS.
+  environment.pathsToLink = [ "/share/denial/themes" ];
   environment.systemPackages = [
     denial
+    (acceptance.package pkgs)
     markup
     photoSearch
     tasks
