@@ -254,7 +254,7 @@ its label, the hook takes the model from its file, and storage, GPU, Denial, sou
 cameras work. `docs/tabs9u-perpetua.md` has the numbers.
 
 Not proven, or without a record: a start after a power-off, touch by hand, the pen, the keyboard
-cover, sleep, the panel's suspend cycle, signed module loading (only 7.2.9 has signatures), the
+cover, a sleep of hours, the panel's suspend cycle, signed module loading (only 7.2.9 has signatures), the
 USB host role, nested Korri, a paired Bluetooth device and the speed of charging. Seen on the
 tablet, 2026-12-23/24: the root grew to 220 GB, the network over USB and Wi-Fi, and a Bluetooth
 scan that found six devices. No claim of

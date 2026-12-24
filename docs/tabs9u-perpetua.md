@@ -33,7 +33,7 @@ Perpetua runs on the tablet. Measured in the night of 2026-12-24 with the kernel
   either, so it says nothing about the fix.
 * The pen and the keyboard cover.
 * The watchdog. It did not reset the tablet.
-* Sleep.
+* A sleep of hours, its drain, and the wake-up by the power button and the cover.
 * The secure start of the fingerprint reader, and so a scan.
 
 ## How it boots
@@ -369,14 +369,16 @@ The time limits are 75 seconds before and 150 after. Nobody waits for the second
 ### The sensors
 
 `hexagonrpcd` waits in a call to the DSP. When the kernel freezes it, that call is lost, so
-it cannot stay over a sleep. After the sleep it attaches to the same running DSP again,
-as the port does after each of its sleeps. The first client of the sensors must be new
-too, so `iio-sensor-proxy` starts again, after a reading. Denial follows the new one.
+it ends before the first sleep and stays away until the tablet restarts. Two reasons:
 
-An attach that fails can take the DSP and the sound with it. So when it fails once, the
-sensors stay away until the next restart of the tablet (`/run/tabs9u-sensors-lost`), and
-rotation and brightness stop. When it takes the tablet down, no later sleep tries again
-(`/var/lib/tabs9u/sensors-wake-started`), and the sensors start only with the tablet.
+* The DSP keeps the configuration. Without the daemon the accelerometer, the gyroscope, the
+  compass and the light sensor still give readings (2026-12-24).
+* Each run of the daemon keeps one of the five FastRPC sessions for ever. With a new run
+  after each sleep, the fifth found "No session available".
+
+So `tabs9u-sensors-wake` waits for a reading and starts only `iio-sensor-proxy` again, and
+Denial follows the new one. When that fails once, the sensors stay away until the next
+restart (`/run/tabs9u-sensors-lost`), and rotation and brightness stop.
 
 ### What the port saw, with 7.2
 
