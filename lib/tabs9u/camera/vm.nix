@@ -41,7 +41,7 @@ pkgs.testers.runNixOSTest {
     with subtest("noise: a picture everywhere"):
         # A webcam keeps the format of braun-loopback, so another writer needs new ones.
         machine.succeed("systemctl --user -M simon@ stop wireplumber braun-loopback")
-        machine.succeed("systemctl --user -M simon@ mask --runtime braun-loopback")
+        machine.succeed("rm /etc/braun/loopback.toml")  # so WirePlumber cannot start it again
         machine.wait_until_succeeds("rmmod v4l2loopback", timeout=30)
         machine.succeed("modprobe v4l2loopback; udevadm settle")
         sizes = [(800, 600), (640, 480), (960, 720), (800, 600)]

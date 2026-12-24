@@ -135,7 +135,8 @@ class Test:
         ]), 40)
         length = size[0] * size[1]
         if result.returncode or len(result.stdout) < length:
-            raise Failure(last_line(result.stderr))
+            errors = [line for line in result.stderr.splitlines() if b"ERROR" in line or b"WARNING" in line]
+            raise Failure(last_line(errors[0] if errors else result.stderr))
         return figures(result.stdout[-length:])
 
     def webcams(self):
