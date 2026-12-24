@@ -69,14 +69,20 @@ in
     };
     systemd.services.tabs9u-hexagonrpcd = {
       description = "Give the audio DSP the sensor configuration";
+      startLimitIntervalSec = 60;
+      startLimitBurst = 8;
       requires = [ "tabs9u-sensor-files.service" ];
       after = [ "tabs9u-sensor-files.service" ];
       restartIfChanged = false;
       serviceConfig = {
         Type = "exec";
         ExecStart = "${hexagonrpc}/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s -R ${files}";
-        # Once per boot. An attach that fails can take the DSP down.
+        # An attach that fails can take the DSP down, so no other try after that. Only status
+        # 4 is harmless: the device did not open, because the session from before a sleep still
+        # ends (seen at the fourth sleep in a row, 2026-12-24).
         Restart = "no";
+        RestartForceExitStatus = 4;
+        RestartSec = 2;
         User = "fastrpc";
         Group = "fastrpc";
         TimeoutStopSec = 5;
