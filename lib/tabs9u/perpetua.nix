@@ -4,17 +4,17 @@
 { pkgs, inputs }:
 let
   inherit (pkgs) lib;
-  # github:recompithecus/perpetuum/e78deb2024bf15e96ced0b2e38e4b3694cf6afb9, the branch
+  # github:recompithecus/perpetuum/5519cee63a1c6774ba7f2efbdc6ca3adba15f473, the branch
   # draft/gts9uwifi, unpacked with `git archive`.
   src = builtins.fetchTree {
     type = "path";
-    path = "/nix/store/q5443i150klj63absln6g5z25pysck4c-source";
-    narHash = "sha256-FVUsJKW8r4gq645w8AhsH9r2TdM95jj/gYx2yNq7GSg=";
+    path = "/nix/store/vdl765y03dmhs268mgzjpk3lj3rp7qpr-source";
+    narHash = "sha256-cIIzzYMreHkHbhbrVjkERsoR8U/1te0csxa7bwiO8qc=";
   };
   prebuilt = builtins.fetchTree {
     type = "path";
-    path = "/nix/store/944lkdjg2awyj2z7lf6h4cx5lrdcvlbr-linux-perpetua-gts9uwifi-prebuilt";
-    narHash = "sha256-tT09jZiJ3FSPbylJ1suR4TYAhGENpWthAMVH4iDeGAo=";
+    path = "/nix/store/pja5zf45zpvpk2a7rr6np1s5iilp6n2d-linux-perpetua-gts9uwifi-prebuilt";
+    narHash = "sha256-0xRJxsxKs+DWo48K2JsLK4uugiBK96hjZcUa6awS6D8=";
   };
   makefile = builtins.readFile "${src}/Makefile";
   field = name: lib.head (builtins.match ".*\n${name} =[ ]*([^\n]*)\n.*" makefile);
