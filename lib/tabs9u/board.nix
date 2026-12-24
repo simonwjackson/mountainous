@@ -135,7 +135,10 @@ in {
   # The DSP needs the bus votes of the bootloader: the device tree gives it no
   # interconnect path of its own. With these three bound, sync_state drops the
   # LPASS path to memory to 0, and the start of the DSP resets the whole tablet
-  # (measured on an SM-X910, 2026-12-23). The Ubuntu port does not have them.
+  # (measured on an SM-X910 with 7.2.9, 2026-12-23). The Ubuntu port does not
+  # have them. The kernel drops the votes of all buses together, when the last
+  # provider has all its users, so one missing user holds them all: icc_bwmon
+  # alone, on two providers. Perpetua has no qcrypto (docs/tabs9u-perpetua.md).
   # Cost: the buses stay at full bandwidth, and no video decoder clock.
   boot.blacklistedKernelModules = [ "qcrypto" "icc_bwmon" "videocc_sm8550" ];
   systemd.timers.tabs9u-adsp = {
