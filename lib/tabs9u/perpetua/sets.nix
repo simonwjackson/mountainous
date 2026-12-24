@@ -37,7 +37,9 @@ pkgs.runCommand "tabs9u-perpetua-sets" { } (''
   cp ${../restore.sh} $set/restore.sh
   (cd $set; sha256sum boot.img init_boot.img vendor_boot.img dtbo.img boot-set.sh restore.sh > SHA256SUMS)
   echo ${release} > $set.release
-  cmp ${images}/${if name == "perpetua-slow-ufs" then "vendor_boot" else "boot"}.img $out/boot-sets/perpetua/
+  # Each set changes one thing.
+  same=${if name == "perpetua-slow-ufs" then "vendor_boot" else "boot"}.img
+  cmp $set/$same ${sets.perpetua}/$same
 '') sets) + ''
   if cmp $out/boot-sets/perpetua{,-slow-ufs}/boot.img; then echo "perpetua-slow-ufs has the usual tree"; exit 1; fi
   say() { echo "$*" >&2; }
