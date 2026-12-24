@@ -44,12 +44,14 @@ in
     };
     app = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
-      # The same build as asama's.
-      default = pkgs.callPackage ../../nx809j/system/camera/denial-camera.nix {
-        phonewave = inputs.nx809j-phonewave-camera;
-        denialApps = inputs.nx809j-denial-apps-upstream;
-        gpuiTouch = inputs.nx809j-gpui-touch;
-      };
+      # As asama's, and it ends when Denial ends its connection.
+      default = import ../../nx809j/system/denial/gpui-connection-end.nix (
+        pkgs.callPackage ../../nx809j/system/camera/denial-camera.nix {
+          phonewave = inputs.nx809j-phonewave-camera;
+          denialApps = inputs.nx809j-denial-apps-upstream;
+          gpuiTouch = inputs.nx809j-gpui-touch;
+        }
+      );
       defaultText = "Denial's Camera app";
       description = "The camera app that talks to braun. null for none.";
     };

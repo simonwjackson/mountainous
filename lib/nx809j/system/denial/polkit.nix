@@ -66,6 +66,12 @@ rustPlatform.buildRustPackage {
     polkit
     wayland
   ];
+  # On a landscape screen the file chooser asked for a height of 0, which ends the
+  # connection to Denial, and never showed.
+  prePatch = ''
+    chmod -R u+w ../polkit
+    patch -d ../.. -p1 < ${./patches/polkit-files-landscape.patch}
+  '';
   postInstall = ''
     install -d $out/lib/denial-apps
     mv $out/bin/polkit $out/lib/denial-apps/polkit
