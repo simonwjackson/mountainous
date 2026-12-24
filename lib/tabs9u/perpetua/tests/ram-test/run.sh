@@ -8,6 +8,7 @@
 # Both cut the connection. Start them with
 #   systemd-run --unit ram-test bash FOLDER/run.sh ...
 set -euo pipefail
+export PATH=/run/current-system/sw/bin # systemd-run gives a PATH without these tools.
 here=$(cd "$(dirname "$0")" && pwd)
 stop() { echo "ram-test: $*" >&2; exit 1; }
 
