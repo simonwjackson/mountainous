@@ -11,8 +11,9 @@ let
   inherit (import ./sensor-packages.nix { inherit pkgs port; }) hexagonrpc libssc iio-sensor-proxy;
   files = "/run/tabs9u-sensor-files"; # not tabs9u-sensors: that is the mark of guarded
   ready = "/run/tabs9u-sensors-ready";
+  # $1 = first: hand the DSP its configuration too. It keeps that until the tablet restarts.
   start = pkgs.writeShellScript "tabs9u-sensors-start" ''
-    systemctl start tabs9u-hexagonrpcd.service || exit 1
+    if [ "''${1:-}" = first ]; then systemctl start tabs9u-hexagonrpcd.service || exit 1; fi
     # The DSP offers the sensors some time after it has its configuration. Only a
     # reading proves them: the proxy ends for good when it finds none.
     for try in $(seq 20); do
@@ -69,20 +70,16 @@ in
     };
     systemd.services.tabs9u-hexagonrpcd = {
       description = "Give the audio DSP the sensor configuration";
-      startLimitIntervalSec = 60;
-      startLimitBurst = 8;
       requires = [ "tabs9u-sensor-files.service" ];
       after = [ "tabs9u-sensor-files.service" ];
       restartIfChanged = false;
       serviceConfig = {
         Type = "exec";
         ExecStart = "${hexagonrpc}/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s -R ${files}";
-        # An attach that fails can take the DSP down, so no other try after that. Only status
-        # 4 is harmless: the device did not open, because the session from before a sleep still
-        # ends (seen at the fourth sleep in a row, 2026-12-24).
+        # Once per boot. An attach that fails can take the DSP down. And each run keeps one of
+        # the five FastRPC sessions for ever, also after its end ("No session available" at the
+        # fifth sleep, 2026-12-24), so a sleep must not start it again.
         Restart = "no";
-        RestartForceExitStatus = 4;
-        RestartSec = 2;
         User = "fastrpc";
         Group = "fastrpc";
         TimeoutStopSec = 5;
@@ -101,11 +98,11 @@ in
       path = [ libssc ];
       restartIfChanged = false;
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 240; KillMode = "mixed"; TimeoutStopSec = 15; };
-      script = "exec ${guarded} sensors ${start}";
+      script = "exec ${guarded} sensors ${start} first";
     };
-    # After a sleep the daemon takes the sensors of the running DSP again (../sleep). The
-    # port does the same on this tablet. When that fails once, the sensors stay away until
-    # the next restart, because each try can take the DSP and the sound down.
+    # After a sleep only the proxy starts again (../sleep). The DSP still has the configuration:
+    # accelerometer, gyroscope, compass and light gave readings without hexagonrpcd. When this
+    # fails once, the sensors stay away until the next restart.
     systemd.services.tabs9u-sensors-wake = {
       description = "Start the motion and light sensors after a sleep";
       path = [ libssc ];

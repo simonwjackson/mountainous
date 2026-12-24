@@ -25,8 +25,8 @@ if [ "$(cat /sys/bus/platform/devices/acb7000.isp/power/runtime_status 2>/dev/nu
 fi
 
 # The daemon waits in a call to the DSP. A frozen process would lose the answer, so it
-# lets go of the sensors now and takes them again after the sleep.
-if [ "$(state tabs9u-hexagonrpcd.service)" = active ] || [ "$(state tabs9u-sensors-wake.service)" = activating ]; then
+# ends now, for good: the DSP keeps the configuration. The proxy starts again after the sleep.
+if [ -e /run/tabs9u-sensors-ready ] || [ "$(state tabs9u-hexagonrpcd.service)" = active ] || [ "$(state tabs9u-sensors-wake.service)" = activating ]; then
   [ -e /run/tabs9u-sensors-lost ] || touch $ram/sensors
   rm -f /run/tabs9u-sensors-ready
   timeout 25 systemctl stop tabs9u-sensors-wake.service iio-sensor-proxy.service tabs9u-hexagonrpcd.service
