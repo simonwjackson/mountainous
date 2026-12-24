@@ -1,11 +1,12 @@
 # shellcheck shell=bash
 # The dock at the USB-C port (../dock.nix). First the tablet takes power from it, then the
-# connector's fast lanes go to the monitor or to USB 3.
+# connector's fast lanes are shared out: two for the monitor and two for USB 3 (pins D),
+# or, when Simon chose that, all four for the monitor (pins C).
 #
 #   tabs9u-dock                      what the port does now
 #   tabs9u-dock run                  what the unit does after each connection
 #   tabs9u-dock release              after each run, also a killed one: leave nothing half done
-#   tabs9u-dock auto|monitor|usb     choose who gets the lanes, and do it now (root)
+#   tabs9u-dock usb|monitor          fast USB, or a fast monitor: from now on, and at once (root)
 #
 # tests: test.sh puts plain files in the place of $sys and answers put() and nap().
 set -u
@@ -129,48 +130,18 @@ first() { [ ! -e "$1" ] || echo "$1"; }
 alt() { first "$partner"/port0-partner.*/displayport; }
 has_alt() { [ -n "$(alt)" ]; }
 connector() { first "$sys"/class/drm/card*-DP-*; }
-# The driver's own count of lanes, and the rate of each in kHz. HBR2 is the tablet's fastest.
-dp_debug() { read_file "$(first "$sys"/kernel/debug/dri/*/DP-*/dp_debug)"; }
-lanes() { dp_debug | awk '/num_lanes/ { print $3; exit }'; }
-rate() { dp_debug | awk '/^[ \t]*rate =/ { r = $3; exit } END { print (r > 0) ? r : 540000 }'; }
+# The driver's own count of lanes.
+lanes() { read_file "$(first "$sys"/kernel/debug/dri/*/DP-*/dp_debug)" | awk '/num_lanes/ { print $3; exit }'; }
 
 pins() { read_file "$(alt)/pin_assignment" | sed -E 's/.*\[([A-F])\].*/\1/;t;d'; }
 can_pins() { case " $(read_file "$(alt)/pin_assignment" | tr -d '[]') " in *" $1 "*) return 0 ;; esac; return 1; }
 hpd() { [ "$(read_file "$(alt)/hpd")" = 1 ]; }
-monitor() { hpd && [ "$(read_file "$(connector)/status")" = connected ] && [ -n "$(edid_id)" ]; }
-lit() { monitor && [ -s "$(connector)/modes" ]; }
+lit() { hpd && [ "$(read_file "$(connector)/status")" = connected ] && [ -s "$(connector)/modes" ]; }
 dark() { [ "$(read_file "$(connector)/enabled")" = disabled ]; }
-edid_id() { [ -s "$(connector)/edid" ] && cksum < "$(connector)/edid" | cut -d' ' -f1; }
-
-# Pins C: the monitor has a mode at its native size that needs four lanes and fits them.
-# Else D, which leaves two lanes to USB 3. The driver goes down to 18 bits per pixel.
-wanted_by_monitor() {
-  od -An -v -tu1 -w1 "$(connector)/edid" | awk -v rate="$(rate)" '
-    { b[NR - 1] = $1 + 0 }
-    # A detailed timing at byte o: its clock in kHz and its size.
-    function timing(o,  kbps, size) {
-      if (b[o] == 0 && b[o + 1] == 0) return
-      size = (b[o + 2] + int(b[o + 4] / 16) * 256) "x" (b[o + 5] + int(b[o + 7] / 16) * 256)
-      if (native == "") native = size
-      if (size != native) return
-      kbps = (b[o] + b[o + 1] * 256) * 10 * 18
-      if (kbps > 2 * rate * 8 && kbps <= 4 * rate * 8) four = 1
-    }
-    END {
-      for (o = 54; o < 126; o += 18) timing(o)
-      for (e = 128; e + 127 < NR; e += 128)
-        if (b[e] == 2 && b[e + 2] >= 4)
-          for (o = e + b[e + 2]; o + 17 < e + 127; o += 18) timing(o)
-      print (four) ? "C" : "D"
-    }'
-}
-wanted() {
-  case $(read_file "$choice") in
-    monitor) echo C ;;
-    usb) echo D ;;
-    *) wanted_by_monitor ;;
-  esac
-}
+# dead_link SINCE: the link is not up, although all files look well. The display unit then
+# waits for a picture clock that does not come.
+dead_link() { journalctl -qk --since "@$1" --grep 'vblank timeout' | grep -q .; }
+wanted() { if [ "$(read_file "$choice")" = monitor ]; then echo C; else echo D; fi; }
 
 # The root of the USB 3 side.
 usb3() {
@@ -194,7 +165,7 @@ there() { [ "$(pins)" = "$1" ] && hpd && { [ -z "$(lanes)" ] || [ "$(lanes)" = "
 # lanes_to PINS: the monitor off, the pins, the monitor on. The PHY drops a change of the
 # pins while DisplayPort runs, and nothing asks for it again (patches/0015 mends that).
 lanes_to() {
-  local count=2 code=0
+  local count=2 code=0 since
   [ "$1" = D ] || count=4
   mark monitor-off yes
   put "$(connector)/status" off || return 1
@@ -202,8 +173,11 @@ lanes_to() {
   nap 0.5
   [ $code = 0 ] && { put "$(alt)/pin_assignment" "$1" || code=1; }
   [ $code = 0 ] && { wait_for 12 there "$1" "$count" || code=1; }
+  since=$(date +%s)
   monitor_on || code=1
-  [ $code = 0 ] && wait_for 8 lit
+  [ $code = 0 ] && wait_for 8 lit || return 1
+  nap 4
+  ! dead_link "$since"
 }
 # "off" stays until "detect".
 monitor_on() {
@@ -211,16 +185,16 @@ monitor_on() {
   put "$(connector)/status" detect && rm -f "$tried/monitor-off"
 }
 
-give_lanes() {
+share_lanes() {
   local want now state device
   [ -e "$partner" ] && wait_for 5 has_alt || return 0
-  # A dock without a monitor, or one that is off: a later connection of it starts the unit.
-  wait_for 15 monitor || return 0
   now=$(pins) want=$(wanted)
-  state="$(connection) $(edid_id) $want"
   if [ "$now" != "$want" ]; then
-    if marked lanes "$state"; then return 0; fi
-    can_pins "$want" || { echo "The dock has no pins $want; $now stays"; return 0; }
+    can_pins "$want" || return 0
+    state="$(connection) $want"
+    marked lanes "$state" && return 0
+    # A dock without a monitor, or one that is off: a later connection of it starts the unit.
+    wait_for 15 lit || return 0
     # USB 3 loses its lanes, and with them the disks on it.
     if [ "$want" = C ]; then
       for device in $(usb3_devices); do
@@ -230,7 +204,7 @@ give_lanes() {
     if lanes_to "$want"; then
       echo "Pins $want, $(lanes) lanes for the monitor"
     else
-      echo "<4>No monitor with pins $want: back to $now"
+      echo "<4>No picture with pins $want: back to $now"
       mark lanes "$state"
       if ! lanes_to "$now"; then
         monitor_on
@@ -238,14 +212,13 @@ give_lanes() {
         echo "<3>The monitor did not come back with pins $now. Take the cable out and put it in again"
         return 1
       fi
+      # USB 3 was without lanes for a moment.
+      [ "$now" = C ] || { remove_dead_usb3; bring_usb3_back; }
     fi
   fi
-  [ "$(pins)" != C ] || remove_dead_usb3
-  [ "$now" != C ] || [ "$(pins)" = C ] || bring_usb3_back
+  if [ "$(pins)" = C ]; then remove_dead_usb3; elif [ "$now" = C ]; then bring_usb3_back; fi
 }
 
-# With pins C the kernel keeps the devices of USB 3, dead, beside their living copies on
-# USB 2. The network adapter is then there twice, and the route goes to the dead one.
 remove_dead_usb3() {
   local device
   for device in $(usb3_devices); do
@@ -256,8 +229,8 @@ remove_dead_usb3() {
 bring_usb3_back() {
   local switch
   [ -n "$(usb3)" ] || return 0
-  if ! wait_for 6 usb3_back; then
-    # The port sleeps on: switch it off and on.
+  if ! wait_for 2 usb3_back; then
+    # After a removal the port sleeps on until it was off and on.
     for switch in "$(usb3)"/*-0:1.0/usb*-port1/disable; do put "$switch" 1; put "$switch" 0; done
     wait_for 6 usb3_back || { echo "Nothing on USB 3. The dock's devices use USB 2"; return 0; }
   fi
@@ -269,7 +242,7 @@ bring_usb3_back() {
 show() {
   local dp; dp=$(connector)
   echo "power: $(read_file "$port/power_role"), $(read_file "$port/power_operation_mode"); port $(read_file "$port/port_type")"
-  echo "lanes: pins $(pins), $(lanes) for the monitor (${dp##*/} $(read_file "$dp/status")), choice $(read_file "$choice" || echo auto)"
+  echo "lanes: pins $(pins), $(lanes) for the monitor (${dp##*/} $(read_file "$dp/status")), choice $(read_file "$choice" || echo usb)"
   echo "USB 3: $(usb3_devices | sed 's,.*/,,' | tr '\n' ' ')"
 }
 
@@ -280,16 +253,16 @@ main() {
       # Never while the port's bus sleeps. The sleep waits for this unit, not the reverse.
       wait_for 150 awake || return 0
       take_power
-      give_lanes
+      share_lanes
       ;;
     release) back_to_dual; monitor_on ;;
-    auto|monitor|usb)
+    monitor|usb)
       mkdir -p "$(dirname "$choice")" && echo "$1" > "$choice" || return 1
       rm -f "$tried/lanes"
       systemctl start tabs9u-dock.service
       show
       ;;
-    *) echo "usage: tabs9u-dock [auto|monitor|usb]" >&2; return 2 ;;
+    *) echo "usage: tabs9u-dock [usb|monitor]" >&2; return 2 ;;
   esac
 }
 [ "${BASH_SOURCE[0]}" != "$0" ] || main "$@"

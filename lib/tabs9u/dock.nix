@@ -1,9 +1,10 @@
 # The dock at the USB-C port (docs/tabs9u.md, "The dock"): the tablet takes power from it,
-# and its fast lanes go to the monitor or to USB 3. dock/dock.sh does both, in this order.
+# and its fast lanes are shared out between the monitor and USB 3. dock/dock.sh does both, in
+# this order.
 #
 #   udev                   a partner at the port, or a monitor that comes or goes
 #   tabs9u-dock.service    one pass, and nothing when all is as it should be
-#   tabs9u-dock usb        the command of the same name: Simon's choice, kept in /var/lib/tabs9u
+#   tabs9u-dock monitor    the command of the same name gives the monitor all lanes, `usb` two
 { config, lib, pkgs, ... }:
 let
   cfg = config.mountainous.tabs9u.dock;
@@ -20,7 +21,7 @@ in
     type = lib.types.bool;
     # The port and DisplayPort were tried with Perpetua only.
     default = config.mountainous.tabs9u.kernel == "perpetua";
-    description = "Charge from a dock, and give its fast lanes to the monitor when that needs them.";
+    description = "Charge from a dock, and share its fast lanes between the monitor and USB 3.";
   };
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ tool ];

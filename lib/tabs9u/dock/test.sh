@@ -5,15 +5,8 @@
 set -u
 dock=$1
 top=$(mktemp -d); trap 'rm -rf "$top"' EXIT
-root=$top/tablet edid=$top/edid
+root=$top/tablet
 mkdir "$root"
-# YMK EM160TP-A: 2880x1800 at 50 Hz, which two lanes of HBR2 carry, 100 and 120 Hz.
-base64 -d > "$edid" <<'EDID'
-AP///////wBlq3pHAQAAAB4iAQS1IhZ4K+6Ro1RMmSYPUFShCADRANE80cCzAIHAgUCBwAEB7NtAoLAINHAwIDYA
-VtwQAAAa3WgAoKBALWAwIDUAWdcQAAAaAAAA/QAweObmRAEKICAgICAgAAAA/ABFTTE2MFRQLUEKICAgAeMCAyPy
-SJABAgQTHy8/4gDAIwkfB4MBAADjBeMB5gYFAWJiAMv+QGSwCBhwIAiIAFbcEAAAG4xtQKCwCC1wMCA2AFbcEAAA
-GrzRAKCgQC1gMCA1AGi+EAAAHm/CAKCgoFVQMCA1AGi+EAAAHlZeAKCgoClQMCA1AHzcEAAAGgAAjQ==
-EDID
 export TABS9U_SYS=$root/sys TABS9U_MOUNTS=$root/mounts TABS9U_TRIED=$root/tried TABS9U_CHOICE=$root/choice
 # shellcheck source=dock.sh
 . "$dock"
@@ -27,6 +20,7 @@ then echo "ok put writes, and makes no file"; else echo "FAILED put"; failed=1; 
 nap() { clock=$((clock + 1)); sleep_state; }
 sleep_state() { [ "$clock" -lt "${wakes_at:-0}" ] || sleep_unit=inactive; }
 systemctl() { echo "${sleep_unit:-inactive}"; }
+dead_link() { [ "$no_link" = "$(pins)" ]; }
 
 # connect TYPE CONTRACT: a partner at the port, which the tablet feeds.
 connect() {
@@ -43,16 +37,15 @@ setup() {
   rm -rf "${root:?}"/*; mkdir -p "$root"/sys/class/{typec/port0,block,drm} "$root/sys/bus/usb/devices"
   : > "$root/mounts"; : > "$root/writes"
   echo "[dual] source sink" > "$port/port_type"; them; echo default > "$port/power_operation_mode"
-  clock=0 sleep_unit=inactive wakes_at=0 swap=wait turns=yes broken='' hang=''
+  clock=0 sleep_unit=inactive wakes_at=0 swap=wait turns=yes broken='' no_link=''
 }
 
-# monitor_at PINS EDID: the dock shows a monitor. USB 3 has its hub with pins D.
+# monitor_at PINS: the dock shows a monitor. USB 3 has its hub with pins D.
 monitor_at() {
   local a=$partner/port0-partner.0/displayport c=$root/sys/class/drm/card1-DP-1 g=$root/sys/kernel/debug/dri/1/DP-1
   local u=$root/sys/devices/xhci
   mkdir -p "$a" "$c" "$g" "$u"/usb1 "$u/usb2/2-0:1.0/usb2-port1"
   echo 1 > "$a/hpd"; echo connected > "$c/status"; echo enabled > "$c/enabled"; echo 2880x1800 > "$c/modes"
-  cp "$2" "$c/edid"
   echo 480 > "$u/usb1/speed"; echo 10000 > "$u/usb2/speed"; echo 0 > "$u/usb2/2-0:1.0/usb2-port1/disable"
   ln -sfn "$u/usb1" "$root/sys/bus/usb/devices/usb1"; ln -sfn "$u/usb2" "$root/sys/bus/usb/devices/usb2"
   ln -sfn "$u/usb2/2-0:1.0" "$root/sys/bus/usb/devices/2-0:1.0"
@@ -104,9 +97,10 @@ put() {
       [ "$(cat "$c/enabled")" = disabled ] || return 0
       if [ "$broken" = "$2" ]; then echo 0 > "$partner/port0-partner.0/displayport/hpd"
       else pins_now "$2"; echo 1 > "$partner/port0-partner.0/displayport/hpd"; fi
-      [ "$2" != D ] || [ "$hang" = usb3 ] || usb3_device ;;
-    */remove) rm -rf "$root/sys/devices/xhci/usb2/2-1" "$root"/sys/bus/usb/devices/2-1* ;;
-    */disable) echo "$2" > "$1"; [ "$2" = 1 ] || usb3_device ;;
+      # Without a removal before, the devices of USB 3 come back by themselves.
+      [ "$2" != D ] || [ -e "$root/removed" ] || usb3_device ;;
+    */remove) rm -rf "$root/sys/devices/xhci/usb2/2-1" "$root"/sys/bus/usb/devices/2-1*; touch "$root/removed" ;;
+    */disable) [ "$2$(cat "$1")" != 01 ] || { usb3_device; rm -f "$root/removed"; }; echo "$2" > "$1" ;;
   esac
 }
 
@@ -138,7 +132,7 @@ check "no power within 8 s" "power_role=sink power_role=sink power_role=sink por
 run; check "and no loop" "power_role=sink power_role=sink power_role=sink port_type=sink port_type=dual"
 rm -rf "$partner"; connect hub usb_power_delivery; us; turns=yes; : > "$root/writes"; run
 check "the next connection is tried again" "power_role=sink power_role=sink power_role=sink port_type=sink port_type=dual" feeds_us
-setup; us; connect hub usb_power_delivery; monitor_at D "$edid"; usb_disk "$root/sys/devices/xhci/usb2/2-1"; run
+setup; us; connect hub usb_power_delivery; monitor_at D; usb_disk "$root/sys/devices/xhci/usb2/2-1"; run
 check "a mounted disk on the dock" "" is_source 'says "USB disk is in use"'
 setup; us; connect hub usb_power_delivery; sleep_unit=active; wakes_at=20
 check "not during a sleep" "" '! awake'
@@ -147,34 +141,34 @@ setup; us; connect hub usb_power_delivery; sleep_unit=active; wakes_at=100000; r
 
 # ---- Lanes ----
 to_c="status=off pin_assignment=C status=detect remove=1"
-setup; connect hub usb_power_delivery; monitor_at D "$edid"; run
-check "a fast monitor gets four lanes" "$to_c" '[ "$(pins) $(lanes)" = "C 4" ]' lit '! usb3_back'
+to_d="status=off pin_assignment=D status=detect disable=1 disable=0"
+fast_monitor() { echo monitor > "$root/choice"; }
+fast_usb() { echo usb > "$root/choice"; }
+setup; connect hub usb_power_delivery; monitor_at D; run; check "without a choice: fast USB, nothing to do" "" lit usb3_back
+setup; connect hub usb_power_delivery; monitor_at C; run; check "without a choice, and the kernel took C" "${to_d% disable=1*}" '[ "$(pins) $(lanes)" = "D 2" ]' lit usb3_back
+setup; connect hub usb_power_delivery; monitor_at D; fast_monitor; run
+check "choice: fast monitor" "$to_c" '[ "$(pins) $(lanes)" = "C 4" ]' lit '! usb3_back'
 run; check "a second start does nothing" "$to_c"
 usb3_device; run; check "dead USB 3 devices go, also later" "$to_c remove=1" '! usb3_back'
-setup; connect hub usb_power_delivery
-# The same monitor with 60 Hz (337.8 MHz) alone, which two lanes carry.
-cp "$edid" "$top/slow.edid"; printf '\xf4\x83' | dd of="$top/slow.edid" bs=1 seek=54 conv=notrunc status=none
-truncate -s 128 "$top/slow.edid"
-monitor_at D "$top/slow.edid"; run; check "a monitor that two lanes carry leaves USB 3" "" lit usb3_back
-monitor_at C "$top/slow.edid"; rm -rf "$root"/sys/bus/usb/devices/2-1* "$root/sys/devices/xhci/usb2/2-1"; run
-check "and gives the lanes back to USB 3" "status=off pin_assignment=D status=detect" '[ "$(pins)" = D ]' lit usb3_back
-setup; connect hub usb_power_delivery; monitor_at D "$edid"; echo usb > "$root/choice"; run; check "choice: fast USB" "" usb3_back
-echo monitor > "$root/choice"; run; check "choice: fast monitor" "$to_c" '[ "$(pins)" = C ]'
-echo usb > "$root/choice"; hang=usb3; run
-check "USB 3 needs its port switched off and on" "$to_c status=off pin_assignment=D status=detect disable=1 disable=0" usb3_back lit
-setup; connect hub usb_power_delivery; monitor_at D "$edid"; broken=C; run
-check "no picture with four lanes: back" "status=off pin_assignment=C status=detect status=off pin_assignment=D status=detect" '[ "$(pins)" = D ]' lit usb3_back
-run; check "and no loop" "status=off pin_assignment=C status=detect status=off pin_assignment=D status=detect"
-setup; connect hub usb_power_delivery; monitor_at D "$edid"; usb_disk "$root/sys/devices/xhci/usb2/2-1"; run
+: > "$root/writes"; fast_usb; run; check "choice: fast USB, after it" "$to_d" '[ "$(pins)" = D ]' lit usb3_back 'says "USB 3 is back"'
+for fault in broken no_link; do
+  setup; connect hub usb_power_delivery; monitor_at D; fast_monitor; declare "$fault=C"; run
+  back="status=off pin_assignment=C status=detect status=off pin_assignment=D status=detect remove=1 disable=1 disable=0"
+  check "no picture with four lanes ($fault): back" "$back" '[ "$(pins)" = D ]' lit usb3_back
+  run; check "and no loop" "$back"
+done
+setup; connect hub usb_power_delivery; monitor_at D; fast_monitor; usb_disk "$root/sys/devices/xhci/usb2/2-1"; run
 check "a disk on USB 3 keeps its lanes" "" usb3_back 'says "a disk is in use"'
-setup; connect hub usb_power_delivery; monitor_at D "$edid"; mark monitor-off yes; echo disconnected > "$root/sys/class/drm/card1-DP-1/status"
+setup; connect hub usb_power_delivery; monitor_at D; fast_monitor; echo disconnected > "$root/sys/class/drm/card1-DP-1/status"; run
+check "a dock without a monitor" ""
+setup; connect hub usb_power_delivery; monitor_at D; mark monitor-off yes; echo disconnected > "$root/sys/class/drm/card1-DP-1/status"
 main release > "$root/log" 2>&1; check "after a killed run the monitor comes on" "status=detect" lit
 setup; us; connect hub usb_power_delivery; echo "dual source [sink]" > "$port/port_type"
 main release > "$root/log" 2>&1; check "and the port is dual" "port_type=dual"
-# Both steps in one run: power first.
-setup; us; connect hub usb_power_delivery
+# Both steps in one run: power first. The dock's monitor comes with each connection.
+setup; us; connect hub usb_power_delivery; fast_monitor
 real_connect=$(declare -f connect); eval "${real_connect/connect/connect_only}"
-connect() { connect_only "$@"; monitor_at D "$edid"; }
+connect() { connect_only "$@"; monitor_at D; }
 connect hub usb_power_delivery; run
 check "power first, then the lanes" "power_role=sink power_role=sink power_role=sink port_type=sink port_type=dual $to_c" feeds_us lit
 exit $failed
