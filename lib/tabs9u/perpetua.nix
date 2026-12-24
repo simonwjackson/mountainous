@@ -18,6 +18,7 @@ let
     fileset = lib.fileset.unions [
       ./perpetua/prepare.sh ./perpetua/patches ./perpetua/device
       ./perpetua/kernel.config ./perpetua/sm8550-samsung-gts9uwifi.dts
+      ./perpetua/sm8550-samsung-gts9uwifi-slow-ufs.dts
     ];
   };
   # What NixOS and Korri read about the configuration, without a kernel build
@@ -52,7 +53,9 @@ in
   extraMeta.platforms = [ "x86_64-linux" ];
 }).overrideAttrs (finalAttrs: old: {
   pname = "linux-perpetua-gts9uwifi";
-  outputs = [ "out" "dev" ];
+  # slowUfs: the same kernel with the tree of the boot set perpetua-slow-ufs.
+  # Its modules are those of out.
+  outputs = [ "out" "dev" "slowUfs" ];
   phases = [ "buildPhase" ];
   nativeBuildInputs = with pkgs; [
     llvm.clang llvm.lld llvm.llvm python3 bc bison flex perl
@@ -117,18 +120,38 @@ in
     cp "$obj/arch/arm64/boot/dts/${dtbName}.dtb" "$out/dtbs/qcom/"
     cp "$obj/.config" "$out/config"
     cp "$obj/System.map" "$out/"
+
+    # Only the tree in the kernel changes, so this links again and compiles little.
+    linux/scripts/config --file "$obj/.config" --set-str BUILTIN_DTB_NAME ${dtbName}-slow-ufs
+    kmake Image.gz
+    diff "$out/config" "$obj/.config" > config-diff || true
+    test "$(grep -c '^[<>]' config-diff)" = 2
+    mkdir -p "$slowUfs"
+    cp "$obj/arch/arm64/boot/Image.gz" "$slowUfs/"
+    cp "$obj/.config" "$slowUfs/config"
+    cp "$obj/arch/arm64/boot/dts/${dtbName}-slow-ufs.dtb" "$slowUfs/tree.dtb"
   '';
-  passthru = old.passthru or { } // {
-    inherit configfile;
-    # Shell code that compares the two trees and runs the kernel's handoff on
+  passthru = old.passthru or { } // (let
+    tree = "${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb";
+    # Shell code that compares TREE with BASE and runs the kernel's handoff on
     # this host. $1 = the DTB that ABL gets in vendor_boot.
-    checkTree = pkgs.writeShellScript "tabs9u-check-tree" ''
+    check = { base, tree, differences }: pkgs.writeShellScript "tabs9u-check-tree" ''
       set -euo pipefail
       export PATH=${lib.makeBinPath (with pkgs; [ bash coreutils dtc gnugrep gnused python3 stdenv.cc ])}
       if grep -Fxv -f ${finalAttrs.finalPackage}/config ${configfile}; then echo "the kernel has another value"; exit 1; fi
-      tree=${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb
-      python3 ${./perpetua/compare-dtb.py} "$1" "$tree" ${./perpetua/differences.txt} | tail -1
-      HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "$tree" "$1"
+      python3 ${./perpetua/compare-dtb.py} "${base}" "${tree}" ${differences} | tail -1
+      HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "${tree}" "$1"
     '';
-  };
+  in {
+    inherit configfile;
+    checkTree = check { base = "$1"; inherit tree; differences = ./perpetua/differences.txt; };
+    checkSlowUfsTree = check {
+      base = tree;
+      tree = "${finalAttrs.finalPackage.slowUfs}/tree.dtb";
+      differences = builtins.toFile "slow-ufs-differences.txt" ''
+        /soc@0/ufshc@1d84000:clock* | Without the clock of the crypto engine.
+        /soc@0/ufshc@1d84000/opp-table/opp-*:opp-hz | Without its rates.
+      '';
+    };
+  });
 })

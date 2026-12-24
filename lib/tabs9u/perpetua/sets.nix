@@ -4,7 +4,8 @@
 #
 # The set `perpetua` is the one of the Perpetua system. The others start the same
 # system and answer the most likely failures of a first boot
-# (docs/tabs9u-perpetua.md). Only vendor_boot differs.
+# (docs/tabs9u-perpetua.md). Only vendor_boot differs, except in
+# perpetua-slow-ufs, which has the same vendor_boot and another tree in boot.
 { pkgs, perpetua }:
 let
   make = perpetua.system.build.tabs9uMakeImages;
@@ -13,11 +14,13 @@ let
   sets = {
     perpetua = perpetua.system.build.tabs9uImages;
     # The kernel keeps ABL's tree, the one of the port.
-    perpetua-abl-tree = make "";
+    perpetua-abl-tree = make { words = ""; };
     # Names each driver as it starts, for /proc/last_kmsg in TWRP.
-    perpetua-loud = make " tabs9u.handoff loglevel=8 ignore_loglevel initcall_debug";
+    perpetua-loud = make { words = " tabs9u.handoff loglevel=8 ignore_loglevel initcall_debug"; };
     # No suspend cycle at boot: the panel can stay dark, the rest must work.
-    perpetua-no-cycle = make " tabs9u.handoff systemd.mask=tabs9u-panel.service";
+    perpetua-no-cycle = make { words = " tabs9u.handoff systemd.mask=tabs9u-panel.service"; };
+    # Storage as in the first Perpetua kernels: 300 MB/s or less.
+    perpetua-slow-ufs = make { words = " tabs9u.handoff"; slowUfs = true; };
   };
 in
 pkgs.runCommand "tabs9u-perpetua-sets" { } (''
@@ -29,13 +32,14 @@ pkgs.runCommand "tabs9u-perpetua-sets" { } (''
   set=$out/boot-sets/${name}
   mkdir $set
   # Two packs of the same ramdisk differ in its file times, so take one.
-  cp ${sets.perpetua}/{boot,init_boot,dtbo}.img ${images}/vendor_boot.img $set/
+  cp ${sets.perpetua}/{init_boot,dtbo}.img ${images}/{boot,vendor_boot}.img $set/
   cp ${../boot-set.sh} $set/boot-set.sh
   cp ${../restore.sh} $set/restore.sh
   (cd $set; sha256sum boot.img init_boot.img vendor_boot.img dtbo.img boot-set.sh restore.sh > SHA256SUMS)
   echo ${release} > $set.release
-  cmp ${images}/boot.img ${sets.perpetua}/boot.img
+  cmp ${images}/${if name == "perpetua-slow-ufs" then "vendor_boot" else "boot"}.img $out/boot-sets/perpetua/
 '') sets) + ''
+  if cmp $out/boot-sets/perpetua{,-slow-ufs}/boot.img; then echo "perpetua-slow-ufs has the usual tree"; exit 1; fi
   say() { echo "$*" >&2; }
   . ${../boot-set.sh}
   for set in $out/boot-sets/*/; do check_set "$set"; done

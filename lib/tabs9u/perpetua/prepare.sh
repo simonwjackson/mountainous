@@ -57,6 +57,6 @@ for patch in "$here"/patches/*.patch; do
   apply "$patch" 0
 done
 
-install -m 0644 "$here/sm8550-samsung-gts9uwifi.dts" "$tree/arch/arm64/boot/dts/qcom/"
+install -m 0644 "$here"/sm8550-samsung-gts9uwifi{,-slow-ufs}.dts "$tree/arch/arm64/boot/dts/qcom/"
 mkdir -p "$tree/devices/gts9uwifi"
 install -m 0644 "$here/device" "$here/kernel.config" "$tree/devices/gts9uwifi/"

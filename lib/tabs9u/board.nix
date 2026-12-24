@@ -7,16 +7,18 @@ let
   perpetua = import ./perpetua.nix { inherit inputs; pkgs = buildPkgs; };
   onPerpetua = config.mountainous.tabs9u.kernel == "perpetua";
   kernel = if onPerpetua then perpetua else port;
-  makeImages = words: import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
+  # slowUfs: Perpetua without the clock of the UFS crypto engine.
+  makeImages = { words, slowUfs ? false }: import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
     pkgs = buildPkgs;
+    kernel = if slowUfs then perpetua.slowUfs else perpetua;
     inherit (pkgs.pkgsStatic) busybox;
     # ABL starts only with the port's DTB (docs/tabs9u-perpetua.md).
     ablKernel = port;
     extraCmdline = words;
-    extraCheck = "${perpetua.checkTree} ${port}/dtbs/qcom/sm8550-samsung-gts9uwifi.dtb\n";
+    extraCheck = "${if slowUfs then perpetua.checkSlowUfsTree else perpetua.checkTree} ${port}/dtbs/qcom/sm8550-samsung-gts9uwifi.dtb\n";
   });
   # The word lets Perpetua replace ABL's tree by its own.
-  images = makeImages " tabs9u.handoff";
+  images = makeImages { words = " tabs9u.handoff"; };
   device = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr";
   tools = lib.fileset.toSource {
     root = ./.;

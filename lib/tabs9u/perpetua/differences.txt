@@ -12,6 +12,9 @@
 /soc@0/gpu@3d00000/opp-table/opp-719000000 | The port adds it with an overlay (gts9u-performance.dtso), same values.
 /sound/displayport-playback-dai-link | The port adds it with an overlay (gts9u-displayport-audio.dtso), same values.
 
+/soc@0/ufshc@1d84000:clock* | The port adds the crypto engine's clock with an overlay (gts9u-ufs-ice.dtso).
+/soc@0/ufshc@1d84000/opp-table/opp-*:opp-hz | The rates of that clock from the same overlay.
+
 /soc@0/cci@* | Cameras are left out.
 /soc@0/isp@acb7000* | Cameras are left out.
 /soc@0/geniqup@8c0000/i2c@884000* | The bus of the front ultra-wide camera only.

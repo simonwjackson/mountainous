@@ -7,7 +7,7 @@ cd "$work"
 . inputs # port, mkbootimg and avb: the store paths of the flake inputs.
 kmake() {
   make -s -C linux O="$work/build" ARCH=arm64 LLVM=1 CC="$CC" HOSTCC="$HOSTCC" LOCALVERSION= \
-    HOSTLDFLAGS="$HOSTLDFLAGS" HOSTCFLAGS="$HOSTCFLAGS" -j12 "$@"
+    HOSTLDFLAGS="$HOSTLDFLAGS" HOSTCFLAGS="$HOSTCFLAGS" -j"${JOBS:-12}" "$@"
 }
 changed() { git -C "$1" status --porcelain -uall | cut -c4-; }
 

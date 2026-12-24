@@ -13,7 +13,7 @@
 # the next Nix build loses them.
 #
 # OUTPUT_DIR gets the set (bash OUTPUT_DIR/set/restore.sh writes it to the
-# tablet) and lib/modules of the kernel.
+# tablet) and lib/modules of the kernel. JOBS sets the number of compilers (12).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mode=prepare
@@ -23,7 +23,7 @@ work=src/tabs9u-perpetua
 aka() { ssh -F /dev/null -o BatchMode=yes simon@aka "$@"; }
 start=$SECONDS
 rsync -e 'ssh -F /dev/null' -rc --delete "$here/" "simon@aka:$work/src/"
-aka "cd $work && nice -n 5 bash src/warm-remote.sh $mode"
+aka "cd $work && JOBS=${JOBS:-12} nice -n 5 bash src/warm-remote.sh $mode"
 built=$SECONDS
 mkdir -p "$out"
 rsync -e 'ssh -F /dev/null' -a --delete "simon@aka:$work/out/" "$out/"
