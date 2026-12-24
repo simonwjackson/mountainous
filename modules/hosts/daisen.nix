@@ -14,6 +14,8 @@
       services.korriProduct.runtimeAccount.uid = lib.mkForce 1001;
       services.korriProduct.kernel.overrideReason = "SM-X910 requires the gts9uwifi 7.2.9 port.";
       system.stateVersion = lib.mkForce "26.11";
+      # K2: only after tests/dsp-path.sh start icc_bwmon has passed on the tablet.
+      mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];
       services.korri.bootSplash.enable = lib.mkForce false;
       specialisation = lib.mkForce { };
       hardware.enableRedistributableFirmware = lib.mkForce false;
