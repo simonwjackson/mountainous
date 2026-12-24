@@ -6,7 +6,7 @@ let
   package = pkgs': (pkgs'.callPackage "${inputs.nixos-nx809j}/pkgs/phonewave/braun.nix" {
     phonewave = inputs.nx809j-phonewave-camera;
   }).overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./braun-same-address.patch ];
+    patches = (old.patches or [ ]) ++ [ ./braun-tabs9u.patch ];
     postPatch = (old.postPatch or "") + ''
       cp --no-preserve=mode ${./sensors}/*.toml sensors/
       # braun's own test reads every calibration of every device.

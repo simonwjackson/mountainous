@@ -369,7 +369,7 @@ asama. **Not tried on the tablet yet.**
   last gets it, and the other app sees black.
 * Nothing runs while no app reads. `braun` starts at the first call.
 * The tablet has three HI1337, and two of them have the address 0x21 on different buses.
-  `braun-same-address.patch` gives them different names.
+  `braun-tabs9u.patch` gives them different names.
 * `calibration/` says which camera is which. `rotation = 0` is from the port, which found
   the pictures upright in landscape without the rotation of the device tree. There is no
   colour tuning yet: grey-world white balance, no matrix, no lens shading. The port has
@@ -379,6 +379,11 @@ asama. **Not tried on the tablet yet.**
 * The kernel is cross-built without a tree for modules. `v4l2loopback.nix` runs the
   kernel's own recipe up to the build and compiles only the module, in 2 to 4 minutes. A
   change of the kernel builds it again by itself.
+
+* A webcam has 4 buffers and not more. PipeWire 1.6.8 asks for 4, and
+  `spa_v4l2_use_buffers` writes past its list when the module gives more. Then PipeWire
+  crashes, with the sound. An app that asks PipeWire for less than 4 can still do that.
+  The fault is in PipeWire: the loop must stop at `n_buffers`.
 
 ### Why not libcamera
 

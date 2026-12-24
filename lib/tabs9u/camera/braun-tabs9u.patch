@@ -7,8 +7,11 @@ only the first could be opened. The way they face goes into the id then.
 
 braun-loopback chose the main camera of a facing. `role` names another one.
 
+It also says that its pictures have the full range of a JPEG. Chromium took them for
+limited range and clipped the dark pixels to black.
+
 diff --git a/src/bin/braun-loopback.rs b/src/bin/braun-loopback.rs
-index 4a47841..5b3f33b 100644
+index 4a47841..fc0f03a 100644
 --- a/src/bin/braun-loopback.rs
 +++ b/src/bin/braun-loopback.rs
 @@ -46,6 +46,8 @@ struct Loopback {
@@ -54,6 +57,35 @@ index 4a47841..5b3f33b 100644
      let session = Session::connect().map_err(io::Error::other)?;
      session.send(&Request::Open(camera.id.clone()), &[])?;
      Ok(session)
+@@ -385,7 +393,12 @@ const _: () = assert!(size_of::<Event>() == 136 && size_of::<EventSubscription>(
+ 
+ const BUF_TYPE_VIDEO_OUTPUT: u32 = 2;
+ const PIX_FMT_MJPEG: u32 = u32::from_le_bytes(*b"MJPG");
+-const COLORSPACE_JPEG: u32 = 7;
++/// The kernel ignores the fields after `private` without it.
++const PIX_FMT_PRIV_MAGIC: u32 = 0xfeed_cafe;
++const COLORSPACE_SRGB: u32 = 8;
++const YCBCR_ENC_601: u32 = 1;
++const QUANTIZATION_FULL_RANGE: u32 = 1;
++const XFER_FUNC_SRGB: u32 = 2;
+ const CAP_TIMEPERFRAME: u32 = 0x1000;
+ const VIDIOC_S_FMT: libc::c_ulong = iowr(b'V', 5, size_of::<Format>());
+ const VIDIOC_S_PARM: libc::c_ulong = iowr(b'V', 22, size_of::<OutputParm>());
+@@ -415,7 +428,13 @@ impl Device {
+                 field: v4l2::FIELD_NONE,
+                 // Room for any JPEG of the frame.
+                 sizeimage: loopback.width * loopback.height * 2,
+-                colorspace: COLORSPACE_JPEG,
++                // A JPEG's colours, spelt out: Chromium takes `COLORSPACE_JPEG`
++                // alone for limited range and makes dark pixels black.
++                private: PIX_FMT_PRIV_MAGIC,
++                colorspace: COLORSPACE_SRGB,
++                ycbcr_enc: YCBCR_ENC_601,
++                quantization: QUANTIZATION_FULL_RANGE,
++                xfer_func: XFER_FUNC_SRGB,
+                 ..PixFormat::default()
+             },
+             _pad: 0,
 diff --git a/src/camera.rs b/src/camera.rs
 index de2f067..1bfc1fb 100644
 --- a/src/camera.rs
