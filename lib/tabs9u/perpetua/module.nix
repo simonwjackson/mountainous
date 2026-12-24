@@ -25,6 +25,16 @@ in
 {
   imports = [ ./sensors.nix ./fingerprint.nix ];
 
+  options.mountainous.tabs9u.releaseBootVotes = lib.mkOption {
+    type = lib.types.listOf (lib.types.enum [ "icc_bwmon" "videocc_sm8550" ]);
+    default = [ ];
+    description = ''
+      Drivers that this system may load although the kernel then drops the bus
+      votes of the boot. With icc_bwmon the memory buses can slow down, and the
+      audio DSP needs its own bus path, which only the Perpetua tree has
+      (docs/tabs9u-perpetua.md, "The audio DSP and the bus votes").
+    '';
+  };
   options.mountainous.tabs9u.kernel = lib.mkOption {
     type = lib.types.enum [ "port" "perpetua" ];
     default = "port";

@@ -13,7 +13,7 @@ kernel=$1 out=$(realpath -m "$2") work=~/src/tabs9u-perpetua
 obj=$(mktemp -d "$work/modules.XXXXXX")
 trap 'rm -rf "$obj"' EXIT
 mkdir "$obj/kernel" "$obj/src"
-cp "$here"/{Kbuild,touch_stress.c,gunyah_wdt_dev.c} "$work/linux/drivers/watchdog/gunyah_wdt.c" "$obj/src/"
+cp "$here"/{Kbuild,touch_stress.c,gunyah_wdt_dev.c,gunyah_wdt_raw.c} "$work/linux/drivers/watchdog/gunyah_wdt.c" "$obj/src/"
 kmake() {
   make -s -C "$work/linux" O="$obj/kernel" ARCH=arm64 LLVM=1 CC="$CC" HOSTCC="$HOSTCC" LOCALVERSION= \
     HOSTLDFLAGS="$HOSTLDFLAGS" HOSTCFLAGS="$HOSTCFLAGS" -j"${JOBS:-4}" "$@"

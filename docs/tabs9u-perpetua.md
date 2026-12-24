@@ -9,9 +9,9 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 
 **Not proven on the hardware.** The rest of `docs/tabs9u.md` stays true for both.
 
-The cameras, the sensor change, the bus path of the audio DSP and the fingerprint
-drivers have compiled in the warm tree only (2026-12-24). They still need a clean
-kernel build, and nothing of them has started on the tablet.
+The cameras, the sensor change, the bus path of the audio DSP, the fingerprint
+drivers, the touch fix and the watchdog are in a clean kernel build that passed all
+checks (2026-12-24). Nothing of them has started on the tablet.
 
 ## How it boots
 
@@ -91,6 +91,70 @@ It puts the modules into `/lib/modules` of the root and writes the four images.
 `docs/tabs9u.md` describes. It erases userdata. It has both systems: Perpetua is
 generation 2 and starts, 7.2.9 is generation 1.
 
+## Test a new kernel from memory
+
+`tests/ram-test` starts a new Perpetua kernel with `kexec` from the running one. It
+writes no partition: all disks are read-only and none is mounted. It tests the
+watchdog, the touchscreen, the camera drivers and QTEE, reports on the USB serial
+port, gives a shell there, and restarts into the installed system after 15 minutes.
+On aka:
+
+```
+lib/tabs9u/perpetua/tests/ram-test/build.sh NEW_KERNEL RUNNING_KERNEL IMAGES OUTPUT_DIR
+```
+
+Copy OUTPUT_DIR to the tablet, start `cat` on the computer's `/dev/ttyACM*`, then:
+
+```
+systemd-run --unit ram-test bash OUTPUT_DIR/run.sh watchdog   # first, once: see "The watchdog"
+systemd-run --unit ram-test bash OUTPUT_DIR/run.sh kernel
+```
+
+Not run on the tablet: without a watchdog that works, a hang needs hands. A good
+result means that the kernel, its device tree and the new drivers start. A
+bad one can also come from `kexec` itself: the new kernel gets the hardware as the
+old one left it, not as ABL does. Start the running kernel in the same way before
+you blame the new one. Not in this test: Wi-Fi, the audio DSP, NixOS.
+
+The kernel's own handoff code accepts the tree that `kexec` passes, and the whole
+way ran in QEMU. One trap showed there. The interrupt controller keeps its tables at
+the addresses of the old kernel. When a new kernel lies on them it takes them for
+reserved tables and overwrites itself. `run.sh` compares the addresses and stops.
+
+## The watchdog
+
+The tablet has a watchdog in Samsung's hypervisor (Gunyah). Samsung's own kernel
+uses it (`gh_virt_wdt.ko`, SMC 0x86000005 to 0x86000008), and Perpetua has the driver
+for the same calls (`gunyah_wdt`). `patches/0012` adds the UUID of this older
+hypervisor. The node `qcom,kpss-wdt` stays out of the tree: that hardware belongs to
+the hypervisor.
+
+The longest time is 32 seconds, and `nowayout` is off. The driver stops the watchdog
+when it loads. Nothing starts it, and `RebootWatchdogSec` is off.
+
+**It did not reset the idle tablet** (2026-12-24, 7.3.7 with the module: opened, never
+petted, 60 seconds). The driver reported no error. The public source of a later
+Gunyah gives a reason, not measured here yet: when all CPUs of a VM are in a state of
+the whole system, the hypervisor stops the watchdog of that VM, and at the next
+wake-up it starts it again with the full time (`watchdog_freeze(wdt, true)` in
+`hyp/misc/watchdog/src/watchdog.c`, `lpm_state` in `hyp/vm/psci_osi`). Linux goes to
+that state (`cluster_sleep_1`, 0x4100c344) after 10 ms without work. A bark interrupt
+is not necessary there: the bite does not depend on the VM.
+
+So the watchdog can only help when at least one CPU does not sleep: a CPU in an
+endless loop, or one that waits for a bus that does not answer. It does not see a
+tablet where every process waits. For that case: `kernel.hung_task_panic=1`,
+`kernel.softlockup_panic=1` and `panic=10`, which is on the command line. While a
+program holds `/dev/cpu_dma_latency` open with the value 0, no CPU goes to a deep
+state, and the watchdog should see each kind of hang. That costs power.
+
+`tests/watchdog.sh` tests this: `look` reads, `count` shows the clock without a
+restart, `bite` proves the reset. It is also not known if the tablet starts by
+itself after a bite, or waits in Samsung's upload mode.
+
+On a kernel without the patch, load `gunyah_wdt_dev.ko` and `gunyah_wdt.ko` of
+`tests/modules`. There are no module signatures, so `insmod` is enough.
+
 ## Go back to 7.2.9
 
 * The tablet runs: `nix-env -p /nix/var/nix/profiles/system --switch-generation N`,
@@ -159,7 +223,7 @@ So with `icc_bwmon` blacklisted all 14 keep their votes, and `qcrypto` is not
 necessary. `videocc_sm8550` stays blacklisted because the start of the DSP was
 measured without it. `lib/tabs9u/board.nix` has the list for both kernels.
 
-The cost: the buses stay at full bandwidth, and the video decoder has no clock.
+The cost: the buses stay at full bandwidth.
 
 **The real fix is in the tree but not proven.** The DSP has a path of its own, which
 its driver holds from before the start until the DSP votes for itself. The port
@@ -169,18 +233,29 @@ that bus on, and the driver in 7.3.7 touches no register of it, so the reason is
 doubtful, but a mistake there costs the boot. So the path here ends before that
 bus. It covers `LP0`, the only vote on the DSP's side.
 
-While the blacklist is there the path changes nothing. To prove it on the tablet,
-with SSH open and nothing else running:
+While the blacklist is there the path changes nothing. With the path the DSP is a
+user of two of the buses, so the votes of the boot also stay until its driver binds.
+That driver votes before it does anything else, and takes its vote back when the DSP
+votes for itself. `tests/dsp-path.sh` proves it in three steps:
 
-```
-modprobe icc_bwmon; modprobe videocc_sm8550
-grep -A1 qns_lpass_aggnoc /sys/kernel/debug/interconnect/interconnect_summary   # must be 0 now
-cd /sys/class/remoteproc/remoteproc0   # the one with the name adsp
-echo stop > state; echo start > state
-```
+1. `look`, at any time, reads only. The path is complete when the DSP's device is on
+   4 of 4 buses.
+2. `prepare`, reboot, `start`. The DSP starts with the votes of the boot, as always, and
+   the script records its own. There must be four lines with `peak_bw=4294967295`, and
+   later four with `peak_bw=0 agg_peak=2147483647`. The last number is the vote of the
+   boot, which is still there.
+3. `prepare`, reboot, `start icc_bwmon`. This is the real test. The last four lines must
+   end with `agg_peak=0`, `qns_lpass_aggnoc` is at 0, and the DSP runs. When the tablet
+   resets instead, the next boot leaves the DSP off. Remove
+   `/var/lib/tabs9u/adsp-started` to have sound again.
 
-When the tablet lives and sound works, remove both names from the blacklist. When
-it resets, nothing is lost: the next boot has the blacklist again.
+Then `mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];` takes the name off the
+blacklist. The reset on 7.2.9 was measured with `qcrypto`, `icc_bwmon` and
+`videocc_sm8550` together, so it is not certain that LP0 was the cause:
+`videocc_sm8550` also holds the power domains. Test it alone and later.
+
+`videocc_sm8550` alone brings no video decoder. The node `video-codec` of Perpetua is
+off, because the decoder starts only with firmware that Samsung signed.
 
 ## The panel after a cold boot
 
@@ -245,8 +320,9 @@ clock) are nodes of the built-in tree.
 `patches/0011` is not from the port. Perpetua gives the GO element of an I2C read
 an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
 (-110), probably because that event did not come. The patch takes the event away
-again and drops the element when the read ends. It has only compiled; the tablet
-has not run it yet.
+again and drops the element when the read ends. The tablet has not run it yet.
+`tests/modules/touch_stress.c` repeats the traffic of the touch driver without a
+finger and counts the timeouts. Without the patch it must show some.
 
 ## Drivers
 
@@ -276,6 +352,10 @@ MCLK4, and one device can hold its pin. In the port the main front camera holds 
 and starts first, because all its drivers are built in. Here they are modules, and
 the ultra-wide camera would start first and find no clock. So the camera clock
 controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
+
+`tabs9u-cameras` loads the drivers 40 seconds after the start, once per boot, and
+not again after a start that did not come back. To try again: remove
+`/var/lib/tabs9u/cameras-started`, then reboot.
 
 The kernel gives raw pictures only. For the four cameras in applications NixOS
 still needs, from the port's `packaging`:
@@ -329,6 +409,12 @@ timeout 10 monitor-sensor --all             # what Denial reads
 The software is in `perpetua/fingerprint.nix`, from the port's `packaging/libfprint`
 and `packaging/fingerprint-shim`. Nothing of it starts by itself, and no login asks for
 a finger. Not proven on the tablet yet.
+
+The kernel side is complete: every module that the port's secure start-up script
+loads is here. `tabs9u-qcomtee` loads `qcomtee` 60 seconds after the start, guarded like
+the cameras (7.2.9 loads it at once). The others load by name only, so
+they do nothing until a service asks for them. `egis_el721` is a module too (built in
+in the port), so a service must load it before it looks for `esfp0`.
 
 | Step | What it does | Can it be undone? |
 |---|---|---|
