@@ -195,7 +195,7 @@ Perpetua's code around it differs.
 | add-gts9uwifi-dtb | own copy 0005 | With the Kconfig entries |
 | build-wcn-pcie-providers-in | not needed | Perpetua's Kconfig offers the option; `kernel.config` sets it |
 | wcn7850-pwrseq-cold-reset-aop | not needed | Perpetua resets WLAN and sends the strings itself (`qcom,aoss-pdc-config`) |
-| qcom-geni-cancel-before-abort | not needed | Perpetua cancels first |
+| qcom-geni-cancel-before-abort | not needed | Perpetua cancels first. It changes FIFO transfers only; the touchscreen uses GPI |
 | qcom-q6v5-mask-completed-handover-irq | not needed | Perpetua turns the interrupt off after the first signal |
 | msm-adreno-bound-fault-coredump-wait | not needed | Perpetua has the same limit of 1 second |
 | msm-dpu-reassign-resources-with-encoder | not needed | Perpetua keeps the resources of a colour change |
@@ -214,6 +214,12 @@ Perpetua's code around it differs.
 
 The port's overlays (3.36 GHz CPU, 719 MHz GPU, DisplayPort sound, the UFS crypto
 clock) are nodes of the built-in tree.
+
+`patches/0011` is not from the port. Perpetua gives the GO element of an I2C read
+an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
+(-110), probably because that event did not come. The patch takes the event away
+again and drops the element when the read ends. It has only compiled; the tablet
+has not run it yet.
 
 ## Drivers
 

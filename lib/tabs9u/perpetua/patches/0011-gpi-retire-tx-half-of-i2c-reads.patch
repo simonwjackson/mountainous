@@ -1,0 +1,85 @@
+Subject: [PATCH] dmaengine: qcom: gpi: retire the tx half of an I2C read with its rx half
+
+Perpetua's "i2c: qcom-geni: complete a GPI read on its own descriptor" makes
+the GO of a read raise an event of its own and takes the callback off that
+descriptor. If that event does not come, the next write's event is spent on
+the GO: the write ends on the bus, but the driver waits out its 1 s timeout.
+
+Go back to a GO without an event, as in mainline, and drop its descriptor when
+the read's rx event arrives. patches/0250 of Reixo0/nx809j-mainline does the
+same after the callback; here it happens before, so a transfer that the
+callback wakes never sees the old descriptor.
+
+---
+diff --git a/drivers/dma/qcom/gpi.c b/drivers/dma/qcom/gpi.c
+--- a/drivers/dma/qcom/gpi.c
++++ b/drivers/dma/qcom/gpi.c
+@@ -529,6 +529,8 @@
+ 	struct gchan *gchan;
+ 	struct gpi_tre tre[MAX_TRE];
+ 	u32 num_tre;
++	/* The tx half of an I2C read: ends with its rx half, without an event */
++	bool linked;
+ };
+ 
+ static const u32 GPII_CHAN_DIR[MAX_CHANNELS_PER_GPII] = {
+@@ -994,6 +996,32 @@
+ 	gpi_desc = NULL;
+ }
+ 
++/*
++ * The end of an I2C read also ends the tx descriptor that started it. Take
++ * that one off the tx channel before the read is reported, so that the next tx
++ * event finds its own descriptor at the head of the list.
++ */
++static void gpi_retire_linked_tx(struct gpii *gpii)
++{
++	struct gchan *tx = &gpii->gchan[GPI_TX_CHAN];
++	struct virt_dma_desc *vd;
++	struct gpi_desc *desc;
++	unsigned long flags;
++
++	spin_lock_irqsave(&tx->vc.lock, flags);
++	vd = vchan_next_desc(&tx->vc);
++	desc = vd ? to_gpi_desc(vd) : NULL;
++	if (desc && desc->linked && desc->db) {
++		tx->ch_ring.rp = desc->db;
++		list_del(&vd->node);
++		kfree(desc);
++	}
++	spin_unlock_irqrestore(&tx->vc.lock, flags);
++
++	/* update must be visible to other cores */
++	smp_wmb();
++}
++
+ /* processing transfer completion events */
+ static void gpi_process_xfer_compl_event(struct gchan *gchan,
+ 					 struct xfer_compl_event *compl_event)
+@@ -1062,6 +1090,9 @@
+ 	result.residue = gpi_desc->len - compl_event->length;
+ 	dev_dbg(gpii->gpi_dev->dev, "Residue %d\n", result.residue);
+ 
++	if (chid == GPI_RX_CHAN)
++		gpi_retire_linked_tx(gpii);
++
+ 	dma_cookie_complete(&vd->tx);
+ 	dmaengine_desc_get_callback_invoke(&vd->tx, &result);
+ 
+@@ -1688,13 +1719,12 @@
+ 		tre->dword[3] = u32_encode_bits(TRE_TYPE_GO, TRE_FLAGS_TYPE);
+ 
+ 		/*
+-		 * The GO of a read is the whole tx descriptor: without an event
+-		 * of its own it would stay queued, and the next tx event would
+-		 * complete it in place of its own descriptor.
++		 * The GO of a read is the whole tx descriptor. It raises no
++		 * event: gpi_retire_linked_tx() removes it when the read ends.
+ 		 */
+ 		if (i2c->multi_msg) {
+ 			tre->dword[3] |= u32_encode_bits(1, TRE_FLAGS_LINK);
+-			tre->dword[3] |= u32_encode_bits(1, TRE_FLAGS_IEOB);
++			desc->linked = true;
+ 		} else {
+ 			tre->dword[3] |= u32_encode_bits(1, TRE_FLAGS_CHAIN);
+ 		}
