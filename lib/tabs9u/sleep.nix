@@ -70,7 +70,7 @@ in
         description = "Prepare the tablet for sleep, and bring it back";
         before = [ "sleep.target" "systemd-suspend.service" ];
         unitConfig = { DefaultDependencies = false; StopWhenUnneeded = true; };
-        path = [ pkgs.kmod pkgs.util-linux ];
+        path = [ pkgs.bash pkgs.kmod pkgs.util-linux ]; # before.sh calls sh
         environment = {
           BUSYBOX = "${pkgs.pkgsStatic.busybox}/bin/busybox";
           AFTER = ./sleep/after.sh;
