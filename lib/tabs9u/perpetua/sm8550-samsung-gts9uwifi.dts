@@ -1970,18 +1970,18 @@
 	/delete-property/ pinctrl-names;
 	/delete-property/ pinctrl-0;
 	/*
-	 * Bring-up: drop the LPASS interconnect path.  The upstream node votes
-	 * bandwidth over <&lpass_lpicx_noc MASTER_LPASS_PROC ... &mc_virt
-	 * SLAVE_EBI1 ...>, but on this tree of_icc_get for that path never
-	 * resolves (the LPASS sub-graph does not connect to mc_virt in the
-	 * registered icc graph; lpass_ag_noc@7e40000 is disabled upstream), so
-	 * the driver stays in -EPROBE_DEFER and never reaches firmware load.
-	 * qcom_q6v5_init() treats a NULL path as valid (devm_of_icc_get returns
-	 * NULL when the property is absent, and icc_set_bw(NULL,...) is a no-op),
-	 * so deleting it lets the ADSP actually attempt PAS auth/boot.  Restore a
-	 * real path once the LPASS interconnect graph is fixed.
+	 * The driver holds this path from before the start of the DSP until the DSP
+	 * votes for itself. Without a vote, and once the kernel has dropped the
+	 * votes of the boot, the start resets the whole tablet.
+	 *
+	 * sm8550.dtsi, like Samsung's tree, goes on to the memory (&mc_virt). That
+	 * path crosses &lpass_ag_noc, which this board keeps off (above), so it is
+	 * never complete and the driver would wait for ever. This one ends just
+	 * before it and holds LP0, the only vote that the DSP's side has in the
+	 * whole path. The memory's side always has the votes of the CPUs.
 	 */
-	/delete-property/ interconnects;
+	interconnects = <&lpass_lpicx_noc MASTER_LPASS_PROC QCOM_ICC_TAG_ALWAYS
+			 &lpass_lpiaon_noc SLAVE_LPIAON_NOC_LPASS_AG_NOC QCOM_ICC_TAG_ALWAYS>;
 	status = "okay";
 };
 

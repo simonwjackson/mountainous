@@ -153,10 +153,30 @@ the last one is complete. In the Perpetua tree these keep one open:
 
 So with `icc_bwmon` blacklisted all 14 keep their votes, and `qcrypto` is not
 necessary. `videocc_sm8550` stays blacklisted because the start of the DSP was
-measured without it. `lib/tabs9u/board.nix` has the list for both kernels. Never load
-`icc_bwmon` on a running tablet before the DSP has a path of its own.
+measured without it. `lib/tabs9u/board.nix` has the list for both kernels.
 
 The cost: the buses stay at full bandwidth, and the video decoder has no clock.
+
+**The real fix is in the tree but not proven.** The DSP has a path of its own, which
+its driver holds from before the start until the DSP votes for itself. The port
+took that path out because it is never complete: the port also turns off one of its
+buses, `lpass_ag_noc`, after a boot that stopped near it. Samsung's own tree has
+that bus on, and the driver in 7.3.7 touches no register of it, so the reason is
+doubtful, but a mistake there costs the boot. So the path here ends before that
+bus. It covers `LP0`, the only vote on the DSP's side.
+
+While the blacklist is there the path changes nothing. To prove it on the tablet,
+with SSH open and nothing else running:
+
+```
+modprobe icc_bwmon; modprobe videocc_sm8550
+grep -A1 qns_lpass_aggnoc /sys/kernel/debug/interconnect/interconnect_summary   # must be 0 now
+cd /sys/class/remoteproc/remoteproc0   # the one with the name adsp
+echo stop > state; echo start > state
+```
+
+When the tablet lives and sound works, remove both names from the blacklist. When
+it resets, nothing is lost: the next boot has the blacklist again.
 
 ## The panel after a cold boot
 

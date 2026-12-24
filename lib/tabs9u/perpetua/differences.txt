@@ -18,6 +18,8 @@
 /soc@0/clock-controller@ade0000:pinctrl-* | Holds the pin of the clock that both front cameras use.
 /soc@0/cci@ac16000/i2c-bus@1/camera@20:pinctrl-* | That pin is with the clock controller now.
 
+/soc@0/remoteproc@6800000:interconnects | The port has no path. This one lets the audio DSP start after the kernel has dropped the votes of the boot.
+
 /wcn7850-pmu:qcom,wlan-pdc-init | Perpetua's driver has another name for the same strings.
 /wcn7850-pmu:qcom,aoss-pdc-config | The strings of qcom,wlan-pdc-init.
 
