@@ -9,6 +9,10 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 
 **Not proven on the hardware.** The rest of `docs/tabs9u.md` stays true for both.
 
+The cameras, the sensor change, the bus path of the audio DSP and the fingerprint
+drivers have compiled in the warm tree only (2026-12-24). They still need a clean
+kernel build, and nothing of them has started on the tablet.
+
 ## How it boots
 
 Samsung's ABL resets on every DTB except one (sha256 `613b3bb7…58ccc4`). So ABL
