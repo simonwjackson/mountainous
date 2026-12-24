@@ -6,7 +6,7 @@ drawer's width from its local/file-chooser (a16b76f). Goes with the first pin
 that has both.
 
 diff --git a/apps/polkit/src/dialog/file_chooser/drawer.rs b/apps/polkit/src/dialog/file_chooser/drawer.rs
-index ddf392e..9153cc1 100644
+index ddf392e..e9e6deb 100644
 --- a/apps/polkit/src/dialog/file_chooser/drawer.rs
 +++ b/apps/polkit/src/dialog/file_chooser/drawer.rs
 @@ -17,8 +17,8 @@ use denial_look::{INSET, mobile};
@@ -92,7 +92,7 @@ index ddf392e..9153cc1 100644
                      }
                  },
                  |_, _, _, _| {},
-@@ -152,3 +175,51 @@ impl FileChooser {
+@@ -152,3 +175,57 @@ impl FileChooser {
          cx.notify();
      }
  }
@@ -108,7 +108,13 @@ index ddf392e..9153cc1 100644
 +    const PHONE: (f32, f32) = (1216.0, 2688.0);
 +
 +    fn height(display: (f32, f32), width: f32, zoom: f32, keyboard: f32) -> Option<f32> {
-+        surface_height(size(px(display.0), px(display.1)), width, zoom, keyboard, ROW)
++        surface_height(
++            size(px(display.0), px(display.1)),
++            width,
++            zoom,
++            keyboard,
++            ROW,
++        )
 +    }
 +
 +    /// GPUI draws once before Denial's first configure, one screen pixel wide.
