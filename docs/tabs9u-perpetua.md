@@ -45,7 +45,7 @@ difference. A voltage outside the port's range cannot have an exception.
 On aka, as `~/gts9u/PREP.md` says:
 
 ```
-nix build .#tabs9u-perpetua-kernel     # the kernel, 27 to 33 minutes
+nix build .#tabs9u-perpetua-kernel     # the kernel, 27 to 33 minutes, hours when aka is full
 nix build .#tabs9u-perpetua-system     # the whole system
 nix build .#tabs9u-perpetua-sets       # finished boot sets, see below
 nix build .#checks.x86_64-linux.tabs9u-perpetua-images
@@ -67,11 +67,13 @@ ssh root@TABLET 'nix-env -p /nix/var/nix/profiles/system --set SYSTEM && SYSTEM/
 ```
 
 The switch hook writes the four partitions and keeps the old set in
-`/var/lib/tabs9u`.
+`/var/lib/tabs9u`. The system brings the module blacklist that the audio DSP
+needs, see "The audio DSP and the bus votes".
 
 **From TWRP, with the 7.2.9 system installed.** This changes only the kernel. The
 system stays the 7.2.9 one, so it runs the suspend cycle and loads the audio DSP
-without waiting. Copy `boot-sets/` and `modules/` of `tabs9u-perpetua-sets` into
+without waiting. That is safe only when the 7.2.9 system has `icc_bwmon` and
+`videocc_sm8550` in its module blacklist. Copy `boot-sets/` and `modules/` of `tabs9u-perpetua-sets` into
 the flashing kit, then:
 
 ```
@@ -97,14 +99,64 @@ generation 2 and starts, 7.2.9 is generation 1.
 ## When the first boot fails
 
 `tabs9u-perpetua-sets` has one folder per case in `boot-sets/`. `bash
-FOLDER/restore.sh` in TWRP writes it. All folders start the same system with the same kernel. Read
-`/proc/last_kmsg` in TWRP first.
+FOLDER/restore.sh` in TWRP writes it. All folders start the same system with the
+same modules. Read `/proc/last_kmsg` in TWRP first.
 
 | What you see | Set | What it changes |
 |---|---|---|
 | Nothing, or a reset, and no Linux text in last_kmsg | `perpetua-abl-tree` | The kernel keeps ABL's tree, the one that 7.2.9 runs on |
 | Linux text that ends early | `perpetua-loud` | Names each driver as it starts |
 | The system stops or the root turns read-only at `tabs9u-panel` | `perpetua-no-cycle` | No suspend cycle. The panel stays dark; use SSH over USB |
+| UFS errors, a root that does not mount, or files that read wrong, at another time | `perpetua-slow-ufs` | The UFS crypto engine keeps its slow clock, as in the first Perpetua kernels. When the fault stays, the clock is not the cause |
+
+`perpetua-slow-ufs` is the only one with another `boot` partition: the same kernel
+with `sm8550-samsung-gts9uwifi-slow-ufs.dts` in it. `perpetua-abl-tree` has the
+slow clock too, because the port's tree does not have it either.
+
+## The clock of the UFS crypto engine
+
+The engine is in the path of every transfer, encrypted or not. Its clock starts
+at 19.2 MHz, and then the UFS reads at most about 300 MB/s. The built-in tree
+gives it 100 or 201.5 MHz, as the port's overlay does for 7.2.9, which reads 1.6 to
+1.7 GB/s on this tablet. To check it on the tablet:
+
+```
+grep ufs_phy_ice_core /sys/kernel/debug/clk/clk_summary   # 201500000 under load
+dd if=/dev/disk/by-partlabel/userdata of=/dev/null bs=8M count=512 iflag=direct
+```
+
+What the source of 7.3.7 says (not measured):
+
+* The UFS driver takes any number of clocks: it reads `clock-names`, and rate N of
+  `opp-hz` belongs to clock N. The lane clocks have their own list by name, so the
+  ninth clock cannot get into it.
+* The driver of the engine (`qcom,ice`, the node `crypto@1d88000`) takes the same
+  clock by its own name, `core`. It only turns it on and off, and never sets a
+  rate. The clock stays on while one of the two needs it.
+* The clock driver and the table of rates are those of 7.2.9.
+
+## The audio DSP and the bus votes
+
+On 7.2.9 the start of the audio DSP reset the whole tablet (2026-12-23). The device
+tree gives the DSP no bus path of its own, so it lives on the votes that the
+buses have since the boot. The kernel drops these (`sync_state`) as soon as every
+user of every bus has a driver. Then the way from the DSP to the memory is at 0.
+
+The kernel counts all bus providers together, 14 here, and drops nothing before
+the last one is complete. In the Perpetua tree these keep one open:
+
+| User without a driver | Holds | In Perpetua |
+|---|---|---|
+| `pmu@24091000`, `pmu@240b6400` (`icc_bwmon`) | `interconnect-1`, `interconnect@24100000` | blacklisted |
+| `crypto@1dfa000` (`qcrypto`) | `interconnect-1`, `interconnect@1700000` | the node is off, so it holds nothing |
+| `clock-controller@aaf0000` (`videocc_sm8550`) | no bus. It holds the power domains and `gcc` | blacklisted |
+
+So with `icc_bwmon` blacklisted all 14 keep their votes, and `qcrypto` is not
+necessary. `videocc_sm8550` stays blacklisted because the start of the DSP was
+measured without it. `lib/tabs9u/board.nix` has the list for both kernels. Never load
+`icc_bwmon` on a running tablet before the DSP has a path of its own.
+
+The cost: the buses stay at full bandwidth, and the video decoder has no clock.
 
 ## The panel after a cold boot
 
@@ -160,9 +212,8 @@ Perpetua's code around it differs.
 | upgrade-partial-goodix-samsung-events | left out | The port's other form of 16-byte-events |
 | qcomtee-* (7 files) | left out | Fingerprint |
 
-The port's overlays (3.36 GHz CPU, 719 MHz GPU, DisplayPort sound) are nodes of
-the built-in tree. The overlay for the UFS crypto clock is left out: without it
-UFS reads at most about 300 MB/s, and the UFS node stays the proven one.
+The port's overlays (3.36 GHz CPU, 719 MHz GPU, DisplayPort sound, the UFS crypto
+clock) are nodes of the built-in tree.
 
 ## Drivers
 
