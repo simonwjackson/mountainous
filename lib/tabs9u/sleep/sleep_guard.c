@@ -25,6 +25,7 @@
 #include <linux/vmalloc.h>
 
 #define POOL		"/reserved-memory/sec-debug-pool@880100000"
+#define POOL_UPSTREAM	"/reserved-memory/sec-debug-pool-region@880100000"
 #define KEEP		SZ_128K
 #define MAGIC		0x53394c53	/* SL9S */
 
@@ -99,8 +100,11 @@ static struct notifier_block block = { .notifier_call = event, .priority = INT_M
 static void find_pool(void)
 {
 	struct device_node *node = of_find_node_by_path(POOL);
-	struct reserved_mem *pool = node ? of_reserved_mem_lookup(node) : NULL;
+	struct reserved_mem *pool;
 
+	if (!node)
+		node = of_find_node_by_path(POOL_UPSTREAM);
+	pool = node ? of_reserved_mem_lookup(node) : NULL;
 	of_node_put(node);
 	if (!pool || pool->size < KEEP)
 		return;
