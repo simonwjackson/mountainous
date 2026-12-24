@@ -215,22 +215,25 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/app-menu-stores`, `local/design-language-theme`, `local/drawer-search`, `local/extra-dim`, `local/gamepad-idle`, `local/home-holds-placed-only`, `local/landscape-strip-halves`, `local/lock-portrait`, `local/monitor-only`, `local/osk-refined-look`, `local/overlay-own-entrance`, `local/phone-split-layout`, `local/phone-split-shell`, `local/phone-split-strip-halves`, `local/recents-stats-action`, `local/rotation-suggestion`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/split-cluster-gap`, `local/theme-layer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/clip`, `local/extra-dim`, `local/file-chooser`, `local/gamepad-idle`, `local/look-theme-layer`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager` |
-| `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
+| `recompithecus/denial` | denialwm/denial | `local/app-menu-stores`, `local/auto-private-check`, `local/data-usage`, `local/design-language-surfaces`, `local/design-language-theme`, `local/drawer-search`, `local/drawer-thumb`, `local/extra-dim`, `local/file-chooser-provider`, `local/home-holds-placed-only`, `local/keyring-after-pin`, `local/landscape-strip-halves`, `local/lock-notes-scroll`, `local/lock-portrait`, `local/osk-app-size`, `local/osk-dictation`, `local/osk-refined-look`, `local/osk-terminal-keys`, `local/overlay-own-entrance`, `local/photo-search`, `local/recents-load-strip`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/speech-contract`, `local/split-cluster-gap`, `local/theme-files`, `local/theme-files-data-usage`, `local/theme-layer`, `local/ui-sheet`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings and the apps) | `local/ai-settings`, `local/auto-private-check`, `local/clip`, `local/clip-live-look`, `local/data-usage`, `local/extra-dim`, `local/file-chooser`, `local/file-picker-choice`, `local/keyring-prompt`, `local/look-theme-layer`, `local/markup`, `local/markup-auto-redact`, `local/markup-kit-host`, `local/ocr-providers`, `local/photo-search`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-dictation`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager`, `local/theme-files`, `local/theme-files-picture-mark`, `local/theming-guide`, `local/ui-sheet` |
+| `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-turn` (holds `local/touch-pinch`'s commit), `local/touch-selection`, `local/press-serial`, `local/late-seat-state` |
 
-Both forks follow upstream's `main`: denial is on 15b033b1 (2026-12-20,
-dev after v0.7.5) and nutus on denial-apps 3e7dd7e, with gpui f81e0d23.
-Upstream's own lock names denial-apps 99c7945 (3e7dd7e's grandparent)
-and gpui f81e0d23, the same GPUI.
+Both forks follow upstream's `main`: denial is on the release v0.7.10
+(ffdf3ffc, 2026-12-24) and nutus on denial-apps 8ddbc4a, with gpui
+f16ae6b5, the two commits upstream's own lock names.
 
-Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
-0.7.5's signed packages (Flutter 3.50.3, engine ABI
-`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-ca7bd7f957e9 and nutus
-integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
-the same commit). Markup and Clip take GPUI from fenestra
-integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+The configuration is v0.7.10 since 2026-12-24: the three `denial-arch-*`
+inputs are 0.7.10's signed packages (Flutter 3.50.3, engine ABI
+`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.5's, on a
+newer engine commit), and the source pins are denial
+integration/2026-12-24-07c55e501711 (33 branches) and nutus
+integration/2026-12-23-dce3b15a303e (26 branches), none left out. Every
+nutus input names that one commit. Markup and Clip take GPUI from fenestra
+integration/2026-12-24-5e2805e76791 (flake input `gpui-markup-source`).
+tabs6 builds from the same pins: the package checks that the engine and
+the source belong together, and upstream's server keeps only its last
+releases.
 
 The move to upstream's dev (2026-12-20). Upstream's 86 commits after
 v0.7.5 (15b033b1, #481) do the job of seven fork branches; five more are
@@ -452,13 +455,16 @@ What holds Settings and Polkit (2026-12-23). The two-finger patch does
 not: it is Markup's alone. Settings builds from `denial-apps-source` with
 `gpui-source`, and settings.nix asserts both are the commits that
 `asama-denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
-denial fork's `local/settings-lock`; today nutus af8c5d3c and gpui
-c3cc30a6). Settings moves only with that lock: a nutus integration tag,
+denial fork's `local/settings-lock`; today nutus dce3b15a and gpui
+f16ae6b5). Settings moves only with that lock: a nutus integration tag,
 then a denial integration whose lock names it, then
 `asama-denial-source`. Acceptance's theme must build against the new
-tag too (acceptance.nix only adds `picture_mark`). Until then,
-`asama-keyring-apps` carries the keyring work as one commit on af8c5d3c
-(nutus `asama/keyring-pin`), used for Settings and Polkit both.
+tag too (acceptance.nix only adds `picture_mark`). `asama-keyring-apps`
+names the same nutus tag since 2026-12-24: the keyring work that nutus
+`asama/keyring-pin` carried on af8c5d3c is in `local/ai-settings` and
+`local/keyring-prompt`, and Data usage in `local/data-usage`. The input
+stays because naming it turns on Settings' AI providers and the agent's
+keyring prompter (from-inputs.nix).
 
 The lock PIN opens the keyring (2026-12-23, keyring.nix). deniald hands
 each PIN that unlocked the session to the PAM service `denial-pin`
