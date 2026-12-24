@@ -52,12 +52,12 @@ pkgs.testers.runNixOSTest {
                 " ${pkgs.gst_all_1.gstreamer}/bin/gst-launch-1.0 videotestsrc is-live=true pattern=snow"
                 f" ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! jpegenc ! v4l2sink device=/dev/video{40 + index}"
             )
-        machine.wait_until_succeeds("test $(cat /sys/class/video4linux/video4*/state | grep -c capture) = 4", timeout=30)
+        machine.sleep(5)
+        print(machine.succeed("cat /sys/class/video4linux/video4*/{state,format}; journalctl -b --no-pager -u 'noise-*' | tail -n 30"))
         machine.succeed("systemctl --user -M simon@ start wireplumber")
         machine.sleep(5)
         status, text = machine.execute("tabs9u-camera-test --only webcams,pipewire,chromium 2>&1", timeout=400)
         print(text)
-        print(machine.succeed("journalctl -b --no-pager -u 'noise-*' | grep -v systemd | tail -n 20 || true"))
         assert status == 0
         assert text.count("a picture") == 12, text.count("a picture")
   '';

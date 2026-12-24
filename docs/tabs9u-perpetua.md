@@ -357,14 +357,45 @@ controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
 not again after a start that did not come back. To try again: remove
 `/var/lib/tabs9u/cameras-started`, then reboot.
 
-The kernel gives raw pictures only. For the four cameras in applications NixOS
-still needs, from the port's `packaging`:
+The kernel gives raw pictures only. `lib/tabs9u/camera` makes cameras of them, as on
+asama. **Not tried on the tablet yet.**
 
-* `libcamera` 0.7.2 with the pipeline `simple`, the software image processor and
-  the patches in `packaging/libcamera` (GPU path, exposure, focus)
-* `v4l2loopback` and `v4l2-relayd` with their services, for programs that only know
-  V4L2, and the udev rules with the camera names
-* the PipeWire plugin with the patch in `packaging/pipewire`
+| For | What |
+|---|---|
+| Denial's Camera app | `braun`, Phonewave's camera service. It owns the camera hardware: exposure, white balance, focus, photos. The app talks only to `braun` |
+| Chromium and every other app | `braun-loopback` writes the four cameras to the webcams `/dev/video40` to `43` (`v4l2loopback`): Front camera, Back camera, Front ultrawide camera, Back ultrawide camera. PipeWire offers the same four |
+
+* One camera runs at a time, because the hardware route is shared. The app that opens one
+  last gets it, and the other app sees black.
+* Nothing runs while no app reads. `braun` starts at the first call.
+* The tablet has three HI1337, and two of them have the address 0x21 on different buses.
+  `braun-same-address.patch` gives them different names.
+* `calibration/` says which camera is which. `rotation = 0` is from the port, which found
+  the pictures upright in landscape without the rotation of the device tree. There is no
+  colour tuning yet: grey-world white balance, no matrix, no lens shading. The port has
+  none either.
+* Only `braun` may open the raw nodes (`msm_vfe*`, `v4l-subdev*`, `media*`): the udev rule
+  `72-tabs9u-cameras.rules` takes them from the user, so no app lists them.
+* The kernel is cross-built without a tree for modules. `v4l2loopback.nix` runs the
+  kernel's own recipe up to the build and compiles only the module, in 2 to 4 minutes. A
+  change of the kernel builds it again by itself.
+
+### Why not libcamera
+
+The port uses `libcamera` with PipeWire's plugin and copies the four cameras to webcams
+with `v4l2-relayd`. That is not here, because Denial's Camera app cannot use it, and only
+one program can own the hardware. libcamera without webcams would also give Chromium the
+cameras only through the camera portal, with a switch and a question to the user. The port's
+way has the GPU for the picture, and `braun` uses the processor.
+
+### Test
+
+`tabs9u-camera-test`, as root, 60 seconds or more after the start (the drivers load late).
+It needs no hands, keeps the frames in memory and prints size, mean and variance of one frame
+per camera: from the sensors (`hardware`), `braun`, the webcams, PipeWire and a page in a
+hidden Chromium. A dark room gives a low mean but not a variance of 0. `--only
+hardware,braun` takes some parts. `nix build .#checks.x86_64-linux.tabs9u-cameras` runs it
+in a virtual machine with black and with noisy webcams.
 
 ## Motion sensors
 
@@ -446,7 +477,7 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
 * Every driver that is built in and finds a device was built in in the port too.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
-* The cameras have drivers but no software, see "Cameras".
+* The cameras run through `braun`, see "Cameras". One at a time.
 * The motion sensors have no software either, see "Motion sensors".
 * No software for the fingerprint reader, see "Fingerprint reader".
 * No NPU and no Gunyah.
