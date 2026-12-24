@@ -169,7 +169,7 @@ init stops when it finds two.
    or 10.42.91.2/24 and `ssh -F /dev/null -o HostKeyAlias=daisen -o UserKnownHostsFile=deploy/known_hosts root@10.42.91.1`.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
-   waits for the diagnostic platform cycle. Ordinary suspend stays disabled.
+   waits for the diagnostic platform cycle. Sleep: docs/tabs9u-perpetua.md, "Sleep".
 6. When this works, land `tabs9u-final` on `cairn`, then deploy rakku and unzen.
 
 ## Update and recover

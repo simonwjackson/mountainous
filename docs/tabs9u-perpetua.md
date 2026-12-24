@@ -322,8 +322,11 @@ stops the processes for a moment and suspends no device. With the set
 
 `lib/tabs9u/sleep.nix`, on with Perpetua (`mountainous.tabs9u.sleep.enable`). The tablet
 went through deep sleep on 2026-12-24 with `perpetua/tests/sleep-test.sh`: all levels of
-the kernel's own test, then real ones. The unit below has run in a virtual machine only
-(`nix build .#checks.x86_64-linux.tabs9u-sleep`).
+the kernel's own test, then 20 real ones of a minute in a row, woken by the clock. The
+units below have run in a virtual machine only (`nix build
+.#checks.x86_64-linux.tabs9u-sleep`): a good sleep, a refused one, and one that hangs. Not
+tried yet on the tablet: the power button and the cover as wake-up, the sensors after a
+sleep, and a sleep of hours.
 
 | It sleeps | It does not sleep |
 |---|---|
