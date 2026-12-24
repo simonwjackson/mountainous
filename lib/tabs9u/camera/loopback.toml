@@ -1,0 +1,31 @@
+# braun's four cameras as webcams, for every app that is not Denial's Camera. The
+# names are in ./default.nix. One camera runs at a time: the app that opens one
+# last gets it. The sizes are the 4:3 sizes just below braun's previews.
+
+[[camera]]
+device = "/dev/video40"
+facing = "front"
+role = "main"
+width = 800
+height = 600
+
+[[camera]]
+device = "/dev/video41"
+facing = "back"
+role = "main"
+width = 640
+height = 480
+
+[[camera]]
+device = "/dev/video42"
+facing = "front"
+role = "ultrawide"
+width = 960
+height = 720
+
+[[camera]]
+device = "/dev/video43"
+facing = "back"
+role = "ultrawide"
+width = 800
+height = 600

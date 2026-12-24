@@ -130,6 +130,7 @@ in {
       ${builtins.toFile "fake.dtb" fakeDtb} ${inputs.gts9u}/configs/vendor_boot/bootconfig.txt
     touch $out
   '';
+  tabs9u-cameras = import ./camera/vm.nix { inherit pkgs inputs; };
   # Static rules, partly from validate-bundle.sh of the port.
   tabs9u-scripts = pkgs.runCommand "check-tabs9u-scripts" { } ''
     cd ${./.}

@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>camera test: starting</title>
+<script>
+// What a web page sees of the cameras. The answer is in the title, as JSON. One frame
+// per camera is measured here and dropped; nothing is stored or sent.
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const show = (state, result) => { document.title = `camera test: ${state} ${JSON.stringify(result)}`; };
+
+async function measure(device) {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: device.deviceId } } });
+  const track = stream.getVideoTracks()[0];
+  const video = document.createElement('video');
+  try {
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+    // The exposure needs about a second.
+    await wait(3000);
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(video, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let sum = 0, squares = 0, count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const luma = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
+      sum += luma; squares += luma * luma; count++;
+    }
+    const mean = sum / count;
+    return {
+      width: canvas.width, height: canvas.height,
+      frames: video.getVideoPlaybackQuality().totalVideoFrames,
+      mean: +mean.toFixed(2), variance: +(squares / count - mean * mean).toFixed(2),
+    };
+  } finally {
+    track.stop();
+    video.srcObject = null;
+  }
+}
+
+(async () => {
+  const result = { cameras: [] };
+  try {
+    // A page gets the names only after a permission. The test's switch gives it.
+    (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((track) => track.stop());
+    await wait(1000);
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput');
+    for (const device of devices) {
+      const camera = { name: device.label };
+      result.cameras.push(camera);
+      show('running', result);
+      try { Object.assign(camera, await measure(device)); } catch (error) { camera.error = `${error.name}: ${error.message}`; }
+      await wait(1000);
+    }
+  } catch (error) { result.error = `${error.name}: ${error.message}`; }
+  show('done', result);
+})();
+</script>

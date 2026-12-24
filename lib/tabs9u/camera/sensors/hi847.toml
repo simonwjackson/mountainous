@@ -1,0 +1,6 @@
+# Hynix HI847. Gain is (code + 16) / 16, as the gts9u port's libcamera helper
+# has it.
+black = 64
+white = 1000
+analogue_gain = { m0 = 1, c0 = 16, m1 = 0, c1 = 16 }
+max_gain = 16
