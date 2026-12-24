@@ -27,6 +27,8 @@ if [ "$1" = start ]; then
   shift
   [ $# -gt 0 ] || { echo "which levels?"; exit 1; }
   here=$(cd "$(dirname "$0")" && pwd)
+  ! systemctl is-active -q sleep-test.service || { echo "a test runs already"; exit 1; }
+  rm -rf $ram
   mkdir -p $ram/bin $disk
   cp "$here/busybox" $ram/bin/
   cp "$here/sleep-test.sh" "$here/sleep_guard.ko" $ram/
@@ -54,7 +56,7 @@ fi
 shift
 
 export PATH=$ram/bin
-job=0 mark=0 failed=
+job=0 mark=0 failed= settings= overall=
 : > $ram/log
 
 log() {
@@ -86,12 +88,15 @@ restart() {
   echo b > /proc/sysrq-trigger
   sleep 60
 }
+as_before() { for setting in $settings; do echo ${setting#*=} > /proc/sys/kernel/${setting%=*}; done; }
 stop() {
   log "FAILED at $level: $*"
   save
   case "$failed" in root|network) restart ;; esac
-  log "the tablet stays on. Sleep needs no more tests now"
+  log "the tablet stays on"
   save
+  [ -z "$overall" ] || kill $overall 2>/dev/null
+  as_before
   exit 1
 }
 
@@ -160,9 +165,15 @@ kernel_test() {
     processors:*"[deep]"*|core:*"[deep]"*|freezer:*|devices:*|platform:*) ;;
     *) stop "no deep sleep in this kernel" ;;
   esac
-  echo "$level" > /sys/power/pm_test || stop "no such test level"
-  echo mem > /sys/power/state; code=$?
-  echo none > /sys/power/pm_test
+  for try in 1 2 3; do
+    thaw=$(cat /sys/power/suspend_stats/failed_freeze)
+    echo "$level" > /sys/power/pm_test || stop "no such test level"
+    echo mem > /sys/power/state; code=$?
+    echo none > /sys/power/pm_test
+    # A wake-up event can end the freezing of the processes. No device went down then.
+    [ $code != 0 ] && [ "$(cat /sys/power/suspend_stats/failed_freeze)" -gt "$thaw" ] || break
+    log "a process did not freeze, try $try"; sleep 3
+  done
   [ $code = 0 ] || stop "the kernel refused or could not go down: $(tail -n +1 /sys/power/suspend_stats/last_failed_* | tr '\n' ' ')"
 }
 real_sleep() {
@@ -197,8 +208,12 @@ insmod $ram/sleep_guard.ko 2>/dev/null
 [ -e /sys/module/sleep_guard ] || stop "no sleep_guard"
 log "sleep_guard: keeps the log of a restart: $(cat /sys/module/sleep_guard/parameters/saves)"
 # A lost tablet restarts: also after an oops, an endless loop, or a process that waits for 2 minutes.
+settings=
 for setting in panic=10 panic_on_oops=1 softlockup_panic=1 hung_task_panic=1; do
-  echo ${setting#*=} > /proc/sys/kernel/${setting%=*} 2>/dev/null || log "no $setting"
+  file=/proc/sys/kernel/${setting%=*}
+  [ -e $file ] || { log "no $setting"; continue; }
+  settings="$settings ${setting%=*}=$(cat $file)"
+  echo ${setting#*=} > $file
 done
 errors_before=$(cat /sys/fs/ext4/sd*/errors_count 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')
 cards_before=$(grep -c '^ *[0-9]' /proc/asound/cards 2>/dev/null)
@@ -250,6 +265,7 @@ for level in "$@"; do
   save
 done
 kill $overall
+as_before
 rm -f $disk/probe $ram/probe $ram/back
 log "ALL PASSED: $*"
 save
