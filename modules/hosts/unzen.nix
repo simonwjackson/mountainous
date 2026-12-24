@@ -157,6 +157,9 @@
           ];
           environment = {
             PYXIS_ALLOWED_ORIGINS = "https://vela.hummingbird-lake.ts.net";
+            # The API URL this core advertises to the account's clients
+            # (Pyxis D151): its tailnet name, so any player can reach it.
+            PYXIS_API_URL = "https://pyxis.hummingbird-lake.ts.net";
             # This core owns the Sonos speakers: a core drives an output only
             # with a LAN stream set (Pyxis D65, D150). The port alone: the core
             # binds 0.0.0.0 and puts its address on the route to each speaker
