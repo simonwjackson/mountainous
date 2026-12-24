@@ -479,8 +479,9 @@ Still missing for a scan:
 * **Another version of the applications.** The port was proven with those of One UI 8. This
   tablet has the older ones of One UI 7. They are signed by Samsung and belong to the
   firmware here, but their commands were not compared.
-* The path of the touch controller, `/sys/bus/i2c/devices/13-005d`, is fixed in the
-  driver. Check that it exists on Perpetua.
+* A test of the touch controller's part. `tabs9u-fingerprint` finds the controller by its
+  driver and links it to `/run/tabs9u-touch`, because the number of its bus is another
+  one with each kernel (13 in the port, 9 here).
 
 ## What the virtual tablet proved
 

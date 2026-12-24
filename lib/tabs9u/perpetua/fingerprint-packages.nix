@@ -1,6 +1,7 @@
 # The programs for the fingerprint reader EL721, from the port (packaging/libfprint,
-# packaging/fingerprint-shim). Built like ./sensor-packages.nix.
-{ pkgs, port, kernelHeaders }:
+# packaging/fingerprint-shim). Built like ./sensor-packages.nix. touch: the folder of
+# the touch controller in /sys, for the driver.
+{ pkgs, port, kernelHeaders, touch }:
 let
   inherit (pkgs) lib;
   inherit (import ./cross.nix { inherit pkgs; }) stdenv cross;
@@ -55,6 +56,8 @@ in
       # C++ is only for one example.
       sed -i "1s/\[ 'c', 'cpp' \]/'c'/; /^cpp = /d; /language: 'cpp'/d; /^subdir('examples')/d" meson.build
       cp ${driver}/el721*.[ch] libfprint/drivers/
+      substituteInPlace libfprint/drivers/el721.c \
+        --replace-fail '"/sys/bus/i2c/devices/13-005d"' '"${touch}"'
       rm libfprint/drivers/*-test.c libfprint/drivers/*selftest.c libfprint/drivers/el721-secure-owner.c
       mkdir -p el721-qtee-deps/lib
       cp -r --no-preserve=mode ${qcomtee}/include el721-qtee-deps/include
