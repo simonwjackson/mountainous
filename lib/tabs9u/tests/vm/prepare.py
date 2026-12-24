@@ -7,8 +7,9 @@ prepare.py boot BOOTSET|DISK OUT [--module FILE... --system-map FILE]
   its boot partitions.
 prepare.py disk BOOTSET OUT --gib N [--root FILE] [--key FILE]
   ufs.img: 4096-byte sectors, Samsung's partition names, BOOTSET in the four
-  boot partitions, and the root image (with the SSH host key, as the installer
-  leaves it) in userdata. Without --root userdata is empty.
+  boot partitions, and the root image in userdata. With --key it gets the SSH
+  host key and the model, as the installer leaves it. Without --root userdata is
+  empty.
 """
 import argparse, binascii, os, struct, subprocess, uuid, zlib
 
@@ -76,8 +77,9 @@ def boot(a):
     at = up(header_size)
     initrd += image[at:at + ramdisk_size]
     at += up(ramdisk_size) + up(dtb_size) + up(table_size)
-    # The bootloader adds the model.
-    config = image[at:at + config_size].rstrip(b'\0') + b'androidboot.em.model=SM-X910\n'
+    # The bootloader adds the model, and a key that is there already. So the kernel
+    # drops all of it, here as on the tablet: "Value is redefined".
+    config = image[at:at + config_size].rstrip(b'\0') + b'androidboot.hardware=qcom\nandroidboot.em.model=SM-X910\n'
     config += b'\0' * (-len(config) % 4 or 4)
     if a.module:
         here = os.path.dirname(os.path.abspath(__file__))
@@ -129,6 +131,8 @@ def disk(a):
     root = f'{a.out}/root.work'
     subprocess.run(['cp', '--sparse=always', '--no-preserve=mode', a.root, root], check=True)
     if a.key:
+        model = f'{a.out}/model.work'
+        open(model, 'w').write('SM-X910\n')
         subprocess.run(['debugfs', '-w', root], check=True, text=True, input=f'''mkdir etc/ssh
 cd etc/ssh
 write {a.key} ssh_host_ed25519_key
@@ -136,7 +140,13 @@ sif ssh_host_ed25519_key mode 0100600
 cd /
 mkdir lib
 mkdir lib/firmware
+mkdir var
+mkdir var/lib
+mkdir var/lib/tabs9u
+cd var/lib/tabs9u
+write {model} model
 ''')
+        os.unlink(model)
         subprocess.run(['e2fsck', '-f', '-n', root], check=True)
     subprocess.run(['dd', f'if={root}', f'of={path}', 'bs=1M', 'conv=notrunc,sparse', 'oflag=seek_bytes',
                     f'seek={table[34][1] * SECTOR}', 'status=none'], check=True)
