@@ -35,13 +35,14 @@ for the rest of that `nix build` (Nix 2.34.1, `build-remote.cc`).
 
 | Builder | speedFactor | Notes |
 |---|---|---|
-| unzen | 4 | MemoryMax 70% |
 | aka (unified) | 4 | MemoryMax 60%; games run in user slices, oomd off there |
 | zao (unified) | 3 | also a client; 32 GiB swapfile behind zram |
 | myoko | 1 | gate `home` |
 | fuji, yari | 1 | aarch64 only |
 
-Rakku and Tate never build. Ibuki is a Korri device; Korri locks
+Rakku and Tate never build. Unzen builds nothing since 2026-12-24 (it overheated and froze while it built):
+layer `send-builds` sets `max-jobs = 0` and sends every build to Aka, Fuji
+and Yari only, never to Zao; `checks.no-builds` guards it. Ibuki is a Korri device; Korri locks
 `max-jobs = 0` and `distributedBuilds = false`. Hiyori sends builds and never
 builds (`max-jobs = 0`): a build with no builder reachable fails.
 

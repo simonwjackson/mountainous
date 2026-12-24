@@ -78,19 +78,8 @@
       };
     };
 
-  # The fleet's main x86 builder: 62 GiB and mostly idle. Builds stay
-  # below 70% of memory and at idle priority behind media and storage.
-  fleet.builders.unzen = {
-    cpus = 8;
-    speedFactor = 4;
-    features = [
-      "big-parallel"
-      "benchmark"
-      "kvm"
-      "nixos-test"
-    ];
-    hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
-  };
+  # Unzen builds nothing (modules/no-builds.nix, layer send-builds): it is no
+  # fleet builder. Its host key stays its identity as a build client.
   fleet.hostKeys.unzen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
 
   nixos.hosts.unzen = {
@@ -111,6 +100,8 @@
       "traccar"
       # A Pyxis core with peer federation on (modules/pyxis.nix).
       "pyxis"
+      # Every build goes to Aka, Fuji or Yari (modules/no-builds.nix).
+      "send-builds"
     ];
 
     module =
@@ -326,20 +317,7 @@
           backup = "eno1";
         };
         mountainous.features.cliproxyapi-updater.enable = true;
-        # Live admission proved main-only routing before registering this host.
-        mountainous.features.github-actions.enable = true;
-        sops.secrets.github-actions-forgerie-app-key = {
-          sopsFile = ../../secrets/hosts/unzen-github-actions.yaml;
-          owner = "root";
-          group = "root";
-          mode = "0400";
-          restartUnits = [ "github-runner-forgerie.service" ];
-        };
-        services.github-runners.forgerie.githubApp = {
-          id = 5264213;
-          login = "forgerie";
-          privateKeyFile = config.sops.secrets.github-actions-forgerie-app-key.path;
-        };
+        # The Forgerie GitHub Actions runner moved to Aka (modules/hosts/aka.nix).
         nix.settings = {
           extra-substituters = [ "https://github.com/simonwjackson/nix-extras/releases/download/cache/" ];
           extra-trusted-public-keys = [ "nix-extras-ci-1:+Vcq7i6dPWOsOZjQwOduCEZOZZJznS/XfOcNUhFmg3Q=" ];

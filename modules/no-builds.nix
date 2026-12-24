@@ -7,6 +7,16 @@
 # --target-host`, the assistant's application with pi-assistant-deploy. With
 # no local jobs and no remote builders, a build that reaches one of them fails
 # at once instead of starting; anything a binary cache holds still downloads.
+#
+# Hosts that send every build away (layer `send-builds`).
+#
+# Unzen runs the media services and Pyxis. It overheated (x86_pkg_temp 115 °C,
+# load 17) and froze twice on 2026-12-22 while it built for the fleet, so on
+# 2026-12-24 Simon decided it builds nothing. It is no fleet builder, runs no
+# CI runner, and its own Nix daemon (the app updater, `nix build` on the host)
+# sends every build to Aka, Fuji and Yari with max-jobs = 0. Zao is left out:
+# nothing builds on Zao. When none of those builders can take a build, the
+# build fails instead of running on Unzen.
 { self, ... }:
 let
   # The machines that must never build, by name, so dropping the layer from
@@ -15,20 +25,43 @@ let
     "rakku"
     "tate"
   ];
+  # The machines that build nothing themselves and send every build away.
+  sendAway = [ "unzen" ];
+  sendTo = [
+    "aka"
+    "fuji"
+    "yari"
+  ];
 in
 {
   perSystem =
     { pkgs, lib, ... }:
     let
-      problems = lib.concatMap (
+      want = host: ok: msg: lib.optional (!ok) "${host}: ${msg}";
+      neverProblems = lib.concatMap (
         host:
         let
           settings = self.nixosConfigurations.${host}.config.nix.settings;
-          want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
         in
-        want (settings.max-jobs == 0) "max-jobs is ${toString settings.max-jobs}, not 0"
-        ++ want ((settings.builders or "") == "") "it has remote builders"
+        want host (settings.max-jobs == 0) "max-jobs is ${toString settings.max-jobs}, not 0"
+        ++ want host ((settings.builders or "") == "") "it has remote builders"
       ) neverBuild;
+      sendProblems = lib.concatMap (
+        host:
+        let
+          c = self.nixosConfigurations.${host}.config;
+          machines = map (m: m.hostName) c.nix.buildMachines;
+          runners = lib.filterAttrs (_: r: r.enable) c.services.github-runners;
+        in
+        want host (c.nix.settings.max-jobs == 0) "max-jobs is ${toString c.nix.settings.max-jobs}, not 0"
+        ++ want host c.nix.distributedBuilds "distributedBuilds is off"
+        ++ want host (builtins.elem "nix-builder-aka" machines) "Aka is not one of its builders"
+        ++ want host (!(builtins.elem "nix-builder-zao" machines)) "it sends builds to Zao"
+        ++ want host (!(self.fleet.builders ? ${host})) "it is a fleet builder"
+        ++ want host (self.fleet.hostKeys ? ${host}) "it has no fleet host key, so builders refuse it"
+        ++ want host (runners == { }) "it runs a GitHub Actions runner"
+      ) sendAway;
+      problems = neverProblems ++ sendProblems;
     in
     {
       checks.no-builds =
@@ -44,5 +77,13 @@ in
       nix.settings.max-jobs = lib.mkForce 0;
       nix.settings.builders = lib.mkForce "";
       nix.distributedBuilds = lib.mkForce false;
+    };
+
+  nixos.modules.send-builds =
+    { lib, ... }:
+    {
+      nix.settings.max-jobs = lib.mkForce 0;
+      mountainous.federation.client = lib.mkForce true;
+      mountainous.federation.only = lib.mkDefault sendTo;
     };
 }
