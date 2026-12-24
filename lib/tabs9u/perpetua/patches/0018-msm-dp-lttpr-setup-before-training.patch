@@ -1,0 +1,182 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Wed, 16 Dec 2026 00:41:47 +0000
+Subject: [PATCH] drm/msm/dp: set up the LTTPRs again before link training
+
+The driver puts the LTTPRs in non-transparent mode once, when it handles
+HPD high, and trains each LTTPR PHY at the next atomic enable. Nothing
+checks that they are still in that mode by then, and a failure on an
+LTTPR PHY ends the attempt: the retry loop then lowers the rate from the
+DPRX link status, which the failed attempt never touched, and every
+retry trains the same LTTPR in the same state.
+
+On a RedMagic 11 Pro (SM8850) with a USB-C dock that has a retimer,
+two of five hotplugs failed this way. In each, the first attempt took
+about 2.5 s and ended with "link training #1 (or #2) on phy 1 failed.
+ret=-5", an AUX error on the retimer's own registers, and the two
+retries, at lower rates, failed the same. The DPRX itself answered
+over AUX throughout: the caps read right after the failure succeeded.
+The other three hotplugs, with the same dock and monitor, trained in
+0.4 s. The phone was left with an enabled CRTC and no link.
+
+Do two things, as i915 does:
+
+- Run the LTTPR detection and the transparent -> non-transparent
+  sequence (DP v2.0 3.6.6.1) again at the start of
+  msm_dp_ctrl_on_link(), right before training, as
+  intel_dp_start_link_train() does. Only the enable path does this, not
+  the retrain of a running link, so the mode of an active link does not
+  change (DP v2.0 3.6.7).
+- When training an LTTPR PHY fails, put the LTTPRs in transparent mode
+  and train the DPRX through them in the same attempt, and stay
+  transparent for the rest of the enable. Transparent mode is what
+  every LTTPR starts in; i915 also falls back to it when the
+  non-transparent mode cannot be set.
+
+Move the LTTPR setup from dp_display.c to dp_link.c, so that the HPD
+handler and the enable path share it.
+
+Not upstream: no drm/msm or linux-next commit up to next-20261215
+covers this.
+
+Signed-off-by: Simon W. Jackson <simon@simonwjackson.io>
+---
+ drivers/gpu/drm/msm/dp/dp_ctrl.c    | 23 +++++++++++++++++++--
+ drivers/gpu/drm/msm/dp/dp_display.c | 19 +----------------
+ drivers/gpu/drm/msm/dp/dp_link.c    | 32 +++++++++++++++++++++++++++++
+ drivers/gpu/drm/msm/dp/dp_link.h    |  1 +
+ 4 files changed, 55 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dp/dp_ctrl.c b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+index 6b82c01..8fafb22 100644
+--- a/drivers/gpu/drm/msm/dp/dp_ctrl.c
++++ b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+@@ -1692,8 +1692,17 @@ static int msm_dp_ctrl_link_train(struct msm_dp_ctrl_private *ctrl,
+ 	}
+ 
+ 	if (ret) {
+-		DRM_ERROR("link training of LTTPR(s) failed. ret=%d\n", ret);
+-		goto end;
++		/*
++		 * Train the sink through the LTTPRs in transparent mode
++		 * instead: the mode every LTTPR starts in, and the one a
++		 * retimer that dropped out of non-transparent mode answers
++		 * in. Stay transparent for the rest of this enable.
++		 */
++		DRM_ERROR("link training of LTTPR(s) failed, ret=%d: training the sink with the LTTPR(s) transparent\n",
++			  ret);
++		ctrl->link->lttpr_count = 0;
++		if (drm_dp_lttpr_set_transparent_mode(ctrl->aux, true))
++			goto end;
+ 	}
+ 
+ 	ret = msm_dp_ctrl_link_train_1_2(ctrl, panel, training_step, DP_PHY_DPRX);
+@@ -2367,6 +2376,16 @@ int msm_dp_ctrl_on_link(struct msm_dp_ctrl *msm_dp_ctrl,
+ 			panel->link_info.num_lanes;
+ 		if (panel->msm_dp_mode.out_fmt_is_yuv_420)
+ 			pixel_rate >>= 1;
++
++		/*
++		 * The LTTPRs were put in non-transparent mode at HPD time.
++		 * A retimer in a dock can reset after that, while the dock
++		 * brings up its own ports, and then leaves training of its
++		 * PHY to fail. Run the mode sequence again before training,
++		 * as i915 does in intel_dp_start_link_train().
++		 */
++		ctrl->link->lttpr_count =
++			msm_dp_link_lttpr_init(ctrl->link, panel->dpcd);
+ 	}
+ 
+ 	drm_dbg_dp(ctrl->drm_dev, "rate=%d, num_lanes=%d, pixel_rate=%lu\n",
+diff --git a/drivers/gpu/drm/msm/dp/dp_display.c b/drivers/gpu/drm/msm/dp/dp_display.c
+index 1e18ef8..e1038c1 100644
+--- a/drivers/gpu/drm/msm/dp/dp_display.c
++++ b/drivers/gpu/drm/msm/dp/dp_display.c
+@@ -251,23 +251,6 @@ static const struct component_ops msm_dp_display_comp_ops = {
+ 	.unbind = msm_dp_display_unbind,
+ };
+ 
+-static int msm_dp_display_lttpr_init(struct msm_dp_display_private *dp, u8 *dpcd)
+-{
+-	int rc, lttpr_count;
+-
+-	if (drm_dp_read_lttpr_common_caps(dp->aux, dpcd, dp->link->lttpr_common_caps))
+-		return 0;
+-
+-	lttpr_count = drm_dp_lttpr_count(dp->link->lttpr_common_caps);
+-	rc = drm_dp_lttpr_init(dp->aux, lttpr_count);
+-	if (rc) {
+-		DRM_ERROR("failed to set LTTPRs transparency mode, rc=%d\n", rc);
+-		return 0;
+-	}
+-
+-	return lttpr_count;
+-}
+-
+ static int msm_dp_display_process_hpd_high(struct msm_dp_display_private *dp)
+ {
+ 	struct drm_connector *connector = dp->msm_dp_display.connector;
+@@ -280,7 +263,7 @@ static int msm_dp_display_process_hpd_high(struct msm_dp_display_private *dp)
+ 	if (rc)
+ 		goto end;
+ 
+-	dp->link->lttpr_count = msm_dp_display_lttpr_init(dp, dpcd);
++	dp->link->lttpr_count = msm_dp_link_lttpr_init(dp->link, dpcd);
+ 
+ 	rc = msm_dp_panel_read_link_caps(dp->panel, connector);
+ 	if (rc)
+diff --git a/drivers/gpu/drm/msm/dp/dp_link.c b/drivers/gpu/drm/msm/dp/dp_link.c
+index 34a91e1..156feda 100644
+--- a/drivers/gpu/drm/msm/dp/dp_link.c
++++ b/drivers/gpu/drm/msm/dp/dp_link.c
+@@ -784,6 +784,38 @@ bool msm_dp_link_send_test_response(struct msm_dp_link *msm_dp_link)
+ 	return ret == 1;
+ }
+ 
++/**
++ * msm_dp_link_lttpr_init() - detect LTTPRs and put them in non-transparent mode
++ * @msm_dp_link: DP link
++ * @dpcd: the DPRX capabilities
++ *
++ * Reads the LTTPR common capabilities and runs the transparent ->
++ * non-transparent sequence of DP v2.0 3.6.6.1, which also resets the
++ * LTTPRs' link training state.
++ *
++ * Returns: the number of LTTPRs to train in non-transparent mode, 0 when
++ * there are none or they stay transparent.
++ */
++int msm_dp_link_lttpr_init(struct msm_dp_link *msm_dp_link, const u8 *dpcd)
++{
++	struct msm_dp_link_private *link =
++		container_of(msm_dp_link, struct msm_dp_link_private, msm_dp_link);
++	int rc, lttpr_count;
++
++	if (drm_dp_read_lttpr_common_caps(link->aux, dpcd,
++					  msm_dp_link->lttpr_common_caps))
++		return 0;
++
++	lttpr_count = drm_dp_lttpr_count(msm_dp_link->lttpr_common_caps);
++	rc = drm_dp_lttpr_init(link->aux, lttpr_count);
++	if (rc) {
++		DRM_ERROR("failed to set LTTPRs transparency mode, rc=%d\n", rc);
++		return 0;
++	}
++
++	return lttpr_count;
++}
++
+ int msm_dp_link_psm_config(struct msm_dp_link *msm_dp_link,
+ 			      struct msm_dp_link_info *link_info, bool enable)
+ {
+diff --git a/drivers/gpu/drm/msm/dp/dp_link.h b/drivers/gpu/drm/msm/dp/dp_link.h
+index 76125e9..d9d9559 100644
+--- a/drivers/gpu/drm/msm/dp/dp_link.h
++++ b/drivers/gpu/drm/msm/dp/dp_link.h
+@@ -120,6 +120,7 @@ bool msm_dp_link_send_test_response(struct msm_dp_link *msm_dp_link);
+ int msm_dp_link_psm_config(struct msm_dp_link *msm_dp_link,
+ 		struct msm_dp_link_info *link_info, bool enable);
+ bool msm_dp_link_send_edid_checksum(struct msm_dp_link *msm_dp_link, u8 checksum);
++int msm_dp_link_lttpr_init(struct msm_dp_link *msm_dp_link, const u8 *dpcd);
+ 
+ /**
+  * msm_dp_link_get() - get the functionalities of dp test module

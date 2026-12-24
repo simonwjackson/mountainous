@@ -455,6 +455,20 @@ patch, against 12 in about 16,000 without it. They still come in pairs. Touch st
 about a second and comes back. `tests/modules/touch_stress.c` shows none with either
 kernel, so the cause is somewhere else.
 
+`patches/0014` to `0018` are for the dock (docs/tabs9u.md, "The dock"). Compiled only. The tablet has
+not run them.
+
+| Patch | Fault that it ends |
+|---|---|
+| 0014 tcpm, sm5714_usbpd | The tablet feeds a dock that could feed it. Try.SNK shows Rd for 100 ms, the dock needs 412 ms, and the SM5714 reports a source only with VBUS. Now 600 ms. A device that is only a sink gets its power 0.5 s later |
+| 0015 qmp-combo | A change of the pins while DisplayPort runs was lost ("delaying switch"). Now it follows when DisplayPort goes off |
+| 0016 drm/edid | The YMK EM160TP-A has no 60 Hz at 2880x1800. The patch that asama has; for one monitor, so not for Perpetua |
+| 0017 drm/msm/dp | An interrupt of the dock with the link down wrote registers without a clock (msm-next 316f1496d730). asama's 0019 |
+| 0018 drm/msm/dp | `link training of LTTPR(s) failed`: the retimer's mode was set at HPD only. asama's 0020 |
+
+asama's 0018 (teardown after a failed enable) is not needed: Perpetua 7.3.7 leaves the link
+alone when it never came up (`msm_dp_display_disable()`, `msm_dp_display_atomic_disable()`).
+
 ## Drivers
 
 One driver per device. Perpetua's driver was the first choice.

@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 24 Dec 2026 18:23:08 +0000
+Subject: [PATCH] usb: typec: tcpm: let a chip hold Rd longer in Try.SNK
+
+A dock with its own supply can come up as a sink: the tablet feeds it and
+does not charge, although the port prefers the sink role. TCPM tries for that
+role once, and the log shows why it never wins:
+
+  SRC_ATTACH_WAIT -> SNK_TRY, cc:=Rd
+  SNK_TRY -> SNK_TRY_WAIT -> SRC_TRYWAIT   100 ms later, both CC open
+
+With Rd held, the same dock turned round and had VBUS on after 412 ms, and
+the SM5714 reported its Rp 22 ms after that. The chip reports a source only
+with VBUS, and no source has it within tDRPTry: it debounces CC for 100 to
+200 ms first.
+
+Let the chip's driver say how long Try.SNK presents Rd, and take 600 ms on
+the SM5714. A PR_Swap is no way round: this dock answers Wait, for hours.
+---
+ drivers/usb/typec/tcpm/sm5714_usbpd.c | 10 ++++++++++
+ drivers/usb/typec/tcpm/tcpm.c         |  3 ++-
+ include/linux/usb/tcpm.h              |  6 ++++++
+ 3 files changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/usb/typec/tcpm/sm5714_usbpd.c b/drivers/usb/typec/tcpm/sm5714_usbpd.c
+index 4a5c46b..91f3412 100644
+--- a/drivers/usb/typec/tcpm/sm5714_usbpd.c
++++ b/drivers/usb/typec/tcpm/sm5714_usbpd.c
+@@ -66,6 +66,15 @@
+ #define SM5714_REG_TX_REQ		0x7e
+ #define SM5714_REG_PD_STATE3		0xd8
+ 
++/*
++ * How long Try.SNK holds Rd.  CC_STATUS reports a source only once it has
++ * turned VBUS on, so within tDRPTry (100 ms) no partner can win: it needs up
++ * to tPDDebounce + tDRP + tCCDebounce + tVBUSON, about 600 ms, to turn round
++ * from sink to source.  A Thunderbolt dock took 412 ms.  A device that is only
++ * a sink gets its power that much later.
++ */
++#define SM5714_TRY_SNK_MS		600
++
+ /* How often the attach watchdog samples CC while the port is idle. */
+ #define SM5714_CC_WATCH_MS		4000
+ 
+@@ -915,6 +924,7 @@ static int sm5714_usbpd_probe(struct i2c_client *client)
+ 	sm->tcpc.adopt_retained_source_ufp = true;
+ 	sm->tcpc.consume_retained_sink_dfp =
+ 		sm5714_usbpd_consume_retained_sink_dfp;
++	sm->tcpc.try_snk_ms = SM5714_TRY_SNK_MS;
+ 	sm->tcpc.init = sm5714_usbpd_init;
+ 	sm->tcpc.get_vbus = sm5714_usbpd_get_vbus;
+ 	sm->tcpc.get_current_limit = sm5714_usbpd_get_current_limit;
+diff --git a/drivers/usb/typec/tcpm/tcpm.c b/drivers/usb/typec/tcpm/tcpm.c
+index bc276f7..cccef57 100644
+--- a/drivers/usb/typec/tcpm/tcpm.c
++++ b/drivers/usb/typec/tcpm/tcpm.c
+@@ -5489,7 +5489,8 @@ static void run_state_machine(struct tcpm_port *port)
+ 		 *   Until then, ignore any state changes.
+ 		 */
+ 		tcpm_set_cc(port, TYPEC_CC_RD);
+-		tcpm_set_state(port, SNK_TRY_WAIT, PD_T_DRP_TRY);
++		tcpm_set_state(port, SNK_TRY_WAIT,
++			       port->tcpc->try_snk_ms ?: PD_T_DRP_TRY);
+ 		break;
+ 	case SNK_TRY_WAIT:
+ 		if (tcpm_port_is_sink(port)) {
+diff --git a/include/linux/usb/tcpm.h b/include/linux/usb/tcpm.h
+index f26d6c9..d8a9516 100644
+--- a/include/linux/usb/tcpm.h
++++ b/include/linux/usb/tcpm.h
+@@ -114,6 +114,10 @@ enum tcpm_transmit_type {
+  *              Optional; The USB Communications Capable bit indicates if port
+  *              partner is capable of communication over the USB data lines
+  *              (e.g. D+/- or SS Tx/Rx). Called to notify the status of the bit.
++ * @try_snk_ms:
++ *		Optional; How long Try.SNK presents Rd before TCPM looks at the
++ *		partner, for a chip that reports Rp only once the partner has
++ *		turned VBUS on. 0 for tDRPTry.
+  * @check_contaminant:
+  *		Optional; The callback is called when CC pins report open status
+  *		at the end of the deboumce period or when the port is still
+@@ -148,6 +152,8 @@ struct tcpc_dev {
+ 	 */
+ 	bool (*consume_retained_sink_dfp)(struct tcpc_dev *dev);
+ 
++	unsigned int try_snk_ms;
++
+ 	int (*init)(struct tcpc_dev *dev);
+ 	int (*get_vbus)(struct tcpc_dev *dev);
+ 	int (*get_current_limit)(struct tcpc_dev *dev);
