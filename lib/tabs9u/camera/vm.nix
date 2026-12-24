@@ -1,7 +1,21 @@
 # The webcams, their names, the closed raw nodes and tabs9u-camera-test itself in a
 # virtual machine. It has no camera, so braun-loopback gives black pictures there, and
-# the test must call them flat. Then a noisy test picture takes the place of braun.
+# the test must call them flat. Then ./noise.rs takes the place of braun.
 { pkgs, inputs }:
+let
+  braun = (import ./braun.nix { inherit pkgs inputs; buildPkgs = pkgs; }).passthru.tests.x86_64;
+  noise = braun.overrideAttrs (old: {
+    pname = "braun-noise";
+    postPatch = old.postPatch + ''
+      mkdir examples
+      cp ${./noise.rs} examples/noise.rs
+    '';
+    cargoBuildFlags = [ "--example" "noise" ];
+    doCheck = false;
+    installPhase = "find target -path '*/release/examples/noise' -exec install -D {} $out/bin/braun-noise \\;";
+    postInstall = "";
+  });
+in
 pkgs.testers.runNixOSTest {
   name = "tabs9u-cameras";
   node.specialArgs = { inherit inputs; };
@@ -10,7 +24,7 @@ pkgs.testers.runNixOSTest {
     options.mountainous.tabs9u.kernel = lib.mkOption { default = "perpetua"; };
     config = {
       mountainous.tabs9u.cameras = {
-        braun = (import ./braun.nix { inherit pkgs inputs; buildPkgs = pkgs; }).passthru.tests.x86_64;
+        inherit braun;
         app = null;
         loopbackModule = config.boot.kernelPackages.v4l2loopback;
       };
@@ -30,35 +44,26 @@ pkgs.testers.runNixOSTest {
     print(machine.succeed("systemctl --user -M simon@ status braun-loopback; journalctl -b -t braun --no-pager || true"))
 
     with subtest("no camera: black, and the test says so"):
-        status, text = machine.execute("tabs9u-camera-test --only webcams,chromium 2>&1", timeout=300)
+        status, text = machine.execute("tabs9u-camera-test --only braun,webcams,pipewire,chromium 2>&1", timeout=300)
         print(text)
         assert status == 1
         for name in ("Front camera", "Back camera", "Front ultrawide camera", "Back ultrawide camera"):
             assert f"{name}: " in text, name
-        assert text.count("FLAT") == 8, text.count("FLAT")
+        assert "braun offers no camera" in text
+        assert text.count("FLAT") == 12, text.count("FLAT")
         assert "raw nodes: 1 closed to simon, 0 open" in text
 
-    with subtest("noise: a picture everywhere"):
-        # A webcam keeps the format of braun-loopback, so another writer needs new ones.
-        machine.succeed("systemctl --user -M simon@ stop wireplumber braun-loopback")
-        machine.succeed("rm /etc/braun/loopback.toml")  # so WirePlumber cannot start it again
-        machine.wait_until_succeeds("rmmod v4l2loopback", timeout=30)
-        machine.succeed("modprobe v4l2loopback; udevadm settle")
-        sizes = [(800, 600), (640, 480), (960, 720), (800, 600)]
-        for index, (width, height) in enumerate(sizes):
-            machine.succeed(
-                f"systemd-run --uid=simon --unit=noise-{index} env"
-                " GST_PLUGIN_SYSTEM_PATH_1_0=${pkgs.gst_all_1.gstreamer.out}/lib/gstreamer-1.0:${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0:${pkgs.gst_all_1.gst-plugins-good}/lib/gstreamer-1.0"
-                " ${pkgs.gst_all_1.gstreamer}/bin/gst-launch-1.0 videotestsrc is-live=true pattern=snow"
-                f" ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! jpegenc ! v4l2sink device=/dev/video{40 + index}"
-            )
-        machine.sleep(5)
-        print(machine.succeed("cat /sys/class/video4linux/video4*/{state,format}; journalctl -b --no-pager -u 'noise-*' | tail -n 30"))
-        machine.succeed("systemctl --user -M simon@ start wireplumber")
-        machine.sleep(5)
-        status, text = machine.execute("tabs9u-camera-test --only webcams,pipewire,chromium 2>&1", timeout=400)
+    with subtest("noise: a picture everywhere, each from the right camera"):
+        machine.succeed("systemctl stop braun")
+        machine.succeed("systemd-run --unit=noise -p User=braun ${noise}/bin/braun-noise")
+        machine.wait_until_succeeds("braunctl cameras | grep hi847", timeout=20)
+        status, text = machine.execute("tabs9u-camera-test --only braun,webcams,pipewire,chromium 2>&1", timeout=400)
         print(text)
         assert status == 0
-        assert text.count("a picture") == 12, text.count("a picture")
+        assert text.count("a picture") == 16, text.count("a picture")
+        levels = {"Front camera": 50, "Back camera": 90, "Front ultrawide camera": 130, "Back ultrawide camera": 170}
+        for name, level in levels.items():
+            means = [float(line.split("mean ")[1].split()[0]) for line in text.splitlines() if name in line]
+            assert len(means) == 3 and all(abs(mean - level) < 3 for mean in means), f"{name}: {means}"
   '';
 }

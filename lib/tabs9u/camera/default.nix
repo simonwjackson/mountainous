@@ -81,16 +81,30 @@ in
     boot.extraModulePackages = [ cfg.loopbackModule ];
     boot.kernelModules = [ "v4l2loopback" ];
     # exclusive_caps: an app sees a camera, not an output. Chromium needs that.
+    # max_buffers: not more than 4. The module gives every reader this number, and
+    # PipeWire 1.6.8 asks for 4 and crashes when it gets more (spa_v4l2_use_buffers
+    # writes past its list), which stops the sound too. The port has 4 as well.
     boot.extraModprobeConfig = ''
-      options v4l2loopback devices=${toString (lib.length names)} video_nr=40,41,42,43 exclusive_caps=${each 1} max_buffers=8 card_label="${lib.concatStringsSep "," names}"
+      options v4l2loopback devices=${toString (lib.length names)} video_nr=40,41,42,43 exclusive_caps=${each 1} max_buffers=4 card_label="${lib.concatStringsSep "," names}"
     '';
     # One writer per webcam. It opens a camera only while an app reads.
     systemd.user.services.braun-loopback = {
       wantedBy = [ "default.target" ];
       unitConfig.ConditionUser = "!@system";
+      # A webcam offers pictures only after braun-loopback has set the format, and
+      # PipeWire looks once. So this unit is ready when all have one, or after 5 s.
+      serviceConfig.ExecStartPost = "-${buildPkgs.writeScript "tabs9u-webcams-ready" ''
+        #!${pkgs.runtimeShell}
+        for _ in {1..50}; do
+          ready=0
+          for state in /sys/class/video4linux/video4[0-3]/state; do
+            [ "$(< "$state")" != capture ] || ready=$((ready + 1))
+          done
+          [ "$ready" -lt ${toString (lib.length names)} ] || exit 0
+          ${pkgs.coreutils}/bin/sleep 0.1
+        done
+      ''}";
     };
-    # A webcam offers pictures only after braun-loopback has set the format, and
-    # PipeWire looks once.
     systemd.user.services.wireplumber = {
       after = [ "braun-loopback.service" ];
       wants = [ "braun-loopback.service" ];

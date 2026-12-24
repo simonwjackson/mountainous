@@ -160,12 +160,18 @@ class Test:
         need_both(seen, "picture")
 
     def pipewire(self):
-        result = run(self.as_user(["pw-dump"]), 20)
-        if result.returncode:
-            raise Failure(last_line(result.stderr))
-        nodes = [(item.get("info") or {}).get("props") or {} for item in json.loads(result.stdout)]
+        # PipeWire can start at this first call.
+        for _ in range(10):
+            result = run(self.as_user(["pw-dump"]), 20)
+            if result.returncode:
+                raise Failure(last_line(result.stderr))
+            nodes = [(item.get("info") or {}).get("props") or {} for item in json.loads(result.stdout)]
+            cameras = [node for node in nodes if node.get("media.class") == "Video/Source"]
+            if cameras:
+                break
+            time.sleep(1)
         seen = []
-        for node in [node for node in nodes if node.get("media.class") == "Video/Source"]:
+        for node in cameras:
             name, device = node.get("node.description") or node["node.name"], node.get("api.v4l2.path")
             if not device:
                 print(f"  {name}: {node['node.name']}, not a webcam", flush=True)
