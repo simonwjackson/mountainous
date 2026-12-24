@@ -18,6 +18,8 @@ let
     title = "Instagram";
     port = 29330;
     commandPrefix = "!ig";
+    # He can leave a group for real. The portal and its messages stay.
+    leavesGroups = true;
     # Upstream's defaults: the display name, else the username.
     network = _: { };
     # ffmpeg converts voice messages and GIFs.

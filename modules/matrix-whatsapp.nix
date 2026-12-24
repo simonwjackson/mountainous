@@ -28,6 +28,8 @@ let
     title = "WhatsApp";
     port = 29318;
     commandPrefix = "!wa";
+    # He can leave a group for real. The portal and its messages stay.
+    leavesGroups = true;
     network =
       { config, ... }:
       {

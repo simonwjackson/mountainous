@@ -22,6 +22,8 @@ let
     title = "Signal";
     port = 29328;
     commandPrefix = "!signal";
+    # He can leave a group for real. The portal and its messages stay.
+    leavesGroups = true;
     network =
       { config, ... }:
       {
