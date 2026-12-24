@@ -272,6 +272,27 @@ is not necessary, `tabs9u-panel` uses the kernel's `freezer` test for that. It
 stops the processes for a moment and suspends no device. With the set
 `perpetua-no-cycle` DisplayPort stays off.
 
+## Sleep
+
+Sleep is off (`lib/tabs6/configuration.nix`) and has not been tried with Perpetua.
+What the port saw with 7.2 (its `docs/resume-recovery.md`, `docs/hardware-status.md`):
+
+| Fault | What it was | Here |
+|---|---|---|
+| Black screen, needs a forced restart | Wi-Fi hangs in the early resume (`ath12k` in `mhi_sync_power_up`), in `s2idle` too | Wi-Fi leaves its driver before each sleep, as the port does since package 2.65 |
+| The root becomes read-only | The UFS PHY does not calibrate, now and then | Same PHY driver and the same two patches of the port, so it can happen here |
+| The tablet wakes at once | The pen reports its charge | Its wake-up is off during the test |
+
+The UFS driver turns the PHY off at every system sleep, also in `s2idle` (`spm_lvl` is
+level 5 for each SM8550), and in the kernel's own test from the level `devices` on. So
+`devices` already tests the calibration, and light sleep does not avoid it.
+
+`tests/sleep-test.sh` goes through the levels without hands. `tests/modules/sleep_guard.c`
+restarts the tablet when a way down or up takes longer than 45 seconds, and keeps the
+kernel log over that restart. It cannot help when the tablet sleeps and nothing wakes
+it, or when all CPUs stop. `tabs9u-panel` runs only the level `freezer` with Perpetua,
+because the panel answers. `tabs9u-panel-cycle` is the level `platform`.
+
 ## The port's patches
 
 60 files in `kernel/patches` of the port. "Carried" means `prepare.sh` takes the

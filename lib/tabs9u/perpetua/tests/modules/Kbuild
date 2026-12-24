@@ -1,2 +1,2 @@
 # gunyah_wdt.c is the driver of the kernel source; build.sh copies it here.
-obj-m := touch_stress.o gunyah_wdt.o gunyah_wdt_dev.o gunyah_wdt_raw.o
+obj-m := touch_stress.o gunyah_wdt.o gunyah_wdt_dev.o gunyah_wdt_raw.o sleep_guard.o
