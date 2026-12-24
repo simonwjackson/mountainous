@@ -23,8 +23,8 @@ before it uses it (`ARM64_FDT_HANDOFF`):
 | dtbo | not a DT table | same bytes |
 
 From ABL's tree the kernel takes the memory map, the reservations and the
-ramdisk. The ramdisk also carries bootconfig, so `/proc/bootconfig` has the
-model and the switch hook works. The command line comes from the built-in tree.
+ramdisk. The ramdisk also carries bootconfig, which the kernel rejects on the tablet
+(`docs/tabs9u.md`). The command line comes from the built-in tree.
 ABL's `console=null` does not reach the kernel. A word of vendor_boot is kept
 only when `keep-bootargs` in the DTS names it.
 

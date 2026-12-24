@@ -8,8 +8,12 @@ nixos() {
   rm "$r/stubs/getprop"
   mkdir -p "$r/proc/device-tree" "$r$profiles" "$r/run/tools" "$r/run/new"
   printf 'samsung,gts9uwifi\0qcom,sm8550\0' > "$r/proc/device-tree/compatible"
-  echo 'androidboot.em.model = "SM-X910"' > "$r/proc/bootconfig"
-  echo 'root=LABEL=TABS9U_ROOT' > "$r/proc/cmdline"
+  # As on a real tablet: the kernel rejected the bootconfig, and the command line
+  # does not have the model. The file is from the installer.
+  : > "$r/proc/bootconfig"
+  echo 'root=LABEL=TABS9U_ROOT bootconfig msm_drm.lcd_id=800004 console=null' > "$r/proc/cmdline"
+  mkdir -p "$r/var/lib/tabs9u"
+  echo SM-X910 > "$r/var/lib/tabs9u/model"
   cp "$TOOLS"/* "$r/run/tools/"
   cp "$NEW"/* "$r/run/new/"
   chmod -R u+w "$r/run"
@@ -65,6 +69,36 @@ refused() {
   ok
 }
 
+takes_the_model() {
+  hook
+  [ "$rc" -eq 0 ] || fail "the hook returned $rc"
+  boot_set_is "$NEW" || fail "the boot set is not the new one"
+  ok
+}
+model_sources() {
+  local model='androidboot.em.model'
+  nixos "takes the model from the bootconfig without the file"; rm "$r/var/lib/tabs9u/model"
+  printf '%s\n' 'androidboot.hardware = "qcom"' "$model = \"SM-X910\"" > "$r/proc/bootconfig"
+  takes_the_model
+  nixos "takes the model from the command line without the file"; rm "$r/var/lib/tabs9u/model"
+  echo "rootwait $model=SM-X910 console=null" > "$r/proc/cmdline"
+  takes_the_model
+  nixos "takes the model from the file without a bootconfig"; rm "$r/proc/bootconfig"
+  takes_the_model
+  nixos "refuses an empty bootconfig without the file"; rm "$r/var/lib/tabs9u/model"
+  refused 'the bootloader does not report the model, and there is no /var/lib/tabs9u/model'
+  nixos "refuses an empty file"; : > "$r/var/lib/tabs9u/model"
+  refused 'there is no /var/lib/tabs9u/model'
+  nixos "refuses another model in the file"; echo SM-X916 > "$r/var/lib/tabs9u/model"
+  refused "/var/lib/tabs9u/model says that this tablet is 'SM-X916', not SM-X910"
+  nixos "believes the bootloader and not the file"
+  echo "$model = \"SM-X916\"" > "$r/proc/bootconfig"
+  refused "the bootloader says that this tablet is 'SM-X916', not SM-X910"
+  nixos "refuses two models from the bootloader"
+  echo "$model = \"SM-X910\"" > "$r/proc/bootconfig"; echo "$model=SM-X916" > "$r/proc/cmdline"
+  refused "the bootloader says that this tablet is 'SM-X910"
+}
+
 good_switches() {
   local n
   nixos "a switch writes and saves the boot set"
@@ -104,10 +138,6 @@ good_switches() {
 guards() {
   nixos "refuses another board"; printf 'samsung,gts9\0qcom,sm8550\0' > "$r/proc/device-tree/compatible"
   refused 'the device tree is not samsung,gts9uwifi'
-  nixos "refuses the 5G model"; echo 'androidboot.em.model = "SM-X916"' > "$r/proc/bootconfig"
-  refused 'does not report model SM-X910'
-  nixos "refuses an absent bootconfig"; rm "$r/proc/bootconfig"
-  refused 'does not report model SM-X910'
   nixos "refuses vbmeta without flags 2"; vbmeta_flags '\0\0\0\0'
   refused "vbmeta has flags '00000000', not 2"
   nixos "refuses an unreadable vbmeta"
@@ -239,6 +269,7 @@ ways_back() {
 }
 
 good_switches
+model_sources
 guards
 failed_writes
 ways_back

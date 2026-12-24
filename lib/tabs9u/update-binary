@@ -199,12 +199,19 @@ step="adding the private files to $target"
 mkdir "$work/root" || die "cannot create a mount point"
 mount -t ext4 "$root" "$work/root" || die "cannot mount $target"
 mounted=$work/root
-mkdir -p "$mounted/etc/ssh" "$mounted/lib/firmware" || die "cannot create directories in $target"
+mkdir -p "$mounted/etc/ssh" "$mounted/lib/firmware" "$mounted/var/lib/tabs9u" || die "cannot create directories in $target"
 cp -R "$firmware/." "$mounted/lib/firmware/" || die "cannot copy the firmware"
-chmod 0755 "$mounted/lib" "$mounted/lib/firmware" "$mounted/etc/ssh" || die "cannot set directory modes"
+for dir in lib lib/firmware etc/ssh var var/lib var/lib/tabs9u; do
+  chmod 0755 "$mounted/$dir" || die "cannot set directory modes"
+done
 cp "$key" "$mounted/etc/ssh/ssh_host_ed25519_key" || die "cannot copy the SSH host key"
 chmod 0600 "$mounted/etc/ssh/ssh_host_ed25519_key" || die "cannot protect the SSH host key"
 cmp "$key" "$mounted/etc/ssh/ssh_host_ed25519_key" || die "the SSH host key reads back differently"
+# The model that check_model read from the bootloader. NixOS cannot read it there,
+# and its switch hook asks for it.
+echo "$model" > "$mounted$model_file" || die "cannot write the model to $target"
+chmod 0644 "$mounted$model_file" || die "cannot set the mode of the model file"
+[ "$(cat "$mounted$model_file")" = SM-X910 ] || die "the model reads back differently"
 sync
 umount "$mounted" || die "cannot unmount $target"
 mounted=

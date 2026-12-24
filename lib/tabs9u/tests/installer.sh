@@ -74,6 +74,10 @@ installs() {
   [ "$(stat -c%a "$r/fake/root/lib/firmware")" = 755 ] || fail "/lib/firmware is not 0755"
   [ "$(stat -c%a "$r/fake/root/etc/ssh/ssh_host_ed25519_key")" = 600 ] || fail "the host key is not 0600"
   cmp "$r/tmp/ssh_host_ed25519_key" "$r/fake/root/etc/ssh/ssh_host_ed25519_key" || fail "wrong host key"
+  [ "$(cat "$r/fake/root/var/lib/tabs9u/model")" = SM-X910 ] || fail "the model is not in the root"
+  for path in var var/lib var/lib/tabs9u; do
+    [ "$(stat -c%a "$r/fake/root/$path")" = 755 ] || fail "/$path is not 0755"
+  done
   diff -r "$r/tmp/firmware" "$r/fake/root/lib/firmware" || fail "wrong firmware"
   set=$(saved_sets "$r/external_sd")
   [ "$(echo "$set" | wc -l)" = 1 ] || fail "there is not one saved set"
