@@ -1,16 +1,16 @@
-# Denial 0.7.5, upstream's signed aarch64 Pacman packages
+# Denial 0.7.10, upstream's signed aarch64 Pacman packages
 # (packages.denialwm.org/arch/aarch64), unpacked and patched for NixOS.
 # Upstream's flake builds x86_64 only; these archives carry the arm64
-# Flutter engine. Signatures and hashes were checked on 2026-12-19 with the
+# Flutter engine. Signatures and hashes were checked on 2026-12-23 with the
 # 0.6.12 procedure (~/.local/state/korri/denial-arch-0.7.3/fetch-0.7.3.sh on
-# zao, with 0.7.5): every .sig is a good signature asserted for
+# zao, with 0.7.10): every .sig is a good signature asserted for
 # AE4108FA5E91E26BE0EE331E0F5B3AD16E023091, and each flake input's file is
 # the checked archive (SHA-256):
-#   denial                0fe8d2d97df23575b8dbfc583e541589ad2826c8cf9f7a0354909d26d8dc4e9a
-#   denial-flutter-engine 35aeb903a318bced328865d789692af847713b8ff1cd0919686ddfca6aacd67e
-#   denial-plugin-manager 4f8d4184ec296a9ffc1e8a15fd16fee80ae73609abeb4450a75441deff432ff9
-# 0.7.5 keeps 0.7.4's Flutter 3.50.3 (flutter_generation 3.50.3.denial1,
-# Dart 3.14.3); its kit names ea1385fe.
+#   denial                50aaf9fcb8b56f1960a8cf2798a7126a39d4283de8e003dc11e2365a79b545d1
+#   denial-flutter-engine 908773ced9baf51fb555d5f1bcd894588c99de9fa1f1f6415a50cd6931ad05ff
+#   denial-plugin-manager 622d5f321c36a1f24b158168869c8db07d879c6498b1b50104f70b90291fefe1
+# 0.7.10 keeps 0.7.5's Flutter 3.50.3 (flutter_generation 3.50.3.denial1,
+# Dart 3.14.3) with a newer engine commit; its kit names ffdf3ffc.
 #
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
@@ -75,8 +75,8 @@ let
   # with the three denial-arch-* inputs. releaseRevision is the commit those
   # packages were built from (their kit.json identity). shell-toolchain.nix
   # takes both from here and checks them against the kit.
-  version = "0.7.5";
-  releaseRevision = "ea1385fefc956e647e1fc55b0f7e963ad343bb20";
+  version = "0.7.10";
+  releaseRevision = "ffdf3ffcdad38e533ae99e55d0afa54c90915ef9";
   compositor =
     if denialSource == null then
       null
