@@ -382,11 +382,14 @@ again, a loss there costs nothing.
 
 Still missing for a scan:
 
-* **A bright spot.** The sensor is a camera under the screen. The driver switches the
-  light on only when a program says that a white spot is on the screen at the reader
-  (`/run/gts9u-fingerprint-ui`). The port does this in GNOME Shell. Denial has the parts
-  (`/etc/denial/fingerprint.json`, the protocol `denial-fingerprint-v1`), but they are for
-  another kind of driver.
+* **A bright spot in Denial.** The sensor is a camera under the screen. The driver
+  switches the light on only when a program says that a white spot is on the screen at
+  the reader (`/run/gts9u-fingerprint-ui`). The port does this in GNOME Shell. Denial has
+  the parts (`/etc/denial/fingerprint.json`, the protocol `denial-fingerprint-v1`), but
+  for another kind of driver. For a first test there is a page:
+  `tabs9u-fingerprint-target page /tmp/target.html`, open it in full screen in landscape,
+  then run `tabs9u-fingerprint-target` as root while `fprintd-enroll simon` runs. Not
+  tried on the tablet.
 * **Another version of the applications.** The port was proven with those of One UI 8. This
   tablet has the older ones of One UI 7. They are signed by Samsung and belong to the
   firmware here, but their commands were not compared.

@@ -39,7 +39,10 @@ in
 {
   config = lib.mkIf (config.mountainous.tabs9u.kernel == "perpetua") {
     # Not services.fprintd.enable: that also puts the reader into every login.
-    environment.systemPackages = [ pkgs.fprintd ];
+    environment.systemPackages = [
+      pkgs.fprintd
+      (pkgs.writeShellScriptBin "tabs9u-fingerprint-target" ''exec ${python} ${./fingerprint-target.py} "$@"'')
+    ];
     services.dbus.packages = [ pkgs.fprintd ];
     systemd.packages = [ pkgs.fprintd ];
     systemd.services.fprintd = {
