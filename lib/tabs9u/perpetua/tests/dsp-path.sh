@@ -31,7 +31,11 @@ look() {
   say "the DSP's path: $(grep -c '^  6800000.remoteproc' <<< "$rows" || true) of 4 buses"
   if [ "$(awk '$1 == "qns_lpass_aggnoc" { print $3 }' $summary)" = 0 ]; then say "votes of the boot: GONE"
   else say "votes of the boot: held"; fi
-  dmesg | grep -E 'qnoc-sm8550 .*sync_state\(\) pending' | sed 's/^/  /' || true
+  # A link SUPPLIER--USER that is not active: this user has no driver, and so all
+  # buses keep the votes of the boot.
+  for link in /sys/class/devlink/*interconnect*--*; do
+    if [ -e "$link/status" ] && [ "$(cat "$link/status")" != active ]; then echo "  held by ${link##*--}, for ${link##*/}"; fi
+  done
   lsmod | grep -E '^(icc_bwmon|videocc_sm8550|qcom_q6v5_pas) ' | sed 's/^/  /' || true
 }
 
