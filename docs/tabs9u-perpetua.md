@@ -369,7 +369,7 @@ asama. **Not tried on the tablet yet.**
   last gets it, and the other app sees black.
 * Nothing runs while no app reads. `braun` starts at the first call.
 * The tablet has three HI1337, and two of them have the address 0x21 on different buses.
-  `braun-tabs9u.patch` gives them different names.
+  `braun-same-address.patch` gives them different names.
 * `calibration/` says which camera is which. `rotation = 0` is from the port, which found
   the pictures upright in landscape without the rotation of the device tree. There is no
   colour tuning yet: grey-world white balance, no matrix, no lens shading. The port has

@@ -11,8 +11,9 @@ low mean, but the noise of the sensor still gives a variance.
   pipewire   the same cameras through PipeWire
   chromium   the cameras that a web page in Chromium sees
 
-The exit code is 0 when every part finds a front and a back camera, and a picture
-from both where it takes one.
+The exit code is 0 when every part finds a front and a back camera with a picture.
+For Chromium frames are enough: it shows everything darker than 16 as black, so a dark
+room can look flat to it.
 """
 
 import argparse
@@ -211,11 +212,15 @@ class Test:
         for camera in result["cameras"]:
             if "error" in camera:
                 print(f"  {camera['name']}: {camera['error']}")
-            elif report(f"{camera['name']} ({camera['frames']} frames)", (camera["width"], camera["height"]), camera["mean"], camera["variance"]):
+                continue
+            report(f"{camera['name']} ({camera['frames']} frames)", (camera["width"], camera["height"]), camera["mean"], camera["variance"])
+            # Frames are enough here. Chromium shows everything darker than 16 as black,
+            # so a dark room can look flat to it while the other parts see the noise.
+            if camera["frames"]:
                 seen.append(facing_of(camera["name"]))
         if "error" in result:
             raise Failure(result["error"])
-        need_both(seen, "picture")
+        need_both(seen, "frames")
 
     def answer_of_page(self, browser, profile):
         os.set_blocking(browser.stderr.fileno(), False)

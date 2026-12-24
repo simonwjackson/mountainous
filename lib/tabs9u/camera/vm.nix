@@ -66,6 +66,7 @@ pkgs.testers.runNixOSTest {
         levels = {"Front camera": 50, "Back camera": 90, "Front ultrawide camera": 130, "Back ultrawide camera": 170}
         for name, level in levels.items():
             means = [float(line.split("mean ")[1].split()[0]) for line in text.splitlines() if name in line]
-            assert len(means) == 3 and all(abs(mean - level) < 3 for mean in means), f"{name}: {means}"
+            # Chromium stretches the contrast a little (test.py).
+            assert len(means) == 3 and all(abs(mean - level) < 15 for mean in means), f"{name}: {means}"
   '';
 }
