@@ -19,6 +19,8 @@
         "the Polkit agent" = denial.passthru.polkitAgent or null;
         "Tasks" = named "denial-tasks";
         "Calls" = named "denial-calls";
+        "Clock" = named "denial-clock";
+        "Messages" = named "denial-messages";
       };
       markup = {
         "Markup" = named "denial-markup";

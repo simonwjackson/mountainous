@@ -296,6 +296,14 @@
       url = "github:recompithecus/nutus/8e772ff74010b6f57fb590230d224c0fc88f4b5d";
       flake = false;
     };
+    # Clock and Messages on asama (lib/nx809j/system/denial/clock-messages.nix):
+    # asama-keyring-apps' commit with local/messages-read-when-seen (a text is
+    # read in dmail, and so in Whomever, only when the user sees it) and
+    # local/clock-alarm-is-heard (an alarm without sound says so).
+    asama-clock-messages-apps = {
+      url = "github:recompithecus/nutus/b3f858c43b2ab744c057d4a992c0f514862f3223";
+      flake = false;
+    };
     # Markup links the AI provider crate. Leave the speech service pin alone.
     markup-phonewave = {
       url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";

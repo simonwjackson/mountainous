@@ -1352,6 +1352,32 @@ FSR 4 in Windows DX12 games under Wine or Proton (its DLL shims and its
 Vulkan layer), with FEX for x86 games; asama has no Wine, Proton, Steam
 or FEX, so the layer would have nothing to serve.
 
+## Clock and Messages
+
+denial-apps' Clock and Messages since 2026-12-24
+(`lib/nx809j/system/denial/clock-messages.nix`), from flake input
+`asama-clock-messages-apps`.
+
+Clock's alarms live in `denial-clockd`, a user service of the graphical
+session; `denial-clock-wake`, a system service with `CAP_WAKE_ALARM`, arms
+the RTC. asama does not suspend (`hardware.nx809j.sleep.suspend` is off with
+Perpetua), so today an alarm needs only `denial-clockd` and sound. With
+suspend on it would not be safe: `nx809j-sleep` turns the kernel's alarm
+timers off as wakeup sources and sets the RTC for Android's alarm clocks
+alone. An assertion refuses to build that until `nx809j-sleep` reads
+`/var/lib/denial-clock-wake/wakes.json` too. An alarm plays at the volume of
+the sound output: Clock warns when it is off. A repeating alarm that is more
+than 5 minutes late (the phone was off) is dropped without a notice.
+
+Messages reads and marks dmail's store, as Whomever does: a text read,
+deleted or blocked in one is so in the other. It marks a text read only while
+its window is in front and the phone unlocked. `messages-notifier` is left
+out, because Whomever notifies already. Calls' Message button opens Messages.
+
+    systemctl status denial-clock-wake
+    systemctl --user status denial-clockd        # as simon
+    journalctl --user -u denial-clockd -b
+
 ## Modem: dmail
 
 Since 2026-12-17 Phonewave's dmail owns the modem in place of

@@ -117,6 +117,7 @@ in
     ./denial-virtual-output.nix
     ./denial/fonts.nix
     ./denial/battery.nix
+    ./denial/clock-messages.nix
     ./denial/dark-mode.nix
     ./denial/speech.nix
     ./denial/keyring.nix

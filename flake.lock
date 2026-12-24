@@ -51,6 +51,23 @@
         "url": "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip"
       }
     },
+    "asama-clock-messages-apps": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798132257,
+        "narHash": "sha256-J9S/eNwdED0AmHvj7rw3IZJINIa4lb8je+wn2gLSwbU=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "b3f858c43b2ab744c057d4a992c0f514862f3223",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "b3f858c43b2ab744c057d4a992c0f514862f3223",
+        "type": "github"
+      }
+    },
     "asama-denial-source": {
       "flake": false,
       "locked": {
@@ -3761,6 +3778,7 @@
         "acceptance": "acceptance",
         "ai-gateway": "ai-gateway",
         "airconnect-src": "airconnect-src",
+        "asama-clock-messages-apps": "asama-clock-messages-apps",
         "asama-denial-source": "asama-denial-source",
         "asama-droidloom-image": "asama-droidloom-image",
         "asama-droidloom-runtime": "asama-droidloom-runtime",

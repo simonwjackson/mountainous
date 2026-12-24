@@ -42,7 +42,8 @@ in
 {
   # What the lock names. No app is built with it as it is.
   locked = inputs.gpui-source;
-  # Settings, the Polkit agent and its dialogs, Tasks and Calls.
+  # Settings, the Polkit agent and its dialogs, Tasks, Calls, Clock and
+  # Messages.
   apps = {
     source = inputs.gpui-apps-source;
     differs = fixes;
