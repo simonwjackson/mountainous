@@ -1701,17 +1701,17 @@
     "mautrix-discord-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1786882790,
-        "narHash": "sha256-Cz62UyWlIXGDmf0oki9opTbSl8H96g9kDzspNLzPcmc=",
+        "lastModified": 1798046494,
+        "narHash": "sha256-cih1FdBYaIEV618Zhar6r4UZRxC1baQM82tqm2lElCE=",
         "owner": "mautrix",
         "repo": "discord",
-        "rev": "c62165a46109d7c824bc0b4bb067ba02ea6528f1",
+        "rev": "49b87fa6389ba8443e209f24abc7ab3a79b0e962",
         "type": "github"
       },
       "original": {
         "owner": "mautrix",
-        "ref": "v0.7.7",
         "repo": "discord",
+        "rev": "49b87fa6389ba8443e209f24abc7ab3a79b0e962",
         "type": "github"
       }
     },

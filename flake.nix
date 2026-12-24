@@ -541,10 +541,11 @@
       flake = false;
     };
     # The Discord bridge on Yari (modules/matrix-discord.nix): the legacy
-    # (pre-bridgev2) mautrix-go bridge, its latest release. Move the tag and
-    # the vendorHash in packages/mautrix-discord together.
+    # (pre-bridgev2) mautrix-go bridge. A commit of its main branch, not a
+    # release: packages/mautrix-discord says why, and when to go back to a
+    # tag. Move the commit there too, with the vendorHash.
     mautrix-discord-src = {
-      url = "github:mautrix/discord/v0.7.7";
+      url = "github:mautrix/discord/49b87fa6389ba8443e209f24abc7ab3a79b0e962";
       flake = false;
     };
     # The LinkedIn bridge on Yari (modules/matrix-linkedin.nix). Not in
