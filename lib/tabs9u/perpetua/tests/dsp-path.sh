@@ -34,7 +34,9 @@ look() {
   # A link SUPPLIER--USER that is not active: this user has no driver, and so all
   # buses keep the votes of the boot.
   for link in /sys/class/devlink/*interconnect*--*; do
-    if [ -e "$link/status" ] && [ "$(cat "$link/status")" != active ]; then echo "  held by ${link##*--}, for ${link##*/}"; fi
+    case "$(cat "$link/status" 2> /dev/null)" in
+      available | dormant | "consumer probing") echo "  held by ${link##*--}, for ${link##*/}" ;;
+    esac
   done
   lsmod | grep -E '^(icc_bwmon|videocc_sm8550|qcom_q6v5_pas) ' | sed 's/^/  /' || true
 }
