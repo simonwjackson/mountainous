@@ -234,6 +234,7 @@ in {
     script = "exec ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-bluetooth-address";
   };
   hardware.graphics.enable = true;
+  hardware.graphics.package = import ./mesa.nix { inherit pkgs inputs; };
   boot.kernelModules = [ "ath12k" ];
   services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };
   systemd.user.services.wireplumber.environment.ALSA_CONFIG_UCM2 = "${ucm}";
