@@ -31,6 +31,8 @@ port_patches=(
   drm-bridge-oob-ignore-unchanged-status
   # Audio.
   set-mi2s-codec-dai-format
+  # The rear ultra-wide camera, with ./patches/0007.
+  hi847-libcamera-compliance
 )
 
 # Without fuzz, a hunk that moved to a wrong place fails here.
@@ -50,6 +52,9 @@ driver sm5714_usbpd.c usb/typec/tcpm/sm5714_usbpd.c
 driver ps5169.c usb/typec/mux/ps5169-gts9u.c
 driver samsung_stm32_pogo.c input/keyboard/samsung_stm32_pogo.c
 driver samsung_wacom_w90xx.c input/touchscreen/samsung_wacom_w90xx.c
+driver hi1337_gts9u.c media/i2c/hi1337_gts9u.c
+driver hi1337_gts9u_tables.h media/i2c/hi1337_gts9u_tables.h
+driver dw9808_vcm.c media/i2c/dw9808_vcm.c
 install -m 0644 "$port/kernel/include/linux/samsung_wacom.h" "$tree/include/linux/samsung_wacom.h"
 
 for patch in "$here"/patches/*.patch; do

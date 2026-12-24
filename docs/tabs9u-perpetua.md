@@ -188,6 +188,8 @@ Perpetua's code around it differs.
 | tcpm-adopt-retained-source-ufp-role, tcpm-use-retained-sink-data-role | carried | The SM5714 driver uses both |
 | msm-dp-allow-unresolved-usbc-bridge, msm-dp-associate-bridge-of-node, msm-dp-defer-oob-hpd-until-resume, drm-bridge-oob-ignore-unchanged-status | carried | DisplayPort through the SM5714 |
 | set-mi2s-codec-dai-format | carried | Perpetua configures one codec of a link; this board has four |
+| hi847-libcamera-compliance | carried | Rear ultra-wide camera |
+| hi847-add-devicetree-power | own copy 0007 | Same change. The port's file has wrong line counts |
 | support-samsung-goodix-16-byte-events, suppress-goodix-touch-while-spen-hovering | own copy 0001 | Merged with Perpetua's double tap |
 | expose-separate-gpu-kms-resources | own copy 0002 | Same change |
 | unpark-pcie0-pipe-mux | own copy 0003 | Same change |
@@ -207,7 +209,6 @@ Perpetua's code around it differs.
 | fastrpc-publish-after-session-init, fastrpc-publish-first-session | left out | Sensors; NixOS has no sensor service for them yet |
 | fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU |
 | gunyah-* (7 files) | left out | Virtual machines |
-| hi847-add-devicetree-power, hi847-libcamera-compliance | left out | Cameras |
 | support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | left out | Fingerprint |
 | upgrade-partial-goodix-samsung-events | left out | The port's other form of 16-byte-events |
 | qcomtee-* (7 files) | left out | Fingerprint |
@@ -227,8 +228,28 @@ One driver per device. Perpetua's driver was the first choice.
 | Pen W90xx | port | Perpetua's `wacom_w9021` reads another report |
 | Keyboard cover | port | Perpetua's `samsung-pogo-kbd` speaks the older protocol of the Tab S7 FE |
 | Touch GT9916 | Perpetua, with patch 0001 | |
+| Rear ultra-wide camera HI847 | Perpetua, with the port's patches | Upstream's driver knows no device tree |
+| Other three cameras HI1337, focus motor DW9808 | port | Perpetua has none |
+| Camera controller (CAMSS), camera bus (CCI) | Perpetua | |
 | Wi-Fi, Bluetooth, power sequencer | Perpetua | |
 | UFS, PCIe, USB, GPU, display, audio | Perpetua, with the patches above | |
+
+## Cameras
+
+The nodes are those of the port, with one change. Both front cameras use the clock
+MCLK4, and one device can hold its pin. In the port the main front camera holds it
+and starts first, because all its drivers are built in. Here they are modules, and
+the ultra-wide camera would start first and find no clock. So the camera clock
+controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
+
+The kernel gives raw pictures only. For the four cameras in applications NixOS
+still needs, from the port's `packaging`:
+
+* `libcamera` 0.7.2 with the pipeline `simple`, the software image processor and
+  the patches in `packaging/libcamera` (GPU path, exposure, focus)
+* `v4l2loopback` and `v4l2-relayd` with their services, for programs that only know
+  V4L2, and the udev rules with the camera names
+* the PipeWire plugin with the patch in `packaging/pipewire`
 
 ## What the virtual tablet proved
 
@@ -275,4 +296,5 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
 * Every driver that is built in and finds a device was built in in the port too.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
-* No fingerprint, cameras, NPU, Gunyah or sensors.
+* The cameras have drivers but no software, see "Cameras".
+* No fingerprint, NPU, Gunyah or sensors.

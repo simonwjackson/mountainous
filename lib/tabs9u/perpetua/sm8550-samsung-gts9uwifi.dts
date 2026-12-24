@@ -782,6 +782,199 @@
 	};
 };
 
+/*
+ * Rear ultra-wide module. Samsung's sensor slot 2 is a Hynix HI847 on CCI0
+ * master 0, MCLK1/GPIO101 and CSIPHY2. The downstream 8-bit address is 0x42,
+ * hence the standard Linux 7-bit address 0x21. GPIO16 enables the module LDO
+ * and GPIO116 is its active-low reset.
+ */
+&camss {
+	status = "okay";
+	vdda-phy-supply = <&vreg_l1e_0p88>;
+	vdda-pll-supply = <&vreg_l3e_1p2>;
+
+	ports {
+		port@1 {
+			csiphy1_hi1337_rear_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&hi1337_rear_ep>;
+			};
+		};
+
+		port@2 {
+			csiphy2_hi847_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&hi847_ep>;
+			};
+		};
+
+		port@4 {
+			csiphy4_hi1337_front_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&hi1337_front_ep>;
+			};
+		};
+
+		port@5 {
+			csiphy5_hi1337_front_uw_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&hi1337_front_uw_ep>;
+			};
+		};
+	};
+};
+
+/*
+ * MCLK4 goes to both front cameras, and only one device can hold its pin. The
+ * port gives it to the main camera, which works only while that one starts
+ * first. Here the drivers are modules, and the ultra-wide camera is on a bus
+ * that is there earlier. Both wait for the clock controller, so it has the pin.
+ */
+&camcc {
+	pinctrl-0 = <&cam4_default>;
+	pinctrl-names = "default";
+};
+
+&cci0 {
+	status = "okay";
+};
+
+&cci0_i2c0 {
+	hi847_uw: camera@21 {
+		compatible = "hynix,hi847";
+		reg = <0x21>;
+		clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clock-rates = <19200000>;
+		vddio-supply = <&vreg_l4b_1p8>;
+		enable-gpios = <&tlmm 16 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 116 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&cam1_default>;
+		pinctrl-1 = <&cam1_sleep>;
+		pinctrl-names = "default", "sleep";
+		orientation = <1>;
+		rotation = <90>;
+
+		port {
+			hi847_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <400000000 200000000>;
+				remote-endpoint = <&csiphy2_hi847_ep>;
+			};
+		};
+	};
+};
+
+&cci0_i2c1 {
+	hi1337_rear: camera@21 {
+		compatible = "hynix,hi1337-gts9u-rear";
+		reg = <0x21>;
+		clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clock-rates = <19200000>;
+		vddio-supply = <&rear_cam_vio>;
+		vdig-supply = <&vreg_l1c_1p1>;
+		reset-gpios = <&tlmm 70 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&cam2_default>;
+		pinctrl-1 = <&cam2_sleep>;
+		pinctrl-names = "default", "sleep";
+		orientation = <1>;
+		rotation = <90>;
+		lens-focus = <&rear_focus>;
+
+		port {
+			hi1337_rear_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <360200000>;
+				remote-endpoint = <&csiphy1_hi1337_rear_ep>;
+			};
+		};
+	};
+};
+
+&cci1 {
+	status = "okay";
+	pinctrl-0 = <&cci1_0_default &cci1_1_default>;
+	pinctrl-1 = <&cci1_0_sleep &cci1_1_sleep>;
+
+	cci1_i2c1: i2c-bus@1 {
+		reg = <1>;
+		clock-frequency = <1000000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+};
+
+&cci1_i2c0 {
+	rear_focus: lens@c {
+		compatible = "dongwoon,dw9808-vcm";
+		reg = <0x0c>;
+		vcc-supply = <&rear_cam_vio>;
+	};
+};
+
+&cci1_i2c1 {
+	hi1337_front: camera@20 {
+		compatible = "hynix,hi1337-gts9u-front";
+		/* Stock CamX slaveAddress 0x40 is a 7-bit Linux address of 0x20. */
+		reg = <0x20>;
+		clocks = <&camcc CAM_CC_MCLK4_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK4_CLK>;
+		assigned-clock-rates = <19200000>;
+		vddio-supply = <&vreg_l4b_1p8>;
+		vdig-supply = <&vreg_l11b_1p1>;
+		enable-gpios = <&tlmm 17 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 117 GPIO_ACTIVE_LOW>;
+		/* The pin of MCLK4 is with &camcc. */
+		orientation = <0>;
+		rotation = <270>;
+
+		port {
+			hi1337_front_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <360200000>;
+				remote-endpoint = <&csiphy4_hi1337_front_ep>;
+			};
+		};
+	};
+};
+
+&i2c9 {
+	clock-frequency = <1000000>;
+	status = "okay";
+
+	hi1337_front_uw: camera@21 {
+		compatible = "hynix,hi1337-gts9u-front-uw";
+		reg = <0x21>;
+		clocks = <&camcc CAM_CC_MCLK4_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK4_CLK>;
+		assigned-clock-rates = <19200000>;
+		vddio-supply = <&vreg_l4b_1p8>;
+		vdig-supply = <&vreg_l11b_1p1>;
+		enable-gpios = <&tlmm 55 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 105 GPIO_ACTIVE_LOW>;
+		/* The pin of MCLK4 is with &camcc. */
+		orientation = <0>;
+		rotation = <270>;
+
+		port {
+			hi1337_front_uw_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <360200000>;
+				remote-endpoint = <&csiphy5_hi1337_front_uw_ep>;
+			};
+		};
+	};
+};
+
 &pmk8550_gpios {
 	pmk8550_sleep_clk: sleep-clk-state {
 		pins = "gpio3";
@@ -823,6 +1016,22 @@
 &tlmm {
 	/* GPIO36..39 are secure/reserved in Samsung's board overlay. */
 	gpio-reserved-ranges = <36 4>;
+
+	/* CCI1 master 1 is Samsung's AON CCI pair on GPIO208/209. */
+	cci1_1_default: cci1-1-default-state {
+		pins = "gpio208", "gpio209";
+		function = "aon_cci";
+		drive-strength = <4>;
+		bias-pull-up;
+	};
+
+	cci1_1_sleep: cci1-1-sleep-state {
+		pins = "gpio208", "gpio209";
+		function = "aon_cci";
+		drive-strength = <4>;
+		bias-disable;
+		input-enable;
+	};
 
 	hall_cover_n: hall-cover-n-state {
 		pins = "gpio107";

@@ -193,3 +193,57 @@ index 860dd95..6ae9308 100644
  tcpci_maxim-y				+= tcpci_maxim_core.o maxim_contaminant.o
  obj-$(CONFIG_TYPEC_QCOM_PMIC)		+= qcom/
 +obj-$(CONFIG_TYPEC_SM5714)		+= sm5714_usbpd.o
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+index 074c5eda0..d7e7ae308 100644
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -138,6 +138,14 @@ config VIDEO_HI846
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called hi846.
+ 
++config VIDEO_HI1337_GTS9U
++	tristate "Hynix Hi-1337 sensors of the SM-X910"
++	help
++	  The rear camera and the two front cameras of the Galaxy Tab S9 Ultra.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called hi1337_gts9u.
++
+ config VIDEO_HI847
+         tristate "Hynix Hi-847 sensor support"
+         help
+@@ -1164,6 +1172,14 @@ config VIDEO_DW9807_VCM
+ 	  capability. This is designed for linear control of
+ 	  voice coil motors, controlled via I2C serial interface.
+ 
++config VIDEO_DW9808_VCM
++	tristate "DW9808 lens voice coil support"
++	help
++	  Focus motor of the rear camera of the Galaxy Tab S9 Ultra.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called dw9808_vcm.
++
+ endif
+ 
+ menu "Flash devices"
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+index beb9a83d4..2cdca1bee 100644
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -38,6 +38,7 @@ obj-$(CONFIG_VIDEO_DW9719) += dw9719.o
+ obj-$(CONFIG_VIDEO_DW9768) += dw9768.o
+ obj-$(CONFIG_VIDEO_DW9785) += dw9785.o
+ obj-$(CONFIG_VIDEO_DW9807_VCM) += dw9807-vcm.o
++obj-$(CONFIG_VIDEO_DW9808_VCM) += dw9808_vcm.o
+ obj-$(CONFIG_VIDEO_ET8EK8) += et8ek8/
+ obj-$(CONFIG_VIDEO_GC0308) += gc0308.o
+ obj-$(CONFIG_VIDEO_GC0310) += gc0310.o
+@@ -45,6 +46,7 @@ obj-$(CONFIG_VIDEO_GC02M1) += gc02m1.o
+ obj-$(CONFIG_VIDEO_GC05A2) += gc05a2.o
+ obj-$(CONFIG_VIDEO_GC08A3) += gc08a3.o
+ obj-$(CONFIG_VIDEO_GC2145) += gc2145.o
++obj-$(CONFIG_VIDEO_HI1337_GTS9U) += hi1337_gts9u.o
+ obj-$(CONFIG_VIDEO_HI556) += hi556.o
+ obj-$(CONFIG_VIDEO_HI846) += hi846.o
+ obj-$(CONFIG_VIDEO_HI847) += hi847.o
