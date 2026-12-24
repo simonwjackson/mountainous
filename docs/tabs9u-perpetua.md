@@ -9,6 +9,10 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 
 **Not proven on the hardware.** The rest of `docs/tabs9u.md` stays true for both.
 
+The cameras, the sensor change, the bus path of the audio DSP and the fingerprint
+drivers have compiled in the warm tree only (2026-12-24). They still need a clean
+kernel build, and nothing of them has started on the tablet.
+
 ## How it boots
 
 Samsung's ABL resets on every DTB except one (sha256 `613b3bb7…58ccc4`). So ABL
@@ -153,10 +157,30 @@ the last one is complete. In the Perpetua tree these keep one open:
 
 So with `icc_bwmon` blacklisted all 14 keep their votes, and `qcrypto` is not
 necessary. `videocc_sm8550` stays blacklisted because the start of the DSP was
-measured without it. `lib/tabs9u/board.nix` has the list for both kernels. Never load
-`icc_bwmon` on a running tablet before the DSP has a path of its own.
+measured without it. `lib/tabs9u/board.nix` has the list for both kernels.
 
 The cost: the buses stay at full bandwidth, and the video decoder has no clock.
+
+**The real fix is in the tree but not proven.** The DSP has a path of its own, which
+its driver holds from before the start until the DSP votes for itself. The port
+took that path out because it is never complete: the port also turns off one of its
+buses, `lpass_ag_noc`, after a boot that stopped near it. Samsung's own tree has
+that bus on, and the driver in 7.3.7 touches no register of it, so the reason is
+doubtful, but a mistake there costs the boot. So the path here ends before that
+bus. It covers `LP0`, the only vote on the DSP's side.
+
+While the blacklist is there the path changes nothing. To prove it on the tablet,
+with SSH open and nothing else running:
+
+```
+modprobe icc_bwmon; modprobe videocc_sm8550
+grep -A1 qns_lpass_aggnoc /sys/kernel/debug/interconnect/interconnect_summary   # must be 0 now
+cd /sys/class/remoteproc/remoteproc0   # the one with the name adsp
+echo stop > state; echo start > state
+```
+
+When the tablet lives and sound works, remove both names from the blacklist. When
+it resets, nothing is lost: the next boot has the blacklist again.
 
 ## The panel after a cold boot
 
@@ -188,32 +212,41 @@ Perpetua's code around it differs.
 | tcpm-adopt-retained-source-ufp-role, tcpm-use-retained-sink-data-role | carried | The SM5714 driver uses both |
 | msm-dp-allow-unresolved-usbc-bridge, msm-dp-associate-bridge-of-node, msm-dp-defer-oob-hpd-until-resume, drm-bridge-oob-ignore-unchanged-status | carried | DisplayPort through the SM5714 |
 | set-mi2s-codec-dai-format | carried | Perpetua configures one codec of a link; this board has four |
+| hi847-libcamera-compliance | carried | Rear ultra-wide camera |
+| hi847-add-devicetree-power | own copy 0007 | Same change. The port's file has wrong line counts |
 | support-samsung-goodix-16-byte-events, suppress-goodix-touch-while-spen-hovering | own copy 0001 | Merged with Perpetua's double tap |
 | expose-separate-gpu-kms-resources | own copy 0002 | Same change |
 | unpark-pcie0-pipe-mux | own copy 0003 | Same change |
 | ipcc-mask-summary-during-suspend | own copy 0004 | Same change |
+| fastrpc-publish-after-session-init | own copy 0008 | Same change. Without it the sensor daemon can open the DSP too early |
 | add-gts9uwifi-dtb | own copy 0005 | With the Kconfig entries |
 | build-wcn-pcie-providers-in | not needed | Perpetua's Kconfig offers the option; `kernel.config` sets it |
 | wcn7850-pwrseq-cold-reset-aop | not needed | Perpetua resets WLAN and sends the strings itself (`qcom,aoss-pdc-config`) |
-| qcom-geni-cancel-before-abort | not needed | Perpetua cancels first |
+| qcom-geni-cancel-before-abort | not needed | Perpetua cancels first. It changes FIFO transfers only; the touchscreen uses GPI |
 | qcom-q6v5-mask-completed-handover-irq | not needed | Perpetua turns the interrupt off after the first signal |
 | msm-adreno-bound-fault-coredump-wait | not needed | Perpetua has the same limit of 1 second |
 | msm-dpu-reassign-resources-with-encoder | not needed | Perpetua keeps the resources of a colour change |
 | arm-topology-use-boost-frequency-reference | not needed | Perpetua uses `max_table_freq` |
-| ipcc-reserve-gts9u-runtime-channels, qcom-early-glink-prepare, qcom-glink-early-tx-intent, qcom-pas-opt-out-auto-boot, qcom-pas-handover-grace | not needed | For DSP nodes that the port creates at run time |
+| ipcc-reserve-gts9u-runtime-channels | carried | The driver of the secure processor adds its node at run time |
+| qcom-early-glink-prepare, qcom-glink-early-tx-intent, qcom-pas-opt-out-auto-boot, qcom-pas-handover-grace | not needed | For the compute DSP node of the port's NPU module |
 | cpufreq-recompute-software-boost-limit | left out | Matters only after CPU boost is turned off again |
 | arm64-report-soc-marketing-name | left out | Text in /proc/cpuinfo |
 | ignore-console-null | left out | The port does not apply it. The handoff drops `console=null` |
-| fastrpc-publish-after-session-init, fastrpc-publish-first-session | left out | Sensors; NixOS has no sensor service for them yet |
-| fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU |
+| fastrpc-publish-first-session, fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU only: the first acts on a property of the compute DSP that the port's NPU module sets |
 | gunyah-* (7 files) | left out | Virtual machines |
-| hi847-add-devicetree-power, hi847-libcamera-compliance | left out | Cameras |
-| support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | left out | Fingerprint |
+| support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | own copy 0009 | Merged with Perpetua's double tap. The functions that they add or change are equal to the port's |
+| qcomtee-use-tzmem-pool, qcomtee-bridge-large-objects, qcomtee-add-spss-shared-heap | own copy 0010 | Same change. The first two replace Perpetua's own way for large objects, which cannot build as a module |
 | upgrade-partial-goodix-samsung-events | left out | The port's other form of 16-byte-events |
-| qcomtee-* (7 files) | left out | Fingerprint |
+| qcomtee-add-securefp-loader, -name-param, -probe, qcomtee-allow-admin-null-credentials | not needed | Diagnostics. The port does not build them in either |
 
 The port's overlays (3.36 GHz CPU, 719 MHz GPU, DisplayPort sound, the UFS crypto
 clock) are nodes of the built-in tree.
+
+`patches/0011` is not from the port. Perpetua gives the GO element of an I2C read
+an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
+(-110), probably because that event did not come. The patch takes the event away
+again and drops the element when the read ends. It has only compiled; the tablet
+has not run it yet.
 
 ## Drivers
 
@@ -227,8 +260,65 @@ One driver per device. Perpetua's driver was the first choice.
 | Pen W90xx | port | Perpetua's `wacom_w9021` reads another report |
 | Keyboard cover | port | Perpetua's `samsung-pogo-kbd` speaks the older protocol of the Tab S7 FE |
 | Touch GT9916 | Perpetua, with patch 0001 | |
+| Rear ultra-wide camera HI847 | Perpetua, with the port's patches | Upstream's driver knows no device tree |
+| Other three cameras HI1337, focus motor DW9808 | port | Perpetua has none |
+| Camera controller (CAMSS), camera bus (CCI) | Perpetua | |
+| Fingerprint sensor EL721 | port | Perpetua's `tee-fp` and `fpc-qsee` are for other sensors and have another interface |
+| Secure element K250A (`snvm`), secure processor (`qcom_spss`, `qcom_glink_spss`, `spcom`, `spss_utils`, `qcom_sp_hlos_heap`, `qcom_spss_irq`) | port | Perpetua has none |
+| QTEE (`qcomtee`) | Perpetua, with patch 0010 | |
 | Wi-Fi, Bluetooth, power sequencer | Perpetua | |
 | UFS, PCIe, USB, GPU, display, audio | Perpetua, with the patches above | |
+
+## Cameras
+
+The nodes are those of the port, with one change. Both front cameras use the clock
+MCLK4, and one device can hold its pin. In the port the main front camera holds it
+and starts first, because all its drivers are built in. Here they are modules, and
+the ultra-wide camera would start first and find no clock. So the camera clock
+controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
+
+The kernel gives raw pictures only. For the four cameras in applications NixOS
+still needs, from the port's `packaging`:
+
+* `libcamera` 0.7.2 with the pipeline `simple`, the software image processor and
+  the patches in `packaging/libcamera` (GPU path, exposure, focus)
+* `v4l2loopback` and `v4l2-relayd` with their services, for programs that only know
+  V4L2, and the udev rules with the camera names
+* the PipeWire plugin with the patch in `packaging/pipewire`
+
+## Motion sensors
+
+Accelerometer, gyroscope, compass and ambient light belong to the audio DSP, so the
+kernel has no driver for them. It has the ways to the DSP: `fastrpc`, `qrtr`,
+`qcom_pd_mapper`, all modules, as in 7.2.9 except that `qrtr` and `fastrpc` were
+built in there. NixOS still needs, from the port's `packaging/sensors`:
+
+* `hexagonrpcd` 0.4.0 with the four patches for it, started after `tabs9u-adsp` with
+  `-f /dev/fastrpc-adsp -d adsp -s`, and the udev rule for `/dev/fastrpc-*`
+* Samsung's sensor registry and DSP libraries for `/usr/share/qcom/sm8550/Samsung/gts9uwifi`
+  (private firmware, not in the repository)
+* `libssc` 0.4.4 with its patches, and `iio-sensor-proxy` 3.9 built with
+  `-Dssc-support=enabled`
+
+## Fingerprint reader
+
+The kernel side is complete: every module that the port's secure start-up script
+loads is here. `qcomtee` loads by itself, as in 7.2.9. The others load by name only, so
+they do nothing until a service asks for them. `egis_el721` is a module too (built in
+in the port), so a service must load it before it looks for `esfp0`.
+
+NixOS still needs, from the port's `packaging`:
+
+* `libfprint` with the EL721 driver and `fprintd` with the port's patches
+* the owner of the secure memory (`el721-secure-owner.c`) and the start-up script
+  `ubuntu-gts9u-fingerprint-secure`. Both run once per boot and never restart
+* Android's `sec_nvm` and `spdaemon` with their libraries, the signed applications, and
+  the calibration of this tablet. The port's `ubuntu-gts9u-fingerprint-provision`
+  copies them from the partitions `super`, `apnhlos` and `sec_efs`, read only. The three
+  small libraries in `packaging/fingerprint-shim` replace Android ones
+* a picture of the finger target in Denial. The sensor is optical: something must
+  show a bright spot at the right place and say when it is on the panel. The port does
+  this in GNOME Shell
 
 ## What the virtual tablet proved
 
@@ -275,4 +365,7 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
 * Every driver that is built in and finds a device was built in in the port too.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
-* No fingerprint, cameras, NPU, Gunyah or sensors.
+* The cameras have drivers but no software, see "Cameras".
+* The motion sensors have no software either, see "Motion sensors".
+* No software for the fingerprint reader, see "Fingerprint reader".
+* No NPU and no Gunyah.

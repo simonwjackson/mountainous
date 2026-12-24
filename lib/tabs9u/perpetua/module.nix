@@ -2,6 +2,24 @@
 { config, lib, pkgs, inputs, ... }:
 let
   guarded = config.system.build.tabs9uGuarded;
+  # Drivers that can hang or reset the tablet load once per boot, late, and not
+  # again after a start that did not come back (guarded).
+  lateTimer = name: seconds: {
+    ${name} = {
+      wantedBy = [ "timers.target" ];
+      timerConfig.OnBootSec = "${toString seconds}s";
+    };
+  };
+  lateModules = name: modules: {
+    description = "Load ${modules}";
+    after = [ "tabs9u-panel.service" ];
+    path = [ pkgs.kmod ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5; };
+    restartIfChanged = false;
+    script = ''
+      exec ${guarded} ${name} ${pkgs.bash}/bin/bash -c "modprobe -a ${modules} && sleep 10"
+    '';
+  };
   cycle = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-panel-coldboot-recover";
 in
 {
@@ -39,6 +57,11 @@ in
         exit 0
       fi
     '';
+    # /dev/watchdog is the hypervisor's (patches/0012). systemd would start it at each
+    # restart (RebootWatchdogSec), and it has not reset this tablet yet, so nobody
+    # knows where that ends. Nothing starts it until the test in
+    # docs/tabs9u-perpetua.md, "The watchdog", has passed.
+    systemd.settings.Manager.RebootWatchdogSec = "off";
     # For a panel that answers but stays dark. At a signal (Ctrl-C, a lost SSH
     # connection) the port's script would go on to a real suspend. A signal that
     # is ignored here stays ignored there.
@@ -61,7 +84,18 @@ in
     # and the Wi-Fi firmware can hang the resume. Both drivers are modules here,
     # so they can wait. A blacklisted module loads only by name. After a start
     # that hangs or resets the tablet, the next boot leaves that driver out.
-    boot.blacklistedKernelModules = [ "qcom_q6v5_pas" "ath12k_wifi7" ];
+    #
+    # The cameras and QTEE never ran with this kernel, so they wait too, until the
+    # ways in are up. The camera's power domains are in camcc: a user of them that
+    # loads long before camcc gives up and does not try again, so all three wait.
+    boot.blacklistedKernelModules = [
+      "qcom_q6v5_pas" "ath12k_wifi7"
+      "camcc_sm8550" "i2c_qcom_cci" "qcom_camss" "qcomtee"
+    ];
+    systemd.timers = lateTimer "tabs9u-cameras" 40 // lateTimer "tabs9u-qcomtee" 60;
+    # The drivers of the sensors and the focus motor load by themselves then.
+    systemd.services.tabs9u-cameras = lateModules "cameras" "camcc_sm8550 i2c_qcom_cci qcom_camss";
+    systemd.services.tabs9u-qcomtee = lateModules "qcomtee" "qcomtee";
     systemd.services.tabs9u-wifi = {
       description = "Start Wi-Fi after the panel";
       wantedBy = [ "multi-user.target" ];

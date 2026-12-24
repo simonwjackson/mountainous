@@ -193,3 +193,198 @@ index 860dd95..6ae9308 100644
  tcpci_maxim-y				+= tcpci_maxim_core.o maxim_contaminant.o
  obj-$(CONFIG_TYPEC_QCOM_PMIC)		+= qcom/
 +obj-$(CONFIG_TYPEC_SM5714)		+= sm5714_usbpd.o
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+index 074c5eda0..d7e7ae308 100644
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -138,6 +138,14 @@ config VIDEO_HI846
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called hi846.
+ 
++config VIDEO_HI1337_GTS9U
++	tristate "Hynix Hi-1337 sensors of the SM-X910"
++	help
++	  The rear camera and the two front cameras of the Galaxy Tab S9 Ultra.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called hi1337_gts9u.
++
+ config VIDEO_HI847
+         tristate "Hynix Hi-847 sensor support"
+         help
+@@ -1164,6 +1172,14 @@ config VIDEO_DW9807_VCM
+ 	  capability. This is designed for linear control of
+ 	  voice coil motors, controlled via I2C serial interface.
+ 
++config VIDEO_DW9808_VCM
++	tristate "DW9808 lens voice coil support"
++	help
++	  Focus motor of the rear camera of the Galaxy Tab S9 Ultra.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called dw9808_vcm.
++
+ endif
+ 
+ menu "Flash devices"
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+index beb9a83d4..2cdca1bee 100644
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -38,6 +38,7 @@ obj-$(CONFIG_VIDEO_DW9719) += dw9719.o
+ obj-$(CONFIG_VIDEO_DW9768) += dw9768.o
+ obj-$(CONFIG_VIDEO_DW9785) += dw9785.o
+ obj-$(CONFIG_VIDEO_DW9807_VCM) += dw9807-vcm.o
++obj-$(CONFIG_VIDEO_DW9808_VCM) += dw9808_vcm.o
+ obj-$(CONFIG_VIDEO_ET8EK8) += et8ek8/
+ obj-$(CONFIG_VIDEO_GC0308) += gc0308.o
+ obj-$(CONFIG_VIDEO_GC0310) += gc0310.o
+@@ -45,6 +46,7 @@ obj-$(CONFIG_VIDEO_GC02M1) += gc02m1.o
+ obj-$(CONFIG_VIDEO_GC05A2) += gc05a2.o
+ obj-$(CONFIG_VIDEO_GC08A3) += gc08a3.o
+ obj-$(CONFIG_VIDEO_GC2145) += gc2145.o
++obj-$(CONFIG_VIDEO_HI1337_GTS9U) += hi1337_gts9u.o
+ obj-$(CONFIG_VIDEO_HI556) += hi556.o
+ obj-$(CONFIG_VIDEO_HI846) += hi846.o
+ obj-$(CONFIG_VIDEO_HI847) += hi847.o
+diff --git a/drivers/remoteproc/Kconfig b/drivers/remoteproc/Kconfig
+index 459cb218c..0fc704af9 100644
+--- a/drivers/remoteproc/Kconfig
++++ b/drivers/remoteproc/Kconfig
+@@ -403,6 +403,17 @@ config XLNX_R5_REMOTEPROC
+ 
+ 	  It's safe to say N if not interested in using RPU r5f cores.
+ 
++config QCOM_SPSS
++	tristate "Qualcomm secure processor of the SM-X910"
++	depends on ARCH_QCOM
++	depends on RPMSG_QCOM_GLINK_SPSS
++	select QCOM_MDT_LOADER
++	select QCOM_RPROC_COMMON
++	help
++	  Starts the secure processor (SPSS), which holds the key of the
++	  fingerprint data on the Galaxy Tab S9 Ultra. It loads by name only
++	  and then adds the device node itself.
++
+ endif # REMOTEPROC
+ 
+ endmenu
+diff --git a/drivers/remoteproc/Makefile b/drivers/remoteproc/Makefile
+index d5c8f4703..0e4de7542 100644
+--- a/drivers/remoteproc/Makefile
++++ b/drivers/remoteproc/Makefile
+@@ -42,3 +42,4 @@ obj-$(CONFIG_TI_K3_DSP_REMOTEPROC)	+= ti_k3_dsp_remoteproc.o ti_k3_common.o
+ obj-$(CONFIG_TI_K3_M4_REMOTEPROC)	+= ti_k3_m4_remoteproc.o ti_k3_common.o
+ obj-$(CONFIG_TI_K3_R5_REMOTEPROC)	+= ti_k3_r5_remoteproc.o ti_k3_common.o
+ obj-$(CONFIG_XLNX_R5_REMOTEPROC)	+= xlnx_r5_remoteproc.o
++obj-$(CONFIG_QCOM_SPSS)			+= qcom_spss.o
+diff --git a/drivers/rpmsg/Kconfig b/drivers/rpmsg/Kconfig
+index 0f0e07129..0b91d89f9 100644
+--- a/drivers/rpmsg/Kconfig
++++ b/drivers/rpmsg/Kconfig
+@@ -75,6 +75,14 @@ config RPMSG_QCOM_GLINK_SMEM
+ 	  which provides support for using the GLINK communication protocol
+ 	  over SMEM.
+ 
++config RPMSG_QCOM_GLINK_SPSS
++	tristate "Qualcomm SPSS Glink driver"
++	depends on MAILBOX
++	depends on QCOM_SMEM
++	select RPMSG_QCOM_GLINK
++	help
++	  Channels to the secure processor (SPSS), for QCOM_SPSS.
++
+ config RPMSG_QCOM_SMD
+ 	tristate "Qualcomm Shared Memory Driver (SMD)"
+ 	depends on MAILBOX
+diff --git a/drivers/rpmsg/Makefile b/drivers/rpmsg/Makefile
+index b4841c647..f7db6d311 100644
+--- a/drivers/rpmsg/Makefile
++++ b/drivers/rpmsg/Makefile
+@@ -10,5 +10,6 @@ qcom_glink-objs			:= qcom_glink_native.o qcom_glink_ssr.o
+ obj-$(CONFIG_RPMSG_QCOM_GLINK) += qcom_glink.o
+ obj-$(CONFIG_RPMSG_QCOM_GLINK_RPM) += qcom_glink_rpm.o
+ obj-$(CONFIG_RPMSG_QCOM_GLINK_SMEM) += qcom_glink_smem.o
++obj-$(CONFIG_RPMSG_QCOM_GLINK_SPSS) += qcom_glink_spss.o
+ obj-$(CONFIG_RPMSG_QCOM_SMD)	+= qcom_smd.o
+ obj-$(CONFIG_RPMSG_VIRTIO)	+= virtio_rpmsg_bus.o
+diff --git a/drivers/soc/qcom/Kconfig b/drivers/soc/qcom/Kconfig
+index aa2abf833..095ec2c1a 100644
+--- a/drivers/soc/qcom/Kconfig
++++ b/drivers/soc/qcom/Kconfig
+@@ -337,6 +337,34 @@ config SAMSUNG_GTS9UWIFI_SEC_LOG
+ 
+ 	  Say Y only for the SM-X910 bring-up kernel.
+ 
++config QCOM_SPCOM
++	tristate "Channels to the Qualcomm secure processor"
++	depends on ARCH_QCOM && QCOM_SPSS
++	help
++	  /dev/spcom and its channels, which Qualcomm's and Samsung's secure
++	  services use to talk to the secure processor of QCOM_SPSS.
++
++config QCOM_SPSS_UTILS
++	tristate "Start events of the Qualcomm secure processor"
++	depends on ARCH_QCOM && QCOM_SPSS
++	help
++	  /dev/spss_utils, which Qualcomm's services sec_nvm and spdaemon use to
++	  wait for each other.
++
++config QCOM_SP_HLOS_HEAP
++	tristate "Memory shared with the Qualcomm secure processor"
++	depends on ARCH_QCOM && QCOM_SCM && DMABUF_HEAPS && DMA_CMA
++	help
++	  The DMA-BUF heap qcom,sp-hlos. Each buffer belongs to Linux and to the
++	  secure processor while it exists.
++
++config QCOM_SPSS_IRQ
++	tristate "Interrupt of the secure processor of the SM-X910"
++	depends on ARCH_QCOM && QCOM_IPCC
++	help
++	  /dev/qsee_ipc_irq_spss, for the service that listens to the secure
++	  processor. It loads by name only.
++
+ endif
+ 
+ # Options selected by other drivers from different subsystems must be outside
+diff --git a/drivers/soc/qcom/Makefile b/drivers/soc/qcom/Makefile
+index 424d7f34b..10f6230bc 100644
+--- a/drivers/soc/qcom/Makefile
++++ b/drivers/soc/qcom/Makefile
+@@ -47,3 +47,7 @@ obj-$(CONFIG_SAMSUNG_GTS9UWIFI_SEC_LOG) += samsung-gts9uwifi-sec-log.o
+ obj-$(CONFIG_QCOM_PBS) +=	qcom-pbs.o
+ obj-$(CONFIG_QCOM_UBWC_CONFIG) += ubwc_config.o
+ obj-$(CONFIG_QCOM_OPLUS_SENSOR_DEVINFO) += oplus-sensor-devinfo.o
++obj-$(CONFIG_QCOM_SPCOM) += spcom.o
++obj-$(CONFIG_QCOM_SPSS_UTILS) += spss_utils.o
++obj-$(CONFIG_QCOM_SP_HLOS_HEAP) += qcom_sp_hlos_heap.o
++obj-$(CONFIG_QCOM_SPSS_IRQ) += qcom_spss_irq.o
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index ec259e7..7afd7e4 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -614,4 +614,14 @@ config FPC_QSEE
+ 	  world. Biometric commands and templates stay in the secure world;
+ 	  the user-facing interface is libfprint/fprintd.
+ 
++config FINGERPRINT_EGIS_EL721
++	tristate "EgisTec EL721 fingerprint sensor of the SM-X910"
++	depends on OF && GPIOLIB && REGULATOR
++	help
++	  Supply and reset of the optical sensor below the panel of the Galaxy
++	  Tab S9 Ultra, as /dev/esfp0. The sensor's data stays in the secure
++	  world. It loads by name only.
++
++source "drivers/misc/snvm/Kconfig"
++
+ endmenu
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index 6708eba..fbe9340 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -76,3 +76,5 @@ obj-$(CONFIG_OPLUS_UFF_FP) += oplus-uff-fp.o
+ obj-$(CONFIG_TEE_FP) += tee-fp.o
+ 
+ obj-$(CONFIG_FPC_QSEE) += fpc-qsee.o
++obj-$(CONFIG_FINGERPRINT_EGIS_EL721) += egis_el721.o
++obj-$(CONFIG_STAR_K250A_LEGO) += snvm/
