@@ -782,18 +782,21 @@ and `secrets/notify/asama.yaml` (unused until a layer reads them again).
 ## Maps
 
 The `maps` layer (`modules/maps.nix`) adds Wayfare to the Denial launcher
-beside Pure Maps and OSM Scout Server. Wayfare uses the Location portal
-and the fleet Valhalla service over the tailnet. Its map is offline, not its
-router. The `wayfare` input needs SSH read access to the private repository.
-The map and saved places stay out of Nix. On a new install, copy
-`nocolo.pmtiles` and the adjacent `assets/` directory into
-`~/.local/share/maps/` as simon. See Wayfare's README for the archive
-checksum and desktop settings.
+beside Pure Maps and OSM Scout Server. Since 2026-12-23 Wayfare needs no
+network and no fleet server: it starts its own `valhalla_service` with the
+roads of its Colorado pack, and searches and draws from the same pack. The
+packs are in `~/.local/share/maps/packs/` (Colorado to Cheyenne and Laramie,
+1.3 GB) and stay out of Nix; `packs/INSTALL.md` in the Wayfare repository says
+how to put one there. The `wayfare` input needs SSH read access to the private
+repository. The older single map, `~/.local/share/maps/nocolo.pmtiles`, still
+works without a pack.
 
 Pure Maps starts in its offline profile: OSM Scout Server serves tiles,
 search and Valhalla routes from `~/Maps.OSM` on 127.0.0.1:8553 (a user
-socket starts it). Colorado was downloaded on 2026-12-01 (1.3 GB). Add or
-update regions in the OSM Scout Server app; leave its "automatic
+socket starts it). On 2026-12-23 that folder did not exist: home was made
+again on 2026-12-13 and the Colorado download of 2026-12-01 went with it, so
+Pure Maps has no offline data until a region is added. Add or update regions
+in the OSM Scout Server app; leave its "automatic
 activation" off, the layer declares the socket. Pure Maps' online and
 mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
 which needs the tailnet. Guidance needs a position from GeoClue: see the

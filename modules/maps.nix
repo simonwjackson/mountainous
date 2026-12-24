@@ -1,8 +1,9 @@
 # Maps and turn-by-turn driving directions on a Linux phone: the `maps` layer.
 # Asama takes it (modules/hosts/asama.nix).
 #
-#   - Wayfare: GPUI turn-by-turn guidance, local Northern Colorado map,
-#     online routes via the fleet Valhalla service.
+#   - Wayfare: maps, search and turn-by-turn guidance on the phone alone. It
+#     starts its own Valhalla with the roads of its Colorado pack, so it needs
+#     no network and no fleet server.
 #   - Pure Maps (github.com/rinigus/pure-maps): the map, place search, routes
 #     and spoken turn-by-turn guidance. It reads the position from GeoClue
 #     through Qt Positioning.
@@ -43,7 +44,7 @@
           in
           lib.optionals (cfg != null) (
             want (lib.any (p: p.outPath == app.outPath) system.config.environment.systemPackages) "Wayfare is missing from the system profile"
-            ++ want (system.config.environment.sessionVariables.MAPS_VALHALLA_URL or null == cfg.valhallaUrl) "Wayfare and Pure Maps use different Valhalla servers"
+            ++ want (!(system.config.environment.sessionVariables ? MAPS_VALHALLA_URL)) "Wayfare must not depend on a server: it brings its own router"
             ++ want (name != null) "valhallaUrl is not an exact https origin"
             ++ want (name != null && lib.elem (lib.head name) fleetNames) "no fleet host serves the tailnet name in valhallaUrl"
           )
@@ -170,7 +171,7 @@
         valhallaUrl = lib.mkOption {
           type = lib.types.str;
           default = "https://valhalla.hummingbird-lake.ts.net";
-          description = "Origin of the fleet Valhalla used by Wayfare and Pure Maps, without a trailing slash.";
+          description = "Origin of the fleet Valhalla used by Pure Maps, without a trailing slash.";
         };
         package = lib.mkOption {
           type = lib.types.package;
@@ -181,7 +182,6 @@
       };
 
       config = {
-        environment.sessionVariables.MAPS_VALHALLA_URL = cfg.valhallaUrl;
         environment.systemPackages = [
           inputs.wayfare.packages.${pkgs.stdenv.hostPlatform.system}.default
           cfg.package
@@ -201,7 +201,8 @@
           listenStreams = [ "127.0.0.1:${toString osmscoutPort}" ];
           socketConfig = {
             TriggerLimitIntervalSec = "60s";
-            TriggerLimitBurst = 1;
+            # One start in 60 s left the socket down for good after a second one.
+            TriggerLimitBurst = 5;
           };
         };
         systemd.user.services.osmscout-server = {
