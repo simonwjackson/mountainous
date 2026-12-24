@@ -158,6 +158,24 @@ measured without it. `lib/tabs9u/board.nix` has the list for both kernels. Never
 
 The cost: the buses stay at full bandwidth, and the video decoder has no clock.
 
+## Video
+
+Chromium has only software decoders here (H.264, VP9, AV1); how well they play was
+not measured yet. Hardware decode needs all of
+these. None was tried on the tablet:
+
+1. `videocc_sm8550` off the blacklist. That waits for a bus path of the DSP's own.
+2. `&iris { status = "okay"; }` in the tablet's DTS. `sm8550.dtsi` has the node
+   turned off.
+3. Firmware with Samsung's signature. The driver asks for `qcom/vpu/vpu30_p4.mbn`,
+   and `firmware-name` in the DTS names another file. Other SM8550 devices use
+   their own `vpu30_4v.mbn`. The tablet's file has not been located, and it must
+   stay out of Git and the Nix store.
+4. A switch for Chromium. nixpkgs builds it with V4L2 decode for aarch64, but the
+   feature `AcceleratedVideoDecoder` is off by default (153.0.8010.52). Put it into
+   the one `--enable-features` of `modules/ungoogled-chromium.nix`, because
+   Chromium keeps only the last such switch.
+
 ## The panel after a cold boot
 
 The port's kernel finds the panel's controller dead (ID `00 00 00`) until one
