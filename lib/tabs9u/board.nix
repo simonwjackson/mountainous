@@ -140,7 +140,9 @@ in {
   # provider has all its users, so one missing user holds them all: icc_bwmon
   # alone, on two providers. Perpetua has no qcrypto (docs/tabs9u-perpetua.md).
   # Cost: the buses stay at full bandwidth, and no video decoder clock.
-  boot.blacklistedKernelModules = [ "qcrypto" "icc_bwmon" "videocc_sm8550" ];
+  boot.blacklistedKernelModules = lib.subtractLists
+    (lib.optionals onPerpetua config.mountainous.tabs9u.releaseBootVotes)
+    [ "qcrypto" "icc_bwmon" "videocc_sm8550" ];
   systemd.timers.tabs9u-adsp = {
     wantedBy = [ "timers.target" ];
     timerConfig.OnBootSec = "90s";

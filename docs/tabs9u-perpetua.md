@@ -223,7 +223,7 @@ So with `icc_bwmon` blacklisted all 14 keep their votes, and `qcrypto` is not
 necessary. `videocc_sm8550` stays blacklisted because the start of the DSP was
 measured without it. `lib/tabs9u/board.nix` has the list for both kernels.
 
-The cost: the buses stay at full bandwidth, and the video decoder has no clock.
+The cost: the buses stay at full bandwidth.
 
 **The real fix is in the tree but not proven.** The DSP has a path of its own, which
 its driver holds from before the start until the DSP votes for itself. The port
@@ -233,18 +233,29 @@ that bus on, and the driver in 7.3.7 touches no register of it, so the reason is
 doubtful, but a mistake there costs the boot. So the path here ends before that
 bus. It covers `LP0`, the only vote on the DSP's side.
 
-While the blacklist is there the path changes nothing. To prove it on the tablet,
-with SSH open and nothing else running:
+While the blacklist is there the path changes nothing. With the path the DSP is a
+user of two of the buses, so the votes of the boot also stay until its driver binds.
+That driver votes before it does anything else, and takes its vote back when the DSP
+votes for itself. `tests/dsp-path.sh` proves it in three steps:
 
-```
-modprobe icc_bwmon; modprobe videocc_sm8550
-grep -A1 qns_lpass_aggnoc /sys/kernel/debug/interconnect/interconnect_summary   # must be 0 now
-cd /sys/class/remoteproc/remoteproc0   # the one with the name adsp
-echo stop > state; echo start > state
-```
+1. `look`, at any time, reads only. The path is complete when the DSP's device is on
+   4 of 4 buses.
+2. `prepare`, reboot, `start`. The DSP starts with the votes of the boot, as always, and
+   the script records its own. There must be four lines with `peak_bw=4294967295`, and
+   later four with `peak_bw=0 agg_peak=2147483647`. The last number is the vote of the
+   boot, which is still there.
+3. `prepare`, reboot, `start icc_bwmon`. This is the real test. The last four lines must
+   end with `agg_peak=0`, `qns_lpass_aggnoc` is at 0, and the DSP runs. When the tablet
+   resets instead, the next boot leaves the DSP off. Remove
+   `/var/lib/tabs9u/adsp-started` to have sound again.
 
-When the tablet lives and sound works, remove both names from the blacklist. When
-it resets, nothing is lost: the next boot has the blacklist again.
+Then `mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];` takes the name off the
+blacklist. The reset on 7.2.9 was measured with `qcrypto`, `icc_bwmon` and
+`videocc_sm8550` together, so it is not certain that LP0 was the cause:
+`videocc_sm8550` also holds the power domains. Test it alone and later.
+
+`videocc_sm8550` alone brings no video decoder. The node `video-codec` of Perpetua is
+off, because the decoder starts only with firmware that Samsung signed.
 
 ## The panel after a cold boot
 
