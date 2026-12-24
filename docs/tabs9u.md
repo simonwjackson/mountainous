@@ -81,8 +81,13 @@ TWRP and only the commands that `TWRP-gts9u-V2.img` has.
 
 The minimal init mounts the ext4 label `TABS9U_ROOT` and starts the system
 profile. Keep only one filesystem with this label. The hook has no root
-partition argument. It checks both the board compatible and SM-X910 in
-bootconfig/cmdline. An absent model is a refusal, not permission to guess.
+partition argument. It checks both the board compatible and SM-X910. The
+bootloader knows the model, but its bootconfig has a key twice, so the kernel drops
+all of it (`Value is redefined at 191`) and `/proc/bootconfig` is empty with both
+kernels. So the installer writes the model that TWRP reads from the bootloader into
+`/var/lib/tabs9u/model`. The hook takes the bootconfig, the command line, then that
+file. An absent model is a refusal, not permission to guess: the device tree is ours
+and says gts9uwifi on every model.
 
 ## Private material (not in the store, caches, repo or ZIP)
 
@@ -164,6 +169,20 @@ init stops when it finds two.
 6. When this works, land `tabs9u-final` on `cairn`, then deploy rakku and unzen.
 
 ## Update and recover
+
+A tablet from a ZIP of before 2026-12-24 has no `/var/lib/tabs9u/model`, and the hook
+refuses each switch to another kernel. Add it once from TWRP, with `adb shell`:
+
+```
+getprop ro.boot.em.model        # must say SM-X910. If not, stop here
+umount /sdcard; umount /data    # an error here is no problem
+mkdir -p /tmp/root
+mount -t ext4 /dev/block/by-name/userdata /tmp/root
+mkdir -p /tmp/root/var/lib/tabs9u
+getprop ro.boot.em.model > /tmp/root/var/lib/tabs9u/model
+cat /tmp/root/var/lib/tabs9u/model
+umount /tmp/root
+```
 
 Before changing generations record the system profile link and copy the last
 working boot set off-device. Keep the previous generation. From a configured

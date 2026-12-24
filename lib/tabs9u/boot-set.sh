@@ -8,6 +8,7 @@ parts='boot init_boot vendor_boot dtbo'
 saved=   # a complete set that can be put back
 current= # not empty when the partitions already hold the new set
 outcome=${outcome:-The boot set was not changed.}
+model_file=/var/lib/tabs9u/model # on the root, from the installer
 if command -v getprop >/dev/null; then
   byname=/dev/block/by-name
 else
@@ -51,9 +52,18 @@ check_model() {
   fi
   grep -Fxzq samsung,gts9uwifi /proc/device-tree/compatible ||
     refuse "the device tree is not samsung,gts9uwifi" || return 1
-  if grep -Eq '^androidboot.em.model = "SM-X910"$' /proc/bootconfig; then return 0; fi
-  if grep -Eq '(^| )androidboot.em.model=SM-X910( |$)' /proc/cmdline; then return 0; fi
-  refuse "the bootloader does not report model SM-X910"
+  # That tree is ours and says the same on every model. The bootloader knows the
+  # model, but its bootconfig has a key twice, so the kernel drops all of it and
+  # /proc/bootconfig is empty. TWRP can read it, and the installer writes it down.
+  from='the bootloader'
+  model=$({ cat /proc/bootconfig; tr ' ' '\n' < /proc/cmdline; } 2>/dev/null |
+    awk -F= '{gsub(/[" ]/, "")} $1 == "androidboot.em.model" && !seen[$2]++ {print $2}') || model=
+  if [ -z "$model" ]; then
+    from=$model_file
+    model=$(cat "$model_file" 2>/dev/null) || model=
+    [ -n "$model" ] || refuse "the bootloader does not report the model, and there is no $model_file. docs/tabs9u.md says how to add it" || return 1
+  fi
+  [ "$model" = SM-X910 ] || refuse "$from says that this tablet is '$model', not SM-X910" || return 1
 }
 
 # Print the block device of a GPT name on the internal UFS storage.

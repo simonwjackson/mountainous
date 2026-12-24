@@ -57,7 +57,7 @@ let
     cp -r ${device}/share/alsa/ucm2/. "$out/"
   '';
 in {
-  imports = [ ../tabs6/configuration.nix ./perpetua/module.nix ];
+  imports = [ ./trial.nix ../tabs6/configuration.nix ./perpetua/module.nix ];
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor kernel);
   system.build.tabs9uImages = images;
   system.build.tabs9uMakeImages = makeImages; # For the variants in ./perpetua/sets.nix.
@@ -234,6 +234,10 @@ in {
     script = "exec ${pkgs.bash}/bin/bash ${device}/libexec/ubuntu-gts9u-bluetooth-address";
   };
   hardware.graphics.enable = true;
+  hardware.graphics.package = import ./mesa.nix { inherit pkgs inputs; };
+  # Mesa's own report says that sysmem draws wrong on this GPU and that the
+  # default does not (mesa issue 16189). The Tab S6 needs sysmem for its Adreno 640.
+  mountainous.denialSession.mesaDebug = null;
   boot.kernelModules = [ "ath12k" ];
   services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };
   systemd.user.services.wireplumber.environment.ALSA_CONFIG_UCM2 = "${ucm}";

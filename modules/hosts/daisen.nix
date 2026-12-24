@@ -44,6 +44,11 @@
           ];
         };
         mountainous.features.pyxis.media.limitBytes = 64 * 1024 * 1024 * 1024;
+        # Chromium on freedreno's GL makes the Adreno 740 write to bad addresses
+        # (CCU faults within 1.2 s of all four starts, both kernels, Mesa 26.2.3),
+        # and that froze Denial once. On turnip: 60 s of WebGL, blur and scrolling
+        # at 105 to 114 fps and no fault (2026-12-23, ~/gts9u/tests/gpu-auto.sh).
+        mountainous.ungoogledChromium.extraFlags = [ "--use-angle=vulkan" ];
         mountainous.ungoogledChromium.webApps = {
           youtube = {
             name = "YouTube";
