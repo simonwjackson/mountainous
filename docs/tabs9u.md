@@ -247,6 +247,33 @@ before you start an installer ZIP.
 Restoring Android boot images cannot recover erased userdata. Use external
 backups and matching stock recovery if needed. No PIT changes for a whole-tablet install.
 
+## The dock
+
+`lib/tabs9u/dock.nix` starts `tabs9u-dock.service` when a partner comes to the USB-C port and
+when a monitor comes or goes. One pass, `lib/tabs9u/dock/dock.sh`, does two steps in this order.
+
+1. **Power.** A dock with its own supply can come up as a sink, and then the tablet feeds it. The
+   tablet asks for a power role swap. "Wait" means that the dock has power, so the port shows
+   itself as a sink (`port_type`) until a contract comes, and is dual again. A refusal means a hub
+   without a supply, which stays as it is. Nothing within 8 s: dual again, and no second try
+   until the cable comes out.
+2. **Lanes.** The connector has four fast lanes. Pins C give all of them to the monitor, pins D two
+   to the monitor and two to USB 3. C when the monitor has a mode at its native size that two
+   lanes cannot carry, else D. With C the kernel keeps the devices of USB 3, dead, beside their
+   copies on USB 2, so they are removed. When no picture comes, the old pins come back.
+
+`sudo tabs9u-dock usb`, `monitor` or `auto` is the choice, and it stays (`/var/lib/tabs9u/dock-lanes`).
+`tabs9u-dock` alone shows the state. Simon's monitor (2880x1800): 50 Hz with D, 100 and 120 Hz with C.
+With C a disk on the dock has USB 2 speed.
+
+* The first step resets the port: every USB device goes and comes back within 6 s. The second takes
+  the picture away for some seconds. Neither happens while a disk that would go is in use.
+* It never runs during a sleep, and a sleep waits for it.
+* Only 15 W from a dock. The charger takes 9 V at most, at Samsung's 1.66 A. The faster way (SM5440,
+  about 25 W) needs a charger with PPS, and this dock offers 5, 9, 15 and 20 V only.
+
+By hand on the tablet, 2026-12-24: both steps. The unit: against plain files only (`checks.tabs9u-dock`).
+
 ## What is proven
 
 On the tablet, 2026-12-24, with Perpetua: the DTB and the boot set start, the root is found by
