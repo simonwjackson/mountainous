@@ -289,16 +289,40 @@ still needs, from the port's `packaging`:
 ## Motion sensors
 
 Accelerometer, gyroscope, compass and ambient light belong to the audio DSP, so the
-kernel has no driver for them. It has the ways to the DSP: `fastrpc`, `qrtr`,
-`qcom_pd_mapper`, all modules, as in 7.2.9 except that `qrtr` and `fastrpc` were
-built in there. NixOS still needs, from the port's `packaging/sensors`:
+kernel has no driver for them. It has only the ways to the DSP: `fastrpc`, `qrtr`
+and `qcom_pd_mapper`. The software is in `perpetua/sensors.nix`, with the versions
+and patches of the port's `packaging/sensors`. Not proven on the tablet yet.
 
-* `hexagonrpcd` 0.4.0 with the four patches for it, started after `tabs9u-adsp` with
-  `-f /dev/fastrpc-adsp -d adsp -s`, and the udev rule for `/dev/fastrpc-*`
-* Samsung's sensor registry and DSP libraries for `/usr/share/qcom/sm8550/Samsung/gts9uwifi`
-  (private firmware, not in the repository)
-* `libssc` 0.4.4 with its patches, and `iio-sensor-proxy` 3.9 built with
-  `-Dssc-support=enabled`
+| Step | Unit | What it does |
+|---|---|---|
+| 1 | `tabs9u-sensor-files` | At the start of each boot: copies Samsung's sensor configuration (`vendor` in `super`), the sensor registry with the calibration (`persist`) and the DSP libraries (`dsp`) to `/run/tabs9u-sensor-files`. Read only, and nothing of it is in Git or the store |
+| 2 | `tabs9u-adsp` | 90 seconds after the start, as before. Its driver starts the DSP |
+| 3 | `tabs9u-sensors` | udev starts it when the DSP offers `/dev/fastrpc-adsp`. It starts `tabs9u-hexagonrpcd`, waits for a reading of the accelerometer, and then starts `iio-sensor-proxy` |
+
+* These units never start, stop or restart the DSP. `tabs9u-hexagonrpcd` runs once per
+  boot, because an attach that fails can take the DSP down.
+* When the tablet hangs in step 3, the next boot has the DSP but not the sensors. To
+  try them again: remove `/var/lib/tabs9u/sensors-started`, then reboot.
+* The DSP reads the registry only when it is complete and its times belong to the
+  configuration. Otherwise it makes a new one, and hexagonrpcd cannot serve the end of
+  that. So the copy keeps the times, and an incomplete registry is an error.
+* The port also restarts the proxy when the interrupt `q6v5 handover` does not end.
+  Perpetua turns that interrupt off after the first signal, so it cannot happen here.
+* The programs are built on x86_64 with the aarch64 libraries of the system
+  (`perpetua/cross.nix`), so they need no aarch64 builder.
+
+Denial takes the rotation of the built-in screen, and the light, from
+iio-sensor-proxy when `steinerd` is absent, as here. The switch for automatic
+brightness in Settings asks only `steinerd`, so it can be missing.
+
+To check it:
+
+```
+systemctl status tabs9u-sensor-files tabs9u-hexagonrpcd tabs9u-sensors iio-sensor-proxy
+ssccli --sensor accelerometer --timeout 3   # flat on a table: X and Y near 0, Z about 9.8
+ssccli --sensor light --timeout 3           # lux
+timeout 10 monitor-sensor --all             # what Denial reads
+```
 
 ## Fingerprint reader
 
@@ -366,6 +390,7 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
 * The cameras have drivers but no software, see "Cameras".
-* The motion sensors have no software either, see "Motion sensors".
+* The motion sensors come from the audio DSP, about 100 seconds after the start, see
+  "Motion sensors".
 * No software for the fingerprint reader, see "Fingerprint reader".
 * No NPU and no Gunyah.
