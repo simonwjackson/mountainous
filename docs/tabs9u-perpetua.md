@@ -194,6 +194,7 @@ Perpetua's code around it differs.
 | expose-separate-gpu-kms-resources | own copy 0002 | Same change |
 | unpark-pcie0-pipe-mux | own copy 0003 | Same change |
 | ipcc-mask-summary-during-suspend | own copy 0004 | Same change |
+| fastrpc-publish-after-session-init | own copy 0008 | Same change. Without it the sensor daemon can open the DSP too early |
 | add-gts9uwifi-dtb | own copy 0005 | With the Kconfig entries |
 | build-wcn-pcie-providers-in | not needed | Perpetua's Kconfig offers the option; `kernel.config` sets it |
 | wcn7850-pwrseq-cold-reset-aop | not needed | Perpetua resets WLAN and sends the strings itself (`qcom,aoss-pdc-config`) |
@@ -206,8 +207,7 @@ Perpetua's code around it differs.
 | cpufreq-recompute-software-boost-limit | left out | Matters only after CPU boost is turned off again |
 | arm64-report-soc-marketing-name | left out | Text in /proc/cpuinfo |
 | ignore-console-null | left out | The port does not apply it. The handoff drops `console=null` |
-| fastrpc-publish-after-session-init, fastrpc-publish-first-session | left out | Sensors; NixOS has no sensor service for them yet |
-| fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU |
+| fastrpc-publish-first-session, fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU only: the first acts on a property of the compute DSP that the port's NPU module sets |
 | gunyah-* (7 files) | left out | Virtual machines |
 | support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | left out | Fingerprint |
 | upgrade-partial-goodix-samsung-events | left out | The port's other form of 16-byte-events |
@@ -250,6 +250,20 @@ still needs, from the port's `packaging`:
 * `v4l2loopback` and `v4l2-relayd` with their services, for programs that only know
   V4L2, and the udev rules with the camera names
 * the PipeWire plugin with the patch in `packaging/pipewire`
+
+## Motion sensors
+
+Accelerometer, gyroscope, compass and ambient light belong to the audio DSP, so the
+kernel has no driver for them. It has the ways to the DSP: `fastrpc`, `qrtr`,
+`qcom_pd_mapper`, all modules, as in 7.2.9 except that `qrtr` and `fastrpc` were
+built in there. NixOS still needs, from the port's `packaging/sensors`:
+
+* `hexagonrpcd` 0.4.0 with the four patches for it, started after `tabs9u-adsp` with
+  `-f /dev/fastrpc-adsp -d adsp -s`, and the udev rule for `/dev/fastrpc-*`
+* Samsung's sensor registry and DSP libraries for `/usr/share/qcom/sm8550/Samsung/gts9uwifi`
+  (private firmware, not in the repository)
+* `libssc` 0.4.4 with its patches, and `iio-sensor-proxy` 3.9 built with
+  `-Dssc-support=enabled`
 
 ## What the virtual tablet proved
 
@@ -297,4 +311,5 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
 * The cameras have drivers but no software, see "Cameras".
-* No fingerprint, NPU, Gunyah or sensors.
+* The motion sensors have no software either, see "Motion sensors".
+* No fingerprint, NPU or Gunyah.
