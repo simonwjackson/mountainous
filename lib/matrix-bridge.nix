@@ -285,7 +285,10 @@ in
           inherit permissions;
           relay.enabled = false;
           bridge_matrix_leave = leavesGroups;
-          enable_send_state_requests = leavesGroups;
+          # A change of a group (its name, photo or members) shows in Matrix
+          # only after the network took it, when the client asks this way.
+          # Nothing changes for a client that does not ask.
+          enable_send_state_requests = true;
         };
         inherit database homeserver logging;
         appservice = appservice // {
