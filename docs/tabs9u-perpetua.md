@@ -223,15 +223,17 @@ Perpetua's code around it differs.
 | msm-adreno-bound-fault-coredump-wait | not needed | Perpetua has the same limit of 1 second |
 | msm-dpu-reassign-resources-with-encoder | not needed | Perpetua keeps the resources of a colour change |
 | arm-topology-use-boost-frequency-reference | not needed | Perpetua uses `max_table_freq` |
-| ipcc-reserve-gts9u-runtime-channels, qcom-early-glink-prepare, qcom-glink-early-tx-intent, qcom-pas-opt-out-auto-boot, qcom-pas-handover-grace | not needed | For DSP nodes that the port creates at run time |
+| ipcc-reserve-gts9u-runtime-channels | carried | The driver of the secure processor adds its node at run time |
+| qcom-early-glink-prepare, qcom-glink-early-tx-intent, qcom-pas-opt-out-auto-boot, qcom-pas-handover-grace | not needed | For the compute DSP node of the port's NPU module |
 | cpufreq-recompute-software-boost-limit | left out | Matters only after CPU boost is turned off again |
 | arm64-report-soc-marketing-name | left out | Text in /proc/cpuinfo |
 | ignore-console-null | left out | The port does not apply it. The handoff drops `console=null` |
 | fastrpc-publish-first-session, fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU only: the first acts on a property of the compute DSP that the port's NPU module sets |
 | gunyah-* (7 files) | left out | Virtual machines |
-| support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | left out | Fingerprint |
+| support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | own copy 0009 | Merged with Perpetua's double tap. The functions that they add or change are equal to the port's |
+| qcomtee-use-tzmem-pool, qcomtee-bridge-large-objects, qcomtee-add-spss-shared-heap | own copy 0010 | Same change. The first two replace Perpetua's own way for large objects, which cannot build as a module |
 | upgrade-partial-goodix-samsung-events | left out | The port's other form of 16-byte-events |
-| qcomtee-* (7 files) | left out | Fingerprint |
+| qcomtee-add-securefp-loader, -name-param, -probe, qcomtee-allow-admin-null-credentials | not needed | Diagnostics. The port does not build them in either |
 
 The port's overlays (3.36 GHz CPU, 719 MHz GPU, DisplayPort sound, the UFS crypto
 clock) are nodes of the built-in tree.
@@ -251,6 +253,9 @@ One driver per device. Perpetua's driver was the first choice.
 | Rear ultra-wide camera HI847 | Perpetua, with the port's patches | Upstream's driver knows no device tree |
 | Other three cameras HI1337, focus motor DW9808 | port | Perpetua has none |
 | Camera controller (CAMSS), camera bus (CCI) | Perpetua | |
+| Fingerprint sensor EL721 | port | Perpetua's `tee-fp` and `fpc-qsee` are for other sensors and have another interface |
+| Secure element K250A (`snvm`), secure processor (`qcom_spss`, `qcom_glink_spss`, `spcom`, `spss_utils`, `qcom_sp_hlos_heap`, `qcom_spss_irq`) | port | Perpetua has none |
+| QTEE (`qcomtee`) | Perpetua, with patch 0010 | |
 | Wi-Fi, Bluetooth, power sequencer | Perpetua | |
 | UFS, PCIe, USB, GPU, display, audio | Perpetua, with the patches above | |
 
@@ -284,6 +289,26 @@ built in there. NixOS still needs, from the port's `packaging/sensors`:
   (private firmware, not in the repository)
 * `libssc` 0.4.4 with its patches, and `iio-sensor-proxy` 3.9 built with
   `-Dssc-support=enabled`
+
+## Fingerprint reader
+
+The kernel side is complete: every module that the port's secure start-up script
+loads is here. `qcomtee` loads by itself, as in 7.2.9. The others load by name only, so
+they do nothing until a service asks for them. `egis_el721` is a module too (built in
+in the port), so a service must load it before it looks for `esfp0`.
+
+NixOS still needs, from the port's `packaging`:
+
+* `libfprint` with the EL721 driver and `fprintd` with the port's patches
+* the owner of the secure memory (`el721-secure-owner.c`) and the start-up script
+  `ubuntu-gts9u-fingerprint-secure`. Both run once per boot and never restart
+* Android's `sec_nvm` and `spdaemon` with their libraries, the signed applications, and
+  the calibration of this tablet. The port's `ubuntu-gts9u-fingerprint-provision`
+  copies them from the partitions `super`, `apnhlos` and `sec_efs`, read only. The three
+  small libraries in `packaging/fingerprint-shim` replace Android ones
+* a picture of the finger target in Denial. The sensor is optical: something must
+  show a bright spot at the right place and say when it is on the panel. The port does
+  this in GNOME Shell
 
 ## What the virtual tablet proved
 
@@ -332,4 +357,5 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
 * No lockdown and no module signatures.
 * The cameras have drivers but no software, see "Cameras".
 * The motion sensors have no software either, see "Motion sensors".
-* No fingerprint, NPU or Gunyah.
+* No software for the fingerprint reader, see "Fingerprint reader".
+* No NPU and no Gunyah.

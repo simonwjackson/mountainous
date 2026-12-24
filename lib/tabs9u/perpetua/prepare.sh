@@ -33,6 +33,8 @@ port_patches=(
   set-mi2s-codec-dai-format
   # The rear ultra-wide camera, with ./patches/0007.
   hi847-libcamera-compliance
+  # qcom_spss adds its device node at run time.
+  ipcc-reserve-gts9u-runtime-channels
 )
 
 # Without fuzz, a hunk that moved to a wrong place fails here.
@@ -56,6 +58,17 @@ driver hi1337_gts9u.c media/i2c/hi1337_gts9u.c
 driver hi1337_gts9u_tables.h media/i2c/hi1337_gts9u_tables.h
 driver dw9808_vcm.c media/i2c/dw9808_vcm.c
 install -m 0644 "$port/kernel/include/linux/samsung_wacom.h" "$tree/include/linux/samsung_wacom.h"
+# The fingerprint sensor, the secure element with the key of its data (snvm) and
+# the secure processor that uses it (spss).
+driver egis_el721.c misc/egis_el721.c
+cp -r "$port/kernel/drivers/snvm" "$tree/drivers/misc/"
+chmod -R u+w "$tree/drivers/misc/snvm"
+driver qcom_spss.c remoteproc/qcom_spss.c
+driver qcom_glink_spss.c rpmsg/qcom_glink_spss.c
+for name in spcom spss_utils qcom_sp_hlos_heap qcom_spss_irq; do driver $name.c soc/qcom/$name.c; done
+mkdir -p "$tree/include/linux/remoteproc"
+install -m 0644 "$port/kernel/include/linux/remoteproc/qcom_spss.h" "$tree/include/linux/remoteproc/"
+install -m 0644 "$port"/kernel/include/uapi/linux/{spcom,spss_utils}.h "$tree/include/uapi/linux/"
 
 for patch in "$here"/patches/*.patch; do
   echo "own: ${patch##*/}"
