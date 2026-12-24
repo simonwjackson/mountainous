@@ -14,7 +14,7 @@ let
     description = "Load ${modules}";
     after = [ "tabs9u-panel.service" ];
     path = [ pkgs.kmod ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5; };
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; KillMode = "mixed"; TimeoutStopSec = 15; };
     restartIfChanged = false;
     script = ''
       exec ${guarded} ${name} ${pkgs.bash}/bin/bash -c "modprobe -a ${modules} && sleep 10"
@@ -114,7 +114,7 @@ in
       after = [ "tabs9u-panel.service" ];
       path = [ pkgs.kmod ];
       # No target waits for it.
-      serviceConfig = { Type = "exec"; RemainAfterExit = true; TimeoutStopSec = 5; };
+      serviceConfig = { Type = "exec"; RemainAfterExit = true; KillMode = "mixed"; TimeoutStopSec = 15; };
       restartIfChanged = false;
       # A firmware that crashes does so in the first seconds.
       script = ''

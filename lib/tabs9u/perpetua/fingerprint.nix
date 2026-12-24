@@ -72,7 +72,7 @@ in
       description = "Load the driver of the fingerprint reader";
       path = [ pkgs.kmod ];
       restartIfChanged = false;
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; };
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; KillMode = "mixed"; TimeoutStopSec = 15; };
       # fprintd looks for readers only when it starts.
       script = ''
         shopt -s nullglob

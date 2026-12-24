@@ -44,14 +44,15 @@ let
     fi
     mkdir -p /var/lib/tabs9u
     touch "$started"
-    # A planned restart in the middle is no hang. bash runs this when the command
-    # has ended; a hung command never ends, and the mark stays.
-    trap 'rm -f "$started"; exit 143' TERM
+    # A planned restart in the middle is no hang: the shell notes the TERM, waits for the
+    # command and goes on. For that systemd must send TERM only to this shell (KillMode
+    # = "mixed") and give the command 15 s. A command that had to be killed (137) hung.
+    trap : TERM
     journalctl --sync || true
     sync
     code=0
     "$@" || code=$?
-    rm "$started"
+    [ "$code" = 137 ] || rm "$started"
     exit "$code"
   '';
   ucm = pkgs.runCommand "tabs9u-ucm" {} ''
@@ -153,7 +154,7 @@ in {
   systemd.services.tabs9u-adsp = {
     after = [ "tabs9u-panel.service" ];
     unitConfig.ConditionPathExists = "/lib/firmware/qcom/sm8550/adsp.mdt";
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; TimeoutStopSec = 5; };
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 60; KillMode = "mixed"; TimeoutStopSec = 15; };
     restartIfChanged = false;
     script = ''
       for dsp in /sys/class/remoteproc/remoteproc*; do

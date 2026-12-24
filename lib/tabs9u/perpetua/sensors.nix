@@ -94,7 +94,7 @@ in
       description = "Start the motion and light sensors";
       path = [ libssc ];
       restartIfChanged = false;
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 240; TimeoutStopSec = 5; };
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 240; KillMode = "mixed"; TimeoutStopSec = 15; };
       script = "exec ${guarded} sensors ${start}";
     };
     systemd.services.iio-sensor-proxy = {
