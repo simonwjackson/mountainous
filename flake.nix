@@ -227,24 +227,30 @@
       url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
       flake = false;
     };
-    # GPUI for Settings and Tasks: the revision
-    # denial-source's settings/SOURCE_LOCK.json names (settings.nix asserts
-    # it). Markup does not use it (gpui-markup-source).
+    # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
+    # (settings.nix asserts it). No app is built with it as it is: which one
+    # each app gets is in lib/nx809j/system/denial/gpui.nix.
     gpui-source = {
       url = "github:denialwm/gpui/c3cc30a6287eb0f20d4fc9414f081be5cb5adebc";
       flake = false;
     };
-    # GPUI for Markup and Clip (lib/nx809j/system/denial/markup.nix,
-    # clip.nix): the
-    # integration fork recompithecus/fenestra, tag
-    # integration/2026-12-17-a0868024aa82, is denialwm/gpui f81e0d23 (the
-    # same as gpui-source) plus local/touch-pinch: two fingers on a
-    # touchscreen pan and pinch, and a second finger just after a touch
-    # drag began cancels the drag (docs/asama.md).
-    # checks.asama-denial-markup and checks.asama-denial-clip keep it theirs
-    # only.
+    # GPUI for Settings, Polkit, Tasks and Calls: gpui-source plus the fixes
+    # for a finger and an on-screen keyboard (docs/asama.md, "Copying with a
+    # finger"), branch pin/apps-2026-12-23 of the fork. Its integration tags
+    # are more than 330 upstream commits ahead of the lock.
+    # checks.asama-denial-gpui keeps it to the files of the fixes, and the
+    # next one too.
+    gpui-apps-source = {
+      url = "github:recompithecus/fenestra/e84ef5e7764c9e59184d8efb1ca5e7f4cc73c936";
+      flake = false;
+    };
+    # GPUI for Markup, Clip and photo search: the same fixes, and
+    # local/touch-pinch: two fingers on a touchscreen pan and pinch, and a
+    # second finger just after a touch drag began cancels the drag
+    # (docs/asama.md). Branch pin/markup-2026-12-23 of the fork, on tag
+    # integration/2026-12-17-a0868024aa82.
     gpui-markup-source = {
-      url = "github:recompithecus/fenestra/a0868024aa826dae12184ad095c70ffcfd2b6a37";
+      url = "github:recompithecus/fenestra/d7890ffc88807a325bdbd1d5a9fa12a5542c3d9f";
       flake = false;
     };
     # Tasks alone (lib/nx809j/system/denial/tasks.nix): recompithecus/nutus
@@ -263,7 +269,7 @@
     # and choices, Save, tiles and thumbnails, UDisks2 drives; on the phone
     # a drawer, with denial-source's local/overlay-own-entrance. It may run ahead of
     # denial-apps-source, which moves with Settings' lock. Built with
-    # gpui-source.
+    # gpui-apps-source.
     polkit-source = {
       url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
       flake = false;
@@ -283,7 +289,7 @@
     };
     # Photo search, Markup and denial-redact: integration/2026-12-23-d6d1f8097e02.
     # Keep the foreground lease and background watcher on one source. Settings
-    # and Polkit retain the lock and GPUI that Denial names.
+    # and Polkit retain the lock that Denial names.
     markup-source = {
       url = "github:recompithecus/nutus/d6d1f8097e02cf4d1bb4689a9f64ee6740275e60";
       flake = false;

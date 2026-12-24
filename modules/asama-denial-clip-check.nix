@@ -4,7 +4,7 @@
 # screen-record, without which the shell offers no recording; ffmpeg, which
 # the recorder and the shell run by name; and denial-clip, which the card
 # after a recording opens for Edit and Share. This keeps the three in the
-# system profile, on one ffmpeg, with Clip on Markup's GPUI.
+# system profile, on one ffmpeg. Clip's GPUI is checks.asama-denial-gpui's.
 #
 # The check itself runs that ffmpeg on an aarch64 builder and asks it for
 # what a recording uses: libx264 and AAC, the pulse input (the sound) and
@@ -40,11 +40,6 @@
         assert lib.assertMsg (
           clip.passthru.wl-clipboard or null != null
         ) "asama: denial-clip is not wrapped with wl-clipboard";
-        assert lib.assertMsg (
-          (clip.passthru.gpuiSource.rev or null) == inputs.gpui-markup-source.rev
-          && copies inputs.gpui-markup-source "gpui" clip
-          && !copies inputs.gpui-source "gpui" clip
-        ) "asama: denial-clip is not built with gpui-markup-source";
         assert lib.assertMsg (copies inputs.denial-apps-source "denial-apps"
           clip
         ) "asama: denial-clip is not built from denial-apps-source";

@@ -24,6 +24,8 @@ let
   # Simon's theme, Acceptance, in denial-look's slot of each app below
   # (denial/acceptance.nix); a source without the slot builds as it is.
   acceptance = import ./denial/acceptance.nix inputs.acceptance;
+  # Which GPUI each app is built with.
+  gpui = import ./denial/gpui.nix inputs;
   # The fork's deniald carries the virtual output Moreland leases.
   denial = import ./denial/from-inputs.nix {
     keyringApps = inputs.asama-keyring-apps;
@@ -39,14 +41,13 @@ let
   # The card looks for denial-markup on deniald's PATH, which the tty1
   # login shell gives it: /run/current-system/sw/bin, so a switch adds it
   # without a restart. Its .desktop and icon reach the launcher through
-  # /run/current-system/sw/share. Its GPUI is gpui-markup-source, which
-  # adds two-finger pan and pinch; Settings and Tasks keep gpui-source.
+  # /run/current-system/sw/share. Its GPUI adds two-finger pan and pinch.
   # Its source is markup-source, which runs ahead of Settings' lock for
   # auto-redact (OCR through npud).
   markup = acceptance.apps inputs.markup-source (
     pkgs.callPackage ./denial/markup.nix {
       denialAppsSource = inputs.markup-source;
-      gpuiSource = inputs.gpui-markup-source;
+      gpuiSource = gpui.markup.source;
       phonewaveSource = inputs.markup-phonewave;
     }
   );
@@ -62,7 +63,7 @@ let
   tasks = acceptance.apps inputs.tasks-source (
     pkgs.callPackage ./denial/tasks.nix {
       denialAppsSource = inputs.tasks-source;
-      gpuiSource = inputs.gpui-source;
+      gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
@@ -73,7 +74,7 @@ let
   calls = acceptance.apps inputs.denial-apps-source (
     pkgs.callPackage ./denial/calls.nix {
       denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = inputs.gpui-source;
+      gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
@@ -106,7 +107,7 @@ let
     pkgs.callPackage ./denial/clip.nix {
       inherit ffmpeg;
       denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = inputs.gpui-markup-source;
+      gpuiSource = gpui.markup.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );

@@ -8,9 +8,8 @@
 # --interactive, from /run/current-system/sw/lib. Built from flake input
 # markup-source (Settings' denial-apps commit plus local/markup-auto-redact
 # and local/auto-private-check), for
-# aarch64, with its own GPUI: gpuiSource is
-# flake input gpui-markup-source, Settings' GPUI plus two-finger pan and
-# pinch (flake.nix, docs/asama.md).
+# aarch64, with its own GPUI: Settings' plus two-finger pan and pinch
+# (gpui.nix, docs/asama.md).
 {
   lib,
   rustPlatform,

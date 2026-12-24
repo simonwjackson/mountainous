@@ -217,7 +217,7 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 |---|---|---|
 | `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/app-menu-stores`, `local/design-language-theme`, `local/drawer-search`, `local/extra-dim`, `local/gamepad-idle`, `local/home-holds-placed-only`, `local/landscape-strip-halves`, `local/lock-portrait`, `local/monitor-only`, `local/osk-refined-look`, `local/overlay-own-entrance`, `local/phone-split-layout`, `local/phone-split-shell`, `local/phone-split-strip-halves`, `local/recents-stats-action`, `local/rotation-suggestion`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/split-cluster-gap`, `local/theme-layer`, `local/x11-window-hints` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/clip`, `local/extra-dim`, `local/file-chooser`, `local/gamepad-idle`, `local/look-theme-layer`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager` |
-| `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
+| `recompithecus/fenestra` | denialwm/gpui (every GPUI app but Camera) | `local/touch-selection`, `local/late-seat-state`, `local/press-serial`; Markup and Clip also `local/touch-pinch` |
 
 Both forks follow upstream's `main`: denial is on 15b033b1 (2026-12-20,
 dev after v0.7.5) and nutus on denial-apps 3e7dd7e, with gpui f81e0d23.
@@ -229,8 +229,8 @@ Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
 the source pins are denial integration/2026-12-19-ca7bd7f957e9 and nutus
 integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
-the same commit). Markup and Clip take GPUI from fenestra
-integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+the same commit). Which GPUI each app gets is in
+`lib/nx809j/system/denial/gpui.nix` ("Copying with a finger" below).
 
 The move to upstream's dev (2026-12-20). Upstream's 86 commits after
 v0.7.5 (15b033b1, #481) do the job of seven fork branches; five more are
@@ -344,8 +344,8 @@ the contract. It needs three programs on deniald's PATH, all in
 
 One ffmpeg serves all three: `ffmpeg-headless`, the Clip package's
 default, has no pulse, so Clip would play without sound.
-`checks.asama-denial-clip` keeps the three installed on that one ffmpeg,
-Clip on `gpui-markup-source`, and runs the ffmpeg for its encoders, the
+`checks.asama-denial-clip` keeps the three installed on that one ffmpeg
+and runs the ffmpeg for its encoders, the
 pulse device and `hybrid_fragmented`. Clip opens from the launcher after
 a switch; the tile, the chord, the pill and the card need the new
 deniald and shell, so a Denial restart. The hub first left
@@ -436,21 +436,46 @@ a second finger makes the first touch a two-finger gesture, whose
 midpoint pans (scroll events) and whose spread pinches (`PinchEvent`s);
 a claimed touch drag younger than the slop or 100 ms is cancelled when
 the second finger lands, so Markup takes back the stroke it began. Only
-`lib/nx809j/system/denial/markup.nix` builds with it, through the flake
-input `gpui-markup-source`; Settings and Tasks keep
-`gpui-source`, the revision Denial's `settings/SOURCE_LOCK.json` names
-(settings.nix asserts it). `checks.asama-denial-markup` keeps the split.
+Markup, Clip and photo search build with it, through the flake input
+`gpui-markup-source`. `checks.asama-denial-gpui` keeps the split.
 nutus's `local/markup` (8bc8597, 007d04c) makes the view follow the
 fingers past the canvas's hold, even at the fit, and settle when they
 lift, and shows the zoom chip only for a zoom. Upstream's `main` was
-still f81e0d23 when the fork was made, so its integration tag is that
-commit plus the branch; when upstream moves, the nightly rebuild merges
-the branch onto the new `main`, and the pin moves only by hand: an
-upstream GPUI change reaches Markup only when `gpui-markup-source` moves.
+still f81e0d23 when the fork was made. An upstream GPUI change reaches
+Markup only when `gpui-markup-source` moves, by hand.
+
+Copying with a finger (2026-12-23). GPUI made three mistakes about input
+on Wayland. A copy names the press that asked for it, and a finger did
+not count as a press: Whomever said "Copied" and copied nothing, and
+text selected in a field of Markup or Clip did not reach Denial's Copy
+(their pictures go through `wl-copy` and were fine). A copy also asked
+that the pointer or the keyboard is on the window, and gave up without a
+word. Modifiers that came before a keymap ended the app. The fork's
+`local/touch-selection` and `local/late-seat-state` repair these, and
+`local/press-serial` lets a finger ask for a popup's grab, the window
+menu, a move and a resize. Denial, as read in its source, takes a copy
+from the app with the keyboard's focus, whatever press it names, and
+gives that focus to the window a finger touches; it also always sends
+the keymap first. So on the phone the first mistake is the one that
+showed, and Settings, Tasks and Calls did not have it: upstream's
+c3cc30a6 counts the finger. They get the fixes for a compositor that is
+stricter than Denial.
+
+The apps cannot follow the fork's integration tags: those are more than 330
+upstream commits ahead. Two branches of the fork hold only what is above:
+`pin/apps-2026-12-23` on c3cc30a6 (flake input `gpui-apps-source`:
+Settings, Polkit, Tasks, Calls) and `pin/markup-2026-12-23` on the tag
+integration/2026-12-17-a0868024aa82 (`gpui-markup-source`).
+`gpui-source` stays the commit that Denial's lock names, and no app is
+built with it as it is. `checks.asama-denial-gpui` compares the trees and
+fails when a pin differs from it in any file that
+`lib/nx809j/system/denial/gpui.nix` does not list. When Denial's lock moves
+to a GPUI that has the fixes, drop `gpui-apps-source`. Camera keeps its own
+older GPUI: it copies nothing.
 
 What holds Settings and Polkit (2026-12-23). The two-finger patch does
 not: it is Markup's alone. Settings builds from `denial-apps-source` with
-`gpui-source`, and settings.nix asserts both are the commits that
+`gpui-source` and its fixes, and settings.nix asserts both are the commits that
 `asama-denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
 denial fork's `local/settings-lock`; today nutus af8c5d3c and gpui
 c3cc30a6). Settings moves only with that lock: a nutus integration tag,

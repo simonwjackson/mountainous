@@ -4,8 +4,8 @@
 # call to the speaker through callaudio's org.callaudio.CallAudio1 on the
 # session bus. Contacts are the vCards in $XDG_DATA_HOME/contacts; the call
 # log is dmail's. Its desktop id, org.denialwm.Calls, is Denial's default
-# lockScreen.callsApp. Built from the same denial-apps and gpui commits as
-# Settings, for aarch64.
+# lockScreen.callsApp. Built from the same denial-apps commit as Settings
+# and with the same GPUI (gpui.nix), for aarch64.
 {
   lib,
   rustPlatform,

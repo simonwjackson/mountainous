@@ -38,6 +38,8 @@
   denialAppsSource ? null,
   keyringApps ? null,
   gpuiSource ? null,
+  # The GPUI that denialSource's settings lock names (gpui.nix).
+  lockedGpuiSource ? null,
   # Wraps each denial-apps package (Settings, the Polkit agent) with its
   # source: Simon's theme into denial-look's slot (acceptance.nix's apps).
   themeApps ? (src: drv: drv),
@@ -104,7 +106,13 @@ let
     else
       themeApps settingsSource (
         callPackage ./settings.nix {
-          inherit denialSource denialAppsSource gpuiSource keyringApps;
+          inherit
+            denialSource
+            denialAppsSource
+            gpuiSource
+            lockedGpuiSource
+            keyringApps
+            ;
         }
       );
   portal =
