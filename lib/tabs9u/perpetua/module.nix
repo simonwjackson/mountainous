@@ -5,7 +5,7 @@ let
   cycle = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-panel-coldboot-recover";
 in
 {
-  imports = [ ./sensors.nix ];
+  imports = [ ./sensors.nix ./fingerprint.nix ];
 
   options.mountainous.tabs9u.kernel = lib.mkOption {
     type = lib.types.enum [ "port" "perpetua" ];
