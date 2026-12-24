@@ -29,8 +29,7 @@ Perpetua runs on the tablet. Measured in the night of 2026-12-24 with the kernel
 **Not proven:**
 
 * A start after a power-off.
-* Touch by hand. The stress test finds no fault, but it finds none on the old kernel
-  either, so it says nothing about the fix.
+* Why the touchscreen sometimes times out. Touch works by hand, but `patches/0011` is no fix.
 * The pen and the keyboard cover.
 * The watchdog. It did not reset the tablet.
 * A sleep of hours, its drain, and the wake-up by the power button and the cover.
@@ -451,10 +450,10 @@ clock) are nodes of the built-in tree.
 an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
 (-110), probably because that event did not come. The patch takes the event away
 again and drops the element when the read ends. The tablet runs it with K1.
-**It is not proven that it helps.** `tests/modules/touch_stress.c` repeats the traffic of
-the touch driver without a finger and counts the timeouts. It shows none with the patch,
-and none in 44,000 rounds without it, also under GPU and CPU load. So it does not
-reproduce the fault. Only a hand on the screen for some time can show it.
+**It does not help.** In use by hand on 2026-12-24: 5 timeouts in 2,388 readings with the
+patch, against 12 in about 16,000 without it. They still come in pairs. Touch stops for
+about a second and comes back. `tests/modules/touch_stress.c` shows none with either
+kernel, so the cause is somewhere else.
 
 ## Drivers
 

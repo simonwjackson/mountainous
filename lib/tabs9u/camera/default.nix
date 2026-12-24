@@ -90,7 +90,8 @@ in
     # One writer per webcam. It opens a camera only while an app reads.
     systemd.user.services.braun-loopback = {
       wantedBy = [ "default.target" ];
-      unitConfig.ConditionUser = "!@system";
+      # Korri's own user has a session too. A second writer only fails, every 5 s, in the log.
+      unitConfig.ConditionUser = "simon";
       # A webcam offers pictures only after braun-loopback has set the format, and
       # PipeWire looks once. So this unit is ready when all have one, or after 5 s.
       serviceConfig.ExecStartPost = "-${buildPkgs.writeScript "tabs9u-webcams-ready" ''
