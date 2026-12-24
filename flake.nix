@@ -632,6 +632,8 @@
       "A builder must fetch dependencies from the caches, not over the lossy link from here";
       assert lib.assertMsg (!(builtins.elem "zao" (map (m: m.hostName) zao.nix.buildMachines)))
       "Zao must not dispatch work to itself";
+      assert lib.assertMsg (!(builtins.elem "unzen" (map (m: m.hostName) zao.nix.buildMachines)))
+      "Unzen builds nothing (cairn modules/no-builds.nix); Zao must not send it builds";
         pkgs.runCommand "nix-builders" {} ''
           ${pkgs.gnugrep}/bin/grep -Fq 'ssh-ng://simon@fuji aarch64-linux' \
             ${zao.environment.etc."nix/machines".source}

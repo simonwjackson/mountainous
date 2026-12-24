@@ -70,13 +70,13 @@ in {
     };
 
     # Korri's aarch64 outputs must be built on aarch64 hardware: Fuji and Yari.
-    # Aka and Unzen take x86_64 builds, so Zao's own CPU stays free for the
+    # Aka takes x86_64 builds, so Zao's own CPU stays free for the
     # desktop and for agent compiles. Naming them once means a plain
     # `nix build` reaches them without --builders, and Nix spreads one
     # build's derivations across them.
     features.nix-builders = {
       enable = true;
-      use = ["aka" "unzen" "fuji" "yari"];
+      use = ["aka" "fuji" "yari"];
     };
 
     # Zao builds Korri's x86_64 outputs. Reading them from Korri's cache is
