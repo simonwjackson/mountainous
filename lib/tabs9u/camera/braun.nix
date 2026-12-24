@@ -9,6 +9,8 @@ let
     patches = (old.patches or [ ]) ++ [ ./braun-same-address.patch ];
     postPatch = (old.postPatch or "") + ''
       cp --no-preserve=mode ${./sensors}/*.toml sensors/
+      # The driver in the branch is called hi1337.
+      cp sensors/hi1337-gts9u.toml sensors/hi1337.toml
       # braun's own test reads every calibration of every device.
       chmod u+w ../../../devices
       mkdir -p ../../../devices/gts9uwifi/rootfs/etc

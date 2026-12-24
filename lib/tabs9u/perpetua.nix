@@ -1,26 +1,29 @@
-# linux-perpetua for the SM-X910: the source that asama runs, with ./perpetua
-# on top (docs/tabs9u-perpetua.md). Runs on x86_64 like ./kernel.nix.
+# TEST BRANCH. linux-perpetua from the branch that goes to upstream as a pull request,
+# unchanged, with ./perpetua/nixos.config for what this system needs. Nothing of
+# ./perpetua/patches is in it.
 { pkgs, inputs }:
 let
   inherit (pkgs) lib;
-  src = inputs.nixos-nx809j.inputs.nx809j-perpetua;
+  # github:recompithecus/perpetuum/e78deb2024bf15e96ced0b2e38e4b3694cf6afb9, the branch
+  # draft/gts9uwifi, unpacked with `git archive`.
+  src = builtins.fetchTree {
+    type = "path";
+    path = "/nix/store/q5443i150klj63absln6g5z25pysck4c-source";
+    narHash = "sha256-FVUsJKW8r4gq645w8AhsH9r2TdM95jj/gYx2yNq7GSg=";
+  };
+  prebuilt = builtins.fetchTree {
+    type = "path";
+    path = "/nix/store/944lkdjg2awyj2z7lf6h4cx5lrdcvlbr-linux-perpetua-gts9uwifi-prebuilt";
+    narHash = "sha256-tT09jZiJ3FSPbylJ1suR4TYAhGENpWthAMVH4iDeGAo=";
+  };
   makefile = builtins.readFile "${src}/Makefile";
   field = name: lib.head (builtins.match ".*\n${name} =[ ]*([^\n]*)\n.*" makefile);
   version = "${field "VERSION"}.${field "PATCHLEVEL"}.${field "SUBLEVEL"}${field "EXTRAVERSION"}";
   modDirVersion = "${version}-perpetua-gts9uwifi";
   dtbName = "qcom/sm8550-samsung-gts9uwifi";
   # In the order of devices/config.
-  fragments = "arch/arm64/configs/{mobile,qcom,sm8550}.config devices/gts9uwifi/kernel.config";
+  fragments = "arch/arm64/configs/{mobile,qcom,sm8550}.config devices/gts9uwifi/kernel.config nixos.config";
   llvm = pkgs.llvmPackages;
-  # Only what goes into the kernel, so another change here does not rebuild it.
-  tablet = lib.fileset.toSource {
-    root = ./perpetua;
-    fileset = lib.fileset.unions [
-      ./perpetua/prepare.sh ./perpetua/patches ./perpetua/device
-      ./perpetua/kernel.config ./perpetua/sm8550-samsung-gts9uwifi.dts
-      ./perpetua/sm8550-samsung-gts9uwifi-slow-ufs.dts
-    ];
-  };
   # What NixOS and Korri read about the configuration, without a kernel build
   # during evaluation: sysctl.nix (the ASLR limits) and Korri's host module (LSM).
   # checkTree compares it with the configuration of the finished kernel.
@@ -53,9 +56,7 @@ in
   extraMeta.platforms = [ "x86_64-linux" ];
 }).overrideAttrs (finalAttrs: old: {
   pname = "linux-perpetua-gts9uwifi";
-  # slowUfs: the same kernel with the tree of the boot set perpetua-slow-ufs.
-  # Its modules are those of out.
-  outputs = [ "out" "dev" "slowUfs" ];
+  outputs = [ "out" "dev" ];
   phases = [ "buildPhase" ];
   nativeBuildInputs = with pkgs; [
     llvm.clang llvm.lld llvm.llvm python3 bc bison flex perl
@@ -69,7 +70,7 @@ in
     export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")"
     cp -r ${src} linux
     chmod -R u+w linux
-    bash ${tablet}/prepare.sh "$PWD/linux" ${inputs.gts9u}
+    cp ${./perpetua/nixos.config} linux/nixos.config
     patchShebangs linux/scripts linux/devices
     obj=$PWD/build
     mkdir "$obj"
@@ -101,57 +102,32 @@ in
       INTERCONNECT_QCOM_SM8550 ARM_SMMU QCOM_SCM SPMI_MSM_PMIC_ARB MFD_SPMI_PMIC PINCTRL_QCOM_SPMI_PMIC \
       DRM_MSM DRM_MSM_DSI DRM_MSM_DPU SM_DISPCC_8550 SM_GPUCC_8550 DRM_PANEL_SAMSUNG_ANA38407 \
       PM_SLEEP_DEBUG I2C_QCOM_GENI QCOM_GPI_DMA PHY_NXP_PTN3222 PHY_SNPS_EUSB2 PHY_QCOM_QMP_COMBO \
-      USB_DWC3_QCOM USB_GADGET USB_CONFIGFS_ECM TYPEC_SM5714 TYPEC_MUX_PS5169_GTS9U \
-      BATTERY_SM5714_GTS9U CHARGER_SM5440_DIRECT QCOM_SPMI_ADC5_GEN3 KEYBOARD_GPIO \
-      INPUT_PM8941_PWRKEY POWER_RESET_QCOM_PON SAMSUNG_GTS9UWIFI_SEC_LOG TOUCHSCREEN_GOODIX_BERLIN_I2C; do
+      USB_DWC3_QCOM USB_GADGET USB_CONFIGFS_ECM TYPEC_SM5714 TYPEC_MUX_PS5169 \
+      CHARGER_SM5714 QCOM_SPMI_ADC5_GEN3 KEYBOARD_GPIO \
+      INPUT_PM8941_PWRKEY POWER_RESET_QCOM_PON TOUCHSCREEN_GOODIX_BERLIN_I2C; do
       grep -qx "CONFIG_$sym=y" "$obj/.config" || { echo "not built in: $sym"; exit 1; }
     done
 
-    kmake Image Image.gz ${dtbName}.dtb modules
-    # arm64 Image magic at byte 56: a build for the wrong machine stops here.
-    test "$(dd if="$obj/arch/arm64/boot/Image" bs=1 skip=56 count=4 status=none | tr -d '\0')" = ARMd
-    kmake modules_install INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 DEPMOD=true
-    mods=$out/lib/modules/${modDirVersion}
-    test -d "$mods"
-    rm -f "$mods"/{source,build}
-    depmod -b "$out" ${modDirVersion}
-    mkdir -p "$out/dtbs/qcom" "$dev"
-    cp "$obj"/arch/arm64/boot/{Image,Image.gz} "$out/"
-    cp "$obj/arch/arm64/boot/dts/${dtbName}.dtb" "$out/dtbs/qcom/"
-    cp "$obj/.config" "$out/config"
-    cp "$obj/System.map" "$out/"
-
-    # Only the tree in the kernel changes, so this links again and compiles little.
-    linux/scripts/config --file "$obj/.config" --set-str BUILTIN_DTB_NAME ${dtbName}-slow-ufs
-    kmake Image.gz
-    diff "$out/config" "$obj/.config" > config-diff || true
-    test "$(grep -c '^[<>]' config-diff)" = 2
-    mkdir -p "$slowUfs"
-    cp "$obj/arch/arm64/boot/Image.gz" "$slowUfs/"
-    cp "$obj/.config" "$slowUfs/config"
-    cp "$obj/arch/arm64/boot/dts/${dtbName}-slow-ufs.dtb" "$slowUfs/tree.dtb"
+    # --- the full build
+    # It ran outside of Nix for this test, with ccache: the same source, options and
+    # compiler, and "make Image Image.gz modules". This takes its
+    # result when the configuration is the same.
+    cp -rT ${prebuilt} "$out"
+    chmod -R u+w "$out"
+    mkdir -p "$dev"
+    # pahole was in the PATH of that build. It has no effect without BTF.
+    diff <(grep -v PAHOLE_VERSION "$out/config") <(grep -v PAHOLE_VERSION "$obj/.config")
+    test -d "$out/lib/modules/${modDirVersion}"
   '';
-  passthru = old.passthru or { } // (let
-    tree = "${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb";
-    # Shell code that compares TREE with BASE and runs the kernel's handoff on
-    # this host. $1 = the DTB that ABL gets in vendor_boot.
-    check = { base, tree, differences }: pkgs.writeShellScript "tabs9u-check-tree" ''
-      set -euo pipefail
-      export PATH=${lib.makeBinPath (with pkgs; [ bash coreutils dtc gnugrep gnused python3 stdenv.cc ])}
-      if grep -Fxv -f ${finalAttrs.finalPackage}/config ${configfile}; then echo "the kernel has another value"; exit 1; fi
-      python3 ${./perpetua/compare-dtb.py} "${base}" "${tree}" ${differences} | tail -1
-      HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "${tree}" "$1"
-    '';
-  in {
+  passthru = old.passthru or { } // {
     inherit configfile;
-    checkTree = check { base = "$1"; inherit tree; differences = ./perpetua/differences.txt; };
-    checkSlowUfsTree = check {
-      base = tree;
-      tree = "${finalAttrs.finalPackage.slowUfs}/tree.dtb";
-      differences = builtins.toFile "slow-ufs-differences.txt" ''
-        /soc@0/ufshc@1d84000:clock* | Without the clock of the crypto engine.
-        /soc@0/ufshc@1d84000/opp-table/opp-*:opp-hz | Without its rates.
-      '';
-    };
-  });
+    # Shell code that runs the kernel's handoff on this host. $1 = the DTB that ABL gets
+    # in vendor_boot.
+    checkTree = pkgs.writeShellScript "tabs9u-check-tree" ''
+      set -euo pipefail
+      export PATH=${lib.makeBinPath (with pkgs; [ bash coreutils dtc gnugrep gnused stdenv.cc ])}
+      if grep -Fxv -f ${finalAttrs.finalPackage}/config ${configfile}; then echo "the kernel has another value"; exit 1; fi
+      HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} "${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb" "$1"
+    '';
+  };
 })

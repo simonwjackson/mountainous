@@ -1,0 +1,11 @@
+# The main back camera, 4128x3096. No colour tuning yet.
+role = "main"
+# The frames are upright on the tablet held in landscape, as the port measured. The
+# device tree gives the rotation of the modules, which would turn them by 90.
+rotation = 0
+
+# The port's focus searches this part of the travel. 512 is sharp at a monitor on
+# a desk.
+[focus]
+travel = [128, 896]
+start = 512

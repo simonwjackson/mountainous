@@ -9,7 +9,7 @@
 #   install   more shell, for the licence
 { lib, kernel, name, version, folder, prepare, uses ? null, install ? "" }:
 let
-  marker = "kmake Image Image.gz";
+  marker = "# --- the full build";
   parts = lib.splitString marker kernel.buildPhase;
 in
 assert lib.assertMsg (lib.length parts > 1) "${name}: the kernel's recipe changed, no `${marker}` in it";

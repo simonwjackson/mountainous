@@ -32,20 +32,16 @@ need() { [ "$1" = "$2" ] || { echo "handoff: '$1', not '$2'"; exit 1; }; }
 
 # Where ABL puts the kernel: free memory in the proven tree.
 kernel="0xa8000000 0xac000000"
-words='rootwait androidboot.em.model=SM-X910 loglevel=8 console=null'
+words='root=LABEL=TABS9U_ROOT rootfstype=ext4 rw rootwait loglevel=8 console=null'
 
-abl_tree "$work/abl.dtb" "$words tabs9u.handoff"
+abl_tree "$work/abl.dtb" "$words"
 run 0 "$builtin" "$work/abl.dtb" $kernel "$work/out.dtb"
 need "$(fdtget "$work/out.dtb" / compatible)" 'samsung,gts9uwifi qcom,sm8550'
 need "$(fdtget -t x "$work/out.dtb" /chosen linux,initrd-start)" '0 82000000'
 args=" $(fdtget "$work/out.dtb" /chosen bootargs) "
-for word in root=LABEL=TABS9U_ROOT bootconfig msm.separate_gpu_kms=1 androidboot.em.model=SM-X910; do
+for word in $words bootconfig; do
+  case "$word" in console=*) continue ;; esac
   case "$args" in *" $word "*) ;; *) echo "handoff: the kernel would not get $word"; exit 1 ;; esac
 done
 case "$args" in *console=null*) echo "handoff: console=null of ABL stays"; exit 1 ;; esac
-case "$args" in *" loglevel=8 "*) ;; *) echo "handoff: vendor_boot cannot change loglevel"; exit 1 ;; esac
-
-# Without the word the same kernel runs on ABL's tree.
-abl_tree "$work/plain.dtb" "$words"
-run 2 "$builtin" "$work/plain.dtb" $kernel
-echo "handoff: the kernel takes its own tree with tabs9u.handoff, and ABL's tree without it"
+echo "handoff: the kernel takes its own tree"

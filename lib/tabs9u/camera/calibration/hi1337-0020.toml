@@ -1,0 +1,5 @@
+# The main front camera, 3408x2556. No colour tuning yet.
+role = "main"
+# The frames are upright on the tablet held in landscape, as the port measured. The
+# device tree gives the rotation of the modules, which would turn them by 90.
+rotation = 0
