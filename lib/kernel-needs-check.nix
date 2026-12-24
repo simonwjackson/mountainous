@@ -6,9 +6,12 @@ let
   inherit (pkgs) lib;
   firewall = lib.optional system.networking.firewall.enable
     (lib.removePrefix "@" (lib.head (lib.splitString " " system.systemd.services.firewall.serviceConfig.ExecStart)));
+  release = system.boot.kernelPackages.kernel.modDirVersion;
+  directories = map (package: "${package}/lib/modules/${release}")
+    ([ system.boot.kernelPackages.kernel ] ++ system.boot.extraModulePackages);
 in
 pkgs.runCommand "${name}-kernel-needs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-  python3 ${./kernel-needs-check.py} ${system.boot.kernelPackages.kernel}/lib/modules/${system.boot.kernelPackages.kernel.modDirVersion} \
+  python3 ${./kernel-needs-check.py} ${lib.concatStringsSep ":" directories} \
     ${lib.escapeShellArg (lib.concatStringsSep " " system.boot.kernelModules)} ${toString firewall}
   touch $out
 ''

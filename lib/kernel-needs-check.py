@@ -1,4 +1,6 @@
-"""Usage: kernel-needs-check.py MODULES_DIR "MODULE ..." [FIREWALL_SCRIPT ...]"""
+"""Usage: kernel-needs-check.py MODULES_DIR[:EXTRA_DIR...] "MODULE ..." [FIREWALL_SCRIPT ...]
+
+An EXTRA_DIR holds modules that are built outside the kernel (extraModulePackages)."""
 
 import re
 import sys
@@ -40,8 +42,13 @@ def firewall_needs(text):
 
 
 def main():
-    directory, modules, *scripts = sys.argv[1:]
+    directories, modules, *scripts = sys.argv[1:]
+    directory, *extra = directories.split(":")
     names = known(directory)
+    for path in extra:
+        found = [file.name.split(".ko")[0] for file in Path(path).rglob("*.ko*")]
+        assert found, f"no modules in {path}"
+        names |= {name.replace("-", "_") for name in found}
     needs = {module: "modules-load.d" for module in modules.split()}
     for script in scripts:
         found = dict(firewall_needs(Path(script).read_text()))

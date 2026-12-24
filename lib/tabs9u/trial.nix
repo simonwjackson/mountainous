@@ -34,12 +34,16 @@ in {
   systemd.services.tabs9u-trial-passed = {
     description = "End the trial start";
     unitConfig.ConditionPathExists = trial;
-    serviceConfig = { Type = "oneshot"; TimeoutStartSec = 60; };
+    # A full disk or a slow sshd can get better, so ask again.
+    startLimitIntervalSec = 0;
+    serviceConfig = { Type = "oneshot"; TimeoutStartSec = 60; Restart = "on-failure"; RestartSec = "5min"; };
     restartIfChanged = false;
     script = ''
       # Reachable, and the root can be written. Else the flag stays.
       systemctl is-active --quiet sshd.service
-      echo ok > ${trial}.write && sync && rm ${trial}.write
+      # One command a line: `set -e` does not see a failure before an &&.
+      echo ok | dd of=${trial}.write conv=fsync status=none
+      rm ${trial}.write
       ${flag} normal
       rm -f ${trial}
       echo "the trial start passed"

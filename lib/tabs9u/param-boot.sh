@@ -14,6 +14,7 @@ if [ -z "${TABS9U_TEST_PARAM:-}" ]; then
     *) stop "param is not on the internal storage" ;;
   esac
   [ "$(blockdev --getsize64 "$node")" = 10485760 ] || stop "param has another size than on the SM-X910"
+  dev=$node # what was checked is what gets written
 fi
 now() {
   [ -n "${TABS9U_TEST_PARAM:-}" ] || blockdev --flushbufs "$dev"

@@ -44,6 +44,9 @@ let
     fi
     mkdir -p /var/lib/tabs9u
     touch "$started"
+    # A planned restart in the middle is no hang. bash runs this when the command
+    # has ended; a hung command never ends, and the mark stays.
+    trap 'rm -f "$started"; exit 143' TERM
     journalctl --sync || true
     sync
     code=0
