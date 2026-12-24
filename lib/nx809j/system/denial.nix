@@ -226,6 +226,10 @@ in
   }
   // import ./denial/portals.nix { inherit pkgs denial; };
   security.polkit.enable = true;
+  # Denial 0.7.10 no longer installs this rule, and fprintd would then ask for
+  # the account password, which simon does not have. Settings asks for the lock
+  # PIN itself. The same rule as Denial 0.7.5 installs.
+  security.polkit.extraConfig = builtins.readFile ./denial/fingerprint.rules;
   # Removable drives for Denial's file picker (nutus's local/file-chooser):
   # it lists UDisks2's filesystems on drives that can be removed and mounts
   # one when it is opened, under udisks2's own rule for the active session.
