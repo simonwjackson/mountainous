@@ -87,6 +87,8 @@ sleep_once() {
   before=$(cat /sys/power/suspend_stats/success) began=$(date +%s) start=$(cat $rtc/since_epoch)
   echo 0 > $rtc/wakealarm
   echo +$seconds > $rtc/wakealarm || stop "cannot set the alarm"
+  # The result of an older refusal stays until then.
+  systemctl reset-failed tabs9u-sleep.service systemd-suspend.service 2> /dev/null
   sync
   systemctl suspend || stop "systemctl suspend: not allowed"
   for _ in $(seq 180); do
