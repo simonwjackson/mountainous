@@ -18,14 +18,15 @@ pkgs.testers.runNixOSTest {
       users.users.simon = { isNormalUser = true; uid = 1000; extraGroups = [ "video" ]; };
       services.getty.autologinUser = "simon";
       services.pipewire.enable = true;
-      environment.systemPackages = [ pkgs.ungoogled-chromium pkgs.v4l-utils ];
+      environment.systemPackages = [ pkgs.ungoogled-chromium pkgs.acl config.boot.kernelPackages.v4l2loopback.bin ];
     };
   };
   testScript = ''
     machine.wait_for_unit("multi-user.target")
     machine.wait_until_succeeds("systemctl --user -M simon@ is-active braun-loopback wireplumber", timeout=60)
-    # vimc has raw nodes (v4l-subdev), as the tablet's driver.
-    print(machine.succeed("modprobe vimc || true; udevadm settle; ls -l /dev/video* /dev/media* /dev/v4l-subdev* || true"))
+    # A stand-in for a raw node of the tablet: the rule goes by the name.
+    machine.succeed("v4l2loopback-ctl add -n msm_vfe0_video0 /dev/video0; udevadm settle")
+    print(machine.succeed("ls -l /dev/video*; getfacl /dev/video0 /dev/video40"))
     print(machine.succeed("systemctl --user -M simon@ status braun-loopback; journalctl -b -t braun --no-pager || true"))
 
     with subtest("no camera: black, and the test says so"):
@@ -35,10 +36,14 @@ pkgs.testers.runNixOSTest {
         for name in ("Front camera", "Back camera", "Front ultrawide camera", "Back ultrawide camera"):
             assert f"{name}: " in text, name
         assert text.count("FLAT") == 8, text.count("FLAT")
-        assert ", 0 open" in text
+        assert "raw nodes: 1 closed to simon, 0 open" in text
 
     with subtest("noise: a picture everywhere"):
-        machine.succeed("systemctl --user -M simon@ stop braun-loopback")
+        # A webcam keeps the format of braun-loopback, so another writer needs new ones.
+        machine.succeed("systemctl --user -M simon@ stop wireplumber braun-loopback")
+        machine.succeed("systemctl --user -M simon@ mask --runtime braun-loopback")
+        machine.wait_until_succeeds("rmmod v4l2loopback", timeout=30)
+        machine.succeed("modprobe v4l2loopback; udevadm settle")
         sizes = [(800, 600), (640, 480), (960, 720), (800, 600)]
         for index, (width, height) in enumerate(sizes):
             machine.succeed(
@@ -47,10 +52,12 @@ pkgs.testers.runNixOSTest {
                 " ${pkgs.gst_all_1.gstreamer}/bin/gst-launch-1.0 videotestsrc is-live=true pattern=snow"
                 f" ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! jpegenc ! v4l2sink device=/dev/video{40 + index}"
             )
-        machine.sleep(3)
+        machine.wait_until_succeeds("test $(cat /sys/class/video4linux/video4*/state | grep -c capture) = 4", timeout=30)
+        machine.succeed("systemctl --user -M simon@ start wireplumber")
+        machine.sleep(5)
         status, text = machine.execute("tabs9u-camera-test --only webcams,pipewire,chromium 2>&1", timeout=400)
         print(text)
-        print(machine.succeed("journalctl -b --no-pager -u 'noise-*' | tail -n 20"))
+        print(machine.succeed("journalctl -b --no-pager -u 'noise-*' | grep -v systemd | tail -n 20 || true"))
         assert status == 0
         assert text.count("a picture") == 12, text.count("a picture")
   '';

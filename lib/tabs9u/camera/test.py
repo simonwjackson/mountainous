@@ -17,6 +17,7 @@ from both where it takes one.
 
 import argparse
 import fcntl
+import html
 import json
 import os
 import pwd
@@ -220,7 +221,9 @@ class Test:
             try:
                 port = (profile / "DevToolsActivePort").read_text().split()[0]
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=3) as answer:
-                    title = next(page["title"] for page in json.load(answer) if page["title"].startswith("camera test: "))
+                    # Chromium escapes the titles in this list.
+                    titles = [html.unescape(page["title"]) for page in json.load(answer)]
+                title = next(text for text in titles if text.startswith("camera test: "))
             except (OSError, StopIteration, IndexError):
                 continue
             if title.startswith("camera test: done "):
