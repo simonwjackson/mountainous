@@ -320,23 +320,72 @@ timeout 10 monitor-sensor --all             # what Denial reads
 
 ## Fingerprint reader
 
-The kernel side is complete: every module that the port's secure start-up script
-loads is here. `qcomtee` loads by itself, as in 7.2.9. The others load by name only, so
-they do nothing until a service asks for them. `egis_el721` is a module too (built in
-in the port), so a service must load it before it looks for `esfp0`.
+The software is in `perpetua/fingerprint.nix`, from the port's `packaging/libfprint`
+and `packaging/fingerprint-shim`. Nothing of it starts by itself, and no login asks for
+a finger. Not proven on the tablet yet.
 
-NixOS still needs, from the port's `packaging`:
+| Step | What it does | Can it be undone? |
+|---|---|---|
+| `systemctl start tabs9u-fingerprint` | Loads the driver `egis_el721`. The reader stays without power | Yes, nothing is written |
+| `fprintd-list simon` | fprintd reads the name of the reader from `/sys` and lists it | Yes, the secure world is not used |
+| `systemctl start tabs9u-fingerprint-secure` | Starts the secure processor, loads Samsung's signed applications and reads the keys that a scan needs | **Not known, see below.** Refused until a person makes the file `/var/lib/tabs9u/fingerprint-secure-allowed` |
+| `fprintd-enroll` | Saves a finger, encrypted, in `/var/lib/fprint` | Needs the step before |
 
-* `libfprint` with the EL721 driver and `fprintd` with the port's patches
-* the owner of the secure memory (`el721-secure-owner.c`) and the start-up script
-  `ubuntu-gts9u-fingerprint-secure`. Both run once per boot and never restart
-* Android's `sec_nvm` and `spdaemon` with their libraries, the signed applications, and
-  the calibration of this tablet. The port's `ubuntu-gts9u-fingerprint-provision`
-  copies them from the partitions `super`, `apnhlos` and `sec_efs`, read only. The three
-  small libraries in `packaging/fingerprint-shim` replace Android ones
-* a picture of the finger target in Denial. The sensor is optical: something must
-  show a bright spot at the right place and say when it is on the panel. The port does
-  this in GNOME Shell
+Until the secure start is ready, fprintd cannot open `/dev/tee0`, so a scan that somebody
+asks for by mistake fails before it reaches the secure world.
+
+### What the secure start writes
+
+Read in the port's source and in the programs of this tablet's Android (X910XXS5CYG1),
+2026-12-24. "Not possible" is for this software only.
+
+| Storage | Written? | Reason |
+|---|---|---|
+| RPMB (the protected part of the UFS) | Not possible | The secure world reaches it only through a helper in Android (`qseecomd`). Nobody here is that helper: the only one that is registered is for the interrupt of the secure processor |
+| Secure element K250A | No | The software sends five commands: open, select, random number, get, get the rest. There is no put |
+| Partitions of Android | No | All are mounted read only. The daemon's storage is a copy on the root filesystem |
+| Fuse "IAR" of the secure processor | No | `spdaemon` does not contain a call to the function that sets it (`iar_activate`), and `persist` has no IAR state from Android |
+| Counters of the secure processor against old copies of its storage | **Not known** | They are in the processor. Its daemon knows counters in a file, in the processor and in fuses. The firmware is encrypted, so nobody can read when it moves which |
+
+For: Samsung's Android starts the same two daemons at every start (`init.spdaemon.rc`), so
+this tablet has done this step many times. Its storage in `persist` still has the date of
+the factory, 2022-01-06, so those starts wrote nothing there. The port does the step at
+every start of its own tablet.
+
+Against: the port gives the processor an **empty** storage. Then it makes new partitions
+there and its counters go on. Android's storage can become invalid with that, and nothing
+brings the counters back. It holds keys for Android's StrongBox, not for NixOS. So
+`fingerprint-files.py` gives the processor a copy of this tablet's own storage. That is
+the state it knows from Android, but nobody has tried it.
+
+So it is a decision for the owner. When Android does not have to work on this tablet
+again, a loss there costs nothing.
+
+### The secure start, when the owner agrees
+
+1. One file is not on this tablet: Samsung's Android made it in `userdata`, which is
+   erased. Take `egoptbds.dat` from `ubuntu-gts9u-fingerprint-firmware_1.1_all.deb` in the
+   port's release ZIP and put it into `/lib/firmware/gts9u/fingerprint/`. It is private
+   material like the other firmware.
+2. `touch /var/lib/tabs9u/fingerprint-secure-allowed`
+3. `systemctl start tabs9u-fingerprint-secure`, once per start of the tablet. It copies the
+   daemons, applications and calibration from `super`, `apnhlos` and `sec_efs`, read only.
+   Right: `Secure cache verified; fingerprint service ready` within 90 seconds.
+4. Never stop it. The secure world keeps memory of its processes until the tablet
+   restarts. After an error read `/var/log/gts9u-fingerprint-secure` and restart.
+
+Still missing for a scan:
+
+* **A bright spot.** The sensor is a camera under the screen. The driver switches the
+  light on only when a program says that a white spot is on the screen at the reader
+  (`/run/gts9u-fingerprint-ui`). The port does this in GNOME Shell. Denial has the parts
+  (`/etc/denial/fingerprint.json`, the protocol `denial-fingerprint-v1`), but they are for
+  another kind of driver.
+* **Another version of the applications.** The port was proven with those of One UI 8. This
+  tablet has the older ones of One UI 7. They are signed by Samsung and belong to the
+  firmware here, but their commands were not compared.
+* The path of the touch controller, `/sys/bus/i2c/devices/13-005d`, is fixed in the
+  driver. Check that it exists on Perpetua.
 
 ## What the virtual tablet proved
 
@@ -386,5 +435,5 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
 * The cameras have drivers but no software, see "Cameras".
 * The motion sensors come from the audio DSP, about 100 seconds after the start, see
   "Motion sensors".
-* No software for the fingerprint reader, see "Fingerprint reader".
+* The fingerprint reader is listed on request only, see "Fingerprint reader".
 * No NPU and no Gunyah.
