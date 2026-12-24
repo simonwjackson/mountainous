@@ -1,0 +1,53 @@
+Subject: [PATCH] pmdomain: core: do not claim the pins of a provider for each domain
+
+Each domain is a device on the genpd_provider bus and has the node of its
+provider. When it probes, the driver core also binds the pins of that node, which
+the provider has already. On a clock controller with pins of its own, as camcc of
+the SM-X910, each domain then logs
+
+  pin GPIO_104 already requested by ade0000.clock-controller; cannot claim for cam_cc_...
+
+The driver core ignores the error, so nothing breaks. Say that the node belongs to
+another device, when there is one, as platform devices with a shared node do.
+
+---
+diff --git a/drivers/pmdomain/core.c b/drivers/pmdomain/core.c
+--- a/drivers/pmdomain/core.c
++++ b/drivers/pmdomain/core.c
+@@ -2723,6 +2723,10 @@
+ 		dev_set_drv_sync_state(dev, genpd_sync_state);
+ 	}
+ 
++	/* The node and its pins belong to the device that provides the domain. */
++	if (dev)
++		dev_set_of_node_reused(&genpd->dev);
++
+ 	put_device(dev);
+ 
+ 	ret = device_add(&genpd->dev);
+@@ -2779,6 +2783,7 @@
+ 	unsigned int i;
+ 	int ret = -EINVAL;
+ 	bool sync_state = false;
++	bool node_reused;
+ 
+ 	if (!np || !data)
+ 		return -EINVAL;
+@@ -2796,6 +2801,8 @@
+ 	else
+ 		dev_set_drv_sync_state(dev, genpd_sync_state);
+ 
++	/* The node and its pins belong to the device that provides the domains. */
++	node_reused = dev;
+ 	put_device(dev);
+ 
+ 	for (i = 0; i < data->num_domains; i++) {
+@@ -2808,6 +2815,8 @@
+ 
+ 		genpd->dev.parent = genpd_provider_bus;
+ 		genpd->dev.of_node = np;
++		if (node_reused)
++			dev_set_of_node_reused(&genpd->dev);
+ 
+ 		if (sync_state && !genpd_is_no_sync_state(genpd)) {
+ 			genpd->sync_state = GENPD_SYNC_STATE_ONECELL;

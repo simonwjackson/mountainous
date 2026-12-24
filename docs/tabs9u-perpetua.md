@@ -374,6 +374,9 @@ and starts first, because all its drivers are built in. Here they are modules, a
 the ultra-wide camera would start first and find no clock. So the camera clock
 controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
 
+Without `patches/0013` each power domain of the clock controller also asks for that pin
+and logs `pin GPIO_104 already requested`. It is harmless.
+
 `tabs9u-cameras` loads the drivers 40 seconds after the start, once per boot, and
 not again after a start that did not come back. To try again: remove
 `/var/lib/tabs9u/cameras-started`, then reboot.
