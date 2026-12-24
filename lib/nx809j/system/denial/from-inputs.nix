@@ -26,6 +26,7 @@ let
   # (acceptance.nix). Only from source: ShellThemeContribution and the
   # slot are the forks' theme layer, in no Denial release.
   acceptance = import ./acceptance.nix inputs.acceptance;
+  gpui = import ./gpui.nix inputs;
 in
 pkgs.callPackage ./package.nix {
   denialSource = if fromSource then inputs.denial-source else null;
@@ -52,7 +53,8 @@ pkgs.callPackage ./package.nix {
   inherit keyringApps;
   polkitSource =
     if !fromSource then null else if keyringApps != null then keyringApps else inputs.polkit-source;
-  gpuiSource = inputs.gpui-source;
+  gpuiSource = gpui.apps.source;
+  lockedGpuiSource = gpui.locked;
   archives = [
     inputs.denial-arch-denial
     inputs.denial-arch-engine
