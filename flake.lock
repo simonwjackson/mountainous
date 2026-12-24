@@ -3033,17 +3033,17 @@
     "nx809j-phonewave-dmail": {
       "flake": false,
       "locked": {
-        "lastModified": 1798104853,
-        "narHash": "sha256-oPAfSq89SXPgvmcceaM8SVgd7RtzGPM62ZwlMc5jBA4=",
+        "lastModified": 1798128516,
+        "narHash": "sha256-+4/sYwzyVFDDWSNA1hAm/sTcBwRZ37akkkviIUYMs9o=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "6f601308c5ea3efb47a8dd80ac15adad825ca681",
+        "rev": "2a2492ad1d5fe7409f3b85f86c79f39238dfe447",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "6f601308c5ea3efb47a8dd80ac15adad825ca681",
+        "rev": "2a2492ad1d5fe7409f3b85f86c79f39238dfe447",
         "type": "github"
       }
     },

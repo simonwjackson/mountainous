@@ -29,10 +29,10 @@
     # Saver design): recompithecus/phonewave local/dmail-nm-link, which sits
     # on local/dmail-qmi-ipv6, the same source as nixos-nx809j's dmail
     # (denialwm 452024e plus the IPv6 patch). lib/nx809j/system/mobile-data.nix.
-    # On top of it: MMS on this modem, two commits on 009a004. local/dmail-mms-fetch
-    # has them too, merged with the newer dmail whose store the PIN encrypts.
+    # On top of it: MMS, and SMS over IMS as a second road (wip/dmail-sms-ims). local/dmail-mms-fetch
+    # has the first, merged with the newer dmail whose store the PIN encrypts.
     nx809j-phonewave-dmail = {
-      url = "github:recompithecus/phonewave/6f601308c5ea3efb47a8dd80ac15adad825ca681";
+      url = "github:recompithecus/phonewave/2a2492ad1d5fe7409f3b85f86c79f39238dfe447";
       flake = false;
     };
     # divergence, the mobile data count per SIM and billing cycle, with
