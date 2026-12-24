@@ -110,7 +110,8 @@ systemd-run --unit ram-test bash OUTPUT_DIR/run.sh watchdog   # first, once: see
 systemd-run --unit ram-test bash OUTPUT_DIR/run.sh kernel
 ```
 
-A good result means that the kernel, its device tree and the new drivers start. A
+Not run on the tablet: without a watchdog that works, a hang needs hands. A good
+result means that the kernel, its device tree and the new drivers start. A
 bad one can also come from `kexec` itself: the new kernel gets the hardware as the
 old one left it, not as ABL does. Start the running kernel in the same way before
 you blame the new one. Not in this test: Wi-Fi, the audio DSP, NixOS.
@@ -129,11 +130,27 @@ hypervisor. The node `qcom,kpss-wdt` stays out of the tree: that hardware belong
 the hypervisor.
 
 The longest time is 32 seconds, and `nowayout` is off. The driver stops the watchdog
-when it loads. Nothing starts it, and `RebootWatchdogSec` is off. Not tested on
-the tablet: that it fires, and that the tablet then starts by itself and does not
-wait in Samsung's upload mode. `run.sh watchdog` tests both. After that,
-`systemd.settings.Manager` can have `RuntimeWatchdogSec` and `RebootWatchdogSec` of
-30 seconds. This needs no new kernel.
+when it loads. Nothing starts it, and `RebootWatchdogSec` is off.
+
+**It did not reset the idle tablet** (2026-12-24, 7.3.7 with the module: opened, never
+petted, 60 seconds). The driver reported no error. The public source of a later
+Gunyah gives a reason, not measured here yet: when all CPUs of a VM are in a state of
+the whole system, the hypervisor stops the watchdog of that VM, and at the next
+wake-up it starts it again with the full time (`watchdog_freeze(wdt, true)` in
+`hyp/misc/watchdog/src/watchdog.c`, `lpm_state` in `hyp/vm/psci_osi`). Linux goes to
+that state (`cluster_sleep_1`, 0x4100c344) after 10 ms without work. A bark interrupt
+is not necessary there: the bite does not depend on the VM.
+
+So the watchdog can only help when at least one CPU does not sleep: a CPU in an
+endless loop, or one that waits for a bus that does not answer. It does not see a
+tablet where every process waits. For that case: `kernel.hung_task_panic=1`,
+`kernel.softlockup_panic=1` and `panic=10`, which is on the command line. While a
+program holds `/dev/cpu_dma_latency` open with the value 0, no CPU goes to a deep
+state, and the watchdog should see each kind of hang. That costs power.
+
+`tests/watchdog.sh` tests this: `look` reads, `count` shows the clock without a
+restart, `bite` proves the reset. It is also not known if the tablet starts by
+itself after a bite, or waits in Samsung's upload mode.
 
 On a kernel without the patch, load `gunyah_wdt_dev.ko` and `gunyah_wdt.ko` of
 `tests/modules`. There are no module signatures, so `insmod` is enough.
