@@ -436,7 +436,7 @@
     };
 
     # Wayfare uses its own tested GPUI, wgpu, MapLibre and nixpkgs pins.
-    wayfare.url = "git+ssh://git@github.com/simonwjackson/wayfare?ref=main&rev=e283b8c6c857dbb5cc5932bff7e8f23e0254a4a2";
+    wayfare.url = "git+ssh://git@github.com/simonwjackson/wayfare?ref=main&rev=0dcb1eefb56bd0423bfb5d4f940d8293b7f2093f";
 
     # Vela, the car dashboard (modules/vela.nix).
     vela = {

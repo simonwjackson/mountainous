@@ -4850,17 +4850,17 @@
         "wgpu": "wgpu"
       },
       "locked": {
-        "lastModified": 1798094558,
-        "narHash": "sha256-2NzAHebbUuNU+/RLG89m5bCaf4o3uMbeqSyQHgpjyTg=",
+        "lastModified": 1798143288,
+        "narHash": "sha256-AyU7APlvSdgKzivKTl0l6wfazYAId0jxVSabvezLZ9Q=",
         "ref": "main",
-        "rev": "e283b8c6c857dbb5cc5932bff7e8f23e0254a4a2",
-        "revCount": 794,
+        "rev": "0dcb1eefb56bd0423bfb5d4f940d8293b7f2093f",
+        "revCount": 796,
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/wayfare"
       },
       "original": {
         "ref": "main",
-        "rev": "e283b8c6c857dbb5cc5932bff7e8f23e0254a4a2",
+        "rev": "0dcb1eefb56bd0423bfb5d4f940d8293b7f2093f",
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/wayfare"
       }
