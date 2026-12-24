@@ -232,8 +232,9 @@ One driver per device. Perpetua's driver was the first choice.
 
 ## What the virtual tablet proved
 
-The final set and root image (the one inside the ZIP), on 2026-12-23
-(`lib/tabs9u/tests/vm`). QEMU has no SM8550, so this says nothing about the
+The set and root image of 2026-12-23, the one inside the ZIP
+(`lib/tabs9u/tests/vm`). The build with the UFS clock, of 2026-12-24, did not run
+there. QEMU has no SM8550, so this says nothing about the
 tablet's own hardware.
 
 * `/init` finds and mounts the root, and NixOS reaches `multi-user.target` on
