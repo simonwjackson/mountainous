@@ -54,9 +54,11 @@ pkgs.testers.runNixOSTest {
         assert "raw nodes: 1 closed to simon, 0 open" in text
 
     with subtest("noise: a picture everywhere, each from the right camera"):
-        machine.succeed("systemctl stop braun")
-        machine.succeed("systemd-run --unit=noise -p User=braun ${noise}/bin/braun-noise")
-        machine.wait_until_succeeds("braunctl cameras | grep hi847", timeout=20)
+        machine.succeed(
+            "mkdir -p /run/systemd/system/braun.service.d;"
+            " printf '[Service]\\nExecStart=\\nExecStart=${noise}/bin/braun-noise\\n' > /run/systemd/system/braun.service.d/noise.conf;"
+            " systemctl daemon-reload; systemctl restart braun; braunctl cameras | grep hi847"
+        )
         status, text = machine.execute("tabs9u-camera-test --only braun,webcams,pipewire,chromium 2>&1", timeout=400)
         print(text)
         assert status == 0
