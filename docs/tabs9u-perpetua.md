@@ -320,24 +320,80 @@ stops the processes for a moment and suspends no device. With the set
 
 ## Sleep
 
-Sleep is off (`lib/tabs6/configuration.nix`) and has not been tried with Perpetua.
-What the port saw with 7.2 (its `docs/resume-recovery.md`, `docs/hardware-status.md`):
+`lib/tabs9u/sleep.nix`, on with Perpetua (`mountainous.tabs9u.sleep.enable`). The tablet
+went through deep sleep on 2026-12-24 with `perpetua/tests/sleep-test.sh`: all levels of
+the kernel's own test, then real ones. The unit below has run in a virtual machine only
+(`nix build .#checks.x86_64-linux.tabs9u-sleep`).
+
+| It sleeps | It does not sleep |
+|---|---|
+| `systemctl suspend`, or Sleep in Denial's power menu | After a time without use: logind has no idle action, Denial's is off (`lib/tabs6/settings-defaults.json`), and korrid is not told of a sleep state |
+| When the cover closes (logind, `SW_LID`), also on the charger | With the power button. It switches the screen, as before (Denial, `powerButtonAction`) |
+| | With a closed cover and a second monitor. In the first two minutes of a start |
+
+It wakes by the power button (`pmic_pwrkey`), by opening the cover (the keyboard cover
+reports through the pen's controller, GPIO 154; a plain cover through `Book Cover` of
+`gpio-keys`, GPIO 107), by Volume Up and by the alarm of the clock. Denial locks and
+darkens the screen before each sleep. After it the screen stays dark until the power
+button or the cover. When the cover is still closed, logind goes back to sleep.
+
+Before this, a closed cover switched the tablet **off**: Korri's product does that on a
+device without a declared sleep. Without sleep the cover does nothing now.
+
+### What happens around a sleep
+
+1. `tabs9u-sleep` runs `sleep/before.sh`: the sensors let go of the DSP, Wi-Fi leaves its
+   driver, the pen and the battery cannot wake the tablet, a mark goes to the disk, and
+   `sleep_guard` loads. An error here means no sleep; everything is put back.
+2. Deep sleep, never the light one.
+3. `sleep/after.sh` runs from memory: a write to the root, then the mark and the guard go,
+   Wi-Fi gets its driver, and `tabs9u-sensors-wake` starts the sensors again.
+
+The time limits are 75 seconds before and 150 after. Nobody waits for the second part.
+
+### When a sleep fails
+
+* A way down or up that takes longer than 45 seconds restarts the tablet
+  (`sleep/sleep_guard.c`). So does a root that does not come back, because nothing can be
+  saved then.
+* The mark `/var/lib/tabs9u/sleep-started` is still there after that. `tabs9u-sleep-off`
+  then turns sleep off, Denial's menu has none, and the cover does nothing. The end of
+  the kernel log is in `/var/log/tabs9u-sleep-hang.log`, when the memory kept it. To try
+  again: `rm /var/lib/tabs9u/sleep-started /run/systemd/sleep.conf.d/tabs9u.conf`.
+* The guard cannot help when the tablet sleeps and nothing wakes it, or when all CPUs
+  stop. Then hold Power and Volume Down. Sleep is off after that too.
+
+### The sensors
+
+`hexagonrpcd` waits in a call to the DSP. When the kernel freezes it, that call is lost, so
+it cannot stay over a sleep. After the sleep it attaches to the same running DSP again,
+as the port does after each of its sleeps. The first client of the sensors must be new
+too, so `iio-sensor-proxy` starts again, after a reading. Denial follows the new one.
+
+An attach that fails can take the DSP and the sound with it. So when it fails once, the
+sensors stay away until the next restart of the tablet (`/run/tabs9u-sensors-lost`), and
+rotation and brightness stop. When it takes the tablet down, no later sleep tries again
+(`/var/lib/tabs9u/sensors-wake-started`), and the sensors start only with the tablet.
+
+### What the port saw, with 7.2
 
 | Fault | What it was | Here |
 |---|---|---|
 | Black screen, needs a forced restart | Wi-Fi hangs in the early resume (`ath12k` in `mhi_sync_power_up`), in `s2idle` too | Wi-Fi leaves its driver before each sleep, as the port does since package 2.65 |
 | The root becomes read-only | The UFS PHY does not calibrate, now and then | Same PHY driver and the same two patches of the port, so it can happen here |
-| The tablet wakes at once | The pen reports its charge | Its wake-up is off during the test |
+| The tablet wakes at once | The pen reports its charge | It cannot wake the tablet |
 
 The UFS driver turns the PHY off at every system sleep, also in `s2idle` (`spm_lvl` is
-level 5 for each SM8550), and in the kernel's own test from the level `devices` on. So
-`devices` already tests the calibration, and light sleep does not avoid it.
+level 5 for each SM8550). So light sleep does not avoid the second fault.
 
-`tests/sleep-test.sh` goes through the levels without hands. `tests/modules/sleep_guard.c`
-restarts the tablet when a way down or up takes longer than 45 seconds, and keeps the
-kernel log over that restart. It cannot help when the tablet sleeps and nothing wakes
-it, or when all CPUs stop. `tabs9u-panel` runs only the level `freezer` with Perpetua,
-because the panel answers. `tabs9u-panel-cycle` is the level `platform`.
+### Test
+
+`sleep/test.sh` sleeps five times through `systemctl suspend`, without hands, and checks
+the storage, Wi-Fi, Tailscale, the sensors, the panel and the sound after each, then the
+cameras and the GPU. `test.sh look` says what holds the sleep off and what may wake the
+tablet. `perpetua/tests/sleep-test.sh` goes through the levels of the kernel instead.
+`tabs9u-panel` runs only the level `freezer`, because the panel answers with Perpetua.
+`tabs9u-panel-cycle` is the level `platform`.
 
 ## The port's patches
 

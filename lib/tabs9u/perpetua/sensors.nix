@@ -97,6 +97,25 @@ in
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 240; KillMode = "mixed"; TimeoutStopSec = 15; };
       script = "exec ${guarded} sensors ${start}";
     };
+    # After a sleep the daemon takes the sensors of the running DSP again (../sleep). The
+    # port does the same on this tablet. When that fails once, the sensors stay away until
+    # the next restart, because each try can take the DSP and the sound down.
+    systemd.services.tabs9u-sensors-wake = {
+      description = "Start the motion and light sensors after a sleep";
+      path = [ libssc ];
+      restartIfChanged = false;
+      # Not KillMode = "mixed": the next sleep may stop it at once, and that is no hang.
+      serviceConfig = { Type = "oneshot"; TimeoutStartSec = 240; TimeoutStopSec = 10; };
+      script = ''
+        # guarded runs a step once per boot, and this is one per sleep.
+        rm -f /run/tabs9u-sensors-wake
+        code=0
+        ${guarded} sensors-wake ${start} || code=$?
+        # 143: the next sleep stopped it.
+        [ "$code" = 0 ] || [ "$code" = 143 ] || touch /run/tabs9u-sensors-lost
+        exit "$code"
+      '';
+    };
     systemd.services.iio-sensor-proxy = {
       # udev asks for it as soon as the DSP runs, which is too early.
       unitConfig.ConditionPathExists = ready;

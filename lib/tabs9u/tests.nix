@@ -135,6 +135,7 @@ in {
     touch $out
   '';
   tabs9u-cameras = import ./camera/vm.nix { inherit pkgs inputs; };
+  tabs9u-sleep = import ./sleep/vm.nix { inherit pkgs; };
   # Static rules, partly from validate-bundle.sh of the port.
   tabs9u-scripts = pkgs.runCommand "check-tabs9u-scripts" { } ''
     cd ${./.}
