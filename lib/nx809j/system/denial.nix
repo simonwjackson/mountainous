@@ -71,9 +71,9 @@ let
   # launcher entry and icon through /run/current-system/sw/share. Its
   # desktop id is Denial's default lockScreen.callsApp, the app
   # Phonewave's calls-manager starts for a ringing call.
-  calls = acceptance.apps inputs.denial-apps-source (
+  calls = acceptance.apps inputs.asama-keyring-apps (
     pkgs.callPackage ./denial/calls.nix {
-      denialAppsSource = inputs.denial-apps-source;
+      denialAppsSource = inputs.asama-keyring-apps;
       gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }

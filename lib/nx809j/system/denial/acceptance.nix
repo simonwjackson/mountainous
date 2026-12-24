@@ -15,21 +15,50 @@
 acceptance:
 let
   slot = "libraries/denial-look/src/contributed.rs";
-  # Only newer Nutus tags require the extra field. Inherit the app default
-  # until Acceptance defines its own, without changing its text ratio.
-  themeFor = src:
+  # Newer Nutus tags ask for fields that Acceptance does not define yet. It
+  # inherits the app's defaults for them. Where the tag takes the gutter for
+  # each input, it gets the whole unit instead of the unit's touch part.
+  themeFor =
+    src:
     let
       theme = acceptance.lib.denialLookThemes;
       api = builtins.readFile "${src}/libraries/denial-look/src/theme.rs";
       contents = builtins.readFile theme;
+      has = text: part: builtins.length (builtins.split part text) > 1;
+      missing = builtins.filter (f: has api "    pub ${f.name}: ${f.type}," && !(has contents "${f.name}: ")) [
+        {
+          name = "picture_mark";
+          type = "PictureMark";
+        }
+        {
+          name = "components";
+          type = "Components";
+        }
+        {
+          name = "parts";
+          type = "Parts";
+        }
+      ];
+      fields = builtins.concatStringsSep "" (
+        map (f: " ${f.name}: crate::theme::DENIAL.${f.name},") missing
+      );
+      gutter = has api "    pub gutter: Metric," && has contents "gutter: UNIT.touch,";
     in
-    if builtins.match ".*pub picture_mark: PictureMark,.*" api != null
-      && builtins.match ".*picture_mark:.*" contents == null then
-      builtins.toFile "contributed.rs" (builtins.replaceStrings
-        [ "pub const THEME: Theme = Theme {" ]
-        [ "pub const THEME: Theme = Theme { picture_mark: crate::theme::DENIAL.picture_mark," ]
-        contents)
-    else theme;
+    if missing == [ ] && !gutter then
+      theme
+    else
+      builtins.toFile "contributed.rs" (
+        builtins.replaceStrings
+          [
+            "pub const THEME: Theme = Theme {"
+            (if gutter then "gutter: UNIT.touch," else "\n\nno gutter to change\n\n")
+          ]
+          [
+            "pub const THEME: Theme = Theme {${fields}"
+            "gutter: UNIT,"
+          ]
+          contents
+      );
 in
 {
   plugin = acceptance.lib.localPlugins.acceptance;

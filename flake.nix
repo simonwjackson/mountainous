@@ -193,8 +193,10 @@
     # red at the limit) and a long press opens Settings' data-usage page;
     # Data Saver's tile and mark are built but not shown (Simon,
     # 2026-12-22: not until the per-app block exists).
+    # Asama runs ahead with theme packages (share/denial/themes): that tag's
+    # branches with local/theme-look and its siblings, 0e0f6f01.
     asama-denial-source = {
-      url = "github:recompithecus/denial/07c55e5017116a5bd3515e520b718a2f1f6b6cae";
+      url = "github:recompithecus/denial/4ea88a48d54be8dda08e0357ff0ea39030f9e719";
       flake = false;
     };
     denial-source = {
@@ -288,8 +290,10 @@
     # denial-apps-source since dce3b15a: the gated PIN support and Data usage
     # with its notifier, once the side branch asama/keyring-pin (4444fd70),
     # are local/ai-settings, local/keyring-prompt and local/data-usage there.
+    # Ahead of it with the theme apps (local/theme-look-apps, on dce3b15a):
+    # Settings, the Polkit agent and Calls read theme packages.
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
+      url = "github:recompithecus/nutus/8e772ff74010b6f57fb590230d224c0fc88f4b5d";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.
