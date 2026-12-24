@@ -4,8 +4,11 @@
 branches and the filesystem label. `daisen` is the one machine that has it: the
 host file, its keys, its secrets and its network name.
 
-**Not yet proven. Do not flash until the kernel, bundle checks and installer
-build pass.** No fastboot boot or A/B fallback. The fleet disk installer
+daisen runs NixOS from this folder, with linux-perpetua 7.3.7. What was measured there and
+what is open: `docs/tabs9u-perpetua.md`, "What is proven".
+
+**Do not flash until the kernel, bundle checks and installer build pass.** No
+fastboot boot or A/B fallback. The fleet disk installer
 refuses this model. Use an unlocked tablet with working TWRP and an existing
 AVB0 vbmeta (131072 bytes, flags 2). Never write vbmeta with this installer.
 Back up all data, GPT, original boot set and recovery externally first. Have
@@ -87,7 +90,8 @@ all of it (`Value is redefined at 191`) and `/proc/bootconfig` is empty with bot
 kernels. So the installer writes the model that TWRP reads from the bootloader into
 `/var/lib/tabs9u/model`. The hook takes the bootconfig, the command line, then that
 file. An absent model is a refusal, not permission to guess: the device tree is ours
-and says gts9uwifi on every model.
+and says gts9uwifi on every model. With that file the hook works on the tablet: it wrote
+the boot sets of 2026-12-24.
 
 ## Private material (not in the store, caches, repo or ZIP)
 
@@ -198,6 +202,26 @@ that puts the matching profile back, with the booted generation first. Run it
 before any reboot. When no installed system belongs to the boot set, it warns and
 prints two commands that go back to the booted system and write its own set.
 
+### A trial start that needs no hands
+
+Before a restart into a system that nobody has started yet: `touch /var/lib/tabs9u/trial`.
+
+* At the start `tabs9u-trial` sets byte 0 of the partition `param` to 02. That is the flag of
+  Samsung's bootloader for the recovery, and it stays until the byte is 00 again. So when the system crashes or hangs and the tablet
+  restarts, it lands in TWRP, where adb answers.
+* After 5 minutes `tabs9u-trial-passed` sets the byte to 00 again and removes the file. It
+  does that only when sshd runs and the root can be written.
+* `lib/tabs9u/param-boot.sh show`, `recovery` or `normal` does the same by hand. It writes
+  only this byte, and only over 00 or 02.
+* From TWRP `~/gts9u/bin/rescue.sh` puts back the last good boot set and its generation,
+  sets the byte to 00 and restarts.
+
+Proven on the tablet, 2026-12-24: a crash on purpose, then TWRP, then `rescue.sh`, then the
+last good system. Not covered: a kernel that dies before systemd starts, and a system that
+hangs without a restart.
+
+### Boot sets
+
 There is no atomic slot change. Each saved set has its own `restore.sh`. It uses
 the same checks as the installer: model, hashes, vbmeta, sizes, read-only and
 mounted partitions. It also checks its own scripts and takes the lock of the
@@ -223,10 +247,16 @@ before you start an installer ZIP.
 Restoring Android boot images cannot recover erased userdata. Use external
 backups and matching stock recovery if needed. No PIT changes for a whole-tablet install.
 
-Unproven: labels, the model properties on this tablet, AVB and ABL
-acceptance, DTB layout, bootconfig, initramfs size and label discovery, root
-growth, signed module loading, panel/UFS recovery, USB role and SSH, touch,
-GPU, Denial, nested Korri, network, charging and audio. Built-in drivers may
-probe before `/lib/firmware` exists, especially Bluetooth and ADSP. No early
-private firmware is packed. Verify HiFi and a real sink, not just ALSA card
-presence. No claim of speaker calibration, suspend safety, or tested rollback.
+## What is proven
+
+On the tablet, 2026-12-24, with Perpetua: the DTB and the boot set start, the root is found by
+its label, the hook takes the model from its file, and storage, GPU, Denial, sound, sensors and
+cameras work. `docs/tabs9u-perpetua.md` has the numbers.
+
+Not proven, or without a record: a start after a power-off, touch by hand, the pen, the keyboard
+cover, sleep, the panel's suspend cycle, root growth, signed module loading (only 7.2.9 has
+signatures), USB role, network, nested Korri, Bluetooth and the speed of charging. No claim of
+speaker calibration.
+
+Built-in drivers may probe before `/lib/firmware` exists, especially Bluetooth, and on 7.2.9
+the ADSP. No early private firmware is packed.

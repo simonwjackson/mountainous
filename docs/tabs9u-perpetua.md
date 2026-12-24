@@ -7,11 +7,34 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 | `"port"` (default) | Linux 7.2.9 | `lib/tabs9u/kernel.nix`, the gts9u Ubuntu port |
 | `"perpetua"` | linux-perpetua 7.3.7 | `lib/tabs9u/perpetua.nix`, the source that asama pins through `nixos-nx809j` |
 
-**Not proven on the hardware.** The rest of `docs/tabs9u.md` stays true for both.
+The rest of `docs/tabs9u.md` stays true for both.
 
-The cameras, the sensor change, the bus path of the audio DSP, the fingerprint
-drivers, the touch fix and the watchdog are in a clean kernel build that passed all
-checks (2026-12-24). Nothing of them has started on the tablet.
+## What is proven
+
+Perpetua runs on the tablet. Measured in the night of 2026-12-24 with the kernel K1
+(`/nix/store/h4ll1nyn…-linux-perpetua-gts9uwifi-7.3.7`):
+
+| Part | Result |
+|---|---|
+| Storage | Reads 1.5 to 1.7 GB/s |
+| GPU | Mesa 26.3.2 without `sysmem`: no GPU fault. A page that draws ran for 15 minutes at 59 to 60 fps, in Chromium through Vulkan |
+| Audio DSP | Starts on its own bus path with `icc_bwmon` loaded. No reset. Sound works |
+| Motion sensors | Accelerometer 9.94 m/s² on Z, compass, light 0 lux in the dark |
+| Cameras | All four give a picture in `braun`, as webcams, in PipeWire and in Chromium |
+| Fingerprint reader | `fprintd-list` shows it. No scan |
+| Video | 1080p60 and 4K60 in software: AV1, VP9 and H.264. HEVC does not play |
+| Endurance, two runs in 28 minutes | No GPU fault, no I2C or ext4 error, no failed unit, the DSP runs. 37 to 49 °C at the hottest place |
+| Trial guard, switch hook | See `docs/tabs9u.md`, "Update and recover" |
+
+**Not proven:**
+
+* A start after a power-off.
+* Touch by hand. The stress test finds no fault, but it finds none on the old kernel
+  either, so it says nothing about the fix.
+* The pen and the keyboard cover.
+* The watchdog. It did not reset the tablet.
+* Sleep.
+* The secure start of the fingerprint reader, and so a scan.
 
 ## How it boots
 
@@ -36,8 +59,8 @@ only when `keep-bootargs` in the DTS names it.
 * When the handoff fails, the kernel also goes on with ABL's tree
   (`patches/0006`). Perpetua itself would stop there without a message.
 
-Both were seen in QEMU with this kernel and the proven DTB. The kernel stops there
-soon after, because QEMU has no SM8550.
+The tablet runs with `tabs9u.handoff`. The other two cases were seen only in QEMU, with
+the proven DTB.
 
 `check-handoff.sh` runs the kernel's own handoff code on the build host with the
 proven DTB, and `compare-dtb.py` compares the two trees. The boot images do not
@@ -149,7 +172,7 @@ program holds `/dev/cpu_dma_latency` open with the value 0, no CPU goes to a dee
 state, and the watchdog should see each kind of hang. That costs power.
 
 `tests/watchdog.sh` tests this: `look` reads, `count` shows the clock without a
-restart, `bite` proves the reset. It is also not known if the tablet starts by
+restart, `bite` proves the reset. `bite` has not run. It is also not known if the tablet starts by
 itself after a bite, or waits in Samsung's upload mode.
 
 On a kernel without the patch, load `gunyah_wdt_dev.ko` and `gunyah_wdt.ko` of
@@ -186,14 +209,14 @@ slow clock too, because the port's tree does not have it either.
 The engine is in the path of every transfer, encrypted or not. Its clock starts
 at 19.2 MHz, and then the UFS reads at most about 300 MB/s. The built-in tree
 gives it 100 or 201.5 MHz, as the port's overlay does for 7.2.9, which reads 1.6 to
-1.7 GB/s on this tablet. To check it on the tablet:
+1.7 GB/s on this tablet. K1 reads 1.5 to 1.7 GB/s. To check it on the tablet:
 
 ```
 grep ufs_phy_ice_core /sys/kernel/debug/clk/clk_summary   # 201500000 under load
 dd if=/dev/disk/by-partlabel/userdata of=/dev/null bs=8M count=512 iflag=direct
 ```
 
-What the source of 7.3.7 says (not measured):
+Why it is safe, from the source of 7.3.7:
 
 * The UFS driver takes any number of clocks: it reads `clock-names`, and rate N of
   `opp-hz` belongs to clock N. The lane clocks have their own list by name, so the
@@ -215,7 +238,7 @@ the last one is complete. In the Perpetua tree these keep one open:
 
 | User without a driver | Holds | In Perpetua |
 |---|---|---|
-| `pmu@24091000`, `pmu@240b6400` (`icc_bwmon`) | `interconnect-1`, `interconnect@24100000` | blacklisted |
+| `pmu@24091000`, `pmu@240b6400` (`icc_bwmon`) | `interconnect-1`, `interconnect@24100000` | blacklisted, but daisen loads it, see below |
 | `crypto@1dfa000` (`qcrypto`) | `interconnect-1`, `interconnect@1700000` | the node is off, so it holds nothing |
 | `clock-controller@aaf0000` (`videocc_sm8550`) | no bus. It holds the power domains and `gcc` | blacklisted |
 
@@ -225,7 +248,7 @@ measured without it. `lib/tabs9u/board.nix` has the list for both kernels.
 
 The cost: the buses stay at full bandwidth.
 
-**The real fix is in the tree but not proven.** The DSP has a path of its own, which
+**The real fix works on the tablet** (2026-12-24). The DSP has a path of its own, which
 its driver holds from before the start until the DSP votes for itself. The port
 took that path out because it is never complete: the port also turns off one of its
 buses, `lpass_ag_noc`, after a boot that stopped near it. Samsung's own tree has
@@ -236,7 +259,9 @@ bus. It covers `LP0`, the only vote on the DSP's side.
 While the blacklist is there the path changes nothing. With the path the DSP is a
 user of two of the buses, so the votes of the boot also stay until its driver binds.
 That driver votes before it does anything else, and takes its vote back when the DSP
-votes for itself. `tests/dsp-path.sh` proves it in three steps:
+votes for itself. `tests/dsp-path.sh` tests it in three steps. The DSP started in the
+third one, with `icc_bwmon` loaded, and the tablet did not reset. Run them again after
+a change of this path:
 
 1. `look`, at any time, reads only. The path is complete when the DSP's device is on
    4 of 4 buses.
@@ -249,21 +274,23 @@ votes for itself. `tests/dsp-path.sh` proves it in three steps:
    resets instead, the next boot leaves the DSP off. Remove
    `/var/lib/tabs9u/adsp-started` to have sound again.
 
-Then `mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];` takes the name off the
-blacklist. The reset on 7.2.9 was measured with `qcrypto`, `icc_bwmon` and
+`mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];` takes the name off the
+blacklist. daisen has it. The reset on 7.2.9 was measured with `qcrypto`, `icc_bwmon` and
 `videocc_sm8550` together, so it is not certain that LP0 was the cause:
-`videocc_sm8550` also holds the power domains. Test it alone and later.
+`videocc_sm8550` also holds the power domains. It is still on the blacklist and not
+tested. Test it alone.
 
 `videocc_sm8550` alone brings no video decoder. The node `video-codec` of Perpetua is
 off, because the decoder starts only with firmware that Samsung signed.
 
 ## Video
 
-Chromium has only software decoders here (H.264, VP9, AV1); how well they play was
-not measured yet. Hardware decode needs all of
-these. None was tried on the tablet:
+Chromium decodes in software here. Measured on the tablet, 2026-12-24: 1080p60 and 4K60
+play in AV1, VP9 and H.264, with at most 3 of 720 frames dropped. HEVC does not play.
+Hardware decode needs all of these. None was tried on the tablet:
 
-1. `videocc_sm8550` off the blacklist. That waits for a bus path of the DSP's own.
+1. `videocc_sm8550` off the blacklist. The DSP has its own bus path now, but its start with
+   this driver loaded is not tested.
 2. `&iris { status = "okay"; }` in the tablet's DTS. `sm8550.dtsi` has the node
    turned off.
 3. Firmware with Samsung's signature. The driver asks for `qcom/vpu/vpu30_p4.mbn`,
@@ -281,7 +308,8 @@ The port's kernel finds the panel's controller dead (ID `00 00 00`) until one
 suspend cycle restarts the display hardware. Perpetua switches that hardware off
 and on once on every SM8550, for the same kind of fault on another device. It is
 not known if that is enough here. `tabs9u-panel` looks at the ID and runs the
-suspend cycle only when it is wrong. The cycle also suspends the UFS, and a
+suspend cycle only when it is wrong. After a restart the panel answers. A start after a
+power-off is not tried yet. The cycle also suspends the UFS, and a
 failure there loses the root filesystem. To run the cycle by hand, for a panel
 that answers but stays dark: `tabs9u-panel-cycle`.
 
@@ -359,9 +387,11 @@ clock) are nodes of the built-in tree.
 `patches/0011` is not from the port. Perpetua gives the GO element of an I2C read
 an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
 (-110), probably because that event did not come. The patch takes the event away
-again and drops the element when the read ends. The tablet has not run it yet.
-`tests/modules/touch_stress.c` repeats the traffic of the touch driver without a
-finger and counts the timeouts. Without the patch it must show some.
+again and drops the element when the read ends. The tablet runs it with K1.
+**It is not proven that it helps.** `tests/modules/touch_stress.c` repeats the traffic of
+the touch driver without a finger and counts the timeouts. It shows none with the patch,
+and none in 44,000 rounds without it, also under GPU and CPU load. So it does not
+reproduce the fault. Only a hand on the screen for some time can show it.
 
 ## Drivers
 
@@ -390,14 +420,17 @@ The nodes are those of the port, with one change. Both front cameras use the clo
 MCLK4, and one device can hold its pin. In the port the main front camera holds it
 and starts first, because all its drivers are built in. Here they are modules, and
 the ultra-wide camera would start first and find no clock. So the camera clock
-controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
+controller holds the pin (`&camcc` in the DTS). Both front cameras work so.
 
 `tabs9u-cameras` loads the drivers 40 seconds after the start, once per boot, and
 not again after a start that did not come back. To try again: remove
 `/var/lib/tabs9u/cameras-started`, then reboot.
 
 The kernel gives raw pictures only. `lib/tabs9u/camera` makes cameras of them, as on
-asama. **Not tried on the tablet yet.**
+asama. **All four give a picture on the tablet** (2026-12-24, `tabs9u-camera-test` in a dark
+room): in `braun`, as webcams, in PipeWire and in Chromium. The 52 raw nodes are closed to
+the user. Not looked at yet, because the room was dark: colours, sharpness, focus and if the
+pictures are upright. Denial's Camera app and its photos are not tried either.
 
 | For | What |
 |---|---|
@@ -418,9 +451,8 @@ asama. **Not tried on the tablet yet.**
 * The kernel is cross-built without a tree for modules. `v4l2loopback.nix` runs the
   kernel's own recipe up to the build and compiles only the module, in 2 to 4 minutes. A
   change of the kernel builds it again by itself.
-
 * A webcam has 4 buffers and not more. PipeWire 1.6.8 asks for 4, and
-  `spa_v4l2_use_buffers` writes past its list when the module gives more. Then PipeWire
+  `spa_v4l2_use_buffers` goes past the end of its list when the module gives more. Then PipeWire
   crashes, with the sound. An app that asks PipeWire for less than 4 can still do that.
   The fault is in PipeWire: the loop must stop at `n_buffers`.
 
@@ -437,7 +469,8 @@ way has the GPU for the picture, and `braun` uses the processor.
 `tabs9u-camera-test`, as root, 60 seconds or more after the start (the drivers load late).
 It needs no hands, keeps the frames in memory and prints size, mean and variance of one frame
 per camera: from the sensors (`hardware`), `braun`, the webcams, PipeWire and a page in a
-hidden Chromium. A dark room gives a low mean but not a variance of 0. `--only
+hidden Chromium. A dark room gives a low mean (4 to 5 on the tablet) but not a variance of 0.
+Only Chromium can call it flat, because it shows very dark pixels as black. `--only
 hardware,braun` takes some parts. `nix build .#checks.x86_64-linux.tabs9u-cameras` runs it
 in a virtual machine with black and with noisy webcams.
 
@@ -446,7 +479,9 @@ in a virtual machine with black and with noisy webcams.
 Accelerometer, gyroscope, compass and ambient light belong to the audio DSP, so the
 kernel has no driver for them. It has only the ways to the DSP: `fastrpc`, `qrtr`
 and `qcom_pd_mapper`. The software is in `perpetua/sensors.nix`, with the versions
-and patches of the port's `packaging/sensors`. Not proven on the tablet yet.
+and patches of the port's `packaging/sensors`. They work on the tablet (2026-12-24): the
+accelerometer reads 9.94 m/s² on Z, the compass answers, and the light sensor reads 0 lux in
+the dark. Not tried yet: the light sensor in light, and Denial turning the screen.
 
 | Step | Unit | What it does |
 |---|---|---|
@@ -483,7 +518,8 @@ timeout 10 monitor-sensor --all             # what Denial reads
 
 The software is in `perpetua/fingerprint.nix`, from the port's `packaging/libfprint`
 and `packaging/fingerprint-shim`. Nothing of it starts by itself, and no login asks for
-a finger. Not proven on the tablet yet.
+a finger. On the tablet `fprintd-list` shows the reader, EgisTec EL721 (2026-12-24). The
+secure start has not run, so no finger was scanned.
 
 The kernel side is complete: every module that the port's secure start-up script
 loads is here. `tabs9u-qcomtee` loads `qcomtee` 60 seconds after the start, guarded like
@@ -630,12 +666,9 @@ stays, and the next boot skips the panel cycle too. Then remove that file.
 * Every driver that is built in and finds a device was built in in the port too.
   Drivers that never ran on this tablet load after the root filesystem.
 * No lockdown and no module signatures.
-* The cameras have drivers but no software, see "Cameras".
+* The cameras run through `braun`, one at a time, see "Cameras".
 * The motion sensors come from the audio DSP, about 100 seconds after the start, see
   "Motion sensors".
-* The fingerprint reader is listed on request only, see "Fingerprint reader".
-
-* The cameras run through `braun`, see "Cameras". One at a time.
-* The motion sensors have no software either, see "Motion sensors".
-* No software for the fingerprint reader, see "Fingerprint reader".
+* The fingerprint reader is listed on request only, and it cannot scan yet, see
+  "Fingerprint reader".
 * No NPU and no Gunyah.
