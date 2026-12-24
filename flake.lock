@@ -1200,6 +1200,23 @@
         "type": "github"
       }
     },
+    "gpui-apps-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798105645,
+        "narHash": "sha256-/NYb9NsrvNs3f8FE7Z5nRlzd8VRt9s7xkQ8ZaI5fvV0=",
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "b054047c15d4d5621a5b659cd21ece86aac03ad2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "b054047c15d4d5621a5b659cd21ece86aac03ad2",
+        "type": "github"
+      }
+    },
     "gpui-markup-source": {
       "flake": false,
       "locked": {
@@ -3774,6 +3791,7 @@
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
         "gogcli-x86_64-linux-src": "gogcli-x86_64-linux-src",
         "gomod2nix-rakku": "gomod2nix-rakku",
+        "gpui-apps-source": "gpui-apps-source",
         "gpui-markup-source": "gpui-markup-source",
         "gpui-source": "gpui-source",
         "groceries": "groceries",

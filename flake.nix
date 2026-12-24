@@ -234,24 +234,30 @@
       url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
     };
-    # GPUI for Settings and Tasks: the revision
-    # denial-source's settings/SOURCE_LOCK.json names (settings.nix asserts
-    # it). Markup does not use it (gpui-markup-source).
+    # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
+    # (settings.nix asserts it). No app is built with it as it is: which one
+    # each app gets is in lib/nx809j/system/denial/gpui.nix.
     gpui-source = {
       url = "github:denialwm/gpui/f16ae6b54b9c06aca3525638fd655cce9a7a957f";
       flake = false;
     };
-    # GPUI for Markup and Clip (lib/nx809j/system/denial/markup.nix,
-    # clip.nix): the
-    # integration fork recompithecus/fenestra, tag
-    # integration/2026-12-24-5e2805e76791, is denialwm/gpui f16ae6b5 (the
-    # same as gpui-source) plus local/touch-turn, which holds the commit of
-    # local/touch-pinch: two fingers on a touchscreen pan and pinch, and a
-    # second finger just after a touch drag began cancels the drag
-    # (docs/asama.md). Its status page lists local/touch-pinch as left out
-    # for that reason.
-    # checks.asama-denial-markup and checks.asama-denial-clip keep it theirs
-    # only.
+    # GPUI for Settings, Polkit, Tasks and Calls: gpui-source plus the fixes
+    # for a finger and an on-screen keyboard (docs/asama.md, "Copying with a
+    # finger"), without the two-finger gestures: branch pin/apps-2026-12-24
+    # of the fork. When Denial's lock moves to another GPUI, make the pin
+    # again on that commit. checks.asama-denial-gpui keeps it to the files of
+    # the fixes, and the next one too.
+    gpui-apps-source = {
+      url = "github:recompithecus/fenestra/b054047c15d4d5621a5b659cd21ece86aac03ad2";
+      flake = false;
+    };
+    # GPUI for Markup, Clip and photo search: the integration fork
+    # recompithecus/fenestra, tag integration/2026-12-24-5e2805e76791, is
+    # denialwm/gpui f16ae6b5 (the same as gpui-source) plus the same fixes
+    # and local/touch-turn, which holds the commit of local/touch-pinch: two
+    # fingers on a touchscreen pan and pinch, and a second finger just after
+    # a touch drag began cancels the drag (docs/asama.md). Its status page
+    # lists local/touch-pinch as left out for that reason.
     gpui-markup-source = {
       url = "github:recompithecus/fenestra/5e2805e76791eb503f2578f34897d06e7b1b8020";
       flake = false;
@@ -272,7 +278,7 @@
     # and choices, Save, tiles and thumbnails, UDisks2 drives; on the phone
     # a drawer, with denial-source's local/overlay-own-entrance. It may run ahead of
     # denial-apps-source, which moves with Settings' lock. Built with
-    # gpui-source.
+    # gpui-apps-source.
     polkit-source = {
       url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
@@ -293,7 +299,7 @@
     };
     # Photo search, Markup and denial-redact: the same nutus tag as
     # denial-apps-source. Keep the foreground lease and background watcher on
-    # one source. Settings and Polkit retain the GPUI that Denial names.
+    # one source. Settings and Polkit keep to the GPUI that Denial names.
     markup-source = {
       url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
