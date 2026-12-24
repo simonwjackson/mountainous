@@ -57,7 +57,7 @@ let
     cp -r ${device}/share/alsa/ucm2/. "$out/"
   '';
 in {
-  imports = [ ../tabs6/configuration.nix ./perpetua/module.nix ];
+  imports = [ ./trial.nix ../tabs6/configuration.nix ./perpetua/module.nix ];
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor kernel);
   system.build.tabs9uImages = images;
   system.build.tabs9uMakeImages = makeImages; # For the variants in ./perpetua/sets.nix.

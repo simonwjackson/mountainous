@@ -125,6 +125,10 @@ in {
     HOOK = ./switch-hook.sh;
     NIXOS_BIN = "${nixosBin}/bin";
   };
+  tabs9u-param-boot = pkgs.runCommand "check-tabs9u-param-boot" { PARAM_BOOT = ./param-boot.sh; } ''
+    timeout 60 bash ${./tests/param-boot.sh}
+    touch "$out"
+  '';
   tabs9u-bundle = pkgs.runCommand "check-tabs9u-bundle" { nativeBuildInputs = with pkgs; [ lz4 python3 ]; } ''
     timeout 300 python3 ${./tests/bundle.py} ${./check-bundle.py} ${bundle} \
       ${builtins.toFile "fake.dtb" fakeDtb} ${inputs.gts9u}/configs/vendor_boot/bootconfig.txt
