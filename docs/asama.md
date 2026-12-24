@@ -446,20 +446,20 @@ Markup only when `gpui-markup-source` moves, by hand.
 
 Copying with a finger (2026-12-23). GPUI made three mistakes about input
 on Wayland. A copy names the press that asked for it, and a finger did
-not count as a press: Whomever said "Copied" and copied nothing, and
-text selected in a field of Markup or Clip did not reach Denial's Copy
-(their pictures go through `wl-copy` and were fine). A copy also asked
-that the pointer or the keyboard is on the window, and gave up without a
-word. Modifiers that came before a keymap ended the app. The fork's
-`local/touch-selection` and `local/late-seat-state` repair these, and
-`local/press-serial` lets a finger ask for a popup's grab, the window
-menu, a move and a resize. Denial, as read in its source, takes a copy
-from the app with the keyboard's focus, whatever press it names, and
-gives that focus to the window a finger touches; it also always sends
-the keymap first. So on the phone the first mistake is the one that
-showed, and Settings, Tasks and Calls did not have it: upstream's
-c3cc30a6 counts the finger. They get the fixes for a compositor that is
-stricter than Denial.
+not count as a press. A copy also asked that the pointer or the keyboard
+is on the window, and gave up without a word. And modifiers that came
+before a keymap ended the app. The fork's `local/touch-selection` and
+`local/late-seat-state` repair these, and `local/press-serial` lets a
+finger ask for a popup's grab, the window menu, a move and a resize. How
+much of it shows on the phone, read in Denial's source: Denial takes a
+copy from the app that has the keyboard, whatever press it names, gives
+the keyboard to the window a finger touches, and always sends the keymap
+first. So only the first mistake can show there. Whomever had it (its
+own repository; it said "Copied" and copied nothing). Settings, Tasks
+and Calls did not: upstream's c3cc30a6 counts the finger. Markup and
+Clip hide it: their pictures go through `wl-copy`, and text in Markup is
+copied by Ctrl+C, a key. They all get the fixes for a compositor that is
+stricter than Denial, and for a copy that a finger asks of them later.
 
 The apps cannot follow the fork's integration tags: those are more than 330
 upstream commits ahead. Two branches of the fork hold only what is above:
