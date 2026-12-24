@@ -130,6 +130,12 @@ in {
   # Sound: start the DSP again (port: ubuntu-gts9u-adsp-boot), after the panel
   # cycle, because the two do not mix, and well after the boot. A timer, so no
   # boot target waits for it.
+  # The DSP needs the bus votes of the bootloader: the device tree gives it no
+  # interconnect path of its own. With these three bound, sync_state drops the
+  # LPASS path to memory to 0, and the start of the DSP resets the whole tablet
+  # (measured on an SM-X910, 2026-12-23). The Ubuntu port does not have them.
+  # Cost: the buses stay at full bandwidth, and no video decoder clock.
+  boot.blacklistedKernelModules = [ "qcrypto" "icc_bwmon" "videocc_sm8550" ];
   systemd.timers.tabs9u-adsp = {
     wantedBy = [ "timers.target" ];
     timerConfig.OnBootSec = "90s";
