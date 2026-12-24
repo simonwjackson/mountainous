@@ -1,0 +1,99 @@
+#!/bin/busybox sh
+# PID 1 of a test of a new Perpetua kernel that runs from memory only (run.sh).
+# It starts the drivers that are new, reports on the USB serial port, and restarts
+# into the installed system. It makes all disks read-only and mounts none.
+# The watchdog of the hypervisor restarts the tablet when something hangs.
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t debugfs debugfs /sys/kernel/debug
+mount -t configfs configfs /sys/kernel/config
+: > /report
+log() {
+  echo "[$(cut -d' ' -f1 /proc/uptime)] $*" >> /report
+  echo "<3>ram-test: $*" > /dev/kmsg
+}
+# The new lines of the kernel log since the last call that match $1.
+mark=0
+kernel_says() {
+  dmesg | tail -n +$((mark + 1)) | grep -iE "$1" | grep -v ram-test: | tail -n 25 | sed 's/^/    /' >> /report
+  mark=$(dmesg | wc -l)
+}
+trap 'log "the test script ended early"; sleep 60; reboot -f' EXIT
+
+# Whatever happens, the installed system comes back.
+minutes=$(sed -n 's/.*nixos\.ramtest=\([0-9]*\).*/\1/p' /proc/cmdline)
+(sleep $((${minutes:-15} * 60)); reboot -f) &
+
+# run.sh started the watchdog before the kernel changed. The driver stops it when
+# it loads, and from here it is this script that keeps it quiet.
+log "kernel $(uname -r), $(uname -v)"
+insmod /modules/gunyah_wdt.ko
+if [ -c /dev/watchdog ]; then
+  log "watchdog: the kernel found the hypervisor by itself"
+else
+  insmod /modules/gunyah_wdt_dev.ko
+  if [ -c /dev/watchdog ]; then log "watchdog: only with gunyah_wdt_dev (patch 0012 does not match)"
+  else log "watchdog: NONE. The tablet restarts soon when run.sh started it"; fi
+fi
+[ ! -c /dev/watchdog ] || watchdog -T 30 -t 5 /dev/watchdog
+
+for disk in /dev/sd*; do [ ! -b "$disk" ] || blockdev --setro "$disk"; done
+
+# The report goes out while the tests run, and a shell follows them.
+gadget=/sys/kernel/config/usb_gadget/rescue
+mkdir -p $gadget/strings/0x409 $gadget/configs/c.1 $gadget/functions/acm.usb0
+echo 0x1d6b > $gadget/idVendor
+echo 0x0104 > $gadget/idProduct
+echo 'tabs9u rescue shell' > $gadget/strings/0x409/product
+ln -s $gadget/functions/acm.usb0 $gadget/configs/c.1/
+(
+  while [ -z "$(cat $gadget/UDC)" ]; do
+    udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+    [ -z "$udc" ] || echo "$udc" > $gadget/UDC
+    sleep 1
+  done
+  while [ ! -c /dev/ttyGS0 ]; do sleep 1; done
+  stty -F /dev/ttyGS0 raw -echo
+  tail -n +1 -f /report > /dev/ttyGS0 &
+  while [ ! -e /tests-done ]; do sleep 1; done
+  sleep 2; kill $!
+  while :; do setsid sh -c 'stty sane; exec sh -i' < /dev/ttyGS0 > /dev/ttyGS0 2>&1; sleep 1; done
+) &
+
+log "device tree: own tree $([ -e '/proc/device-tree/chosen/linux,fdt-handoff' ] && echo yes || echo NO), cameras $(tr -d '\0' < '/proc/device-tree/soc@0/isp@acb7000/status')"
+for i in $(seq 1 30); do [ -b /dev/sda1 ] && break; sleep 1; done
+for disk in /dev/sd*; do [ ! -b "$disk" ] || blockdev --setro "$disk"; done
+log "disks: $(ls /dev/sd* 2>/dev/null | wc -l) nodes, root: $(blkid | grep -c 'LABEL="TABS9U_ROOT"')"
+root=$(blkid | sed -n 's/^\([^:]*\):.* LABEL="TABS9U_ROOT".*/\1/p' | head -n1)
+[ -z "$root" ] || log "read 1 GiB: $(dd if="$root" of=/dev/null bs=1M count=1024 2>&1 | tail -n1)"
+log "USB: $(cat /sys/class/udc/*/state 2>/dev/null), panel and touch:"
+kernel_says 'goodix|ana38407|ptn3222|eusb2|gunyah|geni_i2c|gpi |ufshcd.*(fail|err)|BUG|Oops|Call trace|WARNING'
+
+log "touch: 20000 rounds, about 2 minutes"
+insmod /modules/touch_stress.ko
+for i in $(seq 1 240); do [ "$(cat /sys/module/touch_stress/parameters/finished)" = N ] || break; sleep 1; done
+kernel_says 'touch_stress|geni_i2c|gpi |goodix'
+rmmod touch_stress
+
+log "next: the camera drivers"
+for module in camcc_sm8550 i2c_qcom_cci qcom_camss dw9808_vcm hi847 hi1337_gts9u; do
+  modprobe $module || log "modprobe $module failed"
+  sleep 1
+done
+sleep 5
+log "cameras: $(ls /dev/media* /dev/video* /dev/v4l-subdev* 2>/dev/null | wc -l) nodes, sensors: $(cat /sys/class/video4linux/v4l-subdev*/name 2>/dev/null | grep -iE 'hi1337|hi847|dw9808' | tr '\n' ',')"
+kernel_says 'cam|cci|hi1337|hi847|dw9808|geni_i2c|BUG|Oops|Call trace|WARNING'
+
+log "next: qcomtee"
+modprobe qcomtee || log "modprobe qcomtee failed"
+sleep 3
+log "qcomtee: $(ls /dev/tee* 2>/dev/null | tr '\n' ' ')"
+kernel_says 'tee|scm|BUG|Oops|Call trace|WARNING'
+
+log "still deferred: $(cut -f1 /sys/kernel/debug/devices_deferred | tr '\n' ' ')"
+log "ALL TESTS DONE. A shell follows on this port. reboot -f restarts into the installed system; it comes by itself after ${minutes:-15} minutes."
+touch /tests-done
+while :; do sleep 1000; done
