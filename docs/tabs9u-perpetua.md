@@ -9,9 +9,9 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 
 **Not proven on the hardware.** The rest of `docs/tabs9u.md` stays true for both.
 
-The cameras, the sensor change, the bus path of the audio DSP and the fingerprint
-drivers have compiled in the warm tree only (2026-12-24). They still need a clean
-kernel build, and nothing of them has started on the tablet.
+The cameras, the sensor change, the bus path of the audio DSP, the fingerprint
+drivers, the touch fix and the watchdog are in a clean kernel build that passed all
+checks (2026-12-24). Nothing of them has started on the tablet.
 
 ## How it boots
 
@@ -90,6 +90,53 @@ It puts the modules into `/lib/modules` of the root and writes the four images.
 **From TWRP, without a working system:** install the Perpetua ZIP as
 `docs/tabs9u.md` describes. It erases userdata. It has both systems: Perpetua is
 generation 2 and starts, 7.2.9 is generation 1.
+
+## Test a new kernel from memory
+
+`tests/ram-test` starts a new Perpetua kernel with `kexec` from the running one. It
+writes no partition: all disks are read-only and none is mounted. It tests the
+watchdog, the touchscreen, the camera drivers and QTEE, reports on the USB serial
+port, gives a shell there, and restarts into the installed system after 15 minutes.
+On aka:
+
+```
+lib/tabs9u/perpetua/tests/ram-test/build.sh NEW_KERNEL RUNNING_KERNEL IMAGES OUTPUT_DIR
+```
+
+Copy OUTPUT_DIR to the tablet, start `cat` on the computer's `/dev/ttyACM*`, then:
+
+```
+systemd-run --unit ram-test bash OUTPUT_DIR/run.sh watchdog   # first, once: see "The watchdog"
+systemd-run --unit ram-test bash OUTPUT_DIR/run.sh kernel
+```
+
+A good result means that the kernel, its device tree and the new drivers start. A
+bad one can also come from `kexec` itself: the new kernel gets the hardware as the
+old one left it, not as ABL does. Start the running kernel in the same way before
+you blame the new one. Not in this test: Wi-Fi, the audio DSP, NixOS.
+
+The kernel's own handoff code accepts the tree that `kexec` passes, and the whole
+way ran in QEMU. One trap showed there. The interrupt controller keeps its tables at
+the addresses of the old kernel. When a new kernel lies on them it takes them for
+reserved tables and overwrites itself. `run.sh` compares the addresses and stops.
+
+## The watchdog
+
+The tablet has a watchdog in Samsung's hypervisor (Gunyah). Samsung's own kernel
+uses it (`gh_virt_wdt.ko`, SMC 0x86000005 to 0x86000008), and Perpetua has the driver
+for the same calls (`gunyah_wdt`). `patches/0012` adds the UUID of this older
+hypervisor. The node `qcom,kpss-wdt` stays out of the tree: that hardware belongs to
+the hypervisor.
+
+The longest time is 32 seconds, and `nowayout` is off. The driver stops the watchdog
+when it loads. Nothing starts it, and `RebootWatchdogSec` is off. Not tested on
+the tablet: that it fires, and that the tablet then starts by itself and does not
+wait in Samsung's upload mode. `run.sh watchdog` tests both. After that,
+`systemd.settings.Manager` can have `RuntimeWatchdogSec` and `RebootWatchdogSec` of
+30 seconds. This needs no new kernel.
+
+On a kernel without the patch, load `gunyah_wdt_dev.ko` and `gunyah_wdt.ko` of
+`tests/modules`. There are no module signatures, so `insmod` is enough.
 
 ## Go back to 7.2.9
 
@@ -245,8 +292,9 @@ clock) are nodes of the built-in tree.
 `patches/0011` is not from the port. Perpetua gives the GO element of an I2C read
 an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
 (-110), probably because that event did not come. The patch takes the event away
-again and drops the element when the read ends. It has only compiled; the tablet
-has not run it yet.
+again and drops the element when the read ends. The tablet has not run it yet.
+`tests/modules/touch_stress.c` repeats the traffic of the touch driver without a
+finger and counts the timeouts. Without the patch it must show some.
 
 ## Drivers
 
@@ -277,6 +325,10 @@ and starts first, because all its drivers are built in. Here they are modules, a
 the ultra-wide camera would start first and find no clock. So the camera clock
 controller holds the pin (`&camcc` in the DTS). Not tested on the tablet.
 
+`tabs9u-cameras` loads the drivers 40 seconds after the start, once per boot, and
+not again after a start that did not come back. To try again: remove
+`/var/lib/tabs9u/cameras-started`, then reboot.
+
 The kernel gives raw pictures only. For the four cameras in applications NixOS
 still needs, from the port's `packaging`:
 
@@ -303,7 +355,8 @@ built in there. NixOS still needs, from the port's `packaging/sensors`:
 ## Fingerprint reader
 
 The kernel side is complete: every module that the port's secure start-up script
-loads is here. `qcomtee` loads by itself, as in 7.2.9. The others load by name only, so
+loads is here. `tabs9u-qcomtee` loads `qcomtee` 60 seconds after the start, guarded like
+the cameras (7.2.9 loads it at once). The others load by name only, so
 they do nothing until a service asks for them. `egis_el721` is a module too (built in
 in the port), so a service must load it before it looks for `esfp0`.
 

@@ -38,8 +38,22 @@ case "${1:-}" in
     [ "$(cat /proc/sys/kernel/kexec_load_disabled)" = 0 ] || stop "kexec is off until the next restart"
     (cd "$here" && sha256sum --quiet -c SHA256SUMS) || stop "damaged files"
     # The word tabs9u.handoff gives the new kernel its own device tree.
-    "$kexec" -s -l "$here/Image" --initrd="$here/initrd" --command-line="tabs9u.handoff loglevel=8 nixos.ramtest=${2:-15}"
+    dmesg -C
+    "$kexec" -s -d -l "$here/Image" --initrd="$here/initrd" --command-line="tabs9u.handoff loglevel=8 nixos.ramtest=${2:-15}"
     [ "$(cat /sys/kernel/kexec_loaded)" = 1 ] || stop "the kernel did not load"
+    # The interrupt controller keeps the tables of the running kernel. When one of
+    # them lies where the new kernel goes, that kernel overwrites itself: it takes
+    # its own reserved memory for tables that somebody kept for it (seen in QEMU).
+    dmesg | sed -n 's/.*segment\[[0-9]*\].*mem=0x\([0-9a-f]*\) memsz=0x\([0-9a-f]*\).*/\1 \2/p' > /run/ram-test-segments
+    [ -s /run/ram-test-segments ] || stop "the kernel did not say where it goes"
+    journalctl -k -b -o cat | sed -n 's/.*LPI [a-z]* table @0x\([0-9a-f]*\).*/\1/p' > /run/ram-test-tables
+    [ -s /run/ram-test-tables ] || stop "no address of the interrupt tables in the journal of this boot"
+    while read -r mem size; do
+      while read -r table; do
+        (( 16#$table + 0x10000 <= 16#$mem || 16#$table >= 16#$mem + 16#$size )) ||
+          { "$kexec" -s -u; stop "the new kernel would lie on the interrupt table at 0x$table"; }
+      done < /run/ram-test-tables
+    done < /run/ram-test-segments
     start_watchdog
     "$kexec" -e
     ;;
