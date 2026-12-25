@@ -1,12 +1,17 @@
 # Vector5 started as a user starts it: by its entry in the app list, on a
 # compositor without a screen, with a page of this machine. It shows the
-# page, in the page's own color, and its Firefox runs from its package.
+# page, in the page's own color, and its Firefox runs from its package. The
+# page also draws with WebGL and plays an H.264 video, which need libraries
+# that Firefox opens while it runs: Mesa's EGL (in software here) and FFmpeg.
+# Firefox goes on without them and draws in software, so the picture alone
+# does not show that they are missing (asama, 2026-12-25).
 {
   runCommand,
   vector5,
   browser,
   dbus,
   desktop-file-utils,
+  ffmpeg,
   fontconfig,
   dejavu_fonts,
   makeFontsConf,
@@ -25,6 +30,7 @@ runCommand "vector5-test"
     nativeBuildInputs = [
       dbus
       desktop-file-utils
+      ffmpeg
       fontconfig
       glib
       grim
@@ -38,6 +44,11 @@ runCommand "vector5-test"
     FONTCONFIG_FILE = makeFontsConf { fontDirectories = [ dejavu_fonts ]; };
     # A software GPU, for the window.
     VK_DRIVER_FILES = "${mesa}/share/vulkan/icd.d/lvp_icd.${mesa.stdenv.hostPlatform.parsed.cpu.name}.json";
+    # And for Firefox, where a device has /run/opengl-driver.
+    __EGL_VENDOR_LIBRARY_FILENAMES = "${mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+    LIBGL_DRIVERS_PATH = "${mesa}/lib/dri";
+    GBM_BACKENDS_PATH = "${mesa}/lib/gbm";
+    LIBGL_ALWAYS_SOFTWARE = "1";
   }
   ''
     export HOME=$PWD/home XDG_RUNTIME_DIR=$PWD/run
@@ -56,7 +67,24 @@ runCommand "vector5-test"
     done
 
     mkdir site
-    echo '<!doctype html><title>Page of this machine</title><body style="margin:0;height:100vh;background:#12a85c">' > site/page.html
+    ffmpeg -v error -f lavfi -i color=c=blue:s=64x64:d=2 -c:v libx264 -pix_fmt yuv420p site/video.mp4
+    cat > site/page.html <<'EOF'
+    <!doctype html><title>Page of this machine</title>
+    <body style="margin:0;height:100vh;background:#12a85c">
+    <video id="video" src="video.mp4" muted style="position:absolute;width:1px;height:1px"></video>
+    <script>
+      const say = (what, answer) => fetch('/said/' + what + '/' + encodeURIComponent(answer));
+      const canvas = document.createElement('canvas');
+      let why = "";
+      canvas.addEventListener('webglcontextcreationerror', event => why += ' ' + event.statusMessage);
+      const gl = canvas.getContext('webgl');
+      say('webgl', gl ? 'yes ' + gl.getParameter(gl.RENDERER) : 'no' + why);
+      video.play().then(() => say('video', 'yes'), error => say('video', 'no ' + error.message));
+    </script>
+    EOF
+    # Firefox takes no WebGL from a software GPU by itself.
+    mkdir -p $HOME/.local/share/vector5/profile
+    echo 'user_pref("webgl.force-enabled", true);' > $HOME/.local/share/vector5/profile/user.js
     python3 -u -m http.server 8000 --bind 127.0.0.1 --directory site > server.log 2>&1 &
 
     cat > sway.conf <<EOF
@@ -87,6 +115,14 @@ runCommand "vector5-test"
     grep -q 'GET /page.html' server.log || fail "no request for the page"
     [ -n "$shown" ] || { cp $out/screen.png last.png || true; fail "the page does not show"; }
     pgrep -f '^${vector5}/lib/vector5/firefox/' > /dev/null || pgrep -f 'vector5/firefox/firefox' > /dev/null || fail "no Firefox of its own"
+    for _ in $(seq 1 30); do
+      grep -q /said/webgl/ server.log && grep -q /said/video/ server.log && break
+      sleep 1
+    done
+    grep -oE '/said/[^ ]*' server.log | sort -u | tee $out/said
+    if grep -E 'Failed to load EGL|FEATURE_FAILURE_EGL_LOAD' app.log $out/said; then fail "Firefox did not load EGL"; fi
+    grep -q '^/said/webgl/yes' $out/said || fail "a page gets no WebGL"
+    grep -q '^/said/video/yes' $out/said || fail "a page plays no H.264 video"
     grep -c . processes
     echo "the page fills $shown of the screen" | tee $out/result
     cut -c1-160 processes | tee -a $out/result

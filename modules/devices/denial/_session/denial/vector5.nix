@@ -9,7 +9,10 @@
 # sources: a second pin could disagree with the first.
 #
 # The libraries follow nixpkgs' firefox-bin and its wrapper, but on the
-# RUNPATH of each file, since no wrapper of ours starts Firefox.
+# RUNPATH of each of Firefox's files, not in LD_LIBRARY_PATH: that would
+# reach the programs that Vector5 and Firefox start. It has to be each file:
+# libxul.so opens libEGL, libgbm, libva, FFmpeg and the like while it runs,
+# and the loader then reads the RUNPATH of libxul.so, not of the program.
 {
   lib,
   stdenv,
@@ -32,6 +35,7 @@
   pipewire,
   udev,
   libgbm,
+  libdrm,
   libnotify,
   vulkan-loader,
   ffmpeg_9,
@@ -77,22 +81,23 @@ stdenv.mkDerivation {
     dbus-glib
     libxtst
   ];
-  runtimeDependencies = [
+  appendRunpaths = map (package: "${lib.getLib package}/lib") [
     curl
     pciutils
-    libva.out
+    libva
     udev
     libgbm
     libnotify
     vulkan-loader
-    ffmpeg_9.lib
+    ffmpeg_9
     libglvnd
     libpulseaudio
     alsa-lib
     libxkbcommon
     wayland
+    libdrm
+    pipewire
   ];
-  appendRunpaths = [ "${pipewire}/lib" ];
   # Firefox uses "relrhack" to process relocations from a fixed offset.
   patchelfFlags = [ "--no-clobber-old-sections" ];
   # Mozilla's files are finished, and the program has its RUNPATH already:
@@ -141,6 +146,18 @@ stdenv.mkDerivation {
     ! grep -qE '/home/|/usr/' "$entry"
     test -s $out/share/icons/hicolor/512x512/apps/org.denialwm.Vector5.png
     test -x $out/lib/vector5/firefox/firefox
+    # Every library that libxul.so opens while it runs is found from it.
+    libxul=$out/lib/vector5/firefox/libxul.so
+    rpath=$(patchelf --print-rpath $libxul)
+    for library in libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libdrm.so.2 libva.so.2 libva-drm.so.2 \
+      libvulkan.so.1 libpipewire-0.3.so.0 libpulse.so.0 libasound.so.2 libudev.so.1 libnotify.so.4 \
+      "libavcodec.so.6[0-3]"; do
+      found=
+      for dir in ''${rpath//:/ }; do
+        for file in $dir/$library; do [ -e "$file" ] && found=1; done
+      done
+      [ -n "$found" ] || { echo "libxul.so opens $library, not on its RUNPATH" >&2; exit 1; }
+    done
     HOME=$(mktemp -d) timeout 300 upstream/apps/vector5/firefox/check $out/lib/vector5/firefox
     runHook postInstallCheck
   '';
