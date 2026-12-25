@@ -18,7 +18,7 @@ The operator accepted the loss of one original TV episode in ask `b836723a-3413-
 | Notification | Yari's retained relay logged a Sonarr notification with HTTP 200 | Yari `production-relay-notification-signal/ed9390b572934dc58a2832b2da682205/` |
 | Library handoff | The packaged mover waited for the real 60-minute age. SHA-256 and nanosecond mtime match. Authenticated refresh accepted. | `representative-production-library-handoff/cc6e1bbd4b2a476693fc04b75aef24d8/admission.json` |
 | Jellyfin | The episode is visible with an indexed video stream | Same directory, `jellyfin-visibility-admission.json` |
-| Zao file | A direct read verifies content, mtime, and stored `0:993:0664` | Local Zao proof under `/tmp/media-native-production-direct-proof-53a84c84805d49e48722a93dc3725416/` |
+| Zao file | A direct read verifies content, mtime, and stored `0:993:0664` | Verified on Zao. The record was deleted in the cleanup. |
 
 ### Staged resumption
 

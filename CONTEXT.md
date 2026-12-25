@@ -21,6 +21,13 @@ _Avoid_: Automatic failover
 The downloader's work storage for partial downloads, unpacking, and completed files awaiting import. Staging follows the downloader's placement.
 _Avoid_: Media library
 
+**Subscription**:
+A title that Scryer follows and acquires on its own, by season, episode or future releases.
+
+**Manual download**:
+A download that a person asks for once, by magnet link or torrent URL, and that no subscription tracks. The person or their assistant chooses where it lands.
+_Avoid_: One-off download, personal download
+
 **Media library**:
 Imported media retained for playback. Its location is independent of downloader staging and application placement.
 _Avoid_: Staging
