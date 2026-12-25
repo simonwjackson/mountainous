@@ -28,6 +28,10 @@
       mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];
       services.korri.bootSplash.enable = lib.mkForce false;
       specialisation = lib.mkForce { };
+      # Every locale, as the tablet has had. Another set changes the path that
+      # each service names, and a switch would restart nearly all of them.
+      # (40: over korri-guest, which keeps two.)
+      i18n.supportedLocales = lib.mkOverride 40 [ "all" ];
       hardware.enableRedistributableFirmware = lib.mkForce false;
       boot.loader.systemd-boot.enable = lib.mkForce false;
       boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
