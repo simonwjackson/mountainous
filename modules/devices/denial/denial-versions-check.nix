@@ -49,6 +49,7 @@ in
         "denial-tasks"
         "denial-clip"
         "screen-record"
+        "vector5"
       ] (pname: host: only host pname);
       # Installed hosts that run Denial, by the package or by the module. The
       # design guest asama-vm is no device: it runs upstream's own flake.

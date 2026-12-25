@@ -83,6 +83,14 @@ let
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
+  # Vector5, Denial's web browser (vector5.nix): an app in the list. It does
+  # not become the default browser: with no choice of the user's, links go to
+  # the first entry by name, which is Chromium's. checks.vector5 tests that.
+  vector5 = pkgs.callPackage ./vector5.nix {
+    denialAppsSource = inputs.denial-apps-source;
+    gpuiSource = gpui.apps.source;
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
 in
 {
   imports = [
@@ -125,6 +133,7 @@ in
       tasks
       clip
       screenRecord
+      vector5
       ffmpeg
       pkgs.xwayland
     ];

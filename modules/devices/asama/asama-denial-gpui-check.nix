@@ -21,6 +21,7 @@
         "Calls" = named "denial-calls";
         "Clock" = named "denial-clock";
         "Messages" = named "denial-messages";
+        "Vector5" = (named "vector5").program or null;
       };
       markup = {
         "Markup" = named "denial-markup";
