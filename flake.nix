@@ -10,7 +10,7 @@
     nixpkgs-droid.url = "github:NixOS/nixpkgs/nixos-24.05";
     # Update Zao's Avahi recipe without moving the shared Nixpkgs pin.
     avahi-package-recipe = {
-      url = "file+https://raw.githubusercontent.com/NixOS/nixpkgs/master/pkgs/by-name/av/avahi/package.nix";
+      url = "file+https://raw.githubusercontent.com/NixOS/nixpkgs/e63c96e6b5c1cd2b726895cef537fd7363fc5de6/pkgs/by-name/av/avahi/package.nix";
       flake = false;
     };
     # PR 366 is merged upstream but is not in the Avahi 0.8 release or Nixpkgs.

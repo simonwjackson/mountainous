@@ -28,11 +28,11 @@
       "locked": {
         "narHash": "sha256-KfhAWVB+OUzxcLeAdK9Ug8Alux+krJ4ZyXnfYpkW9KM=",
         "type": "file",
-        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/master/pkgs/by-name/av/avahi/package.nix"
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/e63c96e6b5c1cd2b726895cef537fd7363fc5de6/pkgs/by-name/av/avahi/package.nix"
       },
       "original": {
         "type": "file",
-        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/master/pkgs/by-name/av/avahi/package.nix"
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/e63c96e6b5c1cd2b726895cef537fd7363fc5de6/pkgs/by-name/av/avahi/package.nix"
       }
     },
     "avahi-timeout-fix": {
