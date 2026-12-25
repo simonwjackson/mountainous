@@ -3,6 +3,8 @@
 #
 #   https://matrix.<tailnet>/_sennit/bridges/<name>/...  that bridge's /_matrix/provision/...
 #   https://matrix.<tailnet>/_<app>/...                  that app's own program, path unchanged
+#   https://matrix.<tailnet>/_matrix/client/v1/media/download/...  with a Range:
+#                                                        what sends the rest of a file
 #   https://matrix.<tailnet>/...                         Synapse
 #
 # A tailnet name has one backend, so the name points at this router (Caddy,
@@ -40,6 +42,7 @@ let
       synapse,
       bridges,
       apps,
+      rest,
     }:
     let
       app = name: backend: ''
@@ -51,6 +54,20 @@ let
         	handle_path ${prefix name}/* {
         		rewrite * /_matrix/provision{uri}
         		reverse_proxy ${lib.removePrefix "http://" bridge.provisioning}
+        	}
+      '';
+      # Synapse stays behind it: without that program a download starts over.
+      parts = lib.optionalString (rest != null) ''
+        	@rest {
+        		path /_matrix/client/v1/media/download/*
+        		header Range *
+        	}
+        	handle @rest {
+        		reverse_proxy ${lib.removePrefix "http://" rest} ${lib.removePrefix "http://" synapse} {
+        			lb_policy first
+        			lb_try_duration 2s
+        			fail_duration 10s
+        		}
         	}
       '';
     in
@@ -66,7 +83,7 @@ let
 
       http://:${toString port} {
       	bind 127.0.0.1
-      ${lib.concatStrings (lib.mapAttrsToList route bridges)}${lib.concatStrings (lib.mapAttrsToList app apps)}	handle {
+      ${lib.concatStrings (lib.mapAttrsToList route bridges)}${lib.concatStrings (lib.mapAttrsToList app apps)}${parts}	handle {
       		reverse_proxy ${lib.removePrefix "http://" synapse}
       	}
       }
@@ -91,13 +108,25 @@ in
           bridges = published cfg.bridges;
           file = pkgs.writeText "${host}-Caddyfile" (caddyfile {
             inherit lib synapse bridges;
-            inherit (cfg) apps;
+            inherit (cfg) apps rest;
             port = cfg.routerPort;
           });
           router = "http://127.0.0.1:${toString cfg.routerPort}";
-          expect = path: want: ''
-            got=$(curl -fsS '${router}${path}')
-            [ "$got" = '${want}' ] || { echo "${host}: ${path} reached '$got', want '${want}'"; exit 1; }
+          expectWith = header: path: want: ''
+            got=$(curl -fsS -H '${header}' '${router}${path}')
+            [ "$got" = '${want}' ] || { echo "${host}: ${path} (${header}) reached '$got', want '${want}'"; exit 1; }
+          '';
+          expect = expectWith "Accept: */*";
+          # The rest of a file: only with a Range, and Synapse when nobody else is there.
+          file1 = "/_matrix/client/v1/media/download/x/y";
+          sender = lib.findFirst (name: cfg.apps.${name} == cfg.rest) null (lib.attrNames cfg.apps);
+          restCases = lib.optionalString (sender != null) ''
+            ${expect file1 "synapse ${file1}"}
+            ${expectWith "Range: bytes=5-" file1 "${sender} ${file1}"}
+            ${expectWith "Range: bytes=5-" "/_matrix/client/versions" "synapse /_matrix/client/versions"}
+            kill $pid_${sender}
+            wait $pid_${sender} 2>/dev/null || true
+            ${expectWith "Range: bytes=5-" file1 "synapse ${file1}"}
           '';
           # Sennit starts from the client well-known, as evaluated for the
           # host: each listed URL, on this router, reaches that bridge.
@@ -135,6 +164,7 @@ in
             '') bridges
             ++ lib.mapAttrsToList (name: backend: ''
               python3 ${echo} ${name} ${toString (port backend)} &
+              pid_${name}=$!
             '') cfg.apps
           );
         in
@@ -152,6 +182,7 @@ in
           ${expect "/_sennit/bridges/nothing/v3/whoami" "synapse /_sennit/bridges/nothing/v3/whoami"}
           ${bridgeCases}
           ${appCases}
+          ${restCases}
           kill $(jobs -p)
           wait 2>/dev/null || true
         '';
@@ -206,7 +237,7 @@ in
       bridges = published cfg.bridges;
       file = pkgs.writeText "matrix-router-Caddyfile" (caddyfile {
         inherit lib bridges;
-        inherit (cfg) apps;
+        inherit (cfg) apps rest;
         synapse = "http://127.0.0.1:${toString cfg.port}";
         port = cfg.routerPort;
       });
@@ -217,6 +248,12 @@ in
           type = lib.types.port;
           default = 8009;
           description = "Loopback port of the router that the Matrix tailnet name points at.";
+        };
+        rest = lib.mkOption {
+          default = null;
+          example = "http://127.0.0.1:8010";
+          description = "Program that sends the rest of a file of Synapse, for a download that stopped. It gets the requests for media with a Range.";
+          type = lib.types.nullOr (lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+");
         };
         apps = lib.mkOption {
           default = { };

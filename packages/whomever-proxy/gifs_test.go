@@ -31,7 +31,7 @@ func gifProxy(t *testing.T, klipy *httptest.Server) *httptest.Server {
 	signIn := NewSignIn(homeserver(t, new(atomic.Int32)).URL, simon)
 	allow := func(to netip.AddrPort) bool { return klipy.Listener.Addr().String() == to.String() }
 	gifs := NewGIFs(klipy.URL+"/api/v1/", "secret-key\n")
-	s := httptest.NewServer(NewServer(NewFetcher(allow), signIn, gifs, testLimits))
+	s := httptest.NewServer(NewServer(NewFetcher(allow), signIn, gifs, http.NotFoundHandler(), testLimits))
 	t.Cleanup(s.Close)
 	return s
 }
