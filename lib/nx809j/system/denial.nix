@@ -36,6 +36,9 @@ let
     fanMode = config.hardware.nx809j.fanMode.enable;
     # Dark mode's tile and Settings page, with its service (denial/dark-mode.nix).
     darkMode = config.services.denial-dark-mode.enable;
+    # The Tailscale tile and its exit node panel (network.nix makes simon
+    # tailscaled's operator).
+    tailscale = config.services.tailscale.enable;
   };
   # Markup, the screenshot editor the preview card opens (Edit, Share).
   # The card looks for denial-markup on deniald's PATH, which the tty1

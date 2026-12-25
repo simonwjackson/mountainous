@@ -195,8 +195,11 @@
     # 2026-12-22: not until the per-app block exists).
     # Asama runs ahead with theme packages (share/denial/themes): that tag's
     # branches with local/theme-look and its siblings, 0e0f6f01.
+    # 2026-12-24: 4ea88a48 plus local/quick-tile-detail (80b2c49e: a plugin's
+    # quick tile opens a detail panel on a long press, for the Tailscale
+    # tile), merged on the fork's scratch/asama-quick-tile-detail.
     asama-denial-source = {
-      url = "github:recompithecus/denial/4ea88a48d54be8dda08e0357ff0ea39030f9e719";
+      url = "github:recompithecus/denial/6798dab6935912e591a3f5858c197df286cf8e17";
       flake = false;
     };
     denial-source = {
@@ -323,13 +326,13 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
-    # Simon's own Denial plugins (Caffeine, Silent mode, Dark mode), compiled
-    # into asama's shell:
+    # Simon's own Denial plugins (Caffeine, Silent mode, Dark mode, Tailscale),
+    # compiled into asama's shell:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (lib/nx809j/system/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/5a67f889cde674c0306bed3ae014616b13f92074";
+      url = "github:simonwjackson/denial-plugins/963ad2eaa99441191ed9d754fe1b58978a946be0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the

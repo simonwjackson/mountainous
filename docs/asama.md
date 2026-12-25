@@ -780,6 +780,24 @@ Plugins > Plugin settings has one switch, "turn off with the screen".
   inside `steam-run`), with a `pubspec_overrides.yaml` for the SDK pair of
   the pinned fork and dart_shell's `pubspec.lock` as the starting lock.
 
+## Tailscale (a Denial plugin)
+
+A quick-settings tile (globe with a lock, "Tailscale"). A tap connects or
+disconnects, as `tailscale up` and `tailscale down` do; it reads Connected,
+or "via <node>" while an exit node is in use. A long press opens a panel like
+Wi-Fi's: None, each peer that offers an exit, and Allow LAN access.
+
+- Source: denial-plugins `plugins/tailscale` (`from-inputs.nix`,
+  `tailscale = config.services.tailscale.enable`). It talks to tailscaled's
+  local API on `/var/run/tailscale/tailscaled.sock`.
+- The panel needs `ShellQuickTileDetail`, the fork's
+  `local/quick-tile-detail`, which no Denial release has:
+  `asama-denial-source` is the theme pin merged with it
+  (`scratch/asama-quick-tile-detail`). A new asama pin needs that branch
+  merged in again, or the build fails on the plugin's import.
+- tailscaled takes changes only from root or its operator:
+  `network.nix` sets `services.tailscale.extraSetFlags = [ "--operator=simon" ]`.
+
 ## One session: Denial
 
 Denial is the phone's only desktop: tty1 logs simon in and the login shell
