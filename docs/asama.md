@@ -144,6 +144,14 @@ NIX_SSHOPTS='-F /dev/null' nix copy --no-check-sigs --to ssh-ng://root@asama "$t
 ssh -F /dev/null root@asama "nix-env -p /nix/var/nix/profiles/system --set $top && $top/bin/switch-to-configuration switch"
 ```
 
+A switch that must outlive the SSH connection goes through `systemd-run`. Pass
+PATH on, or asama's boot hook ends with `ln: command not found`, after the new
+system is already the profile:
+
+```sh
+ssh -F /dev/null root@asama "nix-env -p /nix/var/nix/profiles/system --set $top && systemd-run --wait --collect --unit system-switch -E PATH=\"\$PATH\" $top/bin/switch-to-configuration switch"
+```
+
 Use `boot` and a reboot with the USB cable in when the kernel or initrd
 changes. The USB lifeline (RNDIS) answers at 172.16.42.1.
 

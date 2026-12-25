@@ -188,6 +188,7 @@ working boot set off-device. Keep the previous generation. `.#daisen` is
 the system that the tablet runs, with linux-perpetua (the package `tabs9u-perpetua-system` is the same
 one). From a configured builder client use
 `NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#daisen --target-host root@daisen`.
+Through `systemd-run`, pass PATH on (`-E PATH="$PATH"`), as docs/asama.md says.
 The boot hook also runs on switch. It writes nothing when the four partitions
 already match. Otherwise it saves the current set in
 `/var/lib/tabs9u/tabs9u-boot-<epoch>/` and keeps the newest three. Copy that
@@ -210,6 +211,8 @@ Before a restart into a system that nobody has started yet: `touch /var/lib/tabs
   does that only when sshd runs and the root can be written.
 * `modules/devices/tabs9u/_lib/tabs9u/param-boot.sh show`, `recovery` or `normal` does the same by hand. It writes
   only this byte, and only over 00 or 02.
+* It says nothing about the screen. When the system runs but Denial does not come up, the trial
+  passes all the same after 5 minutes: SSH answers, and the way back is a generation by hand.
 * From TWRP `~/gts9u/bin/rescue.sh` puts back the last good boot set and its generation,
   sets the byte to 00 and restarts.
 
