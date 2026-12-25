@@ -1,0 +1,75 @@
+--- a/profiles/input/hog-lib.c	2026-12-25 12:14:35.098334213 -0700
++++ b/profiles/input/hog-lib.c	2026-12-25 12:14:35.113699856 -0700
+@@ -159,7 +159,11 @@
+ 
+ 	queue_remove(hog->gatt_op, req);
+ 
+-	if (!status && queue_isempty(hog->gatt_op)) {
++	/* An attribute that the device does not have is no reason to give up:
++	 * the GameSir G8+ answers the last CCC read with it.
++	 */
++	if ((!status || status == ATT_ECODE_ATTR_NOT_FOUND) &&
++					queue_isempty(hog->gatt_op)) {
+ 		/* Report Map must be read last since that can result
+ 		 * in uhid being created and the driver may start to
+ 		 * use UHID_SET_REPORT which requires the report->id to
+@@ -349,33 +353,37 @@
+ 	report->notifyid = 0;
+ }
+ 
+-static void report_ccc_written_cb(guint8 status, const guint8 *pdu,
+-					guint16 plen, gpointer user_data)
++static void report_register_notify(struct report *report)
+ {
+-	struct gatt_request *req = user_data;
+-	struct report *report = req->user_data;
+ 	struct bt_hog *hog = report->hog;
+ 
+-	if (status != 0) {
+-		error("Write report characteristic descriptor failed: %s",
+-							att_ecode2str(status));
+-		goto remove;
+-	}
+-
+ 	if (report->notifyid)
+-		goto remove;
++		return;
+ 
+ 	report->notifyid = g_attrib_register(hog->attrib,
+ 					ATT_OP_HANDLE_NOTIFY,
+ 					report->value_handle,
+ 					report_value_cb, report,
+ 					report_notify_destroy);
+-	if (!report->notifyid) {
++	if (!report->notifyid)
+ 		error("Unable to register report notification: handle 0x%04x",
+ 					report->value_handle);
++}
++
++static void report_ccc_written_cb(guint8 status, const guint8 *pdu,
++					guint16 plen, gpointer user_data)
++{
++	struct gatt_request *req = user_data;
++	struct report *report = req->user_data;
++
++	if (status != 0) {
++		error("Write report characteristic descriptor failed: %s",
++							att_ecode2str(status));
+ 		goto remove;
+ 	}
+ 
++	report_register_notify(report);
++
+ 	DBG("Report characteristic descriptor written: notifications enabled");
+ 
+ remove:
+@@ -401,6 +409,9 @@
+ 
+ 	if (status != 0) {
+ 		error("Error reading CCC value: %s", att_ecode2str(status));
++		/* It may notify without a CCC to ask it with */
++		if (status == ATT_ECODE_ATTR_NOT_FOUND)
++			report_register_notify(report);
+ 		goto remove;
+ 	}
+ 

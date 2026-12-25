@@ -230,6 +230,11 @@ in {
   services.openssh.hostKeys = lib.mkForce [ { type = "ed25519"; path = "/etc/ssh/ssh_host_ed25519_key"; } ];
   networking.networkmanager.enable = true;
   hardware.bluetooth.enable = true;
+  # A controller that answers "attribute not found" while BlueZ sets it up got no
+  # input device: BlueZ then never read its report map (GameSir G8+, 2026-12-25).
+  hardware.bluetooth.package = pkgs.bluez.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./bluez-hog-attribute-not-found.patch ];
+  });
   systemd.services.tabs9u-bluetooth-address = {
     wantedBy = [ "multi-user.target" ];
     after = [ "bluetooth.service" ];
