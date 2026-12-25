@@ -36,6 +36,17 @@
 # (services/pyxis/src/output_catalog.rs `LanUrlRequired`, D150), so the host
 # that sets it owns the speakers.
 # checks.pyxis keeps that to one host in the fleet.
+#
+# Sonos discovery. Every core lists the rooms (`output.targets.list`), also a
+# core that does not drive them. The Sonos plugin sends an SSDP M-SEARCH and
+# runs `avahi-browse _sonos._tcp` (plugins/sonos/src/ssdp.ts). The speakers do
+# not answer the M-SEARCH: a capture on asama's wlan0 on 2026-12-25 showed
+# Pyxis's two M-SEARCH packets and no reply from any speaker, while all four
+# answered an mDNS query for _sonos._tcp within 20 ms. So each core runs a
+# browse-only Avahi on its LAN interfaces (`sonos.discoveryInterfaces`):
+# it publishes nothing and stays off tailscale0 and VPN veths, and only the
+# Pyxis unit gets avahi-browse on its PATH. Avahi queries from port 5353, so
+# the answers need only that port open, no conntrack rule for SSDP.
 { self, ... }:
 {
   perSystem =
@@ -74,8 +85,39 @@
           ++ want (
             !(env ? PYXIS_FEDERATION_MEDIA_RESERVE_BYTES) && !(env ? PYXIS_FEDERATION_MEDIA_RESERVE_PERCENT)
           ) "the media reserve is changed from Pyxis's default"
+          ++ sonosDiscoveryProblems want c
         ) cores
       );
+      # Every core finds the speakers by mDNS: a browse-only Avahi on the
+      # declared LAN interfaces, with avahi-browse on the Pyxis unit only.
+      sonosDiscoveryProblems =
+        want: c:
+        let
+          interfaces = c.mountainous.features.pyxis.sonos.discoveryInterfaces;
+          avahi = c.services.avahi;
+          avahiBin = builtins.unsafeDiscardStringContext "${avahi.package}/bin";
+          mdnsOpen =
+            interface:
+            builtins.elem 5353 c.networking.firewall.allowedUDPPorts
+            || builtins.elem 5353 (c.networking.firewall.interfaces.${interface}.allowedUDPPorts or [ ]);
+          # Avahi's own units (avahi-daemon) carry it too.
+          withAvahi = lib.attrNames (
+            lib.filterAttrs (
+              name: unit: !(lib.hasPrefix "avahi-" name) && builtins.elem avahi.package (unit.path or [ ])
+            ) c.systemd.services
+          );
+        in
+        want (interfaces != [ ]) "no Sonos discovery interface"
+        ++ want avahi.enable "Avahi is off, so avahi-browse finds no speaker"
+        ++ want (avahi.allowInterfaces == interfaces) "Avahi is not limited to the discovery interfaces"
+        ++ want (!(builtins.elem "tailscale0" interfaces)) "Sonos discovery runs on tailscale0"
+        ++ want (!avahi.publish.enable) "Avahi publishes"
+        ++ want (!avahi.nssmdns4) "Avahi answers host lookups (nssmdns4)"
+        ++ want (lib.all mdnsOpen interfaces) "UDP 5353 is closed on a discovery interface"
+        ++ want (lib.all (name: name == "pyxis") withAvahi) "avahi-browse is on units other than pyxis: ${toString withAvahi}"
+        ++ want (lib.hasInfix avahiBin (
+          builtins.unsafeDiscardStringContext (c.systemd.services.pyxis.environment.PATH or "")
+        )) "avahi-browse is not on the Pyxis unit's PATH";
       sonosOwners = lib.attrNames (
         lib.filterAttrs (
           _: system: system.config.mountainous.serviceApps.pyxis.environment ? PYXIS_LAN_STREAM_PORT || system.config.mountainous.serviceApps.pyxis.environment ? PYXIS_LAN_BASE_URL
@@ -143,6 +185,12 @@
             description = "Hard limit on the bytes of copies this core keeps (D111). null: no limit, only the reserve.";
           };
         };
+        sonos.discoveryInterfaces = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "wlan0" ];
+          description = "LAN interfaces where a browse-only Avahi finds the Sonos speakers by mDNS. checks.pyxis requires at least one on every core.";
+        };
       };
 
       config = {
@@ -171,6 +219,17 @@
           checkCommand = ''test "$($APP_PACKAGE/bin/pyxis --version)" = 'pyxis 2.0.0' '';
         };
         networking.firewall.interfaces.tailscale0.allowedUDPPorts = [ cfg.federation.port ];
+        # Sonos discovery (header): browse only, on the LAN only.
+        services.avahi = lib.mkIf (cfg.sonos.discoveryInterfaces != [ ]) {
+          enable = true;
+          allowInterfaces = cfg.sonos.discoveryInterfaces;
+          openFirewall = true;
+          nssmdns4 = false;
+          publish.enable = false;
+        };
+        systemd.services.pyxis.path = lib.mkIf (cfg.sonos.discoveryInterfaces != [ ]) [
+          config.services.avahi.package
+        ];
       };
     };
 }

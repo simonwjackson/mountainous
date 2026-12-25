@@ -139,6 +139,10 @@
           ];
         };
         mountainous.features.pyxis.media.limitBytes = 64 * 1024 * 1024 * 1024;
+        # It lists the Sonos rooms (it does not drive them, above): mDNS on
+        # Wi-Fi only (modules/service-apps/pyxis.nix, checks.pyxis). resolved keeps
+        # answering for asama.local; this Avahi only browses.
+        mountainous.features.pyxis.sonos.discoveryInterfaces = [ "wlan0" ];
         services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.3 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
 
         mountainous.ungoogledChromium.webApps = {

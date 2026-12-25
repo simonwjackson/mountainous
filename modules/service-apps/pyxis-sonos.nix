@@ -1,5 +1,5 @@
 {
-  nixos.modules.pyxis-sonos = { pkgs, ... }: {
+  nixos.modules.pyxis-sonos = {
     # The Pyxis core shared with asama is the `pyxis` layer
     # (modules/service-apps/pyxis.nix): port, state, schedule, federation. Here only
     # what unzen alone has: the `pyxis` tailnet name the players use,
@@ -33,18 +33,8 @@
     };
     # Sonos fetches media from this LAN-only listener, not the RPC backend.
     networking.firewall.interfaces.bond0.allowedTCPPorts = [ 9000 ];
-    # The Sonos speakers do not answer SSDP M-SEARCH, but they answer mDNS.
-    # Pyxis's Sonos plugin runs `avahi-browse _sonos._tcp`, which needs the
-    # daemon and the binary on the unit's PATH. Avahi only browses: it
-    # publishes nothing and listens only on the LAN, not on tailscale0 or
-    # the VPN veth.
-    services.avahi = {
-      enable = true;
-      allowInterfaces = [ "bond0" ];
-      openFirewall = true;
-      nssmdns4 = false;
-      publish.enable = false;
-    };
-    systemd.services.pyxis.path = [ pkgs.avahi ];
+    # Sonos discovery by mDNS on the LAN only, not on tailscale0 or the
+    # VPN veth (modules/service-apps/pyxis.nix, checks.pyxis).
+    mountainous.features.pyxis.sonos.discoveryInterfaces = [ "bond0" ];
   };
 }
