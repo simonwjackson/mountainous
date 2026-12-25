@@ -6,7 +6,7 @@
 # card runs from PATH to check a new screenshot for private details, hide
 # them and restore them; it needs no wrapper and opens ONNX Runtime only for
 # --interactive, from /run/current-system/sw/lib. Built from flake input
-# markup-source (Settings' denial-apps commit plus local/markup-auto-redact
+# denial-apps-source (upstream plus local/markup-auto-redact
 # and local/auto-private-check), for
 # aarch64, with its own GPUI: Settings' plus two-finger pan and pinch
 # (gpui.nix, docs/asama.md).

@@ -173,7 +173,7 @@
     # local/screen-record and local/screenshot-preview,
     # local/auto-private-check (the preview card runs `denial-redact check`
     # on a new screenshot and offers Hide and Undo when it finds private
-    # details; denial-redact comes from markup-source, on PATH),
+    # details; denial-redact comes from denial-apps-source, on PATH),
     # local/settings-lock, local/shade-clock-room, local/split-cluster-gap,
     # local/ui-sheet (CI and tests only)
     # and local/x11-window-hints (frameless docks and splashes, ICCCM No
@@ -198,19 +198,16 @@
     # red at the limit) and a long press opens Settings' data-usage page;
     # Data Saver's tile and mark are built but not shown (Simon,
     # 2026-12-22: not until the per-app block exists).
-    # Asama runs ahead with theme packages (share/denial/themes): that tag's
-    # branches with local/theme-look and its siblings, 0e0f6f01.
+    # Every Denial device runs this one, ahead of that tag with theme
+    # packages (share/denial/themes): that
+    # tag's branches with local/theme-look and its siblings, 0e0f6f01.
     # 2026-12-24: 4ea88a48 plus local/quick-tile-detail (a4e87309: a plugin's
     # quick tile opens a detail panel on a long press, which can end with
     # More settings, for the Tailscale tile) and local/live-settings-page
     # (fce810db: a plugin's Settings page follows live state), merged on the
     # fork's scratch/asama-quick-tile-detail.
-    asama-denial-source = {
-      url = "github:recompithecus/denial/81bbf40a094496730a93f5937418a67357139db7";
-      flake = false;
-    };
     denial-source = {
-      url = "github:recompithecus/denial/07c55e5017116a5bd3515e520b718a2f1f6b6cae";
+      url = "github:recompithecus/denial/81bbf40a094496730a93f5937418a67357139db7";
       flake = false;
     };
     # Settings from source (modules/devices/denial/_session/denial/settings.nix): the
@@ -242,6 +239,10 @@
     # local/data-usage, local/photo-search, local/clip-live-look,
     # local/theme-files and local/theme-files-picture-mark.
     # local/gamepad-idle and local/monitor-only were retired before it.
+    # Every app of every Denial device comes from it (device.nix), but Settings,
+    # the Polkit agent and Calls, which denial-keyring-apps names below: Markup,
+    # denial-redact, photo search, Tasks, Clip and Vector5. Keep the photo
+    # search's watcher and Markup's lease on one source.
     denial-apps-source = {
       url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
@@ -274,28 +275,8 @@
       url = "github:recompithecus/fenestra/5e2805e76791eb503f2578f34897d06e7b1b8020";
       flake = false;
     };
-    # Tasks alone (modules/devices/denial/_session/denial/tasks.nix): the same nutus tag
-    # as denial-apps-source, whose lock fits gpui-source. Tasks reads
-    # upstream's windows.get
-    # (sleep holds for sound and recording, inactive inhibitors left out).
-    tasks-source = {
-      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
-      flake = false;
-    };
-    # The Polkit agent and its dialogs alone
-    # (modules/devices/denial/_session/denial/polkit.nix): the same nutus tag as
-    # denial-apps-source: upstream's `--file-chooser` (files.rs), and with
-    # local/file-chooser `--denial-files`, Denial Files, which
-    # denial-portal's denial-files backend starts: places, search, filters
-    # and choices, Save, tiles and thumbnails, UDisks2 drives; on the phone
-    # a drawer, with denial-source's local/overlay-own-entrance. It may run ahead of
-    # denial-apps-source, which moves with Settings' lock. Built with
-    # gpui-apps-source.
-    polkit-source = {
-      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
-      flake = false;
-    };
-    # Asama only: naming it gives Settings its AI providers and the agent the
+    # Settings, the Polkit agent and Calls: naming it gives Settings its AI
+    # providers and the agent the
     # keyring prompter (from-inputs.nix). The same nutus tag as
     # denial-apps-source since dce3b15a: the gated PIN support and Data usage
     # with its notifier, once the side branch asama/keyring-pin (4444fd70),
@@ -305,12 +286,14 @@
     # 2026-12-24: 8e772ff plus local/plugin-page-route (a1ec9a5: `settings
     # plugin:<page id>` opens one plugin's page, for the Tailscale panel's
     # More settings), merged on nutus's scratch/asama-plugin-page-route.
-    asama-keyring-apps = {
+    denial-keyring-apps = {
       url = "github:recompithecus/nutus/34ee7bc16ae58b9fe478b0dc48e8567189018710";
       flake = false;
     };
+    # A phone's own: Messages needs the modem, and Clock an alarm that wakes the
+    # device (device.nix).
     # Clock and Messages on asama (modules/devices/denial/_session/denial/clock-messages.nix):
-    # asama-keyring-apps' commit with local/messages-read-when-seen (a text is
+    # denial-keyring-apps' commit with local/messages-read-when-seen (a text is
     # read in dmail, and so in Whomever, only when the user sees it) and
     # local/clock-alarm-is-heard (an alarm without sound says so).
     asama-clock-messages-apps = {
@@ -320,13 +303,6 @@
     # Markup links the AI provider crate. Leave the speech service pin alone.
     markup-phonewave = {
       url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";
-      flake = false;
-    };
-    # Photo search, Markup and denial-redact: the same nutus tag as
-    # denial-apps-source. Keep the foreground lease and background watcher on
-    # one source. Settings and Polkit keep to the GPUI that Denial names.
-    markup-source = {
-      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
     };
     # The shell from source (modules/devices/denial/_session/denial/shell.nix): the

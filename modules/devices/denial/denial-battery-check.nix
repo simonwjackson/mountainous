@@ -8,6 +8,7 @@
     let
       hosts = [
         "asama"
+        "daisen"
         "tabs6"
       ];
       ok =

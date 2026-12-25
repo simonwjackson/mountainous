@@ -26,57 +26,21 @@ let
   acceptance = import ../../denial/_session/denial/acceptance.nix inputs.acceptance;
   # Which GPUI each app is built with.
   gpui = import ../../denial/_session/denial/gpui.nix inputs;
-  # The fork's deniald carries the virtual output Moreland leases.
-  denial = import ../../denial/_session/denial/from-inputs.nix {
-    keyringApps = inputs.asama-keyring-apps;
-    inherit pkgs;
-    inputs = inputs // { denial-source = inputs.asama-denial-source; };
-    fromSource = virtualOutput != null;
-    # Silent mode's tile and status-bar mark (nixos-nx809j fan-mode.nix).
-    fanMode = config.hardware.nx809j.fanMode.enable;
-    # Dark mode's tile and Settings page, with its service (denial/dark-mode.nix).
-    darkMode = config.services.denial-dark-mode.enable;
-    # The Tailscale tile and its exit node panel (network.nix makes simon
-    # tailscaled's operator).
-    tailscale = config.services.tailscale.enable;
-  };
-  # Markup, the screenshot editor the preview card opens (Edit, Share).
-  # The card looks for denial-markup on deniald's PATH, which the tty1
-  # login shell gives it: /run/current-system/sw/bin, so a switch adds it
-  # without a restart. Its .desktop and icon reach the launcher through
-  # /run/current-system/sw/share. Its GPUI adds two-finger pan and pinch.
-  # Its source is markup-source, which runs ahead of Settings' lock for
-  # auto-redact (OCR through npud).
-  markup = acceptance.apps inputs.markup-source (
-    pkgs.callPackage ../../denial/_session/denial/markup.nix {
-      denialAppsSource = inputs.markup-source;
-      gpuiSource = gpui.markup.source;
-      phonewaveSource = inputs.markup-phonewave;
-    }
-  );
+  # Denial, Markup and the other apps that every Denial device has.
+  inherit (config.mountainous.denialDevice) denial markup;
   photoSearch = pkgs.callPackage ../../denial/_session/denial/photo-search.nix {
     inherit markup;
     photoModels = config.hardware.nx809j.npu.npud.photoModels.package;
-    denialAppsSource = inputs.markup-source;
+    # Markup's source: the foreground lease and the watcher are one.
+    denialAppsSource = inputs.denial-apps-source;
   };
-  # Tasks, the task manager (modules/devices/denial/_session/denial/tasks.nix): launcher
-  # entry and icon through /run/current-system/sw/share, its Polkit actions
-  # through /run/current-system/sw/share/polkit-1. Window facts come from
-  # deniald's windows.get (upstream since 0.7.5, #449).
-  tasks = acceptance.apps inputs.tasks-source (
-    pkgs.callPackage ../../denial/_session/denial/tasks.nix {
-      denialAppsSource = inputs.tasks-source;
-      gpuiSource = gpui.apps.source;
-      phonewaveSource = inputs.nx809j-phonewave;
-    }
-  );
   # Calls, the phone and contacts app (modules/devices/denial/_session/denial/calls.nix):
   # launcher entry and icon through /run/current-system/sw/share. Its
   # desktop id is Denial's default lockScreen.callsApp, the app
   # Phonewave's calls-manager starts for a ringing call.
-  calls = acceptance.apps inputs.asama-keyring-apps (
+  calls = acceptance.apps inputs.denial-keyring-apps (
     pkgs.callPackage ../../denial/_session/denial/calls.nix {
-      denialAppsSource = inputs.asama-keyring-apps;
+      denialAppsSource = inputs.denial-keyring-apps;
       gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
@@ -89,41 +53,13 @@ let
   callsManager = pkgs.callPackage ../../denial/_session/denial/calls-manager.nix {
     phonewaveSource = inputs.nx809j-phonewave;
   };
-  # One ffmpeg for the session, the recorder and Clip: nixpkgs' ffmpeg has
-  # libx264, AAC, the pulse input and output and the MP4 muxer's
-  # hybrid_fragmented, all of which a screen recording uses; ffmpeg-headless
-  # has no pulse. The shell also runs it by name for a recording's first
-  # frame and length, so it is in the system profile.
-  ffmpeg = pkgs.ffmpeg;
-  # Screen recording (denial's local/screen-record): the shell shows
-  # Record screen when screen-record is on deniald's PATH, and the card
-  # after a recording opens denial-clip for Edit and Share. The sound is
-  # the default sink's monitor through pipewire-pulse
-  # ($XDG_RUNTIME_DIR/pulse/native, nixos-nx809j's audio).
-  screenRecord = pkgs.callPackage ../../denial/_session/denial/screen-record.nix {
-    inherit ffmpeg;
-    phonewaveSource = inputs.nx809j-phonewave;
-  };
-  # Clip, the screen recording editor (modules/devices/denial/_session/denial/clip.nix),
-  # with Markup's GPUI.
-  clip = acceptance.apps inputs.denial-apps-source (
-    pkgs.callPackage ../../denial/_session/denial/clip.nix {
-      inherit ffmpeg;
-      denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = gpui.markup.source;
-      phonewaveSource = inputs.nx809j-phonewave;
-    }
-  );
 in
 {
   imports = [
     ./denial-virtual-output.nix
-    ../../denial/_session/denial/fonts.nix
-    ../../denial/_session/denial/battery.nix
+    ../../denial/_session/denial/device.nix
     ../../denial/_session/denial/clock-messages.nix
-    ../../denial/_session/denial/dark-mode.nix
     ../../denial/_session/denial/speech.nix
-    ../../denial/_session/denial/keyring.nix
   ];
 
   # Keep Simon's groups in this module, before the modem adds dmail.
@@ -153,24 +89,16 @@ in
     })
     {
       services.getty.autologinUser = "simon";
+      # Silent mode's tile and status-bar mark (nixos-nx809j fan-mode.nix).
+      mountainous.denialDevice.fanMode = config.hardware.nx809j.fanMode.enable;
 
       # Only a first session without user output state takes these defaults.
       environment.etc."denial/outputs.conf".source = ../../denial/_session/denial/outputs.conf;
 
-      # Theme packages are found through XDG_DATA_DIRS.
-      environment.pathsToLink = [ "/share/denial/themes" ];
       environment.systemPackages = [
-        denial
-        (acceptance.package pkgs)
-        markup
         photoSearch
-        tasks
         calls
         callsManager
-        clip
-        screenRecord
-        ffmpeg
-        pkgs.xwayland
         pkgs.firefox
         # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.
         # The terminal myoko's Super+N opens; Denial's shortcut starts it the same
@@ -178,10 +106,9 @@ in
         pkgs.ghostty
       ];
       # Chromium and Electron apps as native Wayland clients.
-      services.dbus.packages = [ denial photoSearch.activation ];
+      services.dbus.packages = [ photoSearch.activation ];
       systemd.packages = [
         photoSearch
-        denial
         callsManager
       ];
       systemd.user.services.denial-photo-search.wantedBy = [ "graphical-session.target" ];
@@ -208,25 +135,6 @@ in
           RestartSec = 5;
         };
       };
-      # Portal routing from upstream's denial-portals.conf.
-      xdg.portal = {
-        enable = true;
-      }
-      // import ../../denial/_session/denial/portals.nix { inherit pkgs denial; };
-      # Denial 0.7.10 no longer installs this rule, and fprintd would then ask for
-      # the account password, which simon does not have. Settings asks for the lock
-      # PIN itself. The same rule as Denial 0.7.5 installs.
-      security.polkit.extraConfig = builtins.readFile ../../denial/_session/denial/fingerprint.rules;
-      # Removable drives for Denial's file picker (nutus's local/file-chooser):
-      # it lists UDisks2's filesystems on drives that can be removed and mounts
-      # one when it is opened, under udisks2's own rule for the active session.
-      services.udisks2.enable = true;
-      # System fonts: modules/devices/denial/_session/denial/fonts.nix. Adwaita Sans beside
-      # them: the face of the design-language theme (settings-defaults.json
-      # appearance.theme; denial's local/design-language-theme), which names
-      # it. fontconfig's defaults stay Noto Sans for the native apps.
-      fonts.packages = [ pkgs.adwaita-fonts ];
-
       # Denial handles the power key (its own setting); logind must not act on
       # a short press. A long press still powers off.
       services.logind.settings.Login = {

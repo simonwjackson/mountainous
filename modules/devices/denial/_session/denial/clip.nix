@@ -6,7 +6,7 @@
 # only names asama's sources and its ffmpeg. gpuiSource is Markup's GPUI
 # (gpui.nix: two-finger pan and pinch), as the branch expects.
 #
-# ffmpeg is the session's ffmpeg (../../../asama/_system/denial.nix), not nixpkgs'
+# ffmpeg is the session's ffmpeg (device.nix), not nixpkgs'
 # ffmpeg-headless that the package defaults to: Clip plays a recording's
 # sound through ffmpeg's pulse output, which the headless build lacks.
 {

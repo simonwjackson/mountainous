@@ -4,11 +4,8 @@
 {
   imports = [
     ./denial.nix
-    ../../../denial/_session/denial/fonts.nix
-    # UPower, which Settings > Battery reads, as on asama.
-    ../../../denial/_session/denial/battery.nix
-    # Denial's settings as declared defaults, as on asama.
-    ../../../denial/_session/denial-settings.nix
+    # Denial, its apps, fonts, battery and settings, as on every Denial device.
+    ../../../denial/_session/denial/device.nix
   ];
 
   # The screen goes dark after 5 minutes (asama: 30 s), and Denial never

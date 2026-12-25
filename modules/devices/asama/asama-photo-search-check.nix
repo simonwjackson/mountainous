@@ -15,8 +15,8 @@
     {
       checks.asama-photo-search =
         assert watcher.src == markup.src && watcher.cargoDeps == markup.cargoDeps;
-        assert watcher.version == inputs.markup-source.shortRev;
-        assert (package "denial").shell.version == inputs.asama-denial-source.shortRev;
+        assert watcher.version == inputs.denial-apps-source.shortRev;
+        assert (package "denial").shell.version == inputs.denial-source.shortRev;
         assert lib.elem watcher c.systemd.packages;
         assert lib.elem watcher.activation c.services.dbus.packages;
         assert lib.elem "graphical-session.target" c.systemd.user.services.denial-photo-search.wantedBy;

@@ -21,10 +21,6 @@
   # The tailnet, so the phone is reachable without the USB cable. Logged in
   # once by hand (`tailscale up`); the node key lives in /var/lib/tailscale.
   services.tailscale.enable = true;
-  # simon is tailscaled's operator, so the Denial shell's Tailscale tile
-  # (denial-plugins plugins/tailscale), which runs as simon, can connect,
-  # disconnect and pick the exit node. tailscaled-set applies it at boot.
-  services.tailscale.extraSetFlags = [ "--operator=simon" ];
   systemd.services.tailscaled.environment.TS_DEBUG_FIREWALL_MODE = "nftables";
 
   networking.firewall = {

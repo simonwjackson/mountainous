@@ -35,10 +35,7 @@
   ...
 }:
 let
-  denial = import ../../../denial/_session/denial/from-inputs.nix {
-    inherit pkgs inputs;
-    fromSource = true;
-  };
+  inherit (config.mountainous.denialDevice) denial;
   mesaDebug = config.mountainous.denialSession.mesaDebug;
 in
 {
@@ -77,21 +74,11 @@ in
   environment.etc."denial/outputs.conf".source = ./outputs.conf;
 
   environment.systemPackages = [
-    denial
-    pkgs.xwayland
     pkgs.foot
     # Screenshots over SSH (wlr-screencopy).
     pkgs.grim
     pkgs.wlr-randr
   ];
-  services.dbus.packages = [ denial ];
-  systemd.packages = [ denial ];
-  # Portal routing from upstream's denial-portals.conf, as on asama.
-  xdg.portal = {
-    enable = lib.mkForce true;
-  }
-  // import ../../../denial/_session/denial/portals.nix { inherit pkgs denial; };
-  # System fonts: modules/devices/denial/_session/denial/fonts.nix.
 
   # Denial's GPU interaction floor, as on asama
   # (modules/devices/denial/_session/denial/access/70-nx809j-gpu-floor.rules): while the user

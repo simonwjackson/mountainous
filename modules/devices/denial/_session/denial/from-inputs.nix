@@ -1,9 +1,9 @@
 # Denial built from the flake inputs, for every Denial device: asama
-# (../../../asama/_system/denial.nix) and the Galaxy Tab S6 (modules/devices/tabs6/_lib/tabs6/denial.nix).
+# and the Galaxy tablets (device.nix).
 #
 # fromSource builds deniald, denial-portal, the shell, Settings and the
 # Polkit agent from the integration forks (denial-source,
-# denial-apps-source, polkit-source); without it, they are the unmodified
+# denial-apps-source, denial-keyring-apps); without it, they are the unmodified
 # Arch release (package.nix). The shell and its plugins build from source
 # either way.
 {
@@ -61,7 +61,7 @@ pkgs.callPackage ./package.nix {
   # (polkit.nix), with denial-portal from denial-source (portal.nix).
   inherit keyringApps;
   polkitSource =
-    if !fromSource then null else if keyringApps != null then keyringApps else inputs.polkit-source;
+    if !fromSource then null else if keyringApps != null then keyringApps else inputs.denial-apps-source;
   gpuiSource = gpui.apps.source;
   lockedGpuiSource = gpui.locked;
   archives = [

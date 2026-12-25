@@ -68,23 +68,6 @@
         "type": "github"
       }
     },
-    "asama-denial-source": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798165881,
-        "narHash": "sha256-fq6rVoBo/vv/TeuIJMejYG51YVqcZjOMaogZZZQkX5Q=",
-        "owner": "recompithecus",
-        "repo": "denial",
-        "rev": "81bbf40a094496730a93f5937418a67357139db7",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "denial",
-        "rev": "81bbf40a094496730a93f5937418a67357139db7",
-        "type": "github"
-      }
-    },
     "asama-droidloom-image": {
       "flake": false,
       "locked": {
@@ -107,23 +90,6 @@
       "original": {
         "type": "file",
         "url": "https://github.com/recompithecus/filum/releases/download/integration/2026-12-19-35168ea593ee/droidloom-runtime-0.1.0-68-aarch64.pkg.tar.zst"
-      }
-    },
-    "asama-keyring-apps": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798165505,
-        "narHash": "sha256-KjObZhXkY7DlixPoK9+BD6buDeKZCxkE0MD9h/6cn3k=",
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
-        "type": "github"
       }
     },
     "beszel-mcp": {
@@ -644,6 +610,23 @@
         "url": "https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip"
       }
     },
+    "denial-keyring-apps": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798165505,
+        "narHash": "sha256-KjObZhXkY7DlixPoK9+BD6buDeKZCxkE0MD9h/6cn3k=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
+        "type": "github"
+      }
+    },
     "denial-plugins-source": {
       "flake": false,
       "locked": {
@@ -664,17 +647,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798085503,
-        "narHash": "sha256-7mGc60O3rhM1UiMqRgOnuT34RWoqayK9lBhhQDoAqBw=",
+        "lastModified": 1798165881,
+        "narHash": "sha256-fq6rVoBo/vv/TeuIJMejYG51YVqcZjOMaogZZZQkX5Q=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "07c55e5017116a5bd3515e520b718a2f1f6b6cae",
+        "rev": "81bbf40a094496730a93f5937418a67357139db7",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "07c55e5017116a5bd3515e520b718a2f1f6b6cae",
+        "rev": "81bbf40a094496730a93f5937418a67357139db7",
         "type": "github"
       }
     },
@@ -1797,23 +1780,6 @@
         "owner": "recompithecus",
         "repo": "phonewave",
         "rev": "0e0bb4930131b5021bad30db84c2a7783ada1f8b",
-        "type": "github"
-      }
-    },
-    "markup-source": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798069205,
-        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       }
     },
@@ -3606,23 +3572,6 @@
         "type": "github"
       }
     },
-    "polkit-source": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798069205,
-        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
-        "type": "github"
-      }
-    },
     "profont-src": {
       "flake": false,
       "locked": {
@@ -3864,10 +3813,8 @@
         "ai-gateway": "ai-gateway",
         "airconnect-src": "airconnect-src",
         "asama-clock-messages-apps": "asama-clock-messages-apps",
-        "asama-denial-source": "asama-denial-source",
         "asama-droidloom-image": "asama-droidloom-image",
         "asama-droidloom-runtime": "asama-droidloom-runtime",
-        "asama-keyring-apps": "asama-keyring-apps",
         "beszel-mcp": "beszel-mcp",
         "bootvine": "bootvine",
         "chi-nata-src": "chi-nata-src",
@@ -3880,6 +3827,7 @@
         "denial-arch-engine": "denial-arch-engine",
         "denial-arch-plugin-manager": "denial-arch-plugin-manager",
         "denial-dart-sdk": "denial-dart-sdk",
+        "denial-keyring-apps": "denial-keyring-apps",
         "denial-plugins-source": "denial-plugins-source",
         "denial-source": "denial-source",
         "deploy-rs": "deploy-rs",
@@ -3915,7 +3863,6 @@
         "korri-asama": "korri-asama",
         "libsignal-src": "libsignal-src",
         "markup-phonewave": "markup-phonewave",
-        "markup-source": "markup-source",
         "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
         "mautrix-linkedin-src": "mautrix-linkedin-src",
@@ -3961,7 +3908,6 @@
         "pi-harness": "pi-harness",
         "platinum-gtk-src": "platinum-gtk-src",
         "platinum-kvantum-src": "platinum-kvantum-src",
-        "polkit-source": "polkit-source",
         "profont-src": "profont-src",
         "pyxamp": "pyxamp",
         "pyxis": "pyxis",
@@ -3972,7 +3918,6 @@
         "sparkyfitness": "sparkyfitness",
         "storia": "storia",
         "synth": "synth",
-        "tasks-source": "tasks-source",
         "vela": "vela",
         "w95fa-src": "w95fa-src_2",
         "wayfare": "wayfare",
@@ -4741,23 +4686,6 @@
         "owner": "NixOS",
         "repo": "nixpkgs",
         "rev": "d5cc6833999746cffdfe0598f7bc801a57b887a9",
-        "type": "github"
-      }
-    },
-    "tasks-source": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798069205,
-        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "nutus",
-        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       }
     },

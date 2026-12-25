@@ -1,5 +1,5 @@
 # The GPUI that each of Denial's apps is built with, said here and nowhere
-# else: ../denial.nix, from-inputs.nix (the Tab S6 too) and
+# else: device.nix, clock-messages.nix, asama's denial.nix and
 # modules/devices/asama/asama-denial-gpui-check.nix read it.
 #
 # Denial's settings lock names one GPUI commit, and gpui-source is that

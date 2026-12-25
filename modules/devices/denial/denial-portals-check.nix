@@ -12,6 +12,7 @@
     let
       hosts = [
         "asama"
+        "daisen"
         "tabs6"
       ];
       c = host: self.nixosConfigurations.${host}.config;
@@ -40,8 +41,8 @@
       checks.denial-portals =
         assert lib.all ok hosts;
         assert lib.assertMsg (
-          routing "tabs6" == routing "asama"
-        ) "tabs6 and asama route Denial's portals differently; keep one routing in modules/devices/denial/_session/denial/portals.nix";
+          lib.all (host: routing host == routing "asama") hosts
+        ) "a Denial device routes its portals differently; keep one routing in modules/devices/denial/_session/denial/portals.nix";
         pkgs.runCommand "denial-portals" { } "touch $out";
     };
 }

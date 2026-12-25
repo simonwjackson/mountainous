@@ -1,7 +1,7 @@
 # Dark mode on a schedule (github.com/simonwjackson/denial-plugins,
 # plugins/dark_mode): denial-dark-mode, the user service that switches
 # Denial's look at sunset and sunrise, from that repository's NixOS module.
-# The tile and its Settings page join the shell in ../../../asama/_system/denial.nix
+# The tile and its Settings page join the shell in device.nix
 # (from-inputs.nix, darkMode). The schedule itself is the plugin's options
 # in Denial's settings document, not here.
 #

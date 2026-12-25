@@ -15,7 +15,6 @@
     ./lifeline.nix
     ./network.nix
     ./denial.nix
-    ../../denial/_session/denial-settings.nix
     ./denial-access.nix
     ./denial-sleep.nix
     ./denial-camera.nix
