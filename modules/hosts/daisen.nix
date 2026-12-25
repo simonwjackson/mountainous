@@ -4,13 +4,6 @@
   # daisen, the Galaxy Tab S9 Ultra. The hardware is modules/devices/tabs9u/_lib/tabs9u, layer "tabs9u".
   nixos.hosts.daisen = {
     system = "aarch64-linux";
-    # Rakku has no secret for daisen yet: secrets/hosts/rakku.yaml lacks
-    # ai-gateway-key-opensky-daisen and ai-gateway-key-pi-daisen, and
-    # secrets/beszel/hub.yaml lacks beszel-token-daisen (all three are on the
-    # branch daisen-dock-kernel). Until then the AI gateway refuses daisen's
-    # apps, Beszel does not watch it and Unzen sends it no app updates. Put
-    # the three there with sops, remove this line, then deploy Rakku and Unzen.
-    serversKnow = false;
     nixpkgs = inputs.korri-asama.inputs.nixpkgs;
     layers = [
       "tabs9u" "kanata" "maps" "flatpak" "ungoogled-chromium"

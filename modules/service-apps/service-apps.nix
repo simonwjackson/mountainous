@@ -8,8 +8,6 @@
 }:
 let
   hosts = config.nixos.enrolledHosts;
-  # The hosts that Unzen deploys to.
-  served = config.nixos.servedHosts;
   appsFor = host: self.nixosConfigurations.${host}.config.mountainous.serviceApps;
   names = lib.unique (lib.concatMap (host: lib.attrNames (appsFor host)) (lib.attrNames hosts));
   appFor =
@@ -107,7 +105,7 @@ in
             lib.genAttrs updatingNames (name: {
               inherit (appFor name) input schedule;
               gateFile = "/var/lib/app-updater/enabled-${name}";
-              hosts = lib.filter (host: appsFor host ? ${name}) (lib.attrNames served);
+              hosts = lib.filter (host: appsFor host ? ${name}) (lib.attrNames hosts);
             })
           );
           assertions =

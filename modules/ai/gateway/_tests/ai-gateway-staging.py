@@ -37,7 +37,7 @@ assert all(
 a = settings["gateway_keys"][0]
 if production:
     pi_hosts = json.loads(sys.argv[4])
-    assert len(settings["gateway_keys"]) == 10 + len(pi_hosts)
+    assert len(settings["gateway_keys"]) == 11 + len(pi_hosts)
     assert a["name"] == "assistant@rakku"
     assert a["models"] == [
         "claude-opus-5-5",
@@ -119,7 +119,7 @@ if production:
         "models": ["gemini-3.1-flash-image", "gemini-3-pro-image", "gpt-image-2"],
         "requests_per_minute": 30,
     }
-    for host in ("asama", "myoko"):
+    for host in ("asama", "daisen", "myoko"):
         assert keys[f"opensky@{host}"] == {
             "name": f"opensky@{host}",
             "key_file": f"{credential_dir}/opensky-{host}",

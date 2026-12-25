@@ -5,7 +5,7 @@
   ...
 }:
 let
-  enrolledHosts = config.nixos.servedHosts;
+  enrolledHosts = config.nixos.enrolledHosts;
   state = "/var/lib/app-updater";
   updateType = lib.types.attrsOf (
     lib.types.submodule {

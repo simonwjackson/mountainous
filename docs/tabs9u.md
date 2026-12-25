@@ -26,9 +26,8 @@ after that.
   The ZIP needs the enrolled host: its system gets its fleet secrets only then.
 * After a late change, build again.
   The table below gives the cost.
-* Rakku and Unzen do not know daisen yet: `serversKnow` in modules/hosts/daisen.nix says why and what
-  removes it. Until then Opensky and pi on daisen get no answer from the AI gateway, Beszel does not
-  watch it, and Unzen sends it no app updates.
+* The ZIP is not all: Rakku serves daisen its AI gateway keys and its Beszel token, and Unzen sends it
+  app updates. Both know it from `nixos.hosts`, and Rakku reads the three values from its own files.
 * `checks.x86_64-linux.daisen-secret-keys` compares every secret of daisen with
   the key names in its file. Run it before each deploy.
 
@@ -165,7 +164,7 @@ init stops when it finds two.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
    waits for the diagnostic platform cycle. Sleep: docs/tabs9u-perpetua.md, "Sleep".
-6. When this works, let the servers know daisen (`serversKnow`, modules/hosts/daisen.nix).
+6. When this works, deploy Rakku and Unzen if they do not know the tablet yet.
 
 ## Update and recover
 
