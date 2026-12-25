@@ -39,6 +39,11 @@ func NewRest(homeserver string) (http.Handler, error) {
 			r.Out.Host = r.In.Host
 			r.Out.Header.Del("Range")
 			r.Out.Header.Del("If-Range")
+			// Synapse packs a file for who allows it, and a part of a packed file
+			// is no part of the file. The app allows it with each request.
+			if _, ok := restFrom(r.In); ok {
+				r.Out.Header.Set("Accept-Encoding", "identity")
+			}
 			// The router's word for who asks.
 			for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
 				if values := r.In.Header.Values(name); len(values) > 0 {
@@ -49,7 +54,7 @@ func NewRest(homeserver string) (http.Handler, error) {
 		ModifyResponse: func(response *http.Response) error {
 			from, ok := restFrom(response.Request)
 			whole := response.ContentLength
-			if !ok || response.StatusCode != http.StatusOK || whole < 0 || response.Header.Get("Content-Encoding") != "" {
+			if !ok || response.Request.Method != http.MethodGet || response.StatusCode != http.StatusOK || whole < 0 || response.Header.Get("Content-Encoding") != "" {
 				return nil
 			}
 			if from >= whole {
