@@ -57,6 +57,8 @@ let
         	}
       '';
       # Synapse stays behind it: without that program a download starts over.
+      # A program that hangs has 20 s for the head of its answer; the phone gives
+      # up after 30 s. Then Synapse gets the one second try.
       parts = lib.optionalString (rest != null) ''
         	@rest {
         		path /_matrix/client/v1/media/download/*
@@ -65,8 +67,11 @@ let
         	handle @rest {
         		reverse_proxy ${lib.removePrefix "http://" rest} ${lib.removePrefix "http://" synapse} {
         			lb_policy first
-        			lb_try_duration 2s
+        			lb_retries 1
         			fail_duration 10s
+        			transport http {
+        				response_header_timeout 20s
+        			}
         		}
         	}
       '';
@@ -113,7 +118,7 @@ in
           });
           router = "http://127.0.0.1:${toString cfg.routerPort}";
           expectWith = header: path: want: ''
-            got=$(curl -fsS -H '${header}' '${router}${path}')
+            got=$(curl -fsS -m 28 -H '${header}' '${router}${path}') || true
             [ "$got" = '${want}' ] || { echo "${host}: ${path} (${header}) reached '$got', want '${want}'"; exit 1; }
           '';
           expect = expectWith "Accept: */*";
@@ -124,6 +129,18 @@ in
             ${expect file1 "synapse ${file1}"}
             ${expectWith "Range: bytes=5-" file1 "${sender} ${file1}"}
             ${expectWith "Range: bytes=5-" "/_matrix/client/versions" "synapse /_matrix/client/versions"}
+            # It hangs: it takes the connection and says nothing. Synapse answers
+            # before the phone gives up, and at once when no Range is asked for.
+            kill -STOP $pid_${sender}
+            ${expectWith "Range: bytes=5-" file1 "synapse ${file1}"}
+            SECONDS=0
+            ${expect file1 "synapse ${file1}"}
+            [ $SECONDS -lt 5 ] || { echo "${host}: a program that hangs held up normal media"; exit 1; }
+            # It is back, and gets them again once fail_duration is over.
+            kill -CONT $pid_${sender}
+            sleep 11
+            ${expectWith "Range: bytes=5-" file1 "${sender} ${file1}"}
+            # It is gone.
             kill $pid_${sender}
             wait $pid_${sender} 2>/dev/null || true
             ${expectWith "Range: bytes=5-" file1 "synapse ${file1}"}
