@@ -43,7 +43,14 @@ def native(system: str) -> None:
 
 
 def build_flags() -> list[str]:
-    return ["--max-jobs", "2", "--cores", "4", "--option", "builders", ""]
+    """Extra flags for the helpers' Nix builds: none.
+
+    A build uses the runner host's own Nix settings. On a host that builds
+    nothing itself (Unzen, layer send-builds) it goes to the fleet's builders;
+    a job count or empty builder list here made it compile locally instead.
+    Guarded by checks.no-builds.
+    """
+    return []
 
 
 def package_canary_expression(ref: str, host: str, app: str, system: str, fixture: str) -> str:

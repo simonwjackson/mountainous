@@ -60,6 +60,14 @@ def deploy_hosts(hosts, deploy):
 
 
 def build_command(system, attribute, flags):
+    """Build through the host's Nix daemon, with its own job and builder settings.
+
+    The updater runs on Unzen, which builds nothing itself (layer send-builds:
+    no local jobs; Aka, Fuji and Yari build). This command never sets a job
+    count, core count or builder list: on 2026-12-25 such an override made
+    Unzen compile its candidates itself at 90-95 °C. Guarded by
+    tests/test_app_update.py and checks.no-builds.
+    """
     if system != "x86_64-linux":
         raise ValueError("Native target build transport is not provisioned")
     return [
@@ -67,16 +75,18 @@ def build_command(system, attribute, flags):
         "build",
         "--no-link",
         "--print-out-paths",
-        "--max-jobs",
-        "2",
-        "--cores",
-        "4",
-        "--option",
-        "builders",
-        "",
         attribute,
         *flags,
     ]
+
+
+def candidate_flags(input_name, ref):
+    """Flags for every eval, build and deploy of one candidate revision.
+
+    Only the input override: no job count, core count or builder list (see
+    build_command).
+    """
+    return ["--override-input", input_name, ref, "--no-write-lock-file"]
 
 
 def native_build(attribute, flags, transport, run):
@@ -192,17 +202,7 @@ def main():
             selected = metadata["locked"]
             # The exact revision (not a moving branch) is reused for every build.
             ref = metadata["url"]
-            flags = [
-                "--override-input",
-                app["input"],
-                ref,
-                "--no-write-lock-file",
-                "--max-jobs",
-                "2",
-                "--option",
-                "builders",
-                "",
-            ]
+            flags = candidate_flags(app["input"], ref)
             systems = sorted(
                 set(config["hosts"][host] for host in app["hosts"]),
                 key=lambda s: s != "x86_64-linux",

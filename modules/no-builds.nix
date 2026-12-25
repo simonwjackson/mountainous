@@ -32,6 +32,33 @@ let
     "fuji"
     "yari"
   ];
+  # Scripts that build on a send-away host as root or the operator: the app
+  # updater (modules/app-updates.nix), the service-app helpers and the
+  # Logbook deploy. One job count or empty builder list in them makes the
+  # host compile itself again, as Unzen did on 2026-12-25 at 90-95 °C. Each
+  # must leave these words out entirely; tests/test_app_update.py also checks
+  # every command the updater runs.
+  onHostScripts = [
+    ../scripts/app-update.py
+    ../scripts/service_apps.py
+    ../scripts/logbook-deploy
+  ];
+  localBuildWords = [
+    "max-jobs"
+    "--cores"
+    "--builders"
+    "--option builders"
+    ''"builders"''
+  ];
+  scriptProblems = lib: builtins.concatMap (
+    script:
+    let
+      text = builtins.readFile script;
+    in
+    map (word: "${baseNameOf (toString script)} passes ${word}, so a send-away host builds itself") (
+      builtins.filter (word: lib.hasInfix word text) localBuildWords
+    )
+  ) onHostScripts;
 in
 {
   perSystem =
@@ -61,7 +88,7 @@ in
         ++ want host (self.fleet.hostKeys ? ${host}) "it has no fleet host key, so builders refuse it"
         ++ want host (runners == { }) "it runs a GitHub Actions runner"
       ) sendAway;
-      problems = neverProblems ++ sendProblems;
+      problems = neverProblems ++ sendProblems ++ scriptProblems lib;
     in
     {
       checks.no-builds =
