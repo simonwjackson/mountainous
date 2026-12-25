@@ -206,8 +206,12 @@
     # More settings, for the Tailscale tile) and local/live-settings-page
     # (fce810db: a plugin's Settings page follows live state), merged on the
     # fork's scratch/asama-quick-tile-detail.
+    # 2026-12-25: scratch/asama-bar-join (base 0.7.10): every branch of
+    # 81bbf40a plus the desktop top bar joined to its dashboard and
+    # local/theme-look-screen-record. A scratch commit: the pin is the one
+    # line below. Its settings lock still names nutus dce3b15a, gpui f16ae6b5.
     denial-source = {
-      url = "github:recompithecus/denial/81bbf40a094496730a93f5937418a67357139db7";
+      url = "github:recompithecus/denial/1f5977ce239659d9d065a75890e362dce3bf64b0";
       flake = false;
     };
     # Settings from source (modules/devices/denial/_session/denial/settings.nix): the
@@ -329,7 +333,7 @@
     # (lib.themePackages.design-language) is what asama's shell, Settings,
     # Polkit agent and Calls take; the compiled one is their fallback.
     # A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/594ba9a30d12564784255a6d5b654c717ddcff4a";
+    acceptance.url = "github:simonwjackson/acceptance/96a35aea6df7cff0bec41a4222fc5f411e6afabc";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
