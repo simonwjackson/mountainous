@@ -1,4 +1,5 @@
-# whomever-proxy: link previews for Whomever, Simon's messenger; see main.go.
+# whomever-proxy: link previews and GIFs for Whomever, Simon's messenger; see
+# main.go.
 # Its tests, with real servers on loopback, run in the build.
 { lib, buildGoModule }:
 buildGoModule {

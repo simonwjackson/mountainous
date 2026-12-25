@@ -1,7 +1,10 @@
 # The proxy of Whomever, Simon's messenger (~/code/inbox on Zao): it
 # asks the outside world, so that his phone never contacts a site itself.
-# Today that is link previews: a page's title, description, site name and
-# picture. GIF search answers gifs_unavailable: no provider is set up.
+# That is link previews: a page's title, description, site name and picture;
+# and a search for GIFs at KLIPY. Without a key of KLIPY
+# (mountainous.features.matrix.klipyKeyFile) that answers gifs_unavailable, and
+# the app says so. KLIPY wants to approve a proxy in writing first:
+# https://docs.klipy.com/getting-started/integration-requirements
 #
 # Synapse has previews too, and they stay off (url_preview_enabled): it would
 # read hostile pages inside the homeserver and keep their pictures in the media
@@ -94,12 +97,20 @@ in
     let
       matrix = config.mountainous.features.matrix;
       server = config.services.matrix-synapse.settings.server_name;
+      key = matrix.klipyKeyFile;
     in
     {
-      mountainous.features.matrix.apps.whomever = "http://127.0.0.1:${toString port}";
+      options.mountainous.features.matrix.klipyKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/run/secrets/klipy-key";
+        description = "File with the key of KLIPY, for GIFs in Whomever. A path at run time, never in the store.";
+      };
 
-      systemd.services.whomever-proxy = {
-        description = "Link previews for the Whomever messenger";
+      config.mountainous.features.matrix.apps.whomever = "http://127.0.0.1:${toString port}";
+
+      config.systemd.services.whomever-proxy = {
+        description = "Link previews and GIFs for the Whomever messenger";
         wantedBy = [ "multi-user.target" ];
         wants = [ "network-online.target" ];
         after = [
@@ -112,8 +123,10 @@ in
             (lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.whomever-proxy)
             "-listen 127.0.0.1:${toString port}"
             "-homeserver http://127.0.0.1:${toString matrix.port}"
-            "-user @${matrix.admin}:${server}"
-          ];
+          ]
+          + lib.optionalString (key != null) " -klipy-key-file %d/klipy"
+          + " -user @${matrix.admin}:${server}";
+          LoadCredential = lib.optional (key != null) "klipy:${key}";
           DynamicUser = true;
           Restart = "on-failure";
           RestartSec = "5s";

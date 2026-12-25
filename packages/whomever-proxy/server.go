@@ -21,7 +21,7 @@ type Failure struct {
 }
 
 var (
-	badRequest     = &Failure{http.StatusBadRequest, "bad_request", `The body must be JSON: {"url": "https://..."}.`}
+	badRequest     = &Failure{http.StatusBadRequest, "bad_request", `The body must be JSON: {"url": "https://..."}, or {"query": "...", "after": null} for GIFs.`}
 	badAddress     = &Failure{http.StatusBadRequest, "bad_address", "This is not a web address."}
 	notSignedIn    = &Failure{http.StatusUnauthorized, "not_signed_in", "A valid Matrix access token is needed."}
 	notAllowed     = &Failure{http.StatusForbidden, "not_allowed", "This account may not use the proxy."}
@@ -59,15 +59,17 @@ type server struct {
 	fetcher *Fetcher
 	limits  Limits
 	slots   chan struct{}
+	gifs    *GIFs
 }
 
 // NewServer is the proxy's whole HTTP interface. Every path needs the sign-in.
-func NewServer(fetcher *Fetcher, signIn *SignIn, limits Limits) http.Handler {
-	s := &server{fetcher: fetcher, limits: limits, slots: make(chan struct{}, limits.AtOnce)}
+// Without gifs nobody can search for them.
+func NewServer(fetcher *Fetcher, signIn *SignIn, gifs *GIFs, limits Limits) http.Handler {
+	s := &server{fetcher: fetcher, limits: limits, slots: make(chan struct{}, limits.AtOnce), gifs: gifs}
 	routes := http.NewServeMux()
 	routes.Handle("POST /_whomever/v1/preview", s.limited(limits.PageTime, s.preview))
 	routes.Handle("POST /_whomever/v1/picture", s.limited(limits.PictureTime, s.picture))
-	routes.Handle("POST /_whomever/v1/gifs", answer(func(http.ResponseWriter, *http.Request) *Failure { return noGIFs }))
+	routes.Handle("POST /_whomever/v1/gifs", s.limited(limits.PageTime, s.searchGIFs))
 	routes.Handle("/", answer(func(http.ResponseWriter, *http.Request) *Failure { return notFound }))
 	return answer(func(w http.ResponseWriter, r *http.Request) *Failure {
 		if failure := signIn.Check(r); failure != nil {
