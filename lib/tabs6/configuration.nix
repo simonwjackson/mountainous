@@ -7,7 +7,8 @@
     ../nx809j/system/denial/fonts.nix
     # UPower, which Settings > Battery reads, as on asama.
     ../nx809j/system/denial/battery.nix
-    # Denial's settings as declared defaults, as on asama.
+    # Denial's settings as declared defaults over Acceptance's look
+    # (denial/acceptance-look.json), as on asama.
     ../nx809j/system/denial-settings.nix
   ];
 

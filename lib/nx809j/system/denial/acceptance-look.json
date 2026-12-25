@@ -1,0 +1,14 @@
+{
+  "appearance": {
+    "accentSource": "custom",
+    "applicationThemingEnabled": true,
+    "colorSchemePreference": "preferDark",
+    "customAccentColor": 4291869951,
+    "fontFamily": "",
+    "interfaceCornerRadiusScale": 1.2,
+    "theme": "design-language",
+    "transparencyMode": "off",
+    "windowCornerRadiusScale": 0.5,
+    "windowTransparencyAccepted": false
+  }
+}
