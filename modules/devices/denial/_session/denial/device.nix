@@ -99,7 +99,8 @@ in
     ./battery.nix
     ./dark-mode.nix
     ./keyring.nix
-    # Denial's settings as declared defaults.
+    # Denial's settings as declared defaults, over Acceptance's look
+    # (acceptance-look.json).
     ../denial-settings.nix
   ];
 
