@@ -797,6 +797,8 @@ Wi-Fi's: None, each peer that offers an exit, and Allow LAN access.
   merged in again, or the build fails on the plugin's import.
 - tailscaled takes changes only from root or its operator:
   `network.nix` sets `services.tailscale.extraSetFlags = [ "--operator=simon" ]`.
+- The tile, the panel and the page follow tailscaled's `watch-ipn-bus`
+  stream and read the status only when it announces a change: no polling.
 - The panel ends with More settings, which opens the plugin's read-only page
   in Settings (status, exit node, account, tailnet, device name, Tailscale
   IP). That needs `local/live-settings-page` in `asama-denial-source` (the
