@@ -66,7 +66,7 @@ func proxyFor(t *testing.T, sites ...*httptest.Server) *httptest.Server {
 func proxyWith(t *testing.T, allow func(netip.AddrPort) bool) *httptest.Server {
 	t.Helper()
 	signIn := NewSignIn(homeserver(t, new(atomic.Int32)).URL, simon)
-	s := httptest.NewServer(NewServer(NewFetcher(allow), signIn, testLimits))
+	s := httptest.NewServer(NewServer(NewFetcher(allow), signIn, nil, testLimits))
 	t.Cleanup(s.Close)
 	return s
 }
@@ -409,7 +409,7 @@ func TestLetsOnlySimonIn(t *testing.T) {
 	})
 	matrix := homeserver(t, &asked)
 	fetcher := NewFetcher(func(netip.AddrPort) bool { return true })
-	proxy := httptest.NewServer(NewServer(fetcher, NewSignIn(matrix.URL, simon), testLimits))
+	proxy := httptest.NewServer(NewServer(fetcher, NewSignIn(matrix.URL, simon), nil, testLimits))
 	t.Cleanup(proxy.Close)
 	body := fmt.Sprintf(`{"url":%q}`, news.URL)
 	for authorization, want := range map[string]*Failure{
