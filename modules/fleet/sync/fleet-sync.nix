@@ -76,7 +76,12 @@ in
       root = "${home}/.local/share/fleet-sync";
       state = "${home}/.local/state/fleet-sync";
       dirOf = name: f: if f.path == null then "${root}/${name}" else "${home}/${f.path}";
-      mine = lib.filterAttrs (_: f: (f.enable or true) && lib.elem host f.hosts) cfg.folders;
+      # The others leave out a host that the servers do not know yet
+      # (serversKnow, modules/nixos.nix); that host keeps its own side.
+      known = h: h == host || (flake.nixos.hosts.${h}.serversKnow or true);
+      mine = lib.filterAttrs (_: f: f.enable && lib.elem host f.hosts) (
+        lib.mapAttrs (_: f: f // { hosts = lib.filter known f.hosts; }) cfg.folders
+      );
       members = lib.unique (lib.concatMap (f: f.hosts) (lib.attrValues mine));
       peers = lib.filter (h: h != host) members;
       external = cfg.externalDevices;

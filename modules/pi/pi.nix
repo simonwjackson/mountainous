@@ -82,7 +82,7 @@ in
     hosts = lib.subtractLists [
       "fuji"
       "aka"
-    ] (lib.attrNames flake.nixos.servedHosts);
+    ] (lib.attrNames flake.nixos.enrolledHosts);
     files = [ "settings.json" ];
   };
 
