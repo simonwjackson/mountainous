@@ -21,21 +21,16 @@ on a running Android installation.
 The final ZIP is built **before the tablet arrives**. Nothing may need a build
 after that.
 
-* The branch `tabs9u-final` is `tabs9u` plus one commit: `enrolled = true` in
-  `modules/hosts/daisen.nix`. Build the ZIP from it. The system in the ZIP gets
-  its fleet secrets only with that commit, so the ZIP does not build without it.
-* Do not land `tabs9u-final` on `cairn` before the tablet runs. Unzen deploys
-  application updates to each enrolled host, and it would fail on a host that
-  does not exist.
-* After a late change on `tabs9u`, rebase `tabs9u-final` on it and build again.
+* daisen is a host of the branch `main-candidate`, as all devices are (Simon, 2026-12-25). Its
+  Denial and apps come from the shared module (modules/devices/denial/_session/denial/device.nix).
+  The ZIP needs the enrolled host: its system gets its fleet secrets only then.
+* After a late change, build again.
   The table below gives the cost.
-* After the first successful boot, land `tabs9u-final` on `cairn` and deploy rakku
-  and unzen. The enrolment commit also gives daisen its place on the AI gateway
-  of rakku (`openskyHosts` and the `pi@daisen` key). Until that deploy Opensky and
-  pi on daisen get no answer from the gateway. From then on unzen updates daisen.
+* Rakku and Unzen do not know daisen yet: `serversKnow` in modules/hosts/daisen.nix says why and what
+  removes it. Until then Opensky and pi on daisen get no answer from the AI gateway, Beszel does not
+  watch it, and Unzen sends it no app updates.
 * `checks.x86_64-linux.daisen-secret-keys` compares every secret of daisen with
-  the key names in its file. Run it on `tabs9u-final`: five of the fourteen
-  secrets exist only there.
+  the key names in its file. Run it before each deploy.
 
 On Zao use configured builders only. Run these separately, stopping on failure:
 
@@ -44,7 +39,7 @@ for c in scripts build bundle installer hook; do timeout 30m nix build .#checks.
 timeout 4h nix build .#tabs9u-kernel
 timeout 30m nix build .#checks.x86_64-linux.tabs9u-images
 timeout 10m nix build .#tabs9u-images
-# On tabs9u-final only:
+# Of the enrolled host only:
 timeout 4h nix build .#tabs9u-rootfs
 timeout 2h nix build .#tabs9u-installer -o tabs9u-erase-userdata.zip
 ```
@@ -126,7 +121,7 @@ falls back to another target, or installs an Android switcher. Each ZIP refuses
 when the other partition already has a root with the label `TABS9U_ROOT`, because
 init stops when it finds two.
 
-1. Take the finished ZIP of `tabs9u-final` (see Build and boot). Build nothing now.
+1. Take the finished ZIP of `main-candidate` (see Build and boot). Build nothing now.
 2. Verify the ZIP hash against the built file. Copy the actual ZIP, not its
    symlink, to the top of a microSD card with one exFAT partition and room for
    a 216 MiB backup. No sideload, internal storage or USB stick: the installer
@@ -170,7 +165,7 @@ init stops when it finds two.
    Check `journalctl -b -u tabs9u-panel -u usb-gadget -u sshd`, `findmnt /`,
    `uname -r`, `dmesg`, `nmcli`, Bluetooth and `wpctl status`. Denial on tty1
    waits for the diagnostic platform cycle. Sleep: docs/tabs9u-perpetua.md, "Sleep".
-6. When this works, land `tabs9u-final` on `cairn`, then deploy rakku and unzen.
+6. When this works, let the servers know daisen (`serversKnow`, modules/hosts/daisen.nix).
 
 ## Update and recover
 
@@ -189,8 +184,10 @@ umount /tmp/root
 ```
 
 Before changing generations record the system profile link and copy the last
-working boot set off-device. Keep the previous generation. From a configured
-builder client use `NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#daisen --target-host root@daisen`.
+working boot set off-device. Keep the previous generation. `.#daisen` is
+the system that the tablet runs, with linux-perpetua (the package `tabs9u-perpetua-system` is the same
+one). From a configured builder client use
+`NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#daisen --target-host root@daisen`.
 The boot hook also runs on switch. It writes nothing when the four partitions
 already match. Otherwise it saves the current set in
 `/var/lib/tabs9u/tabs9u-boot-<epoch>/` and keeps the newest three. Copy that

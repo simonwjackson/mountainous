@@ -1,12 +1,13 @@
 { config, lib, inputs, ... }:
 let
-  # The one host with this hardware, and the same system on linux-perpetua.
+  # The one host with this hardware, on linux-perpetua as it runs, and the same
+  # system on the kernel of the Ubuntu port.
   daisen = config.flake.nixosConfigurations.daisen;
-  host = daisen.config;
-  images = host.system.build.tabs9uImages;
-  perpetua = (daisen.extendModules {
-    modules = [ { mountainous.tabs9u.kernel = lib.mkForce "perpetua"; } ];
+  host = (daisen.extendModules {
+    modules = [ { mountainous.tabs9u.kernel = lib.mkForce "port"; } ];
   }).config;
+  images = host.system.build.tabs9uImages;
+  perpetua = daisen.config;
   checkImages = pkgs: images: pkgs.runCommand "check-tabs9u-images" { } ''
     say() { echo "$*" >&2; }
     . ${./_lib/tabs9u/boot-set.sh}

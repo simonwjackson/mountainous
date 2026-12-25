@@ -19,6 +19,9 @@
     ];
     module = { lib, ... }: {
       services.korriProduct.runtimeAccount.uid = lib.mkForce 1001;
+      # What the tablet runs: linux-perpetua, asama's kernel. The port's 7.2.9 is
+      # the package tabs9u-kernel (modules/devices/tabs9u/tabs9u.nix).
+      mountainous.tabs9u.kernel = "perpetua";
       services.korriProduct.kernel.overrideReason = "SM-X910 requires the gts9uwifi 7.2.9 port.";
       system.stateVersion = lib.mkForce "26.11";
       # K2: only after tests/dsp-path.sh start icc_bwmon has passed on the tablet.
@@ -55,7 +58,7 @@
         mountainous.features.pyxis.media.limitBytes = 64 * 1024 * 1024 * 1024;
         # It lists the Sonos rooms, as asama does: mDNS on Wi-Fi only
         # (modules/service-apps/pyxis.nix, checks.pyxis).
-        mountainous.features.pyxis.sonos.discoveryInterfaces = [ "wlan0" ];
+        mountainous.features.pyxis.sonos.discoveryInterfaces = [ "wlp1s0" ];
         # Chromium draws through turnip. On freedreno's GL with Mesa 26.2.3 it made
         # the Adreno 740 write to bad addresses and froze Denial once. With Mesa
         # 26.3.2 and without sysmem GL ran 60 s without a fault (2026-12-24), but the
