@@ -12,6 +12,9 @@
 #
 #   https://matrix.<tailnet>/_whomever/v1/...   (modules/matrix-router.nix)
 #
+# It also sends the rest of a file of Synapse, where a download stopped: Synapse
+# starts over each time. The router gives it only requests with a Range.
+#
 # The interface is docs/server-api.md in the app's repository. The program
 # listens on loopback, behind the Matrix name, so only the tailnet reaches it;
 # and it lets in only an access token that Synapse says is the Matrix admin's.
@@ -107,7 +110,10 @@ in
         description = "File with the key of KLIPY, for GIFs in Whomever. A path at run time, never in the store.";
       };
 
-      config.mountainous.features.matrix.apps.whomever = "http://127.0.0.1:${toString port}";
+      config.mountainous.features.matrix = {
+        apps.whomever = "http://127.0.0.1:${toString port}";
+        rest = "http://127.0.0.1:${toString port}";
+      };
 
       config.systemd.services.whomever-proxy = {
         description = "Link previews and GIFs for the Whomever messenger";
