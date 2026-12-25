@@ -454,6 +454,11 @@
       config = self.nixosConfigurations.zao.config;
     };
 
+    checks.x86_64-linux.zao-user-manager = import ./tests/zao-user-manager.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      config = self.nixosConfigurations.zao.config;
+    };
+
     checks.x86_64-linux.disk-array-vm = import ./tests/disk-array-vm.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       storagePkgs = self.nixosConfigurations.zao.pkgs;

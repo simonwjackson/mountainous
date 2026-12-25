@@ -14,6 +14,7 @@ in {
     ./disko.nix
     ./hardware.nix
     ./nscd.nix
+    ./user-manager.nix
   ];
 
   networking = {
