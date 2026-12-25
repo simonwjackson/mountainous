@@ -1621,6 +1621,10 @@ It pins that candidate with `--override-input` throughout checks and deployment.
 Version and input timestamps must not decrease relative to the system lock or
 last accepted receipt. An unchanged candidate can retry a failed host.
 
+The other apps' updates use that same checkout and never move it. After a deploy
+of Unzen that adds a host or moves to another branch, move the checkout by hand
+under the update lock, or they fail for the new host until the next OpenClaw run.
+
 ARM derivations are evaluated on Unzen, copied to Yari, and realized **on Yari**
 using the dedicated builder key. Its forced SSH command accepts only Nix store
 transport or `app-native-build <store derivation>`. Realization explicitly sets

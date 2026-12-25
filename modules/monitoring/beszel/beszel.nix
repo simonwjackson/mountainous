@@ -9,6 +9,13 @@
 # agent token live in secrets/beszel/hub.yaml (master + Rakku); each host's
 # own token also sits in its secrets/hosts/<host>.yaml.
 #
+# The hub binds a token to the first machine that uses it, by a fingerprint of
+# its machine-id. After a reinstall it refuses the host ("fingerprint mismatch"
+# in the agent's journal, every 5 s) and shows it as down. In the web UI choose
+# Settings > Tokens & Fingerprints > the host > Delete fingerprint. The host
+# registers again by itself and keeps its history. Do not rotate the token: it
+# is in sops.
+#
 # The first web login creates the admin account. Restart beszel-hub once after
 # it: the hub applies config.yml only when an account exists to own the systems. Alert thresholds and the
 # notification URL live in the hub's database and are set in its UI. Alerts go

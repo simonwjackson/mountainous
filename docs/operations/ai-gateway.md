@@ -264,3 +264,16 @@ monthly paid spend and outstanding accounting estimates remain.
 No deployment was performed for this change. Build and review the Rakku system
 before the normal deployment. Provider-side balances and rate limits, not
 per-key dollar limits, protect against spend.
+
+## Is somebody using the gateway now?
+
+A restart cuts off requests in progress. The number of connections on port 8430
+does not say if there are any: one dead connection stayed `ESTAB` for days
+(2026-12-25). Look at when each one last carried data, in milliseconds:
+
+```sh
+ss -tinH state established '( sport = :8430 )' | grep -oE 'lastsnd:[0-9]+|lastrcv:[0-9]+'
+```
+
+It is idle when no connection has a `lastsnd` or `lastrcv` under some minutes.
+A model that thinks for long sends nothing meanwhile, so allow for that.
