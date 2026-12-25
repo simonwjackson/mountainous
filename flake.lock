@@ -71,17 +71,17 @@
     "asama-denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798157505,
-        "narHash": "sha256-Ime+KZQ+mKfN6svUkfTt03lFftOCwOVfh4mxkCthI0k=",
+        "lastModified": 1798165881,
+        "narHash": "sha256-fq6rVoBo/vv/TeuIJMejYG51YVqcZjOMaogZZZQkX5Q=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "6798dab6935912e591a3f5858c197df286cf8e17",
+        "rev": "81bbf40a094496730a93f5937418a67357139db7",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "6798dab6935912e591a3f5858c197df286cf8e17",
+        "rev": "81bbf40a094496730a93f5937418a67357139db7",
         "type": "github"
       }
     },
@@ -112,17 +112,17 @@
     "asama-keyring-apps": {
       "flake": false,
       "locked": {
-        "lastModified": 1798124777,
-        "narHash": "sha256-5AeZX+ZSKmq9szH77y/mZt0N01BDWs99HBTn2wYh5pk=",
+        "lastModified": 1798165505,
+        "narHash": "sha256-KjObZhXkY7DlixPoK9+BD6buDeKZCxkE0MD9h/6cn3k=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "8e772ff74010b6f57fb590230d224c0fc88f4b5d",
+        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "8e772ff74010b6f57fb590230d224c0fc88f4b5d",
+        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
         "type": "github"
       }
     },
@@ -4182,17 +4182,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798157702,
-        "narHash": "sha256-Y5C01B3WZmQqfPyaJv1c0/O8zRHkGeW+72eTjbDaUQ0=",
+        "lastModified": 1798168031,
+        "narHash": "sha256-QnNyvEfHd+VBNGDV0Mp+6+3qM4Cr/VwkUiN9xEFilxg=",
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "963ad2eaa99441191ed9d754fe1b58978a946be0",
+        "rev": "c21bd530314ecea0a6ab1302ab13f3c7e25adb2d",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "963ad2eaa99441191ed9d754fe1b58978a946be0",
+        "rev": "c21bd530314ecea0a6ab1302ab13f3c7e25adb2d",
         "type": "github"
       }
     },

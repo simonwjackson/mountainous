@@ -797,6 +797,13 @@ Wi-Fi's: None, each peer that offers an exit, and Allow LAN access.
   merged in again, or the build fails on the plugin's import.
 - tailscaled takes changes only from root or its operator:
   `network.nix` sets `services.tailscale.extraSetFlags = [ "--operator=simon" ]`.
+- The panel ends with More settings, which opens the plugin's read-only page
+  in Settings (status, exit node, account, tailnet, device name, Tailscale
+  IP). That needs `local/live-settings-page` in `asama-denial-source` (the
+  page follows Tailscale) and nutus `local/plugin-page-route` in
+  `asama-keyring-apps` (`settings plugin:<page id>`), merged on nutus's
+  `scratch/asama-plugin-page-route`. Without the route, More settings opens
+  Settings and the page is under Plugins.
 
 ## One session: Denial
 

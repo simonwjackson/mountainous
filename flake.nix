@@ -195,11 +195,13 @@
     # 2026-12-22: not until the per-app block exists).
     # Asama runs ahead with theme packages (share/denial/themes): that tag's
     # branches with local/theme-look and its siblings, 0e0f6f01.
-    # 2026-12-24: 4ea88a48 plus local/quick-tile-detail (80b2c49e: a plugin's
-    # quick tile opens a detail panel on a long press, for the Tailscale
-    # tile), merged on the fork's scratch/asama-quick-tile-detail.
+    # 2026-12-24: 4ea88a48 plus local/quick-tile-detail (a4e87309: a plugin's
+    # quick tile opens a detail panel on a long press, which can end with
+    # More settings, for the Tailscale tile) and local/live-settings-page
+    # (fce810db: a plugin's Settings page follows live state), merged on the
+    # fork's scratch/asama-quick-tile-detail.
     asama-denial-source = {
-      url = "github:recompithecus/denial/6798dab6935912e591a3f5858c197df286cf8e17";
+      url = "github:recompithecus/denial/81bbf40a094496730a93f5937418a67357139db7";
       flake = false;
     };
     denial-source = {
@@ -295,8 +297,11 @@
     # are local/ai-settings, local/keyring-prompt and local/data-usage there.
     # Ahead of it with the theme apps (local/theme-look-apps, on dce3b15a):
     # Settings, the Polkit agent and Calls read theme packages.
+    # 2026-12-24: 8e772ff plus local/plugin-page-route (a1ec9a5: `settings
+    # plugin:<page id>` opens one plugin's page, for the Tailscale panel's
+    # More settings), merged on nutus's scratch/asama-plugin-page-route.
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/8e772ff74010b6f57fb590230d224c0fc88f4b5d";
+      url = "github:recompithecus/nutus/34ee7bc16ae58b9fe478b0dc48e8567189018710";
       flake = false;
     };
     # Clock and Messages on asama (lib/nx809j/system/denial/clock-messages.nix):
@@ -332,7 +337,7 @@
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (lib/nx809j/system/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/963ad2eaa99441191ed9d754fe1b58978a946be0";
+      url = "github:simonwjackson/denial-plugins/c21bd530314ecea0a6ab1302ab13f3c7e25adb2d";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the
