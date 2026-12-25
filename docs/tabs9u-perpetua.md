@@ -469,6 +469,16 @@ not run them.
 asama's 0018 (teardown after a failed enable) is not needed: Perpetua 7.3.7 leaves the link
 alone when it never came up (`msm_dp_display_disable()`, `msm_dp_display_atomic_disable()`).
 
+`patches/0019` to `0021` are for a charger with PPS (the SM5440, up to 25 W, in place of 15 W).
+Tried in a virtual machine only: `tests/pps/run.sh` runs the real `tcpm.c`, `sm5714_usbpd.c` and
+`sm5440_direct.c` with fake chips and a fake charger. The tablet has not run them.
+
+| Patch | Fault that it ends (60 W charger, 2026-12-25) |
+|---|---|
+| 0019 tcpm | The charger answers "Discover Identity" with Not_Supported, and TCPM took that for the answer to a power request (-95). It asked again at each contract, two each two seconds with PPS |
+| 0020 sm5714_usbpd | After the charger's hard reset the chip waited for "reset done" and was deaf: 5 V without a contract. And after a port reset nobody told TCPM that the source is still there |
+| 0021 sm5440 | It asked for 3400 mA, also where the source has 3000 (-22). It tried again every 30 s for ever. Now three times, then not until the next plug |
+
 ## Drivers
 
 One driver per device. Perpetua's driver was the first choice.
