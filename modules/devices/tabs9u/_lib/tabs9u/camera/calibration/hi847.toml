@@ -1,0 +1,7 @@
+# The back ultrawide, 3264x2448. The zoom is an estimate; the Camera app only
+# names the lens with it.
+role = "ultrawide"
+zoom = 0.6
+# The frames are upright on the tablet held in landscape, as the port measured. The
+# device tree gives the rotation of the modules, which would turn them by 90.
+rotation = 0

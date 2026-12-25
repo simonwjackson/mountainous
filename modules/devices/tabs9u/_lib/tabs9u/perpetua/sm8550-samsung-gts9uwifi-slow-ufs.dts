@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * The same tablet without the clock of the UFS crypto engine: storage works as
+ * in the first Perpetua kernels, at 300 MB/s or less. For the boot set
+ * perpetua-slow-ufs, which tells a fault of that clock from another one.
+ */
+#define SLOW_UFS
+#include "sm8550-samsung-gts9uwifi.dts"

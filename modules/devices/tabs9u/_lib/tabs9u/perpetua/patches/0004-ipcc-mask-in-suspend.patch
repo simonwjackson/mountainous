@@ -1,0 +1,32 @@
+Subject: [PATCH] mailbox: qcom-ipcc: mask the summary interrupt while the SM-X910 sleeps
+
+ipcc-mask-summary-during-suspend-gts9u of the gts9u port, for the changed context.
+
+---
+diff --git a/drivers/mailbox/qcom-ipcc.c b/drivers/mailbox/qcom-ipcc.c
+index 169943c..c6a157b 100644
+--- a/drivers/mailbox/qcom-ipcc.c
++++ b/drivers/mailbox/qcom-ipcc.c
+@@ -297,6 +297,7 @@ static int qcom_ipcc_probe(struct platform_device *pdev)
+ 	u32 config_value;
+ 	static int id;
+ 	char *name;
++	unsigned long irqflags = IRQF_TRIGGER_HIGH | IRQF_NO_THREAD;
+ 	int ret;
+ 
+ 	ipcc = devm_kzalloc(&pdev->dev, sizeof(*ipcc), GFP_KERNEL);
+@@ -338,9 +339,12 @@ static int qcom_ipcc_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		goto err_mbox;
+ 
++	/* Mask IPCC DSP traffic during SM-X910 system suspend. */
++	if (!of_machine_is_compatible("samsung,gts9uwifi"))
++		irqflags |= IRQF_NO_SUSPEND;
++
+ 	ret = devm_request_irq(&pdev->dev, ipcc->irq, qcom_ipcc_irq_fn,
+-			       IRQF_TRIGGER_HIGH | IRQF_NO_SUSPEND |
+-			       IRQF_NO_THREAD, name, ipcc);
++			       irqflags, name, ipcc);
+ 	if (ret < 0)
+ 		goto err_mbox;
+ 

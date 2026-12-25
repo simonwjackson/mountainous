@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 24 Dec 2026 18:23:08 +0000
+Subject: [PATCH] phy: qcom: qmp-combo: switch the mode once DisplayPort is off
+
+When the Type-C pins change while DisplayPort runs, qmp_combo_typec_mux_set()
+says "delaying switch" and returns 0, but nothing makes the switch later. The
+dock then has the lanes one way and the PHY the other, and the link stays at
+two lanes until a cable comes out.
+
+On a Galaxy Tab S9 Ultra with a Thunderbolt dock, a write of C to
+pin_assignment gave four lanes only when the monitor had been switched off
+before it.
+
+Keep the mode that was asked for last, and bring the PHY there when
+DisplayPort lets go of it.
+---
+ drivers/phy/qualcomm/phy-qcom-qmp-combo.c | 87 ++++++++++++++---------
+ 1 file changed, 53 insertions(+), 34 deletions(-)
+
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
+index 92ab9e0..640e0f3 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
+@@ -2587,6 +2587,8 @@ struct qmp_combo {
+ 	struct mutex phy_mutex;
+ 	int init_count;
+ 	enum qmpphy_mode qmpphy_mode;
++	/* The mode the Type-C port last asked for; applied once DP is off */
++	enum qmpphy_mode wanted_mode;
+ 
+ 	struct phy *usb_phy;
+ 	enum phy_mode phy_mode;
+@@ -4207,6 +4209,8 @@ static int qmp_combo_dp_power_on(struct phy *phy)
+ 	return 0;
+ }
+ 
++static void qmp_combo_switch_mode(struct qmp_combo *qmp);
++
+ static int qmp_combo_dp_power_off(struct phy *phy)
+ {
+ 	struct qmp_combo *qmp = phy_get_drvdata(phy);
+@@ -4218,6 +4222,10 @@ static int qmp_combo_dp_power_off(struct phy *phy)
+ 
+ 	qmp->dp_powered_on = false;
+ 
++	/* The port's mode changed while DisplayPort was running */
++	if (qmp->wanted_mode != qmp->qmpphy_mode)
++		qmp_combo_switch_mode(qmp);
++
+ 	mutex_unlock(&qmp->phy_mutex);
+ 
+ 	return 0;
+@@ -4816,10 +4824,50 @@ static int qmp_combo_typec_switch_set(struct typec_switch_dev *sw,
+ 	return 0;
+ }
+ 
++/* Bring the PHY from qmpphy_mode to wanted_mode, with phy_mutex held and DP off */
++static void qmp_combo_switch_mode(struct qmp_combo *qmp)
++{
++	const struct qmp_phy_cfg *cfg = qmp->cfg;
++	enum qmpphy_mode new_mode = qmp->wanted_mode;
++
++	dev_dbg(qmp->dev, "switching from qmpphy mode %d to %d\n",
++		qmp->qmpphy_mode, new_mode);
++
++	qmp->qmpphy_mode = new_mode;
++	if (qmp->dp_phy)
++		phy_set_bus_width(qmp->dp_phy,
++				  new_mode == QMPPHY_MODE_USB3DP ? 2 : 4);
++
++	if (qmp->init_count) {
++		if (qmp->usb_init_count)
++			qmp_combo_usb_power_off(qmp->usb_phy);
++
++		if (qmp->dp_init_count)
++			writel(DP_PHY_PD_CTL_PSR_PWRDN, qmp->dp_dp_phy + QSERDES_DP_PHY_PD_CTL);
++
++		qmp_combo_com_exit(qmp, true);
++
++		/* Now everything's powered down, power up the right PHYs */
++		qmp_combo_com_init(qmp, true);
++
++		/*
++		 * usb_init_count follows the USB controller's phy_init() and
++		 * phy_exit() only, so that it is right again after a
++		 * DisplayPort-only session, however long that lasted.
++		 */
++		if (qmp->usb_init_count && new_mode != QMPPHY_MODE_DP_ONLY)
++			qmp_combo_usb_power_on(qmp->usb_phy);
++
++		if (new_mode == QMPPHY_MODE_DP_ONLY || new_mode == QMPPHY_MODE_USB3DP) {
++			if (qmp->dp_init_count)
++				cfg->dp_aux_init(qmp);
++		}
++	}
++}
++
+ static int qmp_combo_typec_mux_set(struct typec_mux_dev *mux, struct typec_mux_state *state)
+ {
+ 	struct qmp_combo *qmp = typec_mux_get_drvdata(mux);
+-	const struct qmp_phy_cfg *cfg = qmp->cfg;
+ 	enum qmpphy_mode new_mode;
+ 	unsigned int svid;
+ 
+@@ -4851,6 +4899,7 @@ static int qmp_combo_typec_mux_set(struct typec_mux_dev *mux, struct typec_mux_s
+ 		/* No DP SVID => don't care, assume it's just USB3 */
+ 		new_mode = QMPPHY_MODE_USB3_ONLY;
+ 	}
++	qmp->wanted_mode = new_mode;
+ 
+ 	if (new_mode == qmp->qmpphy_mode) {
+ 		if (qmp->dp_phy)
+@@ -4865,39 +4914,7 @@ static int qmp_combo_typec_mux_set(struct typec_mux_dev *mux, struct typec_mux_s
+ 		return 0;
+ 	}
+ 
+-	dev_dbg(qmp->dev, "typec_mux_set: switching from qmpphy mode %d to %d\n",
+-		qmp->qmpphy_mode, new_mode);
+-
+-	qmp->qmpphy_mode = new_mode;
+-	if (qmp->dp_phy)
+-		phy_set_bus_width(qmp->dp_phy,
+-				  new_mode == QMPPHY_MODE_USB3DP ? 2 : 4);
+-
+-	if (qmp->init_count) {
+-		if (qmp->usb_init_count)
+-			qmp_combo_usb_power_off(qmp->usb_phy);
+-
+-		if (qmp->dp_init_count)
+-			writel(DP_PHY_PD_CTL_PSR_PWRDN, qmp->dp_dp_phy + QSERDES_DP_PHY_PD_CTL);
+-
+-		qmp_combo_com_exit(qmp, true);
+-
+-		/* Now everything's powered down, power up the right PHYs */
+-		qmp_combo_com_init(qmp, true);
+-
+-		/*
+-		 * usb_init_count follows the USB controller's phy_init() and
+-		 * phy_exit() only, so that it is right again after a
+-		 * DisplayPort-only session, however long that lasted.
+-		 */
+-		if (qmp->usb_init_count && new_mode != QMPPHY_MODE_DP_ONLY)
+-			qmp_combo_usb_power_on(qmp->usb_phy);
+-
+-		if (new_mode == QMPPHY_MODE_DP_ONLY || new_mode == QMPPHY_MODE_USB3DP) {
+-			if (qmp->dp_init_count)
+-				cfg->dp_aux_init(qmp);
+-		}
+-	}
++	qmp_combo_switch_mode(qmp);
+ 
+ 	return 0;
+ }
+@@ -5266,6 +5283,7 @@ static int qmp_combo_probe(struct platform_device *pdev)
+ 		goto err_node_put;
+ 
+ 	qmp->qmpphy_mode = QMPPHY_MODE_USB3DP;
++	qmp->wanted_mode = qmp->qmpphy_mode;
+ 
+ 	if (of_property_present(dev->of_node, "mode-switch") ||
+ 	    of_property_present(dev->of_node, "orientation-switch")) {
+@@ -5299,6 +5317,7 @@ static int qmp_combo_probe(struct platform_device *pdev)
+ 		} else {
+ 			dev_warn(dev, "unable to determine orientation & mode from data-lanes");
+ 		}
++		qmp->wanted_mode = qmp->qmpphy_mode;
+ 	}
+ 
+ 	ret = drm_aux_bridge_register(dev);

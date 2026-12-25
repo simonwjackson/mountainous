@@ -1,0 +1,37 @@
+Subject: [PATCH] firmware: qcom: scm: find the watchdog of the older Gunyah too
+
+The Gunyah of the SM8550 has the same watchdog calls (SMC 0x86000005 to
+0x86000008) as the later ones, but another vendor UUID. Samsung's kernel for the
+SM-X910 uses them for its own watchdog (gh_virt_wdt.ko), and the port measured the
+UUID (docs/gunyah.md). This only names the device: gunyah_wdt asks the hypervisor
+for the state before it registers, and the watchdog stays off until something
+opens it.
+
+---
+diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
+@@ -2862,6 +2862,13 @@
+ 	static const uuid_t gunyah_uuid = UUID_INIT(0xc1d58fcd, 0xa453, 0x5fdb,
+ 						    0x92, 0x65, 0xce, 0x36,
+ 						    0x67, 0x3d, 0x5f, 0x14);
++	/*
++	 * The Gunyah of SM8550, 19bd54bd-0b37-571b-946f-609b54539de6. It returns
++	 * the four words of the UUID in the byte order of the CPU.
++	 */
++	static const uuid_t legacy_uuid = UUID_INIT(0xbd54bd19, 0x1b57, 0x370b,
++						    0x9b, 0x60, 0x6f, 0x94,
++						    0xe6, 0x9d, 0x53, 0x54);
+ 	static const char * const of_wdt_compatible[] = {
+ 		"qcom,kpss-wdt",
+ 		"arm,sbsa-gwdt",
+@@ -2869,7 +2876,8 @@
+ 
+ 	/* Bail out if we are not running under Gunyah */
+ 	if (!IS_ENABLED(CONFIG_HAVE_ARM_SMCCC_DISCOVERY) ||
+-	    !arm_smccc_hypervisor_has_uuid(&gunyah_uuid))
++	    (!arm_smccc_hypervisor_has_uuid(&gunyah_uuid) &&
++	     !arm_smccc_hypervisor_has_uuid(&legacy_uuid)))
+ 		return;
+ 
+ 	/*

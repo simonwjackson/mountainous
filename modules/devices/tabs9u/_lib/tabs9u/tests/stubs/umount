@@ -1,0 +1,6 @@
+#!/sbin/sh
+. /stubs/event
+event umount
+mkdir -p /fake/root
+/system/bin/cp -pR "$1/." /fake/root/
+rm -rf "$1"/*

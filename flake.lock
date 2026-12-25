@@ -1305,6 +1305,91 @@
         "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/groceries"
       }
     },
+    "gts9u": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794715471,
+        "narHash": "sha256-oiK6KUsAtfjzl3MS0BUuH1UntxL1Q08Oz7kBbiED5js=",
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
+        "type": "github"
+      },
+      "original": {
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
+        "type": "github"
+      }
+    },
+    "gts9u-avb": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791999332,
+        "narHash": "sha256-EMywCm/MxBfXiKzAPzAM1sfk55oecX7Ng5b8puVp+DU=",
+        "owner": "LineageOS",
+        "repo": "android_external_avb",
+        "rev": "5b9967317241775cdf985c9236741ac4243de420",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LineageOS",
+        "ref": "lineage-22.2",
+        "repo": "android_external_avb",
+        "type": "github"
+      }
+    },
+    "gts9u-base": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1786629488,
+        "narHash": "sha256-LeY9TyFfTNNP9dwF9JvTsG2SK7p3tTtHyFsVayU3do0=",
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "5046f92f507d80b13d2e25c53a5d743861ba5a97",
+        "type": "github"
+      },
+      "original": {
+        "owner": "agcarbajo",
+        "repo": "ubuntu-galaxy-tab-s9-ultra",
+        "rev": "5046f92f507d80b13d2e25c53a5d743861ba5a97",
+        "type": "github"
+      }
+    },
+    "gts9u-linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791024196,
+        "narHash": "sha256-jWPe+MQzm0iofGttX/c8mGG4xflT3A7A1UpMbCI/dEI=",
+        "owner": "gregkh",
+        "repo": "linux",
+        "rev": "5fce161649b4d779d1b76d9fcd52dc77779774b8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "gregkh",
+        "repo": "linux",
+        "rev": "5fce161649b4d779d1b76d9fcd52dc77779774b8",
+        "type": "github"
+      }
+    },
+    "gts9u-mkbootimg": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1741487646,
+        "narHash": "sha256-5/03ZK7k4rJiBGYV/ytKChLUtL4bARFOvFftUccu8Ak=",
+        "owner": "LineageOS",
+        "repo": "android_system_tools_mkbootimg",
+        "rev": "68697756a3ad6a2f123534b21ad55b9d4a97f0b5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LineageOS",
+        "ref": "lineage-22.2",
+        "repo": "android_system_tools_mkbootimg",
+        "type": "github"
+      }
+    },
     "hensou": {
       "inputs": {
         "chicagoflf-src": "chicagoflf-src_2",
@@ -3813,6 +3898,11 @@
         "gpui-markup-source": "gpui-markup-source",
         "gpui-source": "gpui-source",
         "groceries": "groceries",
+        "gts9u": "gts9u",
+        "gts9u-avb": "gts9u-avb",
+        "gts9u-base": "gts9u-base",
+        "gts9u-linux": "gts9u-linux",
+        "gts9u-mkbootimg": "gts9u-mkbootimg",
         "hensou": "hensou",
         "herdr-bin-aarch64": "herdr-bin-aarch64",
         "herdr-bin-x86_64": "herdr-bin-x86_64",

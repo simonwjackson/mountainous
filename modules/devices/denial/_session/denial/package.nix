@@ -99,21 +99,24 @@ let
             ;
         };
       };
+  endsWithConnection = import ./gpui-connection-end.nix;
   settingsSource = if keyringApps != null then keyringApps else denialAppsSource;
   settings =
     if denialAppsSource == null then
       null
     else
-      themeApps settingsSource (
-        callPackage ./settings.nix {
-          inherit
-            denialSource
-            denialAppsSource
-            gpuiSource
-            lockedGpuiSource
-            keyringApps
-            ;
-        }
+      endsWithConnection (
+        themeApps settingsSource (
+          callPackage ./settings.nix {
+            inherit
+              denialSource
+              denialAppsSource
+              gpuiSource
+              lockedGpuiSource
+              keyringApps
+              ;
+          }
+        )
       );
   portal =
     if denialSource == null then null else callPackage ./portal.nix { inherit denialSource version; };
@@ -121,11 +124,13 @@ let
     if polkitSource == null then
       null
     else
-      themeApps polkitSource (
-        callPackage ./polkit.nix {
-          denialAppsSource = polkitSource;
-          inherit gpuiSource;
-        }
+      endsWithConnection (
+        themeApps polkitSource (
+          callPackage ./polkit.nix {
+            denialAppsSource = polkitSource;
+            inherit gpuiSource;
+          }
+        )
       );
 in
 stdenvNoCC.mkDerivation {

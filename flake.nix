@@ -7,6 +7,11 @@
   };
 
   inputs = {
+    gts9u-mkbootimg = { url = "github:LineageOS/android_system_tools_mkbootimg/lineage-22.2"; flake = false; };
+    gts9u-avb = { url = "github:LineageOS/android_external_avb/lineage-22.2"; flake = false; };
+    gts9u = { url = "github:agcarbajo/ubuntu-galaxy-tab-s9-ultra/dde87e426428f1b840d46f3729ca765de0e92445"; flake = false; };
+    gts9u-base = { url = "github:agcarbajo/ubuntu-galaxy-tab-s9-ultra/5046f92f507d80b13d2e25c53a5d743861ba5a97"; flake = false; };
+    gts9u-linux = { url = "github:gregkh/linux/5fce161649b4d779d1b76d9fcd52dc77779774b8"; flake = false; };
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
     # asama, the NX809J: its hardware support (modules/devices/asama/nx809j.nix).

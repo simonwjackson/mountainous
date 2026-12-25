@@ -1,0 +1,6 @@
+#!/sbin/sh
+# Each call is one second later, so two saved sets never share a name.
+n=$(cat /fake/date)
+n=$((n + 1))
+echo "$n" > /fake/date
+echo "$n"

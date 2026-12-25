@@ -16,6 +16,9 @@
 # at each wake of the locked screen; the screen flashed between the lock
 # screen and home). Korri's shell bypasses GMEM for the same reason
 # (korri nix/devices/tabs6/board.nix). It costs memory bandwidth.
+# mountainous.denialSession.mesaDebug holds that value for the host. Every
+# program of the session inherits it. The Tab S9 Ultra (Adreno 740) clears it,
+# see modules/devices/tabs9u/_lib/tabs9u/board.nix.
 # /var/lib/denial-session/env (root-owned, optional, KEY=VALUE lines) is
 # read before Denial starts, so a trial can change the session's
 # environment without a rebuild. Move a setting that proves itself into this file.
@@ -36,15 +39,23 @@ let
     inherit pkgs inputs;
     fromSource = true;
   };
+  mesaDebug = config.mountainous.denialSession.mesaDebug;
 in
 {
   imports = [
+    {
+      options.mountainous.denialSession.mesaDebug = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = "sysmem";
+        description = "FD_MESA_DEBUG of the Denial session, or null to leave it unset.";
+      };
+    }
     (import ../../../denial/_session/denial/physical-session.nix {
       inherit config lib denial;
       startLocked = false;
       setup = ''
         export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
-        export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1 FD_MESA_DEBUG=sysmem
+        export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1${lib.optionalString (mesaDebug != null) " FD_MESA_DEBUG=${mesaDebug}"}
         env=/var/lib/denial-session/env
         if [ -f "$env" ] && [ ! -L "$env" ] && [ "$(stat -c %u "$env")" = 0 ]; then
           set -a

@@ -29,6 +29,12 @@ in
       description = "Installed hosts eligible for fleet credentials and managed services.";
     };
 
+    servedHosts = mkOption {
+      type = types.attrs;
+      readOnly = true;
+      description = "Enrolled hosts that the servers name in their own configuration.";
+    };
+
     hosts = mkOption {
       default = { };
       type = types.lazyAttrsOf (
@@ -38,6 +44,18 @@ in
               type = types.bool;
               default = true;
               description = "False for a design guest or hardware awaiting provisioning.";
+            };
+
+            serversKnow = mkOption {
+              type = types.bool;
+              default = true;
+              description = ''
+                False while the servers do not know this enrolled host: Rakku's
+                AI gateway and Beszel hub need a secret for each host they
+                name, and Unzen's updaters deploy to each host they name.
+                Everything that a server builds from the list of hosts reads
+                `nixos.servedHosts`, so this is the one place.
+              '';
             };
 
             system = mkOption {
@@ -74,6 +92,7 @@ in
 
   config = {
     nixos.enrolledHosts = lib.filterAttrs (_: h: h.enrolled) config.nixos.hosts;
+    nixos.servedHosts = lib.filterAttrs (_: h: h.serversKnow) config.nixos.enrolledHosts;
     systems = lib.unique (lib.mapAttrsToList (_: host: host.system) config.nixos.hosts);
 
     flake.nixosConfigurations = lib.mapAttrs (

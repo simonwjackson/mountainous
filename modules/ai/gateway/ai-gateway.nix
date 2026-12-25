@@ -1,16 +1,20 @@
 # Production front door and per-client grants.
 {
+  config,
   inputs,
   self,
   lib,
   ...
 }:
 let
+  # Not a host that the servers do not know yet (serversKnow, modules/nixos.nix).
+  known = host: config.nixos.hosts.${host}.serversKnow or true;
   piHosts = lib.filter (
-    host: self.nixosConfigurations.${host}.config.mountainous.appProfiles.pi.enable or false
+    host: known host && self.nixosConfigurations.${host}.config.mountainous.appProfiles.pi.enable or false
   ) (lib.attrNames self.nixosConfigurations);
-  openskyHosts = [
+  openskyHosts = lib.filter known [
     "asama"
+    "daisen"
     "myoko"
   ];
   instance = {
@@ -25,7 +29,7 @@ in
   perSystem = import ./_lib/ai-gateway-check.nix (
     instance
     // {
-      inherit self;
+      inherit self known openskyHosts;
       testMode = "production";
     }
   );

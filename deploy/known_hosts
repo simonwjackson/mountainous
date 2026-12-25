@@ -12,3 +12,4 @@ asama ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mK
 # aka, matched against zao's ~/.ssh/known_hosts and a live scan, 2026-12-01.
 aka ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII39/0ibgjRrTpAHgDu2oBDUPwEC/7mBwey3Km7ZNR5z
 tabs6 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T root@tabs6
+daisen ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz root@daisen

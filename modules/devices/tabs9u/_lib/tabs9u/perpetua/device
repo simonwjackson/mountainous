@@ -1,0 +1,5 @@
+# Samsung Galaxy Tab S9 Ultra Wi-Fi (SM-X910)
+name='Samsung Galaxy Tab S9 Ultra Wi-Fi'
+vendor=qcom
+soc=sm8550
+boot=android-gki

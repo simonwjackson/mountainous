@@ -7,13 +7,19 @@
   listenPort,
   egressPort,
   testMode,
+  # The hosts of the production gateway's grants (ai-gateway.nix).
+  known ? (_: true),
+  openskyHosts ? [
+    "asama"
+    "myoko"
+  ],
 }:
 { pkgs, lib, ... }:
 let
   c = self.nixosConfigurations.rakku.config;
   cfg = c.mountainous.features.${name};
   piHosts = lib.filter (
-    host: self.nixosConfigurations.${host}.config.mountainous.appProfiles.pi.enable or false
+    host: known host && self.nixosConfigurations.${host}.config.mountainous.appProfiles.pi.enable or false
   ) (lib.attrNames self.nixosConfigurations);
   # Optional paid chat must also satisfy the binary's startup contract,
   # even though those providers are disabled in this placement.
@@ -198,10 +204,9 @@ let
               "ai-gateway-key-storia-zao"
               "ai-gateway-key-korri-zao"
               "ai-gateway-key-korri-thor"
-              "ai-gateway-key-opensky-asama"
-              "ai-gateway-key-opensky-myoko"
               "ai-gateway-key-pi-zao"
             ]
+            ++ map (host: "ai-gateway-key-opensky-${host}") openskyHosts
             ++ map (host: "ai-gateway-key-pi-${host}") piHosts
           )
       ++ want (

@@ -1,0 +1,88 @@
+#!/bin/busybox sh
+# PID 1 of init_boot: find the NixOS root and start it. The panel is dark
+# here, so every message goes to the kernel log. TWRP shows that log after a
+# reset as /proc/last_kmsg. An exit of this script is a kernel panic, so every
+# failure ends in rescue().
+set -eu
+export PATH=/bin
+# The absolute path matters: /proc is not mounted yet, so busybox cannot find
+# itself in another way.
+/bin/busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+log() { echo "<3>tabs9u-init: $*" > /dev/kmsg; }
+
+# A root shell on the USB cable: /dev/ttyACM0 on the computer. No password:
+# TWRP gives the same access to the same person. The storage is read-only, so
+# that nothing here writes a partition unless somebody types blockdev --setrw.
+rescue() {
+  trap - EXIT
+  set +e
+  log "STOPPED: $*"
+  umount /root 2>/dev/null
+  blkid | while read -r line; do log "$line"; done
+  mount -t configfs configfs /sys/kernel/config
+  gadget=/sys/kernel/config/usb_gadget/rescue
+  mkdir -p "$gadget/strings/0x409" "$gadget/configs/c.1" "$gadget/functions/acm.usb0"
+  echo 0x1d6b > "$gadget/idVendor"
+  echo 0x0104 > "$gadget/idProduct"
+  echo 'tabs9u rescue shell' > "$gadget/strings/0x409/product"
+  ln -s "$gadget/functions/acm.usb0" "$gadget/configs/c.1/"
+  while :; do
+    # The controller is absent while the port is a USB host.
+    udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+    if [ -z "$(cat "$gadget/UDC")" ]; then
+      [ -z "$udc" ] || echo "$udc" > "$gadget/UDC" || log "cannot start USB on $udc"
+    fi
+    # In the loop, because a disk can appear late.
+    for disk in /dev/sd*; do
+      [ ! -b "$disk" ] || blockdev --setro "$disk" || log "$disk is still writable"
+    done
+    if [ -c /dev/ttyGS0 ]; then
+      setsid sh -c 'echo "tabs9u-init stopped. Read dmesg. The storage is read-only. reboot -f restarts."; exec sh -i' \
+        < /dev/ttyGS0 > /dev/ttyGS0 2>&1
+    fi
+    sleep 1
+  done
+}
+trap 'rescue "unexpected error"' EXIT
+
+log "looking for the filesystem TABS9U_ROOT"
+# Only the two supported internal GPT partitions may carry our label.
+found=
+for second in $(seq 1 60); do
+  for entry in /sys/class/block/sd*/uevent; do
+    grep -Eq '^PARTNAME=(userdata|linuxroot)$' "$entry" 2>/dev/null || continue
+    dev=/dev/$(basename "${entry%/*}")
+    blkid "$dev" | grep -q ' LABEL="TABS9U_ROOT"' || continue
+    [ -z "$found" ] || rescue "two filesystems have the label: $found and $dev"
+    found=$dev
+  done
+  [ -z "$found" ] || break
+  sleep 1
+done
+[ -n "$found" ] || rescue "no filesystem TABS9U_ROOT after 60 seconds"
+log "mounting $found"
+# Twice. After a power cut in the middle of the growth, the new size is only in
+# the journal. The kernel reads the size before it replays the journal, and with
+# that old size the next growth is a kernel BUG that blocks every write.
+mount -t ext4 -o rw "$found" /root || rescue "cannot mount $found"
+umount /root
+mount -t ext4 -o rw "$found" /root || rescue "cannot mount $found again"
+
+# Follow the profile by hand: its links are absolute inside the new root.
+system=/nix/var/nix/profiles/system
+while [ -L "/root$system" ]; do
+  link=$(readlink "/root$system")
+  case "$link" in
+    /*) system=$link ;;
+    *) system=${system%/*}/$link ;;
+  esac
+done
+[ -x "/root$system/init" ] || rescue "the system $system has no init"
+log "starting $system"
+umount /sys || umount -l /sys
+umount /proc || umount -l /proc
+umount /dev || umount -l /dev
+exec switch_root /root "$system/init"

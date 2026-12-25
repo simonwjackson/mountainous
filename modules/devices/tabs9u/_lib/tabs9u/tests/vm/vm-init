@@ -1,0 +1,28 @@
+#!/bin/busybox sh
+# Runs before the real /init: gives the VM a USB controller. With `vm_rescue=1`
+# on the command line it also plays the computer at the other end of the cable
+# and types commands into the rescue shell of lib/tabs9u/init.
+b=/bin/busybox
+$b mknod /dev/null c 1 3 # a background job needs it, before /init mounts /dev
+for module in /vm/*.ko; do $b insmod "$module"; done
+say() { echo "<3>vm-computer: $*" > /dev/kmsg; }
+[ -z "${vm_rescue:-}" ] || (
+  until [ -c /dev/ttyACM0 ]; do $b sleep 1; done
+  $b stty -F /dev/ttyACM0 raw -echo || say "stty failed"
+  $b timeout 25 $b cat /dev/ttyACM0 > /vm/answer 2>&1 &
+  $b sleep 5
+  # Sector 100 of the disk is in the gap behind the partition table.
+  $b cat > /dev/ttyACM0 <<'EOF'
+echo answer-$((6*7)) from $(uname -r); busybox id
+try() { dd if=/dev/zero of=$1 bs=4096 count=1 seek=100 conv=fsync 2>/dev/null; echo "write $1 $2: code $?"; }
+try /dev/sda readonly; try /dev/sda34 readonly
+echo "mounted: $(grep -c ' /root ' /proc/mounts)"
+blockdev --setrw /dev/sda; blockdev --setrw /dev/sda34
+try /dev/sda writable; mount -t ext4 /dev/sda34 /root; echo "mount: code $?"
+EOF
+  say "typed the commands"
+  $b sleep 15
+  while read -r line; do say "$line"; done < /vm/answer
+  say "end of answer"
+) &
+exec /init

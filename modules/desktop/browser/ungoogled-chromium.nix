@@ -103,7 +103,9 @@ in
     }:
     let
       browser = pkgs.ungoogled-chromium.override {
-        commandLineArgs = lib.concatStringsSep " " flags;
+        commandLineArgs = lib.concatStringsSep " " (
+          flags ++ config.mountainous.ungoogledChromium.extraFlags
+        );
       };
 
       # Chromium's external extension descriptor (the ungoogled FAQ,
@@ -199,6 +201,11 @@ in
           internal = true;
           default = browser;
           description = "The wrapped browser, for checks.ungoogled-chromium.";
+        };
+        extraFlags = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "More launch switches for this host. Pages cannot see them.";
         };
         seedJson = lib.mkOption {
           type = lib.types.str;

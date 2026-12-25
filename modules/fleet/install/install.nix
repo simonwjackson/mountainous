@@ -70,6 +70,14 @@
 
       # The app must refuse to run without both arguments, before it touches
       # the network, and must point at the pinned nixos-anywhere.
+      checks.install-refuses-daisen = pkgs.runCommand "install-refuses-daisen" { } ''
+        if msg=$(${lib.getExe install} daisen root@invalid 2>&1); then
+          echo "installer accepted daisen" >&2
+          exit 1
+        fi
+        grep -Fx 'error: refusing daisen: the SM-X910 has protected UFS partitions' <<< "$msg"
+        touch "$out"
+      '';
       checks.install-refuses-asama = pkgs.runCommand "install-refuses-asama" { } ''
         if msg=$(${lib.getExe install} asama root@invalid 2>&1); then
           echo "installer accepted asama" >&2

@@ -1,0 +1,149 @@
+Tell cameras apart that have the same sensor at the same address, and offer more
+webcams than one front and one back.
+
+The Galaxy Tab S9 Ultra has three HI1337. The main back camera and the front
+ultrawide both have the address 0x21, on two buses, so both got the same id and
+only the first could be opened. The way they face goes into the id then.
+
+braun-loopback chose the main camera of a facing. `role` names another one.
+
+diff --git a/src/bin/braun-loopback.rs b/src/bin/braun-loopback.rs
+index 4a47841..5b3f33b 100644
+--- a/src/bin/braun-loopback.rs
++++ b/src/bin/braun-loopback.rs
+@@ -46,6 +46,8 @@ struct Loopback {
+     device: PathBuf,
+     /// Which camera: front or back, braun's main one where there are more.
+     facing: String,
++    /// Another one of these than the main one: ultrawide or telephoto.
++    role: Option<String>,
+     /// The frame the device carries.
+     width: u32,
+     height: u32,
+@@ -127,7 +129,7 @@ fn run(loopback: &Loopback) -> io::Result<()> {
+ 
+ /// Feeds the device while a reader streams.
+ fn stream(device: &mut Device, feed: &mut Feed, loopback: &Loopback) -> io::Result<()> {
+-    let mut session = match open_camera(&loopback.facing) {
++    let mut session = match open_camera(loopback) {
+         Ok(session) => Some(session),
+         Err(error) => {
+             eprintln!("braun-loopback: {}: {error}", loopback.device.display());
+@@ -196,14 +198,20 @@ fn stream(device: &mut Device, feed: &mut Feed, loopback: &Loopback) -> io::Resu
+     }
+ }
+ 
+-/// A session with braun, with the camera facing `facing` open.
+-fn open_camera(facing: &str) -> io::Result<Session> {
++/// A session with braun, with `loopback`'s camera open.
++fn open_camera(loopback: &Loopback) -> io::Result<Session> {
++    let facing = &loopback.facing;
++    let role = loopback.role.as_deref();
+     let cameras = client::cameras().map_err(io::Error::other)?;
+     let camera = cameras
+         .iter()
+-        .filter(|camera| camera.facing == facing)
++        .filter(|camera| camera.facing == *facing)
++        .filter(|camera| role.is_none_or(|role| camera.role == role))
+         .max_by_key(|camera| camera.role == "main")
+-        .ok_or_else(|| io::Error::other(format!("braun has no {facing} camera")))?;
++        .ok_or_else(|| {
++            let role = role.unwrap_or("main or other");
++            io::Error::other(format!("braun has no {facing} camera ({role})"))
++        })?;
+     let session = Session::connect().map_err(io::Error::other)?;
+     session.send(&Request::Open(camera.id.clone()), &[])?;
+     Ok(session)
+diff --git a/src/camera.rs b/src/camera.rs
+index de2f067..1bfc1fb 100644
+--- a/src/camera.rs
++++ b/src/camera.rs
+@@ -193,7 +193,8 @@ pub struct Lens {
+ 
+ pub struct Camera {
+     /// How clients name it: the sensor's driver, with its I2C address when
+-    /// the phone has two of the same sensor. Also its calibration's name.
++    /// the phone has two of the same sensor, and the way it faces when two
++    /// have the same address. Also its calibration's name.
+     pub id: String,
+     /// The sensor's driver: its profile's name.
+     pub model: String,
+@@ -305,18 +306,15 @@ pub fn discover() -> Discovery {
+             }
+         }
+     }
+-    // Two of the same sensor are told apart by their address.
+-    let models: Vec<String> = cameras.iter().map(|camera| camera.model.clone()).collect();
+-    for camera in &mut cameras {
+-        if models
+-            .iter()
+-            .filter(|model| **model == camera.model)
+-            .count()
+-            > 1
+-        {
++    let ids = ids(&cameras
++        .iter()
++        .map(|camera| {
+             let address = camera.entity.rsplit('-').next().unwrap_or_default();
+-            camera.id = format!("{}-{address}", camera.model);
+-        }
++            (camera.model.as_str(), address, camera.facing)
++        })
++        .collect::<Vec<_>>());
++    for (camera, id) in cameras.iter_mut().zip(ids) {
++        camera.id = id;
+         match profile::calibration(&camera.id) {
+             Ok(Some(calibration)) => calibrate(camera, &calibration),
+             Ok(None) => camera.notes.push("no calibration: untuned".into()),
+@@ -326,6 +324,24 @@ pub fn discover() -> Discovery {
+     Discovery { cameras, skipped }
+ }
+ 
++/// Each camera's id, from its model, its address and the way it faces. Two of
++/// the same sensor are told apart by their address, and two that have the same
++/// address, on different buses, by the way they face too.
++fn ids(cameras: &[(&str, &str, Facing)]) -> Vec<String> {
++    cameras
++        .iter()
++        .map(|&(model, address, facing)| {
++            let same = cameras.iter().filter(|other| other.0 == model);
++            let here = same.clone().filter(|other| other.1 == address);
++            match (same.count(), here.count()) {
++                (1, _) => model.to_string(),
++                (_, 1) => format!("{model}-{address}"),
++                _ => format!("{model}-{address}-{}", facing.name()),
++            }
++        })
++        .collect()
++}
++
+ fn error(what: &'static str) -> impl Fn(std::io::Error) -> String {
+     move |error| format!("{what}: {error}")
+ }
+@@ -536,7 +552,25 @@ pub fn turned(width: usize, height: usize, rotation: u32) -> (usize, usize) {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{GainModel, clockwise};
++    use super::{Facing, GainModel, clockwise, ids};
++
++    #[test]
++    fn ids_tell_the_same_sensor_apart() {
++        assert_eq!(
++            ids(&[
++                ("hi847", "0021", Facing::Back),
++                ("hi1337", "0021", Facing::Back),
++                ("hi1337", "0020", Facing::Front),
++                ("hi1337", "0021", Facing::Front),
++            ]),
++            [
++                "hi847",
++                "hi1337-0021-back",
++                "hi1337-0020",
++                "hi1337-0021-front"
++            ]
++        );
++    }
+ 
+     #[test]
+     fn gain_models() {

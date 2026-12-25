@@ -185,15 +185,14 @@ if production:
     assert all(
         "transcription" not in k["dialects"]
         for k in keys.values()
-        if k["name"] not in ("openclaw@yari", "opensky@asama", "opensky@myoko")
+        if k["name"] != "openclaw@yari" and not k["name"].startswith("opensky@")
     )
     assert all(
         not ({"whisper-1", "kokoro"} & set(k["models"]))
         for k in keys.values()
-        if k["name"] not in ("openclaw@yari", "opensky@asama", "opensky@myoko")
+        if k["name"] != "openclaw@yari" and not k["name"].startswith("opensky@")
     )
-    assert "kokoro" not in keys["opensky@asama"]["models"]
-    assert "kokoro" not in keys["opensky@myoko"]["models"]
+    assert all("kokoro" not in k["models"] for name, k in keys.items() if name.startswith("opensky@"))
     # The only paid speech provider is ElevenLabs; no aliases replace voice IDs.
     assert settings["providers"]["elevenlabs"] == {
         "base_url": "https://api.elevenlabs.io",

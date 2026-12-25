@@ -13,7 +13,8 @@
 
   # The screen goes dark after 5 minutes (asama: 30 s), and Denial never
   # suspends: no sleep state is proven on this board with Denial
-  # (Korri's product declares none either).
+  # (Korri's product declares none either). The Tab S9 Ultra has one on request:
+  # ../../../tabs9u/_lib/tabs9u/sleep.nix.
   mountainous.nx809j.denial.settingsDefaults = ./settings-defaults.json;
   systemd.sleep.settings.Sleep = {
     AllowSuspend = "no";

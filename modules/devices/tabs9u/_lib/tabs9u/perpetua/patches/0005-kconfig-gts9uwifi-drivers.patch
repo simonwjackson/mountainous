@@ -1,0 +1,390 @@
+Subject: [PATCH] gts9uwifi: Kconfig and Makefile entries for the drivers of the port
+
+The driver files come from the gts9u port (prepare.sh).
+
+---
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index ef29e3c..5454256 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -409,6 +409,8 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-mtp.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-oneplus-aston.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-motorola-rtwo.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-qrd.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-samsung-gts9uwifi.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-samsung-gts9uwifi-slow-ufs.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-samsung-q5q.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-sony-xperia-yodo-pdx234.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8650-ayaneo-pocket-s2.dtb
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 90075a4..d6bd86f 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -1616,4 +1616,14 @@ config DRM_PANEL_XINPENG_XPP055C272
+ 	  Say Y here if you want to enable support for the Xinpeng
+ 	  XPP055C272 controller for 720x1280 LCD panels with MIPI/RGB/SPI
+ 	  system interfaces.
++config DRM_PANEL_SAMSUNG_ANA38407
++	tristate "Samsung ANA38407 AMSA46AS02 DSI command-mode panel"
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	select DRM_DISPLAY_DSC_HELPER
++	select DRM_DISPLAY_HELPER
++	help
++	  Panel of the Galaxy Tab S9 Ultra (SM-X910), 2960x1848 with DSC.
++
+ endmenu
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 33257bd..b5de404 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -153,3 +153,4 @@ obj-$(CONFIG_DRM_PANEL_WIDECHIPS_WS2401) += panel-widechips-ws2401.o
+ obj-$(CONFIG_DRM_PANEL_XIAOMI_PISSARRO_K16) += panel-xiaomi-pissarro-k16.o
+ obj-$(CONFIG_DRM_PANEL_XIAOMI_PUDDING_P3) += panel-xiaomi-pudding-p3.o
+ obj-$(CONFIG_DRM_PANEL_XINPENG_XPP055C272) += panel-xinpeng-xpp055c272.o
++obj-$(CONFIG_DRM_PANEL_SAMSUNG_ANA38407) += panel-samsung-ana38407.o
+diff --git a/drivers/input/keyboard/Kconfig b/drivers/input/keyboard/Kconfig
+index 776ae47..abc4d23 100644
+--- a/drivers/input/keyboard/Kconfig
++++ b/drivers/input/keyboard/Kconfig
+@@ -795,4 +795,13 @@ config KEYBOARD_CYPRESS_SF
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called cypress-sf.
+ 
++config KEYBOARD_SAMSUNG_STM32_POGO
++	tristate "Samsung SM-X910 STM32 pogo keyboard"
++	depends on I2C
++	depends on GPIOLIB
++	depends on REGULATOR
++	help
++	  Book Cover Keyboards of the Galaxy Tab S9 Ultra. KEYBOARD_SAMSUNG_POGO
++	  is the driver for the older protocol of the Galaxy Tab S7 FE.
++
+ endif
+diff --git a/drivers/input/keyboard/Makefile b/drivers/input/keyboard/Makefile
+index 30f4c0b..17b872e 100644
+--- a/drivers/input/keyboard/Makefile
++++ b/drivers/input/keyboard/Makefile
+@@ -73,3 +73,4 @@ obj-$(CONFIG_KEYBOARD_TEGRA)		+= tegra-kbc.o
+ obj-$(CONFIG_KEYBOARD_TM2_TOUCHKEY)	+= tm2-touchkey.o
+ obj-$(CONFIG_KEYBOARD_TWL4030)		+= twl4030_keypad.o
+ obj-$(CONFIG_KEYBOARD_XTKBD)		+= xtkbd.o
++obj-$(CONFIG_KEYBOARD_SAMSUNG_STM32_POGO) += samsung_stm32_pogo.o
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 8c25715..46ab1fc 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1454,6 +1454,13 @@ config TOUCHSCREEN_HIMAX_HX83112B
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called himax_hx83112b.
+ 
++config TOUCHSCREEN_SAMSUNG_WACOM_W90XX
++	tristate "Samsung SM-X910 Wacom W90xx EMR digitiser"
++	depends on I2C
++	help
++	  S Pen digitiser of the Galaxy Tab S9 Ultra. wacom_i2c, wacom_w9000 and
++	  wacom_w9021 read other report layouts.
++
+ endif
+ 
+ config TOUCHSCREEN_STFTS_SPI
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index 860fb02..ce6f41c 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -124,3 +124,4 @@ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
+ obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
+ obj-$(CONFIG_TOUCHSCREEN_NT36536_SPI)	+= nt36536/
+ obj-$(CONFIG_TOUCHSCREEN_STFTS_SPI) += stfts-spi.o
++obj-$(CONFIG_TOUCHSCREEN_SAMSUNG_WACOM_W90XX) += samsung_wacom_w90xx.o
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 2ae8b9d..e6eb92d 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1338,6 +1338,23 @@ config MACSMC_POWER
+ 
+ 	  Say Y or M here if you have an Apple Silicon based Mac.
+ 
++config BATTERY_SM5714_GTS9U
++	tristate "Silicon Mitus SM5714 charger and fuel gauge of the SM-X910"
++	depends on I2C
++	depends on IIO
++	help
++	  Charger, fuel gauge and USB detection for the Galaxy Tab S9 Ultra,
++	  with USB PD through TYPEC_SM5714. BATTERY_SM5714 is another driver
++	  for the same chip, for boards that do no USB PD.
++
++config CHARGER_SM5440_DIRECT
++	tristate "Silicon Mitus SM5440 direct charger of the SM-X910"
++	depends on I2C
++	depends on BATTERY_SM5714_GTS9U
++	help
++	  2:1 direct charging from a USB PD PPS supply on the Galaxy Tab S9
++	  Ultra, with fallback to the SM5714.
++
+ endif # POWER_SUPPLY
+ 
+ config BATTERY_BARBET
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 8cc6601..0795e85 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -149,3 +149,5 @@ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
+ obj-$(CONFIG_MACSMC_POWER)	+= macsmc-power.o
+ obj-$(CONFIG_CHARGER_MAX77759)	+= max77759_charger.o
+ obj-$(CONFIG_BATTERY_BARBET)	+= barbet_battery.o
++obj-$(CONFIG_BATTERY_SM5714_GTS9U)	+= sm5714_battery.o
++obj-$(CONFIG_CHARGER_SM5440_DIRECT)	+= sm5440_direct.o
+diff --git a/drivers/usb/typec/mux/Kconfig b/drivers/usb/typec/mux/Kconfig
+index 87c9a93..9b4c998 100644
+--- a/drivers/usb/typec/mux/Kconfig
++++ b/drivers/usb/typec/mux/Kconfig
+@@ -56,6 +56,17 @@ config TYPEC_MUX_NB7VPQ904M
+ 	  Say Y or M if your system has a On Semiconductor NB7VPQ904M Type-C
+ 	  redriver chip found on some devices with a Type-C port.
+ 
++config TYPEC_MUX_PS5169_GTS9U
++	tristate "Parade PS5169 Type-C redriver of the SM-X910"
++	depends on I2C
++	depends on TYPEC
++	depends on USB_ROLE_SWITCH
++	depends on TYPEC_MUX_PS5169=n
++	help
++	  The PS5169 of the Galaxy Tab S9 Ultra has no switched supply and no
++	  enable line, takes its tuning from the device tree and needs the USB
++	  role. TYPEC_MUX_PS5169 is the driver for other boards.
++
+ config TYPEC_MUX_PS5169
+ 	tristate "Parade PS5169 Type-C redriver driver"
+ 	depends on I2C
+diff --git a/drivers/usb/typec/mux/Makefile b/drivers/usb/typec/mux/Makefile
+index 500dcb2..7364a8e 100644
+--- a/drivers/usb/typec/mux/Makefile
++++ b/drivers/usb/typec/mux/Makefile
+@@ -11,3 +11,4 @@ obj-$(CONFIG_TYPEC_MUX_PS883X)		+= ps883x.o
+ obj-$(CONFIG_TYPEC_MUX_PTN36502)	+= ptn36502.o
+ obj-$(CONFIG_TYPEC_MUX_TUSB1046)	+= tusb1046.o
+ obj-$(CONFIG_TYPEC_MUX_WCD939X_USBSS)	+= wcd939x-usbss.o
++obj-$(CONFIG_TYPEC_MUX_PS5169_GTS9U)	+= ps5169-gts9u.o
+diff --git a/drivers/usb/typec/tcpm/Kconfig b/drivers/usb/typec/tcpm/Kconfig
+index d93405b..c1c8327 100644
+--- a/drivers/usb/typec/tcpm/Kconfig
++++ b/drivers/usb/typec/tcpm/Kconfig
+@@ -101,4 +101,12 @@ config TYPEC_QCOM_PMIC
+ 	  This driver enables Type-C role switching, orientation, Alternate
+ 	  mode and Power Delivery support both for VBUS and VCONN.
+ 
++config TYPEC_SM5714
++	tristate "Silicon Mitus SM5714 USB Type-C and PD controller"
++	depends on I2C
++	depends on BATTERY_SM5714_GTS9U
++	help
++	  USB Type-C CC and USB PD messages of the SM5714 in the Galaxy Tab S9
++	  Ultra. TCPM owns the policy.
++
+ endif # TYPEC_TCPM
+diff --git a/drivers/usb/typec/tcpm/Makefile b/drivers/usb/typec/tcpm/Makefile
+index 860dd95..6ae9308 100644
+--- a/drivers/usb/typec/tcpm/Makefile
++++ b/drivers/usb/typec/tcpm/Makefile
+@@ -11,3 +11,4 @@ obj-$(CONFIG_TYPEC_TCPCI_MT6375)	+= tcpci_mt6375.o
+ obj-$(CONFIG_TYPEC_TCPCI_MAXIM)		+= tcpci_maxim.o
+ tcpci_maxim-y				+= tcpci_maxim_core.o maxim_contaminant.o
+ obj-$(CONFIG_TYPEC_QCOM_PMIC)		+= qcom/
++obj-$(CONFIG_TYPEC_SM5714)		+= sm5714_usbpd.o
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+index 074c5eda0..d7e7ae308 100644
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -138,6 +138,14 @@ config VIDEO_HI846
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called hi846.
+ 
++config VIDEO_HI1337_GTS9U
++	tristate "Hynix Hi-1337 sensors of the SM-X910"
++	help
++	  The rear camera and the two front cameras of the Galaxy Tab S9 Ultra.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called hi1337_gts9u.
++
+ config VIDEO_HI847
+         tristate "Hynix Hi-847 sensor support"
+         help
+@@ -1164,6 +1172,14 @@ config VIDEO_DW9807_VCM
+ 	  capability. This is designed for linear control of
+ 	  voice coil motors, controlled via I2C serial interface.
+ 
++config VIDEO_DW9808_VCM
++	tristate "DW9808 lens voice coil support"
++	help
++	  Focus motor of the rear camera of the Galaxy Tab S9 Ultra.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called dw9808_vcm.
++
+ endif
+ 
+ menu "Flash devices"
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+index beb9a83d4..2cdca1bee 100644
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -38,6 +38,7 @@ obj-$(CONFIG_VIDEO_DW9719) += dw9719.o
+ obj-$(CONFIG_VIDEO_DW9768) += dw9768.o
+ obj-$(CONFIG_VIDEO_DW9785) += dw9785.o
+ obj-$(CONFIG_VIDEO_DW9807_VCM) += dw9807-vcm.o
++obj-$(CONFIG_VIDEO_DW9808_VCM) += dw9808_vcm.o
+ obj-$(CONFIG_VIDEO_ET8EK8) += et8ek8/
+ obj-$(CONFIG_VIDEO_GC0308) += gc0308.o
+ obj-$(CONFIG_VIDEO_GC0310) += gc0310.o
+@@ -45,6 +46,7 @@ obj-$(CONFIG_VIDEO_GC02M1) += gc02m1.o
+ obj-$(CONFIG_VIDEO_GC05A2) += gc05a2.o
+ obj-$(CONFIG_VIDEO_GC08A3) += gc08a3.o
+ obj-$(CONFIG_VIDEO_GC2145) += gc2145.o
++obj-$(CONFIG_VIDEO_HI1337_GTS9U) += hi1337_gts9u.o
+ obj-$(CONFIG_VIDEO_HI556) += hi556.o
+ obj-$(CONFIG_VIDEO_HI846) += hi846.o
+ obj-$(CONFIG_VIDEO_HI847) += hi847.o
+diff --git a/drivers/remoteproc/Kconfig b/drivers/remoteproc/Kconfig
+index 459cb218c..0fc704af9 100644
+--- a/drivers/remoteproc/Kconfig
++++ b/drivers/remoteproc/Kconfig
+@@ -403,6 +403,17 @@ config XLNX_R5_REMOTEPROC
+ 
+ 	  It's safe to say N if not interested in using RPU r5f cores.
+ 
++config QCOM_SPSS
++	tristate "Qualcomm secure processor of the SM-X910"
++	depends on ARCH_QCOM
++	depends on RPMSG_QCOM_GLINK_SPSS
++	select QCOM_MDT_LOADER
++	select QCOM_RPROC_COMMON
++	help
++	  Starts the secure processor (SPSS), which holds the key of the
++	  fingerprint data on the Galaxy Tab S9 Ultra. It loads by name only
++	  and then adds the device node itself.
++
+ endif # REMOTEPROC
+ 
+ endmenu
+diff --git a/drivers/remoteproc/Makefile b/drivers/remoteproc/Makefile
+index d5c8f4703..0e4de7542 100644
+--- a/drivers/remoteproc/Makefile
++++ b/drivers/remoteproc/Makefile
+@@ -42,3 +42,4 @@ obj-$(CONFIG_TI_K3_DSP_REMOTEPROC)	+= ti_k3_dsp_remoteproc.o ti_k3_common.o
+ obj-$(CONFIG_TI_K3_M4_REMOTEPROC)	+= ti_k3_m4_remoteproc.o ti_k3_common.o
+ obj-$(CONFIG_TI_K3_R5_REMOTEPROC)	+= ti_k3_r5_remoteproc.o ti_k3_common.o
+ obj-$(CONFIG_XLNX_R5_REMOTEPROC)	+= xlnx_r5_remoteproc.o
++obj-$(CONFIG_QCOM_SPSS)			+= qcom_spss.o
+diff --git a/drivers/rpmsg/Kconfig b/drivers/rpmsg/Kconfig
+index 0f0e07129..0b91d89f9 100644
+--- a/drivers/rpmsg/Kconfig
++++ b/drivers/rpmsg/Kconfig
+@@ -75,6 +75,14 @@ config RPMSG_QCOM_GLINK_SMEM
+ 	  which provides support for using the GLINK communication protocol
+ 	  over SMEM.
+ 
++config RPMSG_QCOM_GLINK_SPSS
++	tristate "Qualcomm SPSS Glink driver"
++	depends on MAILBOX
++	depends on QCOM_SMEM
++	select RPMSG_QCOM_GLINK
++	help
++	  Channels to the secure processor (SPSS), for QCOM_SPSS.
++
+ config RPMSG_QCOM_SMD
+ 	tristate "Qualcomm Shared Memory Driver (SMD)"
+ 	depends on MAILBOX
+diff --git a/drivers/rpmsg/Makefile b/drivers/rpmsg/Makefile
+index b4841c647..f7db6d311 100644
+--- a/drivers/rpmsg/Makefile
++++ b/drivers/rpmsg/Makefile
+@@ -10,5 +10,6 @@ qcom_glink-objs			:= qcom_glink_native.o qcom_glink_ssr.o
+ obj-$(CONFIG_RPMSG_QCOM_GLINK) += qcom_glink.o
+ obj-$(CONFIG_RPMSG_QCOM_GLINK_RPM) += qcom_glink_rpm.o
+ obj-$(CONFIG_RPMSG_QCOM_GLINK_SMEM) += qcom_glink_smem.o
++obj-$(CONFIG_RPMSG_QCOM_GLINK_SPSS) += qcom_glink_spss.o
+ obj-$(CONFIG_RPMSG_QCOM_SMD)	+= qcom_smd.o
+ obj-$(CONFIG_RPMSG_VIRTIO)	+= virtio_rpmsg_bus.o
+diff --git a/drivers/soc/qcom/Kconfig b/drivers/soc/qcom/Kconfig
+index aa2abf833..095ec2c1a 100644
+--- a/drivers/soc/qcom/Kconfig
++++ b/drivers/soc/qcom/Kconfig
+@@ -337,6 +337,34 @@ config SAMSUNG_GTS9UWIFI_SEC_LOG
+ 
+ 	  Say Y only for the SM-X910 bring-up kernel.
+ 
++config QCOM_SPCOM
++	tristate "Channels to the Qualcomm secure processor"
++	depends on ARCH_QCOM && QCOM_SPSS
++	help
++	  /dev/spcom and its channels, which Qualcomm's and Samsung's secure
++	  services use to talk to the secure processor of QCOM_SPSS.
++
++config QCOM_SPSS_UTILS
++	tristate "Start events of the Qualcomm secure processor"
++	depends on ARCH_QCOM && QCOM_SPSS
++	help
++	  /dev/spss_utils, which Qualcomm's services sec_nvm and spdaemon use to
++	  wait for each other.
++
++config QCOM_SP_HLOS_HEAP
++	tristate "Memory shared with the Qualcomm secure processor"
++	depends on ARCH_QCOM && QCOM_SCM && DMABUF_HEAPS && DMA_CMA
++	help
++	  The DMA-BUF heap qcom,sp-hlos. Each buffer belongs to Linux and to the
++	  secure processor while it exists.
++
++config QCOM_SPSS_IRQ
++	tristate "Interrupt of the secure processor of the SM-X910"
++	depends on ARCH_QCOM && QCOM_IPCC
++	help
++	  /dev/qsee_ipc_irq_spss, for the service that listens to the secure
++	  processor. It loads by name only.
++
+ endif
+ 
+ # Options selected by other drivers from different subsystems must be outside
+diff --git a/drivers/soc/qcom/Makefile b/drivers/soc/qcom/Makefile
+index 424d7f34b..10f6230bc 100644
+--- a/drivers/soc/qcom/Makefile
++++ b/drivers/soc/qcom/Makefile
+@@ -47,3 +47,7 @@ obj-$(CONFIG_SAMSUNG_GTS9UWIFI_SEC_LOG) += samsung-gts9uwifi-sec-log.o
+ obj-$(CONFIG_QCOM_PBS) +=	qcom-pbs.o
+ obj-$(CONFIG_QCOM_UBWC_CONFIG) += ubwc_config.o
+ obj-$(CONFIG_QCOM_OPLUS_SENSOR_DEVINFO) += oplus-sensor-devinfo.o
++obj-$(CONFIG_QCOM_SPCOM) += spcom.o
++obj-$(CONFIG_QCOM_SPSS_UTILS) += spss_utils.o
++obj-$(CONFIG_QCOM_SP_HLOS_HEAP) += qcom_sp_hlos_heap.o
++obj-$(CONFIG_QCOM_SPSS_IRQ) += qcom_spss_irq.o
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index ec259e7..7afd7e4 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -614,4 +614,14 @@ config FPC_QSEE
+ 	  world. Biometric commands and templates stay in the secure world;
+ 	  the user-facing interface is libfprint/fprintd.
+ 
++config FINGERPRINT_EGIS_EL721
++	tristate "EgisTec EL721 fingerprint sensor of the SM-X910"
++	depends on OF && GPIOLIB && REGULATOR
++	help
++	  Supply and reset of the optical sensor below the panel of the Galaxy
++	  Tab S9 Ultra, as /dev/esfp0. The sensor's data stays in the secure
++	  world. It loads by name only.
++
++source "drivers/misc/snvm/Kconfig"
++
+ endmenu
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index 6708eba..fbe9340 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -76,3 +76,5 @@ obj-$(CONFIG_OPLUS_UFF_FP) += oplus-uff-fp.o
+ obj-$(CONFIG_TEE_FP) += tee-fp.o
+ 
+ obj-$(CONFIG_FPC_QSEE) += fpc-qsee.o
++obj-$(CONFIG_FINGERPRINT_EGIS_EL721) += egis_el721.o
++obj-$(CONFIG_STAR_K250A_LEGO) += snvm/
