@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 25 Dec 2026 14:06:54 -0700
+Subject: [PATCH] usb: typec: tcpm: do not mix a power request with VDM
+ discovery
+
+A 60 W charger with PPS and without VDMs answers Discover Identity with
+Not_Supported. TCPM asks at each new contract, and a charger driver that
+steps through PPS_ONLINE, CURRENT_NOW and VOLTAGE_NOW sends its next request
+2 ms after that question:
+
+  1226.416214 AMS DISCOVER_IDENTITY start
+  1226.417818 AMS POWER_NEGOTIATION start
+  1226.420159 Requesting APDO 5: 9000 mV, 3000 mA
+  1226.423875 PD TX complete, status: 0
+  1226.424042 PD RX, header: 0xbb0        Not_Supported
+  1226.424044 state change SNK_NEGOTIATE_PPS_CAPABILITIES -> SNK_READY
+
+This charger needs 4 to 5 ms for a request, so an answer after 0.2 ms is the
+one to the question. TCPM takes it for a refusal and returns -EOPNOTSUPP. The
+request itself is never answered, so waiting on would end in a hard reset.
+
+Let the VDM sequence end first, as tcpm_enable_frs_work() does.
+
+Also take Not_Supported as the end of the discovery, as a NAK is. A partner
+that has no VDMs was asked again at each contract, and with PPS there are two
+every two seconds. Hard resets and data role swaps still start a new one.
+---
+ drivers/usb/typec/tcpm/tcpm.c | 47 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 47 insertions(+)
+
+diff --git a/drivers/usb/typec/tcpm/tcpm.c b/drivers/usb/typec/tcpm/tcpm.c
+index cccef57..3cb7458 100644
+--- a/drivers/usb/typec/tcpm/tcpm.c
++++ b/drivers/usb/typec/tcpm/tcpm.c
+@@ -296,6 +296,7 @@ enum frs_typec_current {
+ 
+ #define GET_SINK_CAP_RETRY_MS	100
+ #define SEND_DISCOVERY_VDM_RETRY_MS	100
++#define VDM_SEQUENCE_TIMEOUT_MS		500
+ 
+ struct pd_mode_data {
+ 	int svid_index;		/* current SVID index		*/
+@@ -3892,6 +3893,12 @@ static void tcpm_pd_ctrl_request(struct tcpm_port *port,
+ 		case SRC_READY:
+ 		case SNK_READY:
+ 			if (port->vdm_state > VDM_STATE_READY) {
++				/* As after a NAK: do not ask at each new contract */
++				if (rx_sop_type == TCPC_TX_SOP &&
++				    (port->ams == DISCOVER_IDENTITY ||
++				     port->ams == DISCOVER_SVIDS))
++					tcpm_update_vdm_discovery_state(port,
++							VDM_DISCOVERY_COMPLETE);
+ 				port->vdm_state = VDM_STATE_DONE;
+ 				if (tcpm_vdm_ams(port))
+ 					tcpm_ams_finish(port);
+@@ -7648,6 +7655,30 @@ static int tcpm_try_role(struct typec_port *p, int role)
+ 	return ret;
+ }
+ 
++/*
++ * Let a VDM sequence end before a power request goes out. A partner without
++ * VDMs answers Not_Supported, which does not say what it answers: the request
++ * would take it for its own answer, and the partner may drop the request.
++ * Called with swap_lock and lock held. lock is released while waiting, so the
++ * caller looks at the port after this.
++ */
++static int tcpm_wait_for_vdm(struct tcpm_port *port)
++{
++	unsigned long timeout = jiffies + msecs_to_jiffies(VDM_SEQUENCE_TIMEOUT_MS);
++
++	while (port->vdm_sm_running) {
++		if (time_after(jiffies, timeout)) {
++			tcpm_log(port, "VDM sequence does not end");
++			return -EAGAIN;
++		}
++		mutex_unlock(&port->lock);
++		usleep_range(1000, 2000);
++		mutex_lock(&port->lock);
++	}
++
++	return 0;
++}
++
+ static int tcpm_aug_set_op_curr(struct tcpm_port *port, u16 req_op_curr_ma)
+ {
+ 	unsigned int target_mw;
+@@ -7656,6 +7687,10 @@ static int tcpm_aug_set_op_curr(struct tcpm_port *port, u16 req_op_curr_ma)
+ 	mutex_lock(&port->swap_lock);
+ 	mutex_lock(&port->lock);
+ 
++	ret = tcpm_wait_for_vdm(port);
++	if (ret)
++		goto port_unlock;
++
+ 	if (port->pps_data.active) {
+ 		req_op_curr_ma = req_op_curr_ma -
+ 				 (req_op_curr_ma % RDO_PROG_CURR_MA_STEP);
+@@ -7722,6 +7757,10 @@ static int tcpm_aug_set_out_volt(struct tcpm_port *port, u16 req_out_volt_mv)
+ 	mutex_lock(&port->swap_lock);
+ 	mutex_lock(&port->lock);
+ 
++	ret = tcpm_wait_for_vdm(port);
++	if (ret)
++		goto port_unlock;
++
+ 	if (port->pps_data.active) {
+ 		req_out_volt_mv = req_out_volt_mv - (req_out_volt_mv %
+ 						     RDO_PROG_VOLT_MV_STEP);
+@@ -7784,6 +7823,10 @@ static int tcpm_pps_activate(struct tcpm_port *port, bool activate)
+ 	mutex_lock(&port->swap_lock);
+ 	mutex_lock(&port->lock);
+ 
++	ret = tcpm_wait_for_vdm(port);
++	if (ret)
++		goto port_unlock;
++
+ 	if (!port->pps_data.supported) {
+ 		ret = -EOPNOTSUPP;
+ 		goto port_unlock;
+@@ -7842,6 +7885,10 @@ static int tcpm_spr_avs_activate(struct tcpm_port *port, bool activate)
+ 	mutex_lock(&port->swap_lock);
+ 	mutex_lock(&port->lock);
+ 
++	ret = tcpm_wait_for_vdm(port);
++	if (ret)
++		goto port_unlock;
++
+ 	if (port->spr_avs_data.port_snk_status == SPR_AVS_NOT_SUPPORTED ||
+ 	    port->spr_avs_data.port_partner_src_status == SPR_AVS_NOT_SUPPORTED) {
+ 		tcpm_log(port, "SPR_AVS not supported");

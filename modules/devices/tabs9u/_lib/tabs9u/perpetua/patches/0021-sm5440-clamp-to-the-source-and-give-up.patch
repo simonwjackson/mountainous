@@ -1,0 +1,292 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 25 Dec 2026 14:08:54 -0700
+Subject: [PATCH] power: supply: sm5440: ask for what the source offers, and
+ give up
+
+The driver asked each PPS source for 3400 mA. TCPM returns -EINVAL for more
+than the source offers, it does not clamp, so direct charging never started
+on a 3 A charger. Clamp the request to CURRENT_MAX, which is the limit of the
+source's PPS object while a PPS contract is active.
+
+A start that failed was tried again every 30 seconds for ever, with four
+contracts each. Stop after three failures, until the connector was empty. A
+port reset is no new plug, so a charger that answers with a hard reset does
+not get three more. The SM5714 driver counts for this.
+
+All limits stay: temperature, 5 to 90 % of charge, and the voltages.
+---
+ drivers/power/supply/Kconfig          |  1 +
+ drivers/power/supply/sm5440_direct.c  | 89 ++++++++++++++++++++-------
+ drivers/usb/typec/tcpm/sm5714_usbpd.c | 17 ++++-
+ 3 files changed, 84 insertions(+), 23 deletions(-)
+
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index e6eb92d..dbb3f4b 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1351,6 +1351,7 @@ config CHARGER_SM5440_DIRECT
+ 	tristate "Silicon Mitus SM5440 direct charger of the SM-X910"
+ 	depends on I2C
+ 	depends on BATTERY_SM5714_GTS9U
++	depends on TYPEC_SM5714
+ 	help
+ 	  2:1 direct charging from a USB PD PPS supply on the Galaxy Tab S9
+ 	  Ultra, with fallback to the SM5714.
+diff --git a/drivers/power/supply/sm5440_direct.c b/drivers/power/supply/sm5440_direct.c
+index ed3c594..6ad51b8 100644
+--- a/drivers/power/supply/sm5440_direct.c
++++ b/drivers/power/supply/sm5440_direct.c
+@@ -50,6 +50,13 @@
+ 
+ #define SM5440_POLL_MS			1000
+ #define SM5440_RETRY_MS			30000
++/*
++ * A charger that cannot hold the PPS contract is left at its fixed one until
++ * the next plug, after this many failures.  A run of five minutes starts the
++ * count again.
++ */
++#define SM5440_MAX_FAILURES		3
++#define SM5440_STABLE_MS		(5 * 60 * MSEC_PER_SEC)
+ #define SM5440_INITIAL_IBUS_MA		3000
+ 
+ /*
+@@ -132,8 +139,8 @@ static int sm5440_target_ibus(void)
+  * adapter was in current limit and pushing the voltage from there only made it
+  * fold back.  The loop's own floor is about 700 mV above twice the pack, which
+  * at the measured 0.17 ohm is around 4.1 A, so the driver already wanted more
+- * than it was asking for.  TCPM adds no limit of its own -- it clamps the
+- * request to what the source advertises, and this one advertises 5 A.
++ * than it was asking for.  This adapter advertises 5 A.  TCPM refuses a request
++ * above what the source advertises, so sm5440_request_ma() stays below that.
+  *
+  * Swept on the hardware at 41-44 % charge, 20 s per step, EP-T4510 and its
+  * own cable:
+@@ -174,17 +181,6 @@ static int sm5440_pps_op_curr(void)
+ 		       SM5440_PPS_OP_CURR_MAX_MA);
+ }
+ 
+-/*
+- * What to ask for in the Request, at a given bus voltage.  The knob decides,
+- * but never below the current the 15 W floor needs at that voltage, rounded to
+- * the 50 mA the PPS message can express.
+- */
+-static int sm5440_request_ma(int target_mv)
+-{
+-	int floor_ma = DIV_ROUND_UP(DIV_ROUND_UP(15000000, target_mv), 50) * 50;
+-
+-	return max(sm5440_pps_op_curr(), floor_ma);
+-}
+ /*
+  * Headroom above twice the pack, and it has to survive the cable.  At 1.8 A the
+  * adapter and lead give up about 400 mV, so a nominal 700 left roughly 290 mV
+@@ -201,6 +197,7 @@ static int sm5440_request_ma(int target_mv)
+ 
+ int sm5714_battery_set_direct_charge(bool active);
+ int sm5714_battery_get_raw_capacity(void);
++unsigned int sm5714_usbpd_unplug_count(void);
+ 
+ struct sm5440_direct {
+ 	struct device *dev;
+@@ -211,6 +208,9 @@ struct sm5440_direct {
+ 	int target_mv;
+ 	int target_ma;
+ 	unsigned int pps_ticks;
++	unsigned int failures;
++	unsigned int unplugs;
++	unsigned long started;
+ 	bool active;
+ };
+ 
+@@ -288,15 +288,31 @@ static int sm5440_psy_set(struct power_supply *psy,
+ 	return power_supply_set_property(psy, prop, &val);
+ }
+ 
+-static int sm5440_request_pps(struct sm5440_direct *sm, int mv, int ma)
++/*
++ * What to ask for in the Request, at a given bus voltage.  The knob decides,
++ * but never below the current the 15 W floor needs at that voltage, rounded to
++ * the 50 mA the PPS message can express, and never above what the source
++ * offers.  TCPM reports that limit while a PPS contract is active.
++ */
++static int sm5440_request_ma(struct sm5440_direct *sm, int target_mv)
++{
++	int floor_ma = DIV_ROUND_UP(DIV_ROUND_UP(15000000, target_mv), 50) * 50;
++	int ma = max(sm5440_pps_op_curr(), floor_ma);
++	int max_ua = sm5440_psy_get(sm->tcpm, POWER_SUPPLY_PROP_CURRENT_MAX);
++
++	return max_ua > 0 ? min(ma, max_ua / 1000) : ma;
++}
++
++static int sm5440_request_pps(struct sm5440_direct *sm, int mv)
+ {
+ 	int ret;
+ 
+ 	ret = sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_ONLINE, 2);
+ 	if (ret)
+ 		return ret;
++	sm->target_ma = sm5440_request_ma(sm, mv);
+ 	ret = sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_CURRENT_NOW,
+-			      ma * 1000);
++			      sm->target_ma * 1000);
+ 	if (ret)
+ 		goto fixed;
+ 	ret = sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_VOLTAGE_NOW,
+@@ -414,7 +430,7 @@ static int sm5440_target_mv(int battery_uv)
+ 
+ static int sm5440_start(struct sm5440_direct *sm)
+ {
+-	int battery_uv, target_mv, target_ma;
++	int battery_uv, target_mv;
+ 	int vbus_mv;
+ 	int status3;
+ 	int ret;
+@@ -426,7 +442,6 @@ static int sm5440_start(struct sm5440_direct *sm)
+ 		return battery_uv;
+ 
+ 	target_mv = sm5440_target_mv(battery_uv);
+-	target_ma = sm5440_request_ma(target_mv);
+ 
+ 	/*
+ 	 * Open the SM5714 switching path while VBUS is still at its safe fixed
+@@ -440,7 +455,7 @@ static int sm5440_start(struct sm5440_direct *sm)
+ 	if (ret)
+ 		goto restore;
+ 
+-	ret = sm5440_request_pps(sm, target_mv, target_ma);
++	ret = sm5440_request_pps(sm, target_mv);
+ 	if (ret)
+ 		goto restore;
+ 
+@@ -492,10 +507,10 @@ static int sm5440_start(struct sm5440_direct *sm)
+ 
+ 	sm->active = true;
+ 	sm->target_mv = target_mv;
+-	sm->target_ma = target_ma;
+ 	sm->pps_ticks = 0;
++	sm->started = jiffies;
+ 	dev_info(sm->dev, "direct charge started: PPS %d mV/%d mA\n",
+-		 target_mv, target_ma);
++		 target_mv, sm->target_ma);
+ 	return 0;
+ 
+ restore:
+@@ -517,6 +532,27 @@ static bool sm5440_eligible(struct sm5440_direct *sm)
+ 	       voltage >= 3500000 && voltage < 4350000;
+ }
+ 
++static void sm5440_count_failure(struct sm5440_direct *sm)
++{
++	if (++sm->failures == SM5440_MAX_FAILURES)
++		dev_warn(sm->dev,
++			 "%u failures: no direct charging until the next plug\n",
++			 sm->failures);
++}
++
++/* Whether this plug has had its tries.  A new plug starts at none. */
++static bool sm5440_gave_up(struct sm5440_direct *sm)
++{
++	unsigned int unplugs = sm5714_usbpd_unplug_count();
++
++	if (unplugs != sm->unplugs) {
++		sm->unplugs = unplugs;
++		sm->failures = 0;
++	}
++
++	return sm->failures >= SM5440_MAX_FAILURES;
++}
++
+ static void sm5440_work(struct work_struct *work)
+ {
+ 	struct sm5440_direct *sm =
+@@ -527,13 +563,14 @@ static void sm5440_work(struct work_struct *work)
+ 	int ret;
+ 
+ 	if (!sm->active) {
+-		if (!sm5440_eligible(sm)) {
++		if (sm5440_gave_up(sm) || !sm5440_eligible(sm)) {
+ 			delay = msecs_to_jiffies(SM5440_RETRY_MS);
+ 			goto out;
+ 		}
+ 		ret = sm5440_start(sm);
+ 		if (ret) {
+ 			dev_warn(sm->dev, "direct-charge start failed: %d\n", ret);
++			sm5440_count_failure(sm);
+ 			delay = msecs_to_jiffies(SM5440_RETRY_MS);
+ 		}
+ 		goto out;
+@@ -598,12 +635,13 @@ static void sm5440_work(struct work_struct *work)
+ 			 * here is what lets the knob take effect on a live
+ 			 * session instead of only at the next start.
+ 			 */
+-			sm->target_ma = sm5440_request_ma(sm->target_mv);
++			sm->target_ma = sm5440_request_ma(sm, sm->target_mv);
+ 		}
+ 
+ 		ret = sm5440_refresh_pps(sm);
+ 		if (ret) {
+ 			dev_warn(sm->dev, "failed to refresh PPS: %d\n", ret);
++			sm5440_count_failure(sm);
+ 			sm5440_restore_switching(sm);
+ 			delay = msecs_to_jiffies(SM5440_RETRY_MS);
+ 			goto out;
+@@ -649,16 +687,23 @@ static void sm5440_work(struct work_struct *work)
+ 			 capacity, pack_temp, op_mode, status1, status3,
+ 			 int1, int2, int3, int4,
+ 			 vbus, ibus, vbat, die_temp);
++		/* A full or a warm pack is no fault of the charger. */
++		if (capacity < 90 && pack_temp < 450)
++			sm5440_count_failure(sm);
+ 		sm5440_restore_switching(sm);
+ 		delay = msecs_to_jiffies(SM5440_RETRY_MS);
+ 		goto out;
+ 	}
+ 
++	if (time_after(jiffies, sm->started + msecs_to_jiffies(SM5440_STABLE_MS)))
++		sm->failures = 0;
++
+ 	/* Rewriting CNTL1 services the hardware watchdog. */
+ 	ret = sm5440_update_bits(sm, SM5440_REG_CNTL1,
+ 				 SM5440_CNTL1_WDT_EN,
+ 				 SM5440_CNTL1_WDT_EN);
+ 	if (ret) {
++		sm5440_count_failure(sm);
+ 		sm5440_restore_switching(sm);
+ 		delay = msecs_to_jiffies(SM5440_RETRY_MS);
+ 		goto out;
+diff --git a/drivers/usb/typec/tcpm/sm5714_usbpd.c b/drivers/usb/typec/tcpm/sm5714_usbpd.c
+index 4742938..3bb57a9 100644
+--- a/drivers/usb/typec/tcpm/sm5714_usbpd.c
++++ b/drivers/usb/typec/tcpm/sm5714_usbpd.c
+@@ -108,6 +108,19 @@ module_param(connection_wakeup, bool, 0644);
+ MODULE_PARM_DESC(connection_wakeup,
+ 		 "allow USB-C connection events to wake the system");
+ 
++static atomic_t sm5714_unplugs = ATOMIC_INIT(0);
++
++/*
++ * How often the connector was seen empty.  A port reset does not count, so the
++ * companion chargers can tell a new plug from a partner that comes back.
++ */
++unsigned int sm5714_usbpd_unplug_count(void);
++unsigned int sm5714_usbpd_unplug_count(void)
++{
++	return atomic_read(&sm5714_unplugs);
++}
++EXPORT_SYMBOL_GPL(sm5714_usbpd_unplug_count);
++
+ /* Implemented by the companion charger/fuel-gauge driver on this board. */
+ int sm5714_battery_set_pd_contract(unsigned int mv, unsigned int ma);
+ int sm5714_battery_set_otg(bool active);
+@@ -867,8 +880,10 @@ static irqreturn_t sm5714_usbpd_irq(int irq, void *data)
+ 	 * stays quiet whenever it is. */
+ 	if (intr[0] & SM5714_INT1_ATTACH)
+ 		sm->irq_saw_attach = true;
+-	if (intr[0] & SM5714_INT1_DETACH)
++	if (intr[0] & SM5714_INT1_DETACH) {
+ 		sm->irq_saw_attach = false;
++		atomic_inc(&sm5714_unplugs);
++	}
+ 
+ 	if (intr[0] & (SM5714_INT1_ATTACH | SM5714_INT1_DETACH) ||
+ 	    intr[1] & SM5714_INT2_SRC_ADV)
