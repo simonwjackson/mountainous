@@ -55,6 +55,6 @@ then remove the disposable pairing after closing the browser.
 
 A rollback is only for a real core failure, not an assertion defect. Restore
 Yari before Rakku, restore the recorded database backup while Pace is stopped,
-then revert the deployment commit on `cairn` and prove its evaluated systems
+then revert the deployment commit on `main-candidate` and prove its evaluated systems
 match both running hosts. Restoring the backup discards Changes made since it;
 never do that as routine cleanup.

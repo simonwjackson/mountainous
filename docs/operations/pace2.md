@@ -27,7 +27,7 @@ Generate both keys on Zao (32 random bytes each) and pipe JSON directly to
 `sops set --value-stdin`, using the converted master identity in memory. Pipe
 `~/finance/simplefin.json`'s `accessUrl` likewise. Never print values.
 
-Rebase onto latest origin/cairn before building. Pin all builds to the full
+Rebase onto latest origin/main-candidate before building. Pin all builds to the full
 commit SHA. Rakku never builds: copy its derivation to Unzen, build there,
 and relay the closure through Zao with `--no-check-sigs`. Yari builds natively.
 Record both previous system paths and generation numbers before activation.

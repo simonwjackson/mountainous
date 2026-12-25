@@ -82,7 +82,7 @@ Simon explicitly released the no-touch hold after Laure stopped for the evening.
 Before that go, no restart, stop or reconfiguration of `openclaw` was allowed.
 Reaching 22:00 alone was never permission. The legacy container's system, host config and restart-trigger
 store paths remain frozen real dependencies. Before every pre-handoff Yari
-switch, rebase on current origin/cairn, build on Yari, check origin and the running
+switch, rebase on current origin/main-candidate, build on Yari, check origin and the running
 system did not change, and run `scripts/openclaw-safe-switch` on Yari. It compares
 unit bytes, container-config bytes **and store path**, the system closure and
 config store paths, and the running private config bytes. It refuses differences
@@ -537,7 +537,7 @@ checks, evaluate Rakku and Yari, and build the ARM `openclaw-config` check on
 Yari. The search check uses a local configurable Responses server for JSON/SSE
 citations, no citations, upstream errors, timeout, invalid/oversized responses,
 credential reflection and denied arguments/methods. Rebase on the latest
-origin/cairn before **every build**. Build Rakku on Unzen, relay its closure
+origin/main-candidate before **every build**. Build Rakku on Unzen, relay its closure
 through Zao as root (or signed), and switch only when no other switch runs.
 Deploy Rakku first, check every claw-tools endpoint and Laure's agent entry,
 then deploy Yari and repeat those checks. Verify a search with sources in a
@@ -634,7 +634,7 @@ To remove only the budget demo, remove `interactiveDemos` and its server merge
 from `modules/openclaw/_lib/openclaw-container.nix`, its corresponding input from `flake.nix` and
 `flake.lock`, and their names from the focused `openclaw` assertions. Keep the
 shared package/test for `basic-react`. Run the focused check, evaluate Yari,
-build the ARM config check and system on Yari, land on `cairn`, then deploy Yari.
+build the ARM config check and system on Yari, land on `main-candidate`, then deploy Yari.
 No tailnet registration or saved service state needs removal. Existing chat
 cards may no longer reconnect after removal. A Yari generation rollback restores
 the former server configuration without deleting conversations.
@@ -798,7 +798,7 @@ CLI as the service user. It also supports `devices list` and `security audit`. D
 
 ## Build and deploy
 
-Use a clean checkout of `cairn`, and `ssh -F /dev/null` for every host. Never run
+Use a clean checkout of `main-candidate`, and `ssh -F /dev/null` for every host. Never run
 `nix flake check`. Run the focused checks sequentially:
 
 ```sh
@@ -828,7 +828,7 @@ scripts local, copy them and run them; do not embed multi-step SSH commands.
 
 Switch right after the build. If a switch must wait, check two things before it
 runs. `readlink -f /run/current-system` on the host must still print the system
-that the build replaced, and `origin/cairn` must not have moved. Another session
+that the build replaced, and `origin/main-candidate` must not have moved. Another session
 can switch the host during the wait, and a system built before that switch
 undoes it. On 2026-11-11 Yari generation 34 replaced generation 33 with an
 older build for 17 minutes for this reason.
@@ -1614,7 +1614,7 @@ created only after the first accepted signed deployment. Disable scheduling
 with `systemctl stop app-update-openclaw.timer` and move the gate aside.
 
 The updater takes the existing global update lock, requires a clean repository,
-fetches `origin/cairn` and fast-forwards its detached checkout before selecting
+fetches `origin/main-candidate` and fast-forwards its detached checkout before selecting
 a candidate. It selects the upstream nix-openclaw revision, not the exact
 revision embedded in the original flake URL; it does **not** edit `flake.lock`.
 It pins that candidate with `--override-input` throughout checks and deployment.
@@ -1656,7 +1656,7 @@ revision/version, ARM activation path and per-host deployment result. Accepted
 state is `/var/lib/app-updater/accepted-openclaw.json`. Keys stay under Unzen's
 `/var/lib/app-updater`; no system activation key is given to the updater.
 
-Before each manual system build, rebase on the latest origin/cairn. Before a
+Before each manual system build, rebase on the latest origin/main-candidate. Before a
 Yari switch, check for another `switch-to-configuration` process. Bootstrap a
 new placement by building and signing the **current locked** activation first,
 setting it as the initial app profile as app-deploy, then switching the system
@@ -1907,7 +1907,7 @@ changes, replies, Best Offer responses or buyer data are exposed.
 Focused checks: `claw-ebay`, `claw-tools`, `tailnet-names`, `openclaw`,
 `openclaw-people`; evaluate both host toplevel drvPaths. Run ARM
 `openclaw-config` on Yari. Never run an aggregate flake check. Before each build,
-rebase on latest `origin/cairn`, check no target switch is running, and on Yari
+rebase on latest `origin/main-candidate`, check no target switch is running, and on Yari
 check Simon's audit events for unfinished agent runs. Build Rakku on Unzen,
 copy the closure through Zao as root, then switch without reboot. Yari builds
 itself. Compare Laure's container config and system path before switching.
@@ -2240,7 +2240,7 @@ Config authority: the installed **2026.11.3** package's docs on Yari:
 
 Validate with `openclaw`, `openclaw-people`, `openclaw-in-place`, native ARM
 `openclaw-config` and Yari's toplevel drvPath. Before activation, compare the
-running system to the output of the parent cairn commit, reject another active
+running system to the output of the parent main-candidate commit, reject another active
 switch and use `openclaw-wait-idle --check openclaw claw-simon`. Keep a counts-only
 Laure baseline: sessions (including archived), paired devices and roster; do
 not read her messages. After activation, compare those counts and pairing IDs,
@@ -2364,7 +2364,7 @@ Installed 2026.11.3 docs on Yari are the config authority, rooted at
   wait for terminal status, declaration reconciliation and full job inspection.
 - `automation/cron-jobs/managing-jobs.md:140-142`: explicit agent selection.
 
-Before deployment, evaluate the parent cairn commit's Yari output and require
+Before deployment, evaluate the parent main-candidate commit's Yari output and require
 that exact running system. Refuse concurrent switches, check both gateways idle,
 and compare Laure's candidate container closure/config/unit with the live ones.
 Keep counts/IDs only for her sessions, pairings and jobs. After deployment,

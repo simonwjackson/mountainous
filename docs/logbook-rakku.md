@@ -67,10 +67,10 @@ exports are ingested. All required server flags already exist.
 ## After landing: host provisioning (not performed by this change)
 
 Review the phone fields first; they can remain disabled for the initial host
-and app deployment. From the operator's mountainous checkout on `cairn`:
+and app deployment. From the operator's mountainous checkout on `main-candidate`:
 
 ```sh
-git -C /home/simonwjackson/code/github/simonwjackson/mountainous switch cairn
+git -C /home/simonwjackson/code/github/simonwjackson/mountainous switch main-candidate
 git -C /home/simonwjackson/code/github/simonwjackson/mountainous pull --ff-only
 NIX_SSHOPTS='-F /dev/null' nixos-rebuild switch --no-reexec \
   --flake /home/simonwjackson/code/github/simonwjackson/mountainous#rakku \
@@ -99,14 +99,14 @@ input's store paths and removes their Git source lines from Cargo.lock. Its
 registry dependencies have lock hashes. No Logbook flake change is needed for
 this route. A future change in that dependency scheme needs a new dry run.
 
-Exact commands, after Logbook has landed on `main` and mountainous on `cairn`:
+Exact commands, after Logbook has landed on `main` and mountainous on `main-candidate`:
 
 ```sh
 # On the source workstation. Bundles contain code, not Logbook state.
 git -C /home/simonwjackson/code/sandbox/logbook rev-parse main > /tmp/logbook-main.sha
 git -C /home/simonwjackson/code/sandbox/logbook bundle create /tmp/logbook-main.bundle main
 git -C /home/simonwjackson/code/github/simonwjackson/proseql bundle create /tmp/logbook-proseql.bundle main
-git -C /home/simonwjackson/code/github/simonwjackson/mountainous bundle create /tmp/logbook-mountainous.bundle cairn
+git -C /home/simonwjackson/code/github/simonwjackson/mountainous bundle create /tmp/logbook-mountainous.bundle main-candidate
 ssh -F /dev/null root@unzen.hummingbird-lake.ts.net \
   'install -d -m 0700 /var/lib/app-updater/logbook/incoming'
 scp -F /dev/null /tmp/logbook-main.sha /tmp/logbook-main.bundle \
@@ -125,7 +125,7 @@ git clone --branch main "$incoming/logbook-proseql.bundle" "$release/proseql"
 PROSEQL_SHA=$(nix run nixpkgs#jq -- -er \
   '.nodes[.nodes.root.inputs.proseql].locked.rev' "$release/source/flake.lock")
 git -C "$release/proseql" checkout --detach "$PROSEQL_SHA"
-git clone --branch cairn "$incoming/logbook-mountainous.bundle" "$release/mountainous"
+git clone --branch main-candidate "$incoming/logbook-mountainous.bundle" "$release/mountainous"
 "$release/mountainous/scripts/logbook-deploy" --check \
   "$EXPECTED_SOURCE_SHA" "$release/source" "$release/proseql"
 # Publication uses the exact source checked above; the script checks it again.

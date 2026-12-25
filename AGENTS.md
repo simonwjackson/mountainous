@@ -5,6 +5,7 @@
 
 Only rules that the code cannot show are here. Read the tree and the code for everything else.
 
+- `main-candidate` is the branch for all devices. Start work from it and land on it by fast-forward. `cairn` was the branch before it.
 - Nix flakes see only files that git tracks. Run `git add` on each new file before you evaluate or build.
 - `nix run .#install` wipes every disk of the target host and installs from scratch. Run it only for a new install that the operator approved. Change a running host with `nixos-rebuild`.
 - A host file in `modules/hosts/` holds only what is unique to that machine. Put a setting that two hosts share in a layer, with `lib.mkDefault` where a host may differ. `checks.baseline` lists the allowed exceptions.

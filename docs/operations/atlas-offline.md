@@ -45,7 +45,7 @@ remote helpers and results are on Rakku/Yari under `/tmp/claw/`.
 
 ## Explicit restoration
 
-Flip `atlas.enable = true` on current cairn and redeploy Rakku. The enabled
+Flip `atlas.enable = true` on current main-candidate and redeploy Rakku. The enabled
 configuration is covered by the resource and retirement tests' restore fixture.
 Do not use `atlas = null` or remove the persistence mount, user, database,
 application profile or backup. Restoration needs none of those to be deleted

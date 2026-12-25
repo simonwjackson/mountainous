@@ -26,7 +26,7 @@ in
         inherit hosts;
         schedule = "Sun *-*-* 02:15:00 America/Denver";
         gateFile = "/var/lib/app-updater/enabled-openclaw";
-        sourceBranch = "cairn";
+        sourceBranch = "main-candidate";
         # Finish or abort by 06:15, before the 07:00 morning brief.
         timeout = "4h";
         # A late catch-up could overlap the brief despite the job timeout.

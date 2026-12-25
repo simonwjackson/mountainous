@@ -179,7 +179,7 @@ switch, the non-strict health probe and both containers' tools passed; the
 assistant machine entry remained present and offline.
 
 1. Land ai-gateway on main, pin that exact commit with `ref=main`, rerun focused
-   checks, then rebase and fast-forward Mountainous onto cairn. Never run an
+   checks, then rebase and fast-forward Mountainous onto main-candidate. Never run an
    aggregate flake check. Record full SHAs, derivations and running parents.
 2. Build Rakku on **Unzen**, relay Unzen → Zao → Rakku with `--no-check-sigs`.
    Rakku never builds and must not reboot. Build Yari and ARM config validation

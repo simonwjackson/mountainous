@@ -190,7 +190,7 @@ Run the two focused checks and Rakku evaluation above on the final commit.
 The voice diff phase compares against the current production baseline:
 
 ```sh
-./scripts/check-ai-staging-rakku --phase voice --base origin/cairn \
+./scripts/check-ai-staging-rakku --phase voice --base origin/main-candidate \
   --candidate HEAD --output /tmp/ai-voice-rakku-diff.txt
 ./scripts/test-ai-staging-sandbox --instance production \
   --output /tmp/ai-voice-sandbox-proof.json

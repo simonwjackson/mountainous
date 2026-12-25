@@ -172,7 +172,7 @@ def encrypted_diff(before, after, allowed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default="cairn")
+    parser.add_argument("--base", default="main-candidate")
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument(
         "--phase", choices=["staging", "A", "B", "voice", "clients"], default="staging"

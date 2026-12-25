@@ -194,7 +194,7 @@ human use, not replaced by a fabricated completed close.
 ## Forward-only rollback
 
 Do not restore generation 75/76 or any historical host generation: that could
-undo another session's deployment. On current cairn, apply the explicit inverse
+undo another session's deployment. On current main-candidate, apply the explicit inverse
 of these source commits (resolve later overlaps rather than dropping them):
 
 ```sh

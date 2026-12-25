@@ -483,12 +483,12 @@ GPUI: it copies nothing.
 What holds Settings and Polkit (2026-12-23). The two-finger patch does
 not: it is Markup's alone. Settings builds from `denial-apps-source` with
 `gpui-source` and its fixes, and settings.nix asserts both are the commits that
-`asama-denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
+`denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
 denial fork's `local/settings-lock`; today nutus dce3b15a and gpui
 f16ae6b5). Settings moves only with that lock: a nutus integration tag,
 then a denial integration whose lock names it, then
-`asama-denial-source`. Acceptance's theme must build against the new
-tag too (acceptance.nix only adds `picture_mark`). `asama-keyring-apps`
+`denial-source`. Acceptance's theme must build against the new
+tag too (acceptance.nix only adds `picture_mark`). `denial-keyring-apps`
 names the same nutus tag since 2026-12-24: the keyring work that nutus
 `asama/keyring-pin` carried on af8c5d3c is in `local/ai-settings` and
 `local/keyring-prompt`, and Data usage in `local/data-usage`. The input
@@ -504,7 +504,7 @@ one. Without the package, or when it is refused, they use the compiled
 Acceptance, which inherits Denial's values for the fields it lacks. The
 other apps still have only the compiled theme. A new package shows after
 Denial and the apps start again: they do not see a profile switch.
-`asama-denial-source` and `asama-keyring-apps` run ahead of the tags for
+`denial-source` and `denial-keyring-apps` run ahead of the tags for
 this, until the theme branches are in them.
 
 The lock PIN opens the keyring (2026-12-23, keyring.nix). deniald hands
@@ -522,6 +522,17 @@ is `login`; Settings › Lock screen and security › Keyring moves an
 account-password keyring to it with a backup. denial's
 `local/keyring-after-pin` is the fallback for a keyring the PIN did not
 open (Ask after a restart); it is not a duplicate of upstream's hook.
+
+Vector5 (2026-12-25), Denial's web browser, comes from `denial-apps-source` too
+(`modules/devices/denial/_session/denial/vector5.nix`), over the Firefox that
+its own `firefox/RELEASE` names. Every Denial device has it in the app list,
+and moving `denial-apps-source` moves it. Links still open in Chromium; Vector5's
+settings can make it the default. `checks.vector5` starts it and opens a page.
+
+One version for all devices (2026-12-25): asama, daisen and tabs6 take Denial,
+the shell, Settings, the Polkit agent and the shared apps from
+`modules/devices/denial/_session/denial/device.nix`. `checks.denial-versions`
+fails when one of them differs.
 
 Tasks (2026-12-17): the task manager proposed upstream in
 denialwm/denial-apps#11, `modules/devices/denial/_session/denial/tasks.nix`. It lists
@@ -626,7 +637,7 @@ is two branches built like the app chooser:
 
 asama runs both from source: `modules/devices/denial/_session/denial/portal.nix` builds
 denial-portal from denial-source and `polkit.nix` the agent from
-polkit-source (a nutus integration tag of its own, so it moves without
+denial-keyring-apps (a nutus commit of its own, so it moves without
 Settings); `package.nix` installs them, with the source's `denial.portal`,
 over the Arch copies, and starts the portal with `--dialog` on the agent.
 The Arch denial-portal started `/usr/lib/denial-apps/polkit`, which NixOS
@@ -792,7 +803,7 @@ Wi-Fi's: None, each peer that offers an exit, and Allow LAN access.
   local API on `/var/run/tailscale/tailscaled.sock`.
 - The panel needs `ShellQuickTileDetail`, the fork's
   `local/quick-tile-detail`, which no Denial release has:
-  `asama-denial-source` is the theme pin merged with it
+  `denial-source` is the theme pin merged with it
   (`scratch/asama-quick-tile-detail`). A new asama pin needs that branch
   merged in again, or the build fails on the plugin's import.
 - tailscaled takes changes only from root or its operator:
@@ -801,9 +812,9 @@ Wi-Fi's: None, each peer that offers an exit, and Allow LAN access.
   stream and read the status only when it announces a change: no polling.
 - The panel ends with More settings, which opens the plugin's read-only page
   in Settings (status, exit node, account, tailnet, device name, Tailscale
-  IP). That needs `local/live-settings-page` in `asama-denial-source` (the
+  IP). That needs `local/live-settings-page` in `denial-source` (the
   page follows Tailscale) and nutus `local/plugin-page-route` in
-  `asama-keyring-apps` (`settings plugin:<page id>`), merged on nutus's
+  `denial-keyring-apps` (`settings plugin:<page id>`), merged on nutus's
   `scratch/asama-plugin-page-route`. Without the route, More settings opens
   Settings and the page is under Plugins.
 
