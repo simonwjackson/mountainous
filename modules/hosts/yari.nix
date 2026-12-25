@@ -44,6 +44,10 @@ in
       "matrix-discord"
       # LinkedIn messages in Matrix (@linkedinbot), for Simon only.
       "matrix-linkedin"
+      # Instagram messages in Matrix (@instagrambot), for Simon only.
+      "matrix-instagram"
+      # Link previews for Whomever, behind the Matrix name.
+      "whomever-proxy"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the

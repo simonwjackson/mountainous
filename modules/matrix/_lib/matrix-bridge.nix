@@ -55,6 +55,16 @@
   network,
   # "bridgev2" or "legacy", as above.
   layout ? "bridgev2",
+  # Whether he can leave a real group from Matrix. Whomever then asks the bridge
+  # (com.beeper.send_state), and the bridge takes him out of the room only after
+  # the network has let him go. A plain leave of the room, from any client,
+  # leaves the group too. Switch it on only for a bridge whose source, at the
+  # version pinned here, was read for it:
+  #   signal, whatsapp, instagram  leave the group and keep the portal
+  #   telegram, linkedin           then delete the portal and empty the room
+  #   teams                        says that it left, and does nothing
+  #   gvoice                       cannot
+  leavesGroups ? false,
   # More sops secrets: { secret, unit } -> attrs. `secret` is the host file
   # and mode 0400; `unit` is mautrix-<name>.
   extraSecrets ? _: { },
@@ -69,6 +79,8 @@ assert builtins.elem layout [
   "bridgev2"
   "legacy"
 ];
+# The older bridges have no such switch.
+assert leavesGroups -> layout == "bridgev2";
 let
   legacy = layout == "legacy";
   unit = "mautrix-${name}";
@@ -272,6 +284,11 @@ in
           command_prefix = commandPrefix;
           inherit permissions;
           relay.enabled = false;
+          bridge_matrix_leave = leavesGroups;
+          # A change of a group (its name, photo or members) shows in Matrix
+          # only after the network took it, when the client asks this way.
+          # Nothing changes for a client that does not ask.
+          enable_send_state_requests = true;
         };
         inherit database homeserver logging;
         appservice = appservice // {
@@ -397,7 +414,11 @@ in
       };
 
       # A legacy bridge has no route and no well-known entry (see above).
-      mountainous.features.matrix.bridges.${name}.provisioning = if legacy then null else url;
+      mountainous.features.matrix.bridges.${name} = {
+        provisioning = if legacy then null else url;
+        inherit title;
+        listener = url;
+      };
 
       users.users.${unit} = {
         isSystemUser = true;

@@ -24,6 +24,8 @@ let
   # Simon's theme, Acceptance, in denial-look's slot of each app below
   # (denial/acceptance.nix); a source without the slot builds as it is.
   acceptance = import ../../denial/_session/denial/acceptance.nix inputs.acceptance;
+  # Which GPUI each app is built with.
+  gpui = import ../../denial/_session/denial/gpui.nix inputs;
   # The fork's deniald carries the virtual output Moreland leases.
   denial = import ../../denial/_session/denial/from-inputs.nix {
     keyringApps = inputs.asama-keyring-apps;
@@ -34,19 +36,21 @@ let
     fanMode = config.hardware.nx809j.fanMode.enable;
     # Dark mode's tile and Settings page, with its service (denial/dark-mode.nix).
     darkMode = config.services.denial-dark-mode.enable;
+    # The Tailscale tile and its exit node panel (network.nix makes simon
+    # tailscaled's operator).
+    tailscale = config.services.tailscale.enable;
   };
   # Markup, the screenshot editor the preview card opens (Edit, Share).
   # The card looks for denial-markup on deniald's PATH, which the tty1
   # login shell gives it: /run/current-system/sw/bin, so a switch adds it
   # without a restart. Its .desktop and icon reach the launcher through
-  # /run/current-system/sw/share. Its GPUI is gpui-markup-source, which
-  # adds two-finger pan and pinch; Settings and Tasks keep gpui-source.
+  # /run/current-system/sw/share. Its GPUI adds two-finger pan and pinch.
   # Its source is markup-source, which runs ahead of Settings' lock for
   # auto-redact (OCR through npud).
   markup = acceptance.apps inputs.markup-source (
     pkgs.callPackage ../../denial/_session/denial/markup.nix {
       denialAppsSource = inputs.markup-source;
-      gpuiSource = inputs.gpui-markup-source;
+      gpuiSource = gpui.markup.source;
       phonewaveSource = inputs.markup-phonewave;
     }
   );
@@ -62,7 +66,7 @@ let
   tasks = acceptance.apps inputs.tasks-source (
     pkgs.callPackage ../../denial/_session/denial/tasks.nix {
       denialAppsSource = inputs.tasks-source;
-      gpuiSource = inputs.gpui-source;
+      gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
@@ -70,10 +74,10 @@ let
   # launcher entry and icon through /run/current-system/sw/share. Its
   # desktop id is Denial's default lockScreen.callsApp, the app
   # Phonewave's calls-manager starts for a ringing call.
-  calls = acceptance.apps inputs.denial-apps-source (
+  calls = acceptance.apps inputs.asama-keyring-apps (
     pkgs.callPackage ../../denial/_session/denial/calls.nix {
-      denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = inputs.gpui-source;
+      denialAppsSource = inputs.asama-keyring-apps;
+      gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
@@ -106,7 +110,7 @@ let
     pkgs.callPackage ../../denial/_session/denial/clip.nix {
       inherit ffmpeg;
       denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = inputs.gpui-markup-source;
+      gpuiSource = gpui.markup.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
@@ -116,6 +120,7 @@ in
     ./denial-virtual-output.nix
     ../../denial/_session/denial/fonts.nix
     ../../denial/_session/denial/battery.nix
+    ../../denial/_session/denial/clock-messages.nix
     ../../denial/_session/denial/dark-mode.nix
     ../../denial/_session/denial/speech.nix
     ../../denial/_session/denial/keyring.nix
@@ -152,8 +157,11 @@ in
       # Only a first session without user output state takes these defaults.
       environment.etc."denial/outputs.conf".source = ../../denial/_session/denial/outputs.conf;
 
+      # Theme packages are found through XDG_DATA_DIRS.
+      environment.pathsToLink = [ "/share/denial/themes" ];
       environment.systemPackages = [
         denial
+        (acceptance.package pkgs)
         markup
         photoSearch
         tasks
@@ -183,11 +191,32 @@ in
         wantedBy = [ "graphical-session.target" ];
         unitConfig.ConditionGroup = "dmail";
       };
+      # Settings' data-usage-notifier (nutus apps/settings/packaging): the
+      # mobile data warning and limit as one notification, from divergence
+      # (./data-usage.nix), whose bus only group dmail reaches; its actions
+      # (Add 1 GB, Turn on anyway) go back to divergence under polkit's
+      # org.divergence.configure.
+      systemd.user.services.data-usage-notifier = lib.mkIf (denial ? settings) {
+        description = "Settings: the mobile data warning and limit notifications";
+        wantedBy = [ "graphical-session.target" ];
+        partOf = [ "graphical-session.target" ];
+        after = [ "graphical-session.target" ];
+        unitConfig.ConditionGroup = "dmail";
+        serviceConfig = {
+          ExecStart = "${denial.settings}/bin/data-usage-notifier";
+          Restart = "on-failure";
+          RestartSec = 5;
+        };
+      };
       # Portal routing from upstream's denial-portals.conf.
       xdg.portal = {
         enable = true;
       }
       // import ../../denial/_session/denial/portals.nix { inherit pkgs denial; };
+      # Denial 0.7.10 no longer installs this rule, and fprintd would then ask for
+      # the account password, which simon does not have. Settings asks for the lock
+      # PIN itself. The same rule as Denial 0.7.5 installs.
+      security.polkit.extraConfig = builtins.readFile ../../denial/_session/denial/fingerprint.rules;
       # Removable drives for Denial's file picker (nutus's local/file-chooser):
       # it lists UDisks2's filesystems on drives that can be removed and mounts
       # one when it is opened, under udisks2's own rule for the active session.

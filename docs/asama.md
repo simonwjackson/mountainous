@@ -215,22 +215,27 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
 | Fork | Upstream | Carries |
 |---|---|---|
-| `recompithecus/denial` | denialwm/denial | `local/app-long-press-menu`, `local/app-menu-stores`, `local/design-language-theme`, `local/drawer-search`, `local/extra-dim`, `local/gamepad-idle`, `local/home-holds-placed-only`, `local/landscape-strip-halves`, `local/lock-portrait`, `local/monitor-only`, `local/osk-refined-look`, `local/overlay-own-entrance`, `local/phone-split-layout`, `local/phone-split-shell`, `local/phone-split-strip-halves`, `local/recents-stats-action`, `local/rotation-suggestion`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/split-cluster-gap`, `local/theme-layer`, `local/x11-window-hints` |
-| `recompithecus/nutus` | denialwm/denial-apps (Settings) | `local/clip`, `local/extra-dim`, `local/file-chooser`, `local/gamepad-idle`, `local/look-theme-layer`, `local/markup`, `local/monitor-only`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager` |
-| `recompithecus/fenestra` | denialwm/gpui (Markup's GPUI only) | `local/touch-pinch` |
+| `recompithecus/denial` | denialwm/denial | `local/app-menu-stores`, `local/auto-private-check`, `local/data-usage`, `local/design-language-surfaces`, `local/design-language-theme`, `local/drawer-search`, `local/drawer-thumb`, `local/extra-dim`, `local/file-chooser-provider`, `local/home-holds-placed-only`, `local/keyring-after-pin`, `local/landscape-strip-halves`, `local/lock-notes-scroll`, `local/lock-portrait`, `local/osk-app-size`, `local/osk-dictation`, `local/osk-refined-look`, `local/osk-terminal-keys`, `local/overlay-own-entrance`, `local/photo-search`, `local/recents-load-strip`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/speech-contract`, `local/split-cluster-gap`, `local/theme-files`, `local/theme-files-data-usage`, `local/theme-layer`, `local/ui-sheet`, `local/x11-window-hints` |
+| `recompithecus/nutus` | denialwm/denial-apps (Settings and the apps) | `local/ai-settings`, `local/auto-private-check`, `local/clip`, `local/clip-live-look`, `local/data-usage`, `local/extra-dim`, `local/file-chooser`, `local/file-picker-choice`, `local/keyring-prompt`, `local/look-theme-layer`, `local/markup`, `local/markup-auto-redact`, `local/markup-kit-host`, `local/ocr-providers`, `local/photo-search`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-dictation`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager`, `local/theme-files`, `local/theme-files-picture-mark`, `local/theming-guide`, `local/ui-sheet` |
+| `recompithecus/fenestra` | denialwm/gpui (every GPUI app but Camera) | `local/touch-selection`, `local/press-serial`, `local/late-seat-state`; Markup and Clip also `local/touch-turn` (holds `local/touch-pinch`'s commit) |
 
-Both forks follow upstream's `main`: denial is on 15b033b1 (2026-12-20,
-dev after v0.7.5) and nutus on denial-apps 3e7dd7e, with gpui f81e0d23.
-Upstream's own lock names denial-apps 99c7945 (3e7dd7e's grandparent)
-and gpui f81e0d23, the same GPUI.
+Both forks follow upstream's `main`: denial is on the release v0.7.10
+(ffdf3ffc, 2026-12-24) and nutus on denial-apps 8ddbc4a, with gpui
+f16ae6b5, the two commits upstream's own lock names.
 
-Asama runs v0.7.5 since 2026-12-19: the three `denial-arch-*` inputs are
-0.7.5's signed packages (Flutter 3.50.3, engine ABI
-`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.4's), and
-the source pins are denial integration/2026-12-19-ca7bd7f957e9 and nutus
-integration/2026-12-19-2e652313a9fc (Tasks' own pin, `tasks-source`, is
-the same commit). Markup and Clip take GPUI from fenestra
-integration/2026-12-17-a0868024aa82 (flake input `gpui-markup-source`).
+The configuration is v0.7.10 since 2026-12-24: the three `denial-arch-*`
+inputs are 0.7.10's signed packages (Flutter 3.50.3, engine ABI
+`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.5's, on a
+newer engine commit), and the source pins are denial
+integration/2026-12-24-07c55e501711 (33 branches) and nutus
+integration/2026-12-23-dce3b15a303e (26 branches), none left out. Every
+nutus input names that one commit. Markup and Clip take GPUI from fenestra
+integration/2026-12-24-5e2805e76791 (flake input `gpui-markup-source`), the
+other apps from its branch `pin/apps-2026-12-24` (`gpui-apps-source`); see
+"Copying with a finger" below.
+tabs6 builds from the same pins: the package checks that the engine and
+the source belong together, and upstream's server keeps only its last
+releases.
 
 The move to upstream's dev (2026-12-20). Upstream's 86 commits after
 v0.7.5 (15b033b1, #481) do the job of seven fork branches; five more are
@@ -344,8 +349,8 @@ the contract. It needs three programs on deniald's PATH, all in
 
 One ffmpeg serves all three: `ffmpeg-headless`, the Clip package's
 default, has no pulse, so Clip would play without sound.
-`checks.asama-denial-clip` keeps the three installed on that one ffmpeg,
-Clip on `gpui-markup-source`, and runs the ffmpeg for its encoders, the
+`checks.asama-denial-clip` keeps the three installed on that one ffmpeg
+and runs the ffmpeg for its encoders, the
 pulse device and `hybrid_fragmented`. Clip opens from the launcher after
 a switch; the tile, the chord, the pill and the card need the new
 deniald and shell, so a Denial restart. The hub first left
@@ -436,17 +441,87 @@ a second finger makes the first touch a two-finger gesture, whose
 midpoint pans (scroll events) and whose spread pinches (`PinchEvent`s);
 a claimed touch drag younger than the slop or 100 ms is cancelled when
 the second finger lands, so Markup takes back the stroke it began. Only
-`modules/devices/denial/_session/denial/markup.nix` builds with it, through the flake
-input `gpui-markup-source`; Settings and Tasks keep
-`gpui-source`, the revision Denial's `settings/SOURCE_LOCK.json` names
-(settings.nix asserts it). `checks.asama-denial-markup` keeps the split.
+Markup, Clip and photo search build with it, through the flake input
+`gpui-markup-source`. `checks.asama-denial-gpui` keeps the split.
 nutus's `local/markup` (8bc8597, 007d04c) makes the view follow the
 fingers past the canvas's hold, even at the fit, and settle when they
 lift, and shows the zoom chip only for a zoom. Upstream's `main` was
-still f81e0d23 when the fork was made, so its integration tag is that
-commit plus the branch; when upstream moves, the nightly rebuild merges
-the branch onto the new `main`, and the pin moves only by hand: an
-upstream GPUI change reaches Markup only when `gpui-markup-source` moves.
+still f81e0d23 when the fork was made. An upstream GPUI change reaches
+Markup only when `gpui-markup-source` moves, by hand.
+
+Copying with a finger (2026-12-23). GPUI made three mistakes about input
+on Wayland. A copy names the press that asked for it, and a finger did
+not count as a press. A copy also asked that the pointer or the keyboard
+is on the window, and gave up without a word. And modifiers that came
+before a keymap ended the app. The fork's `local/touch-selection` and
+`local/late-seat-state` repair these, and `local/press-serial` lets a
+finger ask for a popup's grab, the window menu, a move and a resize. How
+much of it shows on the phone, read in Denial's source: Denial takes a
+copy from the app that has the keyboard, whatever press it names, gives
+the keyboard to the window a finger touches, and always sends the keymap
+first. So only the first mistake can show there. Whomever had it (its
+own repository; it said "Copied" and copied nothing). Settings, Tasks
+and Calls did not: upstream's c3cc30a6 counts the finger. Markup and
+Clip hide it: their pictures go through `wl-copy`, and text in Markup is
+copied by Ctrl+C, a key. They all get the fixes for a compositor that is
+stricter than Denial, and for a copy that a finger asks of them later.
+
+The lock's GPUI (f16ae6b5) counts the finger but not the rest. So
+Settings, Polkit, Tasks and Calls build with that commit plus only the
+three branches (flake input `gpui-apps-source`, the fork's branch
+`pin/apps-2026-12-24`), without the two-finger gestures, which nothing
+in them expects. Markup, Clip and photo search have the fork's
+integration tag, which holds the same three and the gestures.
+`modules/devices/denial/_session/denial/gpui.nix` says which app gets which.
+`gpui-source` stays the commit that Denial's lock names, and no app is
+built with it as it is. `checks.asama-denial-gpui` compares the trees
+and fails when a pin differs from it in any file that gpui.nix does not
+list, so when the lock moves, the pin has to move too. When the lock's
+GPUI has the fixes, drop `gpui-apps-source`. Camera keeps its own older
+GPUI: it copies nothing.
+
+What holds Settings and Polkit (2026-12-23). The two-finger patch does
+not: it is Markup's alone. Settings builds from `denial-apps-source` with
+`gpui-source` and its fixes, and settings.nix asserts both are the commits that
+`asama-denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
+denial fork's `local/settings-lock`; today nutus dce3b15a and gpui
+f16ae6b5). Settings moves only with that lock: a nutus integration tag,
+then a denial integration whose lock names it, then
+`asama-denial-source`. Acceptance's theme must build against the new
+tag too (acceptance.nix only adds `picture_mark`). `asama-keyring-apps`
+names the same nutus tag since 2026-12-24: the keyring work that nutus
+`asama/keyring-pin` carried on af8c5d3c is in `local/ai-settings` and
+`local/keyring-prompt`, and Data usage in `local/data-usage`. The input
+stays because naming it turns on Settings' AI providers and the agent's
+keyring prompter (from-inputs.nix).
+
+The theme as a package (2026-12-24). asama's shell, Settings, Polkit agent
+and Calls read theme packages, `share/denial/themes/<id>/` in the data
+folders. The config installs Acceptance's (acceptance.nix `package`, from
+the `acceptance` input); `appearance.theme` picks it. A folder of the same
+name in `~/.local/share/denial/themes` hides it, so remove a hand-copied
+one. Without the package, or when it is refused, they use the compiled
+Acceptance, which inherits Denial's values for the fields it lacks. The
+other apps still have only the compiled theme. A new package shows after
+Denial and the apps start again: they do not see a profile switch.
+`asama-denial-source` and `asama-keyring-apps` run ahead of the tags for
+this, until the theme branches are in them.
+
+The lock PIN opens the keyring (2026-12-23, keyring.nix). deniald hands
+each PIN that unlocked the session to the PAM service `denial-pin`
+(upstream denial 1a4895c0). Its stack is `pam_exec.so expose_authtok
+quiet` with the full store path of `true` (pam_exec runs it with no PATH),
+A gate before them
+(`denial-pin-gate`) lets the hand-off run only once Settings recorded
+that the PIN opens the keyring (`~/.local/state/denial/keyring-pin`):
+without it the first PIN unlock made a second, empty `login` keyring
+beside the account-password one. then `pam_gnome_keyring.so` without `auto_start`. The user unit
+`denial-secret-service` starts the Secret Service with the session, so
+the hand-off finds the daemon. The module opens only the keyring whose id
+is `login`; Settings › Lock screen and security › Keyring moves an
+account-password keyring to it with a backup. denial's
+`local/keyring-after-pin` is the fallback for a keyring the PIN did not
+open (Ask after a restart); it is not a duplicate of upstream's hook.
 
 Tasks (2026-12-17): the task manager proposed upstream in
 denialwm/denial-apps#11, `modules/devices/denial/_session/denial/tasks.nix`. It lists
@@ -705,6 +780,33 @@ Plugins > Plugin settings has one switch, "turn off with the screen".
   inside `steam-run`), with a `pubspec_overrides.yaml` for the SDK pair of
   the pinned fork and dart_shell's `pubspec.lock` as the starting lock.
 
+## Tailscale (a Denial plugin)
+
+A quick-settings tile (globe with a lock, "Tailscale"). A tap connects or
+disconnects, as `tailscale up` and `tailscale down` do; it reads Connected,
+or "via <node>" while an exit node is in use. A long press opens a panel like
+Wi-Fi's: None, each peer that offers an exit, and Allow LAN access.
+
+- Source: denial-plugins `plugins/tailscale` (`from-inputs.nix`,
+  `tailscale = config.services.tailscale.enable`). It talks to tailscaled's
+  local API on `/var/run/tailscale/tailscaled.sock`.
+- The panel needs `ShellQuickTileDetail`, the fork's
+  `local/quick-tile-detail`, which no Denial release has:
+  `asama-denial-source` is the theme pin merged with it
+  (`scratch/asama-quick-tile-detail`). A new asama pin needs that branch
+  merged in again, or the build fails on the plugin's import.
+- tailscaled takes changes only from root or its operator:
+  `network.nix` sets `services.tailscale.extraSetFlags = [ "--operator=simon" ]`.
+- The tile, the panel and the page follow tailscaled's `watch-ipn-bus`
+  stream and read the status only when it announces a change: no polling.
+- The panel ends with More settings, which opens the plugin's read-only page
+  in Settings (status, exit node, account, tailnet, device name, Tailscale
+  IP). That needs `local/live-settings-page` in `asama-denial-source` (the
+  page follows Tailscale) and nutus `local/plugin-page-route` in
+  `asama-keyring-apps` (`settings plugin:<page id>`), merged on nutus's
+  `scratch/asama-plugin-page-route`. Without the route, More settings opens
+  Settings and the page is under Plugins.
+
 ## One session: Denial
 
 Denial is the phone's only desktop: tty1 logs simon in and the login shell
@@ -719,18 +821,21 @@ and `secrets/notify/asama.yaml` (unused until a layer reads them again).
 ## Maps
 
 The `maps` layer (`modules/navigation/maps.nix`) adds Wayfare to the Denial launcher
-beside Pure Maps and OSM Scout Server. Wayfare uses the Location portal
-and the fleet Valhalla service over the tailnet. Its map is offline, not its
-router. The `wayfare` input needs SSH read access to the private repository.
-The map and saved places stay out of Nix. On a new install, copy
-`nocolo.pmtiles` and the adjacent `assets/` directory into
-`~/.local/share/maps/` as simon. See Wayfare's README for the archive
-checksum and desktop settings.
+beside Pure Maps and OSM Scout Server. Since 2026-12-23 Wayfare needs no
+network and no fleet server: it starts its own `valhalla_service` with the
+roads of its Colorado pack, and searches and draws from the same pack. The
+packs are in `~/.local/share/maps/packs/` (Colorado to Cheyenne and Laramie,
+1.3 GB) and stay out of Nix; `packs/INSTALL.md` in the Wayfare repository says
+how to put one there. The `wayfare` input needs SSH read access to the private
+repository. The older single map, `~/.local/share/maps/nocolo.pmtiles`, still
+works without a pack.
 
 Pure Maps starts in its offline profile: OSM Scout Server serves tiles,
 search and Valhalla routes from `~/Maps.OSM` on 127.0.0.1:8553 (a user
-socket starts it). Colorado was downloaded on 2026-12-01 (1.3 GB). Add or
-update regions in the OSM Scout Server app; leave its "automatic
+socket starts it). On 2026-12-23 that folder did not exist: home was made
+again on 2026-12-13 and the Colorado download of 2026-12-01 went with it, so
+Pure Maps has no offline data until a region is added. Add or update regions
+in the OSM Scout Server app; leave its "automatic
 activation" off, the layer declares the socket. Pure Maps' online and
 mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
 which needs the tailnet. Guidance needs a position from GeoClue: see the
@@ -1273,6 +1378,32 @@ Not here: denial-gaming's `denial-ffx`, the client of npud. It bridges
 FSR 4 in Windows DX12 games under Wine or Proton (its DLL shims and its
 Vulkan layer), with FEX for x86 games; asama has no Wine, Proton, Steam
 or FEX, so the layer would have nothing to serve.
+
+## Clock and Messages
+
+denial-apps' Clock and Messages since 2026-12-24
+(`modules/devices/denial/_session/denial/clock-messages.nix`), from flake input
+`asama-clock-messages-apps`.
+
+Clock's alarms live in `denial-clockd`, a user service of the graphical
+session; `denial-clock-wake`, a system service with `CAP_WAKE_ALARM`, arms
+the RTC. asama does not suspend (`hardware.nx809j.sleep.suspend` is off with
+Perpetua), so today an alarm needs only `denial-clockd` and sound. With
+suspend on it would not be safe: `nx809j-sleep` turns the kernel's alarm
+timers off as wakeup sources and sets the RTC for Android's alarm clocks
+alone. An assertion refuses to build that until `nx809j-sleep` reads
+`/var/lib/denial-clock-wake/wakes.json` too. An alarm plays at the volume of
+the sound output: Clock warns when it is off. A repeating alarm that is more
+than 5 minutes late (the phone was off) is dropped without a notice.
+
+Messages reads and marks dmail's store, as Whomever does: a text read,
+deleted or blocked in one is so in the other. It marks a text read only while
+its window is in front and the phone unlocked. `messages-notifier` is left
+out, because Whomever notifies already. Calls' Message button opens Messages.
+
+    systemctl status denial-clock-wake
+    systemctl --user status denial-clockd        # as simon
+    journalctl --user -u denial-clockd -b
 
 ## Modem: dmail
 

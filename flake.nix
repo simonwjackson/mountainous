@@ -68,15 +68,15 @@
     };
     # Denial's signed aarch64 Pacman packages (modules/devices/denial/_session/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.10-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.5-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.10-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.5-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.10-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
@@ -182,14 +182,30 @@
     # selection bar sizes the keyboard as the sheet does; the
     # local/phone-split-* branches are retired for upstream's split groups;
     # local/lock-notes-scroll: the lock's notifications scroll first).
-    # Its settings lock names nutus af8c5d3c and gpui c3cc30a6.
-    # Asama only: integration/2026-12-22-866682aba9a3 includes the photo drawer.
+    # 2026-12-24: integration/2026-12-24-07c55e501711, on upstream's release
+    # v0.7.10 (ffdf3ffc): 33 branches, none left out. New since the pins
+    # before it: local/theme-files and local/theme-files-data-usage (a theme
+    # as a file). local/app-long-press-menu is part of local/app-menu-stores.
+    # Its settings lock names nutus dce3b15a and gpui f16ae6b5. The photo
+    # drawer, the keyring step after PIN unlock and the Mobile data tile,
+    # which were asama's alone, are in it, so both inputs name it:
+    # the Mobile data tile shows divergence's count ("6.8 GB left", a bar,
+    # red at the limit) and a long press opens Settings' data-usage page;
+    # Data Saver's tile and mark are built but not shown (Simon,
+    # 2026-12-22: not until the per-app block exists).
+    # Asama runs ahead with theme packages (share/denial/themes): that tag's
+    # branches with local/theme-look and its siblings, 0e0f6f01.
+    # 2026-12-24: 4ea88a48 plus local/quick-tile-detail (a4e87309: a plugin's
+    # quick tile opens a detail panel on a long press, which can end with
+    # More settings, for the Tailscale tile) and local/live-settings-page
+    # (fce810db: a plugin's Settings page follows live state), merged on the
+    # fork's scratch/asama-quick-tile-detail.
     asama-denial-source = {
-      url = "github:recompithecus/denial/866682aba9a308d0118bee65a818cc9f591e082e";
+      url = "github:recompithecus/denial/81bbf40a094496730a93f5937418a67357139db7";
       flake = false;
     };
     denial-source = {
-      url = "github:recompithecus/denial/aa675dd66c82c91a38ac23972cda7dc7eafe3fa2";
+      url = "github:recompithecus/denial/07c55e5017116a5bd3515e520b718a2f1f6b6cae";
       flake = false;
     };
     # Settings from source (modules/devices/denial/_session/denial/settings.nix): the
@@ -214,40 +230,51 @@
     # local/app-info-page and local/droidloom-unit-path are retired for
     # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
     # (Window::system_insets).
-    # Now nutus integration/2026-12-22-af8c5d3cab6d, the commit denial
-    # e59d1eba's settings lock names: 6060851b's branches on denial-apps
-    # 3c88fe9 (gpui c3cc30a6) without the retired local/gamepad-idle and
-    # local/monitor-only, plus local/settings-dictation.
+    # Now nutus integration/2026-12-23-dce3b15a303e, the commit denial
+    # 07c55e50's settings lock names: 26 branches on denial-apps 8ddbc4a
+    # (gpui f16ae6b5), none left out. New since af8c5d3c: the gated PIN
+    # support in local/ai-settings and local/keyring-prompt,
+    # local/data-usage, local/photo-search, local/clip-live-look,
+    # local/theme-files and local/theme-files-picture-mark.
+    # local/gamepad-idle and local/monitor-only were retired before it.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
+      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
     };
-    # GPUI for Settings and Tasks: the revision
-    # denial-source's settings/SOURCE_LOCK.json names (settings.nix asserts
-    # it). Markup does not use it (gpui-markup-source).
+    # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
+    # (settings.nix asserts it). No app is built with it as it is: which one
+    # each app gets is in modules/devices/denial/_session/denial/gpui.nix.
     gpui-source = {
-      url = "github:denialwm/gpui/c3cc30a6287eb0f20d4fc9414f081be5cb5adebc";
+      url = "github:denialwm/gpui/f16ae6b54b9c06aca3525638fd655cce9a7a957f";
       flake = false;
     };
-    # GPUI for Markup and Clip (modules/devices/denial/_session/denial/markup.nix,
-    # clip.nix): the
-    # integration fork recompithecus/fenestra, tag
-    # integration/2026-12-17-a0868024aa82, is denialwm/gpui f81e0d23 (the
-    # same as gpui-source) plus local/touch-pinch: two fingers on a
-    # touchscreen pan and pinch, and a second finger just after a touch
-    # drag began cancels the drag (docs/asama.md).
-    # checks.asama-denial-markup and checks.asama-denial-clip keep it theirs
-    # only.
+    # GPUI for Settings, Polkit, Tasks and Calls: gpui-source plus the fixes
+    # for a finger and an on-screen keyboard (docs/asama.md, "Copying with a
+    # finger"), without the two-finger gestures: branch pin/apps-2026-12-24
+    # of the fork. When Denial's lock moves to another GPUI, make the pin
+    # again on that commit. checks.asama-denial-gpui keeps it to the files of
+    # the fixes, and the next one too.
+    gpui-apps-source = {
+      url = "github:recompithecus/fenestra/b054047c15d4d5621a5b659cd21ece86aac03ad2";
+      flake = false;
+    };
+    # GPUI for Markup, Clip and photo search: the integration fork
+    # recompithecus/fenestra, tag integration/2026-12-24-5e2805e76791, is
+    # denialwm/gpui f16ae6b5 (the same as gpui-source) plus the same fixes
+    # and local/touch-turn, which holds the commit of local/touch-pinch: two
+    # fingers on a touchscreen pan and pinch, and a second finger just after
+    # a touch drag began cancels the drag (docs/asama.md). Its status page
+    # lists local/touch-pinch as left out for that reason.
     gpui-markup-source = {
-      url = "github:recompithecus/fenestra/a0868024aa826dae12184ad095c70ffcfd2b6a37";
+      url = "github:recompithecus/fenestra/5e2805e76791eb503f2578f34897d06e7b1b8020";
       flake = false;
     };
-    # Tasks alone (modules/devices/denial/_session/denial/tasks.nix): recompithecus/nutus
-    # integration/2026-12-19-72b7d0199099 (denial-apps-source's later
-    # commits change nothing in Tasks): Tasks reads upstream's windows.get
+    # Tasks alone (modules/devices/denial/_session/denial/tasks.nix): the same nutus tag
+    # as denial-apps-source, whose lock fits gpui-source. Tasks reads
+    # upstream's windows.get
     # (sleep holds for sound and recording, inactive inhibitors left out).
     tasks-source = {
-      url = "github:recompithecus/nutus/72b7d0199099c89573bdc6d64d33a00ba190cae0";
+      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
     };
     # The Polkit agent and its dialogs alone
@@ -258,15 +285,31 @@
     # and choices, Save, tiles and thumbnails, UDisks2 drives; on the phone
     # a drawer, with denial-source's local/overlay-own-entrance. It may run ahead of
     # denial-apps-source, which moves with Settings' lock. Built with
-    # gpui-source.
+    # gpui-apps-source.
     polkit-source = {
-      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
+      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
     };
-    # Asama only: Settings and the keyring prompter share one workspace.
-    # The same commit as denial-apps-source (af8c5d3c).
+    # Asama only: naming it gives Settings its AI providers and the agent the
+    # keyring prompter (from-inputs.nix). The same nutus tag as
+    # denial-apps-source since dce3b15a: the gated PIN support and Data usage
+    # with its notifier, once the side branch asama/keyring-pin (4444fd70),
+    # are local/ai-settings, local/keyring-prompt and local/data-usage there.
+    # Ahead of it with the theme apps (local/theme-look-apps, on dce3b15a):
+    # Settings, the Polkit agent and Calls read theme packages.
+    # 2026-12-24: 8e772ff plus local/plugin-page-route (a1ec9a5: `settings
+    # plugin:<page id>` opens one plugin's page, for the Tailscale panel's
+    # More settings), merged on nutus's scratch/asama-plugin-page-route.
     asama-keyring-apps = {
-      url = "github:recompithecus/nutus/af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e";
+      url = "github:recompithecus/nutus/34ee7bc16ae58b9fe478b0dc48e8567189018710";
+      flake = false;
+    };
+    # Clock and Messages on asama (modules/devices/denial/_session/denial/clock-messages.nix):
+    # asama-keyring-apps' commit with local/messages-read-when-seen (a text is
+    # read in dmail, and so in Whomever, only when the user sees it) and
+    # local/clock-alarm-is-heard (an alarm without sound says so).
+    asama-clock-messages-apps = {
+      url = "github:recompithecus/nutus/b3f858c43b2ab744c057d4a992c0f514862f3223";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.
@@ -274,11 +317,11 @@
       url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";
       flake = false;
     };
-    # Photo search, Markup and denial-redact: integration/2026-12-23-d6d1f8097e02.
-    # Keep the foreground lease and background watcher on one source. Settings
-    # and Polkit retain the lock and GPUI that Denial names.
+    # Photo search, Markup and denial-redact: the same nutus tag as
+    # denial-apps-source. Keep the foreground lease and background watcher on
+    # one source. Settings and Polkit keep to the GPUI that Denial names.
     markup-source = {
-      url = "github:recompithecus/nutus/d6d1f8097e02cf4d1bb4689a9f64ee6740275e60";
+      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
       flake = false;
     };
     # The shell from source (modules/devices/denial/_session/denial/shell.nix): the
@@ -288,21 +331,24 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
-    # Simon's own Denial plugins (Caffeine, Silent mode, Dark mode), compiled
-    # into asama's shell:
+    # Simon's own Denial plugins (Caffeine, Silent mode, Dark mode, Tailscale),
+    # compiled into asama's shell:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/5a67f889cde674c0306bed3ae014616b13f92074";
+      url = "github:simonwjackson/denial-plugins/82ff7f2ce0df74d3b0467ea5e75d24901ade7611";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the
     # shell's plugin (lib.localPlugins.acceptance) and denial-look's
     # contributed.rs (lib.denialLookThemes), compiled into the shell and the
     # apps (modules/devices/denial/_session/denial/acceptance.nix). The forks keep only
-    # the theming capability. A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/9458de59b71ad95a3244f1532e1cf5437bdcd004";
+    # the theming capability. The same theme as a package
+    # (lib.themePackages.design-language) is what asama's shell, Settings,
+    # Polkit agent and Calls take; the compiled one is their fallback.
+    # A flake with no inputs.
+    acceptance.url = "github:simonwjackson/acceptance/594ba9a30d12564784255a6d5b654c717ddcff4a";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;
@@ -398,7 +444,7 @@
     };
 
     # Wayfare uses its own tested GPUI, wgpu, MapLibre and nixpkgs pins.
-    wayfare.url = "git+ssh://git@github.com/simonwjackson/wayfare?ref=main&rev=780ba50effd566ba44497fdf2adf995f62254be8";
+    wayfare.url = "git+ssh://git@github.com/simonwjackson/wayfare?ref=main&rev=0dcb1eefb56bd0423bfb5d4f940d8293b7f2093f";
 
     # Vela, the car dashboard (modules/navigation/vela.nix).
     vela = {
@@ -534,10 +580,11 @@
       flake = false;
     };
     # The Discord bridge on Yari (modules/matrix/matrix-discord.nix): the legacy
-    # (pre-bridgev2) mautrix-go bridge, its latest release. Move the tag and
-    # the vendorHash in modules/matrix/_packages/mautrix-discord together.
+    # (pre-bridgev2) mautrix-go bridge. A commit of its main branch, not a
+    # release: modules/matrix/_packages/mautrix-discord says why, and when to go back to a
+    # tag. Move the commit there too, with the vendorHash.
     mautrix-discord-src = {
-      url = "github:mautrix/discord/v0.7.7";
+      url = "github:mautrix/discord/49b87fa6389ba8443e209f24abc7ab3a79b0e962";
       flake = false;
     };
     # The LinkedIn bridge on Yari (modules/matrix/matrix-linkedin.nix). Not in
@@ -545,6 +592,13 @@
     # tag and the vendorHash there together.
     mautrix-linkedin-src = {
       url = "github:mautrix/linkedin/v0.2611.0";
+      flake = false;
+    };
+    # The Instagram bridge on Yari (modules/matrix/matrix-instagram.nix). nixpkgs has
+    # 26.09; modules/matrix/_packages/mautrix-instagram builds the Instagram program of this
+    # tag. Move the tag and the vendorHash there together.
+    mautrix-meta-src = {
+      url = "github:mautrix/meta/v0.2612.0";
       flake = false;
     };
     airconnect-src = {

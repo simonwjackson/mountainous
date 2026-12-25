@@ -1,6 +1,6 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i python3 -p python3 nix git
-"""Build one host system locally with bounded jobs and no remote builders."""
+"""Build one host system with the runner host's own Nix build settings."""
 import argparse
 from pathlib import Path
 import subprocess

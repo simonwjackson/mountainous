@@ -2,6 +2,9 @@
 # bridge's provisioning API shares the homeserver's URL.
 #
 #   https://matrix.<tailnet>/_sennit/bridges/<name>/...  that bridge's /_matrix/provision/...
+#   https://matrix.<tailnet>/_<app>/...                  that app's own program, path unchanged
+#   https://matrix.<tailnet>/_matrix/client/v1/media/download/...  with a Range:
+#                                                        what sends the rest of a file
 #   https://matrix.<tailnet>/...                         Synapse
 #
 # A tailnet name has one backend, so the name points at this router (Caddy,
@@ -16,6 +19,9 @@
 # A bridge whose provisioning is null (a legacy, pre-bridgev2 bridge such as
 # mautrix-discord: its API is /v1 and takes no Matrix token) has neither: the
 # router sends its path to Synapse, and Sennit signs in through its bot.
+#
+# A program that serves a client next to the homeserver, such as
+# modules/matrix/whomever-proxy.nix, adds itself to mountainous.features.matrix.apps.
 { self, ... }:
 let
   tailnet = "hummingbird-lake.ts.net";
@@ -35,12 +41,38 @@ let
       port,
       synapse,
       bridges,
+      apps,
+      rest,
     }:
     let
+      app = name: backend: ''
+        	handle /_${name}/* {
+        		reverse_proxy ${lib.removePrefix "http://" backend}
+        	}
+      '';
       route = name: bridge: ''
         	handle_path ${prefix name}/* {
         		rewrite * /_matrix/provision{uri}
         		reverse_proxy ${lib.removePrefix "http://" bridge.provisioning}
+        	}
+      '';
+      # Synapse stays behind it: without that program a download starts over.
+      # A program that hangs has 20 s for the head of its answer; the phone gives
+      # up after 30 s. Then Synapse gets the one second try.
+      parts = lib.optionalString (rest != null) ''
+        	@rest {
+        		path /_matrix/client/v1/media/download/*
+        		header Range *
+        	}
+        	handle @rest {
+        		reverse_proxy ${lib.removePrefix "http://" rest} ${lib.removePrefix "http://" synapse} {
+        			lb_policy first
+        			lb_retries 1
+        			fail_duration 10s
+        			transport http {
+        				response_header_timeout 20s
+        			}
+        		}
         	}
       '';
     in
@@ -56,7 +88,7 @@ let
 
       http://:${toString port} {
       	bind 127.0.0.1
-      ${lib.concatStrings (lib.mapAttrsToList route bridges)}	handle {
+      ${lib.concatStrings (lib.mapAttrsToList route bridges)}${lib.concatStrings (lib.mapAttrsToList app apps)}${parts}	handle {
       		reverse_proxy ${lib.removePrefix "http://" synapse}
       	}
       }
@@ -81,12 +113,37 @@ in
           bridges = published cfg.bridges;
           file = pkgs.writeText "${host}-Caddyfile" (caddyfile {
             inherit lib synapse bridges;
+            inherit (cfg) apps rest;
             port = cfg.routerPort;
           });
           router = "http://127.0.0.1:${toString cfg.routerPort}";
-          expect = path: want: ''
-            got=$(curl -fsS '${router}${path}')
-            [ "$got" = '${want}' ] || { echo "${host}: ${path} reached '$got', want '${want}'"; exit 1; }
+          expectWith = header: path: want: ''
+            got=$(curl -fsS -m 28 -H '${header}' '${router}${path}') || true
+            [ "$got" = '${want}' ] || { echo "${host}: ${path} (${header}) reached '$got', want '${want}'"; exit 1; }
+          '';
+          expect = expectWith "Accept: */*";
+          # The rest of a file: only with a Range, and Synapse when nobody else is there.
+          file1 = "/_matrix/client/v1/media/download/x/y";
+          sender = lib.findFirst (name: cfg.apps.${name} == cfg.rest) null (lib.attrNames cfg.apps);
+          restCases = lib.optionalString (sender != null) ''
+            ${expect file1 "synapse ${file1}"}
+            ${expectWith "Range: bytes=5-" file1 "${sender} ${file1}"}
+            ${expectWith "Range: bytes=5-" "/_matrix/client/versions" "synapse /_matrix/client/versions"}
+            # It hangs: it takes the connection and says nothing. Synapse answers
+            # before the phone gives up, and at once when no Range is asked for.
+            kill -STOP $pid_${sender}
+            ${expectWith "Range: bytes=5-" file1 "synapse ${file1}"}
+            SECONDS=0
+            ${expect file1 "synapse ${file1}"}
+            [ $SECONDS -lt 5 ] || { echo "${host}: a program that hangs held up normal media"; exit 1; }
+            # It is back, and gets them again once fail_duration is over.
+            kill -CONT $pid_${sender}
+            sleep 11
+            ${expectWith "Range: bytes=5-" file1 "${sender} ${file1}"}
+            # It is gone.
+            kill $pid_${sender}
+            wait $pid_${sender} 2>/dev/null || true
+            ${expectWith "Range: bytes=5-" file1 "synapse ${file1}"}
           '';
           # Sennit starts from the client well-known, as evaluated for the
           # host: each listed URL, on this router, reaches that bridge.
@@ -115,10 +172,17 @@ in
               + lib.concatMapStrings (name: ''
                 ${expect "${prefix name}/v1/ping" "synapse ${prefix name}/v1/ping"}
               '') (lib.attrNames (removeAttrs cfg.bridges routed));
+          appCases = lib.concatMapStrings (name: ''
+            ${expect "/_${name}/v1/x?y=z" "${name} /_${name}/v1/x?y=z"}
+          '') (lib.attrNames cfg.apps);
           backends = lib.concatStrings (
             lib.mapAttrsToList (name: bridge: ''
               python3 ${echo} ${name} ${toString (port bridge.provisioning)} &
             '') bridges
+            ++ lib.mapAttrsToList (name: backend: ''
+              python3 ${echo} ${name} ${toString (port backend)} &
+              pid_${name}=$!
+            '') cfg.apps
           );
         in
         ''
@@ -134,6 +198,8 @@ in
           ${expect "/.well-known/matrix/client" "synapse /.well-known/matrix/client"}
           ${expect "/_sennit/bridges/nothing/v3/whoami" "synapse /_sennit/bridges/nothing/v3/whoami"}
           ${bridgeCases}
+          ${appCases}
+          ${restCases}
           kill $(jobs -p)
           wait 2>/dev/null || true
         '';
@@ -188,6 +254,7 @@ in
       bridges = published cfg.bridges;
       file = pkgs.writeText "matrix-router-Caddyfile" (caddyfile {
         inherit lib bridges;
+        inherit (cfg) apps rest;
         synapse = "http://127.0.0.1:${toString cfg.port}";
         port = cfg.routerPort;
       });
@@ -198,6 +265,18 @@ in
           type = lib.types.port;
           default = 8009;
           description = "Loopback port of the router that the Matrix tailnet name points at.";
+        };
+        rest = lib.mkOption {
+          default = null;
+          example = "http://127.0.0.1:8010";
+          description = "Program that sends the rest of a file of Synapse, for a download that stopped. It gets the requests for media with a Range.";
+          type = lib.types.nullOr (lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+");
+        };
+        apps = lib.mkOption {
+          default = { };
+          example.whomever = "http://127.0.0.1:8010";
+          description = "Programs that serve a client under the homeserver's URL: https://<matrix>/_<name>/ goes to this loopback address, path unchanged.";
+          type = lib.types.attrsOf (lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+");
         };
         bridges = lib.mkOption {
           default = { };
@@ -214,6 +293,17 @@ in
                 type = lib.types.nullOr (lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+");
                 example = "http://127.0.0.1:29338";
                 description = "Loopback address of the bridge's HTTP listener, which serves /_matrix/provision; null for a bridge Sennit reaches only through its bot.";
+              };
+              # For modules/matrix/matrix-bridge-watch.nix; the router does not use them.
+              options.title = lib.mkOption {
+                type = lib.types.str;
+                example = "Google Voice";
+                description = "The network's name for people.";
+              };
+              options.listener = lib.mkOption {
+                type = lib.types.strMatching "http://127\\.0\\.0\\.1:[0-9]+";
+                example = "http://127.0.0.1:29334";
+                description = "Loopback address of the bridge's HTTP listener, also when it is not published.";
               };
             }
           );

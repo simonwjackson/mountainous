@@ -1,5 +1,7 @@
 # Forgerie native runner implementation
 
+> Since 2026-12-24 the runner runs on AKA, with the same GitHub name, label and group, because UNZEN builds nothing (`modules/no-builds.nix`). The key moved to `secrets/hosts/aka-github-actions.yaml` (operator and AKA). The record below is the UNZEN pilot as it was.
+
 UNZEN runs the accepted native runner configuration. Full cold/warm workflows, server-enforced admission, automatic startup recovery, explicit stop, active cancellation, cleanup and reboot acceptance passed. The pilot remains manual, limited to one repository and one job; hosted and required checks are unchanged.
 
 ## Verified configuration

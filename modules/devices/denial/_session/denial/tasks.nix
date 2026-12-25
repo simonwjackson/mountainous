@@ -5,8 +5,7 @@
 # on the control socket (upstream since 0.7.5, #449); with an older deniald
 # the window facts are hidden. Other users' processes go through
 # `denial-procs-helper` under pkexec and the org.denialwm.tasks.* Polkit
-# actions. Built from the same denial-apps and gpui commits as Settings and
-# Markup, for aarch64.
+# actions. Built with the same GPUI as Settings (gpui.nix), for aarch64.
 {
   lib,
   rustPlatform,

@@ -2,17 +2,17 @@
   "nodes": {
     "acceptance": {
       "locked": {
-        "lastModified": 1797973933,
-        "narHash": "sha256-a7zmq+aoCueZThxK5r+ONKj3Xjg75WW7lTNiXv1C8jI=",
+        "lastModified": 1798114805,
+        "narHash": "sha256-Lqz1Rx185rQ8tDbnvu+vauqKGWA5wr2q+L/U2ZmJHKs=",
         "owner": "simonwjackson",
         "repo": "acceptance",
-        "rev": "9458de59b71ad95a3244f1532e1cf5437bdcd004",
+        "rev": "594ba9a30d12564784255a6d5b654c717ddcff4a",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "acceptance",
-        "rev": "9458de59b71ad95a3244f1532e1cf5437bdcd004",
+        "rev": "594ba9a30d12564784255a6d5b654c717ddcff4a",
         "type": "github"
       }
     },
@@ -51,20 +51,37 @@
         "url": "https://github.com/philippe44/AirConnect/releases/download/1.9.2/AirConnect-1.9.2.zip"
       }
     },
+    "asama-clock-messages-apps": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798132257,
+        "narHash": "sha256-J9S/eNwdED0AmHvj7rw3IZJINIa4lb8je+wn2gLSwbU=",
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "b3f858c43b2ab744c057d4a992c0f514862f3223",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "nutus",
+        "rev": "b3f858c43b2ab744c057d4a992c0f514862f3223",
+        "type": "github"
+      }
+    },
     "asama-denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797979590,
-        "narHash": "sha256-cTRjbWdXJCxPPMtxZyO5TK9caPkabgciPd8FJ9kFBqA=",
+        "lastModified": 1798165881,
+        "narHash": "sha256-fq6rVoBo/vv/TeuIJMejYG51YVqcZjOMaogZZZQkX5Q=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "866682aba9a308d0118bee65a818cc9f591e082e",
+        "rev": "81bbf40a094496730a93f5937418a67357139db7",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "866682aba9a308d0118bee65a818cc9f591e082e",
+        "rev": "81bbf40a094496730a93f5937418a67357139db7",
         "type": "github"
       }
     },
@@ -95,17 +112,17 @@
     "asama-keyring-apps": {
       "flake": false,
       "locked": {
-        "lastModified": 1797958006,
-        "narHash": "sha256-s40978CDJoF+iHeJx2uNO1kRrkHogekc+AzVc7qAo90=",
+        "lastModified": 1798165505,
+        "narHash": "sha256-KjObZhXkY7DlixPoK9+BD6buDeKZCxkE0MD9h/6cn3k=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "34ee7bc16ae58b9fe478b0dc48e8567189018710",
         "type": "github"
       }
     },
@@ -565,54 +582,54 @@
     "denial-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797958006,
-        "narHash": "sha256-s40978CDJoF+iHeJx2uNO1kRrkHogekc+AzVc7qAo90=",
+        "lastModified": 1798069205,
+        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       }
     },
     "denial-arch-denial": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-ArkycuGS/PfeOyiuo7gy6LY8sWVTAZFEHEfT7w7W3rU=",
+        "narHash": "sha256-f4jDcEFosDWKY8Jn2axeemmE2rqZorZ6dpLYkSSQ6ms=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.10-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.5-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.10-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-engine": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-IH3LmqOnAnbYqePghTnN+S6mAJWeNRkVVl7pWOKd6mY=",
+        "narHash": "sha256-qDEP4uF8fA3/SNYfSDryc88bHbnxcNSRox4QgnV1zy8=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.5-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.10-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.5-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.10-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-plugin-manager": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-5rosKw9LoDyyXNT038YMTHct9Q7o1w99xbd/3LaFanA=",
+        "narHash": "sha256-5T6m685XH/tbGdY10dd9HuAg/OrSHrgB7y71BW5h4A4=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.5-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.10-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.5-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.10-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-dart-sdk": {
@@ -647,17 +664,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797974128,
-        "narHash": "sha256-O5ry3+MuOmhopvrKTHZMmSWLlUobEB+mY374T/9ZTkU=",
+        "lastModified": 1798085503,
+        "narHash": "sha256-7mGc60O3rhM1UiMqRgOnuT34RWoqayK9lBhhQDoAqBw=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "aa675dd66c82c91a38ac23972cda7dc7eafe3fa2",
+        "rev": "07c55e5017116a5bd3515e520b718a2f1f6b6cae",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "aa675dd66c82c91a38ac23972cda7dc7eafe3fa2",
+        "rev": "07c55e5017116a5bd3515e520b718a2f1f6b6cae",
         "type": "github"
       }
     },
@@ -1186,51 +1203,68 @@
     "gpui": {
       "flake": false,
       "locked": {
-        "lastModified": 1797700836,
-        "narHash": "sha256-jiPYBwhgdsahw9kufxXpAb7GQ0z8IYnHpWglC/8OzRg=",
+        "lastModified": 1798055737,
+        "narHash": "sha256-SOeZku9qbDwQcYP9rEHet2URoBrSRfIiahM2qq8rsSA=",
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "d1657f47f000693d1b06a0c6e26bdf70a472a7d2",
+        "rev": "a889c8c515fa9e717043bf142d2e74a0a66b1c8d",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "d1657f47f000693d1b06a0c6e26bdf70a472a7d2",
+        "rev": "a889c8c515fa9e717043bf142d2e74a0a66b1c8d",
+        "type": "github"
+      }
+    },
+    "gpui-apps-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798105645,
+        "narHash": "sha256-/NYb9NsrvNs3f8FE7Z5nRlzd8VRt9s7xkQ8ZaI5fvV0=",
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "b054047c15d4d5621a5b659cd21ece86aac03ad2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "fenestra",
+        "rev": "b054047c15d4d5621a5b659cd21ece86aac03ad2",
         "type": "github"
       }
     },
     "gpui-markup-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797479787,
-        "narHash": "sha256-Jm7MZ726GRbEDoLtYsqWO8oYf4mFf92vTAP313HQaMQ=",
+        "lastModified": 1798079612,
+        "narHash": "sha256-gw6kUOtBNfPCkIwqkjvBbYpVJZFW+o2X3VkKkwuEHb0=",
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "a0868024aa826dae12184ad095c70ffcfd2b6a37",
+        "rev": "5e2805e76791eb503f2578f34897d06e7b1b8020",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "a0868024aa826dae12184ad095c70ffcfd2b6a37",
+        "rev": "5e2805e76791eb503f2578f34897d06e7b1b8020",
         "type": "github"
       }
     },
     "gpui-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797808247,
-        "narHash": "sha256-FzZEoOlxIsRtTOMw6VrpNf+vBBwDfLOaA/eY/L/Qg80=",
+        "lastModified": 1798058322,
+        "narHash": "sha256-uD+hvewpLjT+NU/Sa2QvbW64Od51IvAdALz0yCHcaq0=",
         "owner": "denialwm",
         "repo": "gpui",
-        "rev": "c3cc30a6287eb0f20d4fc9414f081be5cb5adebc",
+        "rev": "f16ae6b54b9c06aca3525638fd655cce9a7a957f",
         "type": "github"
       },
       "original": {
         "owner": "denialwm",
         "repo": "gpui",
-        "rev": "c3cc30a6287eb0f20d4fc9414f081be5cb5adebc",
+        "rev": "f16ae6b54b9c06aca3525638fd655cce9a7a957f",
         "type": "github"
       }
     },
@@ -1684,34 +1718,34 @@
     "markup-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797992459,
-        "narHash": "sha256-EL0m09lIFj//+PGussJuGxxfPbVf4gI97fMOjKFFMWA=",
+        "lastModified": 1798069205,
+        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "d6d1f8097e02cf4d1bb4689a9f64ee6740275e60",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "d6d1f8097e02cf4d1bb4689a9f64ee6740275e60",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       }
     },
     "mautrix-discord-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1786882790,
-        "narHash": "sha256-Cz62UyWlIXGDmf0oki9opTbSl8H96g9kDzspNLzPcmc=",
+        "lastModified": 1798046494,
+        "narHash": "sha256-cih1FdBYaIEV618Zhar6r4UZRxC1baQM82tqm2lElCE=",
         "owner": "mautrix",
         "repo": "discord",
-        "rev": "c62165a46109d7c824bc0b4bb067ba02ea6528f1",
+        "rev": "49b87fa6389ba8443e209f24abc7ab3a79b0e962",
         "type": "github"
       },
       "original": {
         "owner": "mautrix",
-        "ref": "v0.7.7",
         "repo": "discord",
+        "rev": "49b87fa6389ba8443e209f24abc7ab3a79b0e962",
         "type": "github"
       }
     },
@@ -1746,6 +1780,23 @@
         "owner": "mautrix",
         "ref": "v0.2611.0",
         "repo": "linkedin",
+        "type": "github"
+      }
+    },
+    "mautrix-meta-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797430167,
+        "narHash": "sha256-r3kwDCEwifBGK6xSdthK3o7eTMS5OLgBqGpFvkCYWDQ=",
+        "owner": "mautrix",
+        "repo": "meta",
+        "rev": "45192fc35cf42cbd19fea608a60b6d189ede4394",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mautrix",
+        "ref": "v0.2612.0",
+        "repo": "meta",
         "type": "github"
       }
     },
@@ -3473,17 +3524,17 @@
     "polkit-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797958006,
-        "narHash": "sha256-s40978CDJoF+iHeJx2uNO1kRrkHogekc+AzVc7qAo90=",
+        "lastModified": 1798069205,
+        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "af8c5d3cab6d5a3e5e7eca99c9779c981d7dae9e",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       }
     },
@@ -3727,6 +3778,7 @@
         "acceptance": "acceptance",
         "ai-gateway": "ai-gateway",
         "airconnect-src": "airconnect-src",
+        "asama-clock-messages-apps": "asama-clock-messages-apps",
         "asama-denial-source": "asama-denial-source",
         "asama-droidloom-image": "asama-droidloom-image",
         "asama-droidloom-runtime": "asama-droidloom-runtime",
@@ -3757,6 +3809,7 @@
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
         "gogcli-x86_64-linux-src": "gogcli-x86_64-linux-src",
         "gomod2nix-rakku": "gomod2nix-rakku",
+        "gpui-apps-source": "gpui-apps-source",
         "gpui-markup-source": "gpui-markup-source",
         "gpui-source": "gpui-source",
         "groceries": "groceries",
@@ -3776,6 +3829,7 @@
         "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
         "mautrix-linkedin-src": "mautrix-linkedin-src",
+        "mautrix-meta-src": "mautrix-meta-src",
         "mautrix-signal-src": "mautrix-signal-src",
         "mautrix-teams-src": "mautrix-teams-src",
         "mautrix-telegram-src": "mautrix-telegram-src",
@@ -4128,17 +4182,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797794804,
-        "narHash": "sha256-qlp9HEKFFngqKe3YDKwxwFU19AosCpQwhpnlfMKIV5M=",
+        "lastModified": 1798179444,
+        "narHash": "sha256-kVTDf2UOcmrdTA0zGzop2MdYEY9u30Cja9tYeDR8Qcs=",
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "5a67f889cde674c0306bed3ae014616b13f92074",
+        "rev": "82ff7f2ce0df74d3b0467ea5e75d24901ade7611",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "5a67f889cde674c0306bed3ae014616b13f92074",
+        "rev": "82ff7f2ce0df74d3b0467ea5e75d24901ade7611",
         "type": "github"
       }
     },
@@ -4603,17 +4657,17 @@
     "tasks-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1797724614,
-        "narHash": "sha256-WSPU/aUSUJ84IUgKobD1TPHRzpN2XEn5iKgI/U7sL8w=",
+        "lastModified": 1798069205,
+        "narHash": "sha256-V5FMdwkEuVIYFaTL0adzQLk16n8kq6s7IqvjUCxguhw=",
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "72b7d0199099c89573bdc6d64d33a00ba190cae0",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "nutus",
-        "rev": "72b7d0199099c89573bdc6d64d33a00ba190cae0",
+        "rev": "dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55",
         "type": "github"
       }
     },
@@ -4796,17 +4850,17 @@
         "wgpu": "wgpu"
       },
       "locked": {
-        "lastModified": 1797702151,
-        "narHash": "sha256-kbu/bk5ZQPcaageEKskYRm0JnT1KwK/eS74v0WNlVRc=",
+        "lastModified": 1798143288,
+        "narHash": "sha256-AyU7APlvSdgKzivKTl0l6wfazYAId0jxVSabvezLZ9Q=",
         "ref": "main",
-        "rev": "780ba50effd566ba44497fdf2adf995f62254be8",
-        "revCount": 22,
+        "rev": "0dcb1eefb56bd0423bfb5d4f940d8293b7f2093f",
+        "revCount": 796,
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/wayfare"
       },
       "original": {
         "ref": "main",
-        "rev": "780ba50effd566ba44497fdf2adf995f62254be8",
+        "rev": "0dcb1eefb56bd0423bfb5d4f940d8293b7f2093f",
         "type": "git",
         "url": "ssh://git@github.com/simonwjackson/wayfare"
       }

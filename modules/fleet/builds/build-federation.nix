@@ -52,7 +52,9 @@ let
       cfg = config.mountainous.federation;
       me = fleet.builders.${name} or null;
       serving = me != null && me.managed;
-      others = lib.filterAttrs (n: _: n != name) fleet.builders;
+      others = lib.filterAttrs (
+        n: _: n != name && (cfg.only == null || builtins.elem n cfg.only)
+      ) fleet.builders;
       hostKeyPath =
         (lib.findFirst (k: k.type == "ed25519") {
           path = "/etc/ssh/ssh_host_ed25519_key";
@@ -76,6 +78,11 @@ let
           type = lib.types.bool;
           default = true;
           description = "Send builds to the fleet's builders.";
+        };
+        only = lib.mkOption {
+          type = lib.types.nullOr (lib.types.listOf lib.types.str);
+          default = null;
+          description = "Send builds only to these builders (null: every other builder).";
         };
         gate = lib.mkOption {
           type = lib.types.package;

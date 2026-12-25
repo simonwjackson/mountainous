@@ -37,6 +37,10 @@ in
       "korri-server"
       "korri-pc"
       "navi31-firmware"
+      # Keeps the encrypted backups of Yari's Matrix server.
+      "matrix-backup-store"
+      # And those of the texts on the phone.
+      "texts-backup-store"
     ];
 
     module =
@@ -162,6 +166,28 @@ in
         # Nobody works at this machine, so it carries no coding agent and
         # needs no AI gateway key.
         mountainous.appProfiles.pi.enable = false;
+
+        # The Forgerie GitHub Actions runner, moved from Unzen on 2026-12-24
+        # because Unzen builds nothing (modules/fleet/builds/no-builds.nix). It keeps the
+        # GitHub-side name, label and group (unzen-forgerie, unzen-forgerie-manual)
+        # that forgerie's unzen-pilot.yml and the preflight pin. `replace` takes
+        # over Unzen's registration of the same name.
+        mountainous.features.github-actions.enable = true;
+        sops.secrets.github-actions-forgerie-app-key = {
+          sopsFile = ../../secrets/hosts/aka-github-actions.yaml;
+          owner = "root";
+          group = "root";
+          mode = "0400";
+          restartUnits = [ "github-runner-forgerie.service" ];
+        };
+        services.github-runners.forgerie = {
+          replace = true;
+          githubApp = {
+            id = 5264213;
+            login = "forgerie";
+            privateKeyFile = config.sops.secrets.github-actions-forgerie-app-key.path;
+          };
+        };
 
         # The machine was installed at 24.11. Korri's product sets 25.11.
         system.stateVersion = lib.mkForce "24.11";

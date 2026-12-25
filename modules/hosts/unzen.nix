@@ -1,24 +1,10 @@
 # Intel i7-9700K / ASRock Z390 Phantom Gaming-ITX/ac headless server.
 # Disko prepares the initial NVMe pool; applying it to hardware is destructive.
 { inputs, ... }:
-let
-  hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
-in
 {
-  # The fleet's main x86 builder: 62 GiB and mostly idle. Builds stay
-  # below 70% of memory and at idle priority behind media and storage.
-  fleet.builders.unzen = {
-    cpus = 8;
-    speedFactor = 4;
-    features = [
-      "big-parallel"
-      "benchmark"
-      "kvm"
-      "nixos-test"
-    ];
-    inherit hostKey;
-  };
-  fleet.hostKeys.unzen = hostKey;
+  # Unzen builds nothing (modules/fleet/builds/no-builds.nix, layer send-builds): it is no
+  # fleet builder. Its host key stays its identity as a build client.
+  fleet.hostKeys.unzen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
 
   nixos.hosts.unzen = {
     system = "x86_64-linux";
@@ -44,6 +30,8 @@ in
       "youtube"
       "valhalla-routing"
       "storage-alerts-media"
+      # Every build goes to Aka, Fuji or Yari (modules/fleet/builds/no-builds.nix).
+      "send-builds"
     ];
 
     module =
@@ -69,8 +57,6 @@ in
           inputs.disko.nixosModules.disko
           ../../disks/unzen.nix
         ];
-        # Only the home core may drive Sonos (Pyxis D65).
-        mountainous.serviceApps.pyxis.environment.PYXIS_LAN_BASE_URL = "http://192.168.1.114:9000";
         # The enclosure is attached to Unzen. The library is the local pool.
         mountainous.features.towada = {
           enable = lib.mkDefault true;
@@ -128,20 +114,7 @@ in
           backup = "eno1";
         };
         mountainous.features.cliproxyapi-updater.enable = true;
-        # Live admission proved main-only routing before registering this host.
-        mountainous.features.github-actions.enable = true;
-        sops.secrets.github-actions-forgerie-app-key = {
-          sopsFile = ../../secrets/hosts/unzen-github-actions.yaml;
-          owner = "root";
-          group = "root";
-          mode = "0400";
-          restartUnits = [ "github-runner-forgerie.service" ];
-        };
-        services.github-runners.forgerie.githubApp = {
-          id = 5264213;
-          login = "forgerie";
-          privateKeyFile = config.sops.secrets.github-actions-forgerie-app-key.path;
-        };
+        # The Forgerie GitHub Actions runner moved to Aka (modules/hosts/aka.nix).
         nix.settings = {
           extra-substituters = [ "https://github.com/simonwjackson/nix-extras/releases/download/cache/" ];
           extra-trusted-public-keys = [ "nix-extras-ci-1:+Vcq7i6dPWOsOZjQwOduCEZOZZJznS/XfOcNUhFmg3Q=" ];

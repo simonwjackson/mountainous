@@ -1,0 +1,56 @@
+# The GPUI that each of Denial's apps is built with, said here and nowhere
+# else: ../denial.nix, from-inputs.nix (the Tab S6 too) and
+# modules/devices/asama/asama-denial-gpui-check.nix read it.
+#
+# Denial's settings lock names one GPUI commit, and gpui-source is that
+# commit (settings.nix asserts it). The apps build with the same commit plus
+# fixes for a finger and an on-screen keyboard, from the fork
+# recompithecus/fenestra (docs/asama.md, "Copying with a finger").
+# checks.asama-denial-gpui compares the trees: a pin may differ from the
+# locked GPUI only in the files listed for it here, so that the lock still
+# says which GPUI runs.
+inputs:
+let
+  wayland = "crates/gpui_platform_linux/src/linux/wayland";
+  # A finger's press counts for a copy and for each request that names a
+  # press, a copy needs no focus, and a keyboard may come before its keymap.
+  fixes = [
+    "${wayland}/client"
+    "${wayland}/client.rs"
+    "${wayland}/serial.rs"
+    "${wayland}/window.rs"
+    "release_notes/fixed/wayland-copy-without-focus.md"
+    "release_notes/fixed/wayland-keyboard-before-keymap.md"
+    "release_notes/fixed/wayland-window-requests-by-touch.md"
+  ];
+  # Two fingers pan, pinch and turn (local/touch-turn): the pinch event has
+  # one more field, which each platform fills. And the status page that the
+  # fork's integration branch carries.
+  gestures = [
+    ".github/README.md"
+    ".github/assets"
+    ".github/icons"
+    "crates/gpui/src/gestures"
+    "crates/gpui/src/gestures.rs"
+    "crates/gpui/src/interactive.rs"
+    "crates/gpui/src/window.rs"
+    "crates/gpui_platform_linux/src/linux/x11/client.rs"
+    "crates/gpui_platform_macos/src/events.rs"
+    "crates/gpui_platform_windows/src/window/direct_manipulation.rs"
+  ];
+in
+{
+  # What the lock names. No app is built with it as it is.
+  locked = inputs.gpui-source;
+  # Settings, the Polkit agent and its dialogs, Tasks, Calls, Clock and
+  # Messages.
+  apps = {
+    source = inputs.gpui-apps-source;
+    differs = fixes;
+  };
+  # Markup, Clip and photo search.
+  markup = {
+    source = inputs.gpui-markup-source;
+    differs = fixes ++ gestures;
+  };
+}

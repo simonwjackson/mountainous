@@ -30,6 +30,16 @@ let
   bridgePort = 8091;
   agentPort = 45876;
   beszel = pkgs: inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.beszel;
+  # Beszel 0.20.0 leaves out every unit that was never "active". A
+  # Type=oneshot service, such as a backup, never is, so its failure reached
+  # nobody. The patch is upstream's fix with its tests (henrygd/beszel#2777).
+  # TODO: drop it once nixpkgs ships >= 0.21.2.
+  failedOneshots = ./_patches/beszel-failed-oneshots.patch;
+  beszelAgent =
+    pkgs:
+    (beszel pkgs).overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ failedOneshots ];
+    });
   bridge = ./beszel-notify.py;
 
   agent =
@@ -81,7 +91,7 @@ let
         };
         services.beszel.agent = {
           enable = true;
-          package = beszel pkgs;
+          package = beszelAgent pkgs;
           smartmon.enable = lib.mkDefault true;
           environmentFile = config.sops.templates."beszel-agent.env".path;
           environment = {
@@ -304,6 +314,9 @@ in
                   ++ lib.optional (env.DISABLE_SSH or "" != "true") "${host}: agent SSH server is on"
                   ++ lib.optional (env.KEY or "" != hubPublicKey) "${host}: agent does not pin the hub key"
                   ++ lib.optional (c.services.beszel.agent.openFirewall) "${host}: agent port is open"
+                  ++ lib.optional (
+                    !(lib.elem failedOneshots c.services.beszel.agent.package.patches)
+                  ) "${host}: the agent does not report failed oneshots"
                 ) (lib.getAttrs hostNames configs)
               )
               ++ lib.optional (builtins.attrNames hubs != [ "rakku" ]) "the hub must run on rakku only"

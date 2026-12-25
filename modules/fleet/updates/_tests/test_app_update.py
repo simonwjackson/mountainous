@@ -13,6 +13,22 @@ updater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updater)
 
 
+def build_overrides(command):
+    """Arguments that would make a send-builds host build locally."""
+    found = []
+    for i, arg in enumerate(command):
+        nxt = command[i + 1] if i + 1 < len(command) else None
+        if arg in ("--max-jobs", "-j") and nxt != "0":
+            found.append([arg, nxt])
+        elif arg.startswith("-j") and arg not in ("-j", "-j0"):
+            found.append([arg])
+        elif arg == "--builders":
+            found.append([arg, nxt])
+        elif arg == "--option" and nxt in ("builders", "max-jobs"):
+            found.append([arg, nxt])
+    return found
+
+
 class AppUpdateTests(unittest.TestCase):
     def test_original_ref_tracks_branch_not_old_revision(self):
         self.assertEqual(
@@ -63,16 +79,24 @@ class AppUpdateTests(unittest.TestCase):
             [results[h]["status"] for h in results], ["deployed", "failed", "deployed"]
         )
 
-    def test_builds_are_bounded_and_do_not_delegate(self):
+    def test_builds_keep_the_hosts_builders(self):
+        # Unzen (send-builds) must send every build to the fleet builders, so
+        # the updater never overrides its job count or builder list.
+        flags = updater.candidate_flags("nix-pi", "github:a/b/rev")
         command = updater.build_command(
-            "x86_64-linux", ".#checks.x86_64-linux.app-pi", []
+            "x86_64-linux", ".#checks.x86_64-linux.app-pi", flags
         )
-        self.assertIn("2", command[command.index("--max-jobs") + 1 :])
-        self.assertEqual(
-            command[command.index("--option") + 1 : command.index("--option") + 3],
-            ["builders", ""],
-        )
+        self.assertEqual(build_overrides(command), [])
+        self.assertEqual(build_overrides(flags), [])
         self.assertNotIn("--store", command)
+
+    def test_build_override_guard_catches_local_builds(self):
+        self.assertTrue(build_overrides(["nix", "build", "--max-jobs", "2"]))
+        self.assertTrue(build_overrides(["nix", "build", "-j2"]))
+        self.assertTrue(build_overrides(["nix", "--option", "builders", ""]))
+        self.assertTrue(build_overrides(["nix", "--builders", ""]))
+        self.assertTrue(build_overrides(["nix", "--option", "max-jobs", "4"]))
+        self.assertEqual(build_overrides(["nix", "build", "--max-jobs", "0"]), [])
 
     def test_arm_refuses_unprovisioned_native_build_transport(self):
         with self.assertRaisesRegex(ValueError, "Native target build transport"):
@@ -305,6 +329,8 @@ elif name == 'nix':
                     }[mode],
                 )
                 commands = [json.loads(line) for line in log.read_text().splitlines()]
+                for logged in commands:
+                    self.assertEqual(build_overrides(logged), [], logged)
                 signed = [c for c in commands if c[:3] == ["nix", "store", "sign"]]
                 deployed = [c for c in commands if c[0] == "deploy"]
                 self.assertEqual(bool(signed), mode == "deploy")

@@ -1,7 +1,9 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i bash -p bash git nix jq curl coreutils util-linux
 # shellcheck shell=bash
-# Run on Unzen after Logbook main changes. --check builds locally without deploy.
+# Run on Unzen after Logbook main changes. --check builds and checks without deploy.
+# Builds use Unzen's own Nix settings, which send them to the fleet builders
+# (modules/fleet/builds/no-builds.nix); never add a job count or builder list here.
 set -euo pipefail
 check=false
 if [[ ${1:-} == --check ]]; then check=true; shift; fi
@@ -53,12 +55,12 @@ nix flake lock "$stage" \
   --override-input logbook "git+file://$source?rev=$expected" \
   --override-input logbook/proseql "git+file://$proseql?rev=$proseql_sha"
 check_sources
-nix flake check "$stage" --option builders ''
+nix flake check "$stage"
 check_sources
-app=$(nix build --no-link --print-out-paths "$stage#application" --option builders '')
-bash "$root/modules/logbook/_tests/logbook-smoke.sh" "$app"
+app=$(nix build --no-link --print-out-paths "$stage#application")
+bash "$root/tests/logbook-smoke.sh" "$app"
 activation=$(nix build --no-link --print-out-paths \
-  "$stage#deploy.nodes.rakku.profiles.logbook.path" --option builders '')
+  "$stage#deploy.nodes.rakku.profiles.logbook.path")
 check_sources
 if "$check"; then
   printf 'Checked Logbook %s and ProseQL %s; activation %s; no deployment\n' "$expected" "$proseql_sha" "$activation"

@@ -19,13 +19,20 @@
   # ./dark-mode.nix): the shell takes Dark mode's tile and Settings page,
   # whose schedule that service keeps.
   darkMode ? false,
+  # The device runs tailscaled with simon as its operator (asama,
+  # ../network.nix): the shell takes the Tailscale tile, whose hold panel
+  # picks the exit node. The panel needs ShellQuickTileDetail, the fork's
+  # local/quick-tile-detail, so it needs fromSource.
+  tailscale ? false,
 }:
 assert fanMode -> fromSource;
+assert tailscale -> fromSource;
 let
   # Simon's theme, Acceptance: the shell's plugin and denial-look's slot
   # (acceptance.nix). Only from source: ShellThemeContribution and the
   # slot are the forks' theme layer, in no Denial release.
   acceptance = import ./acceptance.nix inputs.acceptance;
+  gpui = import ./gpui.nix inputs;
 in
 pkgs.callPackage ./package.nix {
   denialSource = if fromSource then inputs.denial-source else null;
@@ -38,11 +45,14 @@ pkgs.callPackage ./package.nix {
   # (nixos-nx809j fan-mode.nix). Silent mode needs ShellStatusMark
   # (upstream main since #474, in denial-source), so it joins only with it.
   # Dark mode, a tile that switches the look, and its schedule's page.
+  # Tailscale, a tile that connects and disconnects the tailnet, with a
+  # hold panel for the exit node.
   localPlugins = [
     inputs.simon-denial-plugins.lib.localPlugins.caffeine
   ]
   ++ pkgs.lib.optional fanMode inputs.simon-denial-plugins.lib.localPlugins.silent_mode
   ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode
+  ++ pkgs.lib.optional tailscale inputs.simon-denial-plugins.lib.localPlugins.tailscale
   ++ pkgs.lib.optional fromSource acceptance.plugin;
   themeApps = if fromSource then acceptance.apps else (src: drv: drv);
   dartSdk = inputs.denial-dart-sdk;
@@ -52,7 +62,8 @@ pkgs.callPackage ./package.nix {
   inherit keyringApps;
   polkitSource =
     if !fromSource then null else if keyringApps != null then keyringApps else inputs.polkit-source;
-  gpuiSource = inputs.gpui-source;
+  gpuiSource = gpui.apps.source;
+  lockedGpuiSource = gpui.locked;
   archives = [
     inputs.denial-arch-denial
     inputs.denial-arch-engine
