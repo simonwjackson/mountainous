@@ -63,21 +63,31 @@ type server struct {
 }
 
 // NewServer is the proxy's whole HTTP interface. Every path needs the sign-in.
-// Without gifs nobody can search for them.
-func NewServer(fetcher *Fetcher, signIn *SignIn, gifs *GIFs, limits Limits) http.Handler {
+// Without gifs nobody can search for them. Only rest does without it: there
+// Synapse looks at the token.
+func NewServer(fetcher *Fetcher, signIn *SignIn, gifs *GIFs, rest http.Handler, limits Limits) http.Handler {
 	s := &server{fetcher: fetcher, limits: limits, slots: make(chan struct{}, limits.AtOnce), gifs: gifs}
 	routes := http.NewServeMux()
 	routes.Handle("POST /_whomever/v1/preview", s.limited(limits.PageTime, s.preview))
 	routes.Handle("POST /_whomever/v1/picture", s.limited(limits.PictureTime, s.picture))
 	routes.Handle("POST /_whomever/v1/gifs", s.limited(limits.PageTime, s.searchGIFs))
 	routes.Handle("/", answer(func(http.ResponseWriter, *http.Request) *Failure { return notFound }))
-	return answer(func(w http.ResponseWriter, r *http.Request) *Failure {
+	all := http.NewServeMux()
+	all.Handle("GET "+restPath, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if from, ok := askedFrom(r.Header.Get("Range")); ok {
+			r = r.WithContext(context.WithValue(r.Context(), restKey{}, from))
+		}
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(restTime))
+		rest.ServeHTTP(w, r)
+	}))
+	all.Handle("/", answer(func(w http.ResponseWriter, r *http.Request) *Failure {
 		if failure := signIn.Check(r); failure != nil {
 			return failure
 		}
 		routes.ServeHTTP(w, r)
 		return nil
-	})
+	}))
+	return all
 }
 
 // answer turns a Failure into the response. The log says what happened, never
