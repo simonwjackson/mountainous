@@ -1,4 +1,4 @@
-# Clock and Messages on asama (docs/asama.md, "Clock and Messages"): the two
+# Clock and Phone on asama (docs/asama.md, "Clock and Phone"): the two
 # apps from flake input asama-clock-messages-apps, with Settings' GPUI and
 # Acceptance as their fallback look, and Clock's services.
 {
@@ -40,7 +40,7 @@ in
 
   environment.systemPackages = [
     clock
-    (build ./messages.nix)
+    (build ./phone.nix)
   ];
   services.dbus.packages = [ clock ];
   systemd.packages = [ clock ];

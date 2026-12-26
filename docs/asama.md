@@ -491,7 +491,7 @@ copied by Ctrl+C, a key. They all get the fixes for a compositor that is
 stricter than Denial, and for a copy that a finger asks of them later.
 
 The lock's GPUI (f16ae6b5) counts the finger but not the rest. So
-Settings, Polkit, Tasks and Calls build with that commit plus only the
+Settings, Polkit, Tasks and Phone build with that commit plus only the
 three branches (flake input `gpui-apps-source`, the fork's branch
 `pin/apps-2026-12-24`), without the two-finger gestures, which nothing
 in them expects. Markup, Clip and photo search have the fork's
@@ -1429,9 +1429,9 @@ FSR 4 in Windows DX12 games under Wine or Proton (its DLL shims and its
 Vulkan layer), with FEX for x86 games; asama has no Wine, Proton, Steam
 or FEX, so the layer would have nothing to serve.
 
-## Clock and Messages
+## Clock and Phone
 
-denial-apps' Clock and Messages since 2026-12-24
+denial-apps' Clock (since 2026-12-24) and Phone (since Denial 0.7.12)
 (`modules/devices/denial/_session/denial/clock-messages.nix`), from flake input
 `asama-clock-messages-apps`.
 
@@ -1448,10 +1448,18 @@ volume (`sound.alarmVolume`, never under 15%), whatever the media volume is:
 repeating alarm that is more
 than 5 minutes late (the phone was off) is dropped without a notice.
 
-Messages reads and marks dmail's store, as Whomever does: a text read,
-deleted or blocked in one is so in the other. It marks a text read only while
-its window is in front and the phone unlocked. `messages-notifier` is left
-out, because Whomever notifies already. Calls' Message button opens Messages.
+Phone is one app for calls, texts and contacts, where Calls and Messages were
+two (`phone.nix`). It keeps the desktop id `org.denialwm.Calls`, so the place
+of the Calls icon stays; the entry of Messages is gone, so an icon of it on the
+home screen has no app any more. `calls` and `messages` still start it, and `messages` opens the
+texts: Whomever's call button runs `calls`. Favourites stay in
+`~/.local/state/denial/calls`, drafts, pins and unread marks in
+`~/.local/state/denial/messages`, contacts in `~/.local/share/contacts`.
+
+Phone reads and marks dmail's store, as Whomever does: a text read, deleted or
+blocked in one is so in the other. It marks a text read only while its window
+is in front and the phone unlocked. `messages-notifier` is left out, because
+Whomever notifies already.
 
     systemctl status denial-clock-wake
     systemctl --user status denial-clockd        # as simon

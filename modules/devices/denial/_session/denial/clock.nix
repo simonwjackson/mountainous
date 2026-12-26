@@ -3,7 +3,7 @@
 # session, keeps the alarms and rings them; denial-clock-wake, a system
 # service, arms the RTC and holds sleep off while one rings. The three look
 # for each other beside themselves, so they share lib/denial-apps.
-# clock-messages.nix runs the services. Built as Calls (calls.nix), for
+# clock-messages.nix runs the services. Built as Phone (phone.nix), for
 # aarch64.
 {
   lib,

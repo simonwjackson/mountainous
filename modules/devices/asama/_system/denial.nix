@@ -21,11 +21,6 @@
 }:
 let
   virtualOutput = config.mountainous.nx809j.tabletMonitor.virtualOutput;
-  # Simon's theme, Acceptance, in denial-look's slot of each app below
-  # (denial/acceptance.nix); a source without the slot builds as it is.
-  acceptance = import ../../denial/_session/denial/acceptance.nix inputs.acceptance;
-  # Which GPUI each app is built with.
-  gpui = import ../../denial/_session/denial/gpui.nix inputs;
   # Denial, Markup and the other apps that every Denial device has.
   inherit (config.mountainous.denialDevice) denial markup;
   photoSearch = pkgs.callPackage ../../denial/_session/denial/photo-search.nix {
@@ -34,19 +29,9 @@ let
     # Markup's source: the foreground lease and the watcher are one.
     denialAppsSource = inputs.denial-apps-source;
   };
-  # Calls, the phone and contacts app (modules/devices/denial/_session/denial/calls.nix):
-  # launcher entry and icon through /run/current-system/sw/share. Its
-  # desktop id is Denial's default lockScreen.callsApp, the app
-  # Phonewave's calls-manager starts for a ringing call.
-  calls = acceptance.apps inputs.denial-keyring-apps (
-    pkgs.callPackage ../../denial/_session/denial/calls.nix {
-      denialAppsSource = inputs.denial-keyring-apps;
-      gpuiSource = gpui.apps.source;
-      phonewaveSource = inputs.nx809j-phonewave;
-    }
-  );
   # calls-manager (modules/devices/denial/_session/denial/calls-manager.nix): rings,
-  # posts the call's notification and starts Calls over the lock screen.
+  # posts the call's notification and starts Phone (clock-messages.nix) over
+  # the lock screen.
   # From the integration pin, whose calls-manager reads the settings the
   # session publishes; dmail's own pin (nx809j-phonewave-dmail) has an
   # older copy. Both speak the same Voice1 Calls.
@@ -98,7 +83,6 @@ in
 
       environment.systemPackages = [
         photoSearch
-        calls
         callsManager
         pkgs.firefox
         # The browser, ungoogled-chromium, is the ungoogled-chromium layer's.

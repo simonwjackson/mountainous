@@ -258,7 +258,7 @@
     # local/theme-files and local/theme-files-picture-mark.
     # local/gamepad-idle and local/monitor-only were retired before it.
     # Every app of every Denial device comes from it (device.nix), but Settings,
-    # the Polkit agent and Calls, which denial-keyring-apps names below: Markup,
+    # the Polkit agent and, on asama, Clock and Phone, which are named below: Markup,
     # denial-redact, photo search, Tasks, Clip and Vector5. Keep the photo
     # search's watcher and Markup's lease on one source.
     denial-apps-source = {
@@ -272,7 +272,7 @@
       url = "github:denialwm/gpui/f16ae6b54b9c06aca3525638fd655cce9a7a957f";
       flake = false;
     };
-    # GPUI for Settings, Polkit, Tasks and Calls: gpui-source plus the fixes
+    # GPUI for Settings, Polkit, Tasks, Clock and Phone: gpui-source plus the fixes
     # for a finger and an on-screen keyboard (docs/asama.md, "Copying with a
     # finger"), without the two-finger gestures: branch pin/apps-2026-12-24
     # of the fork. When Denial's lock moves to another GPUI, make the pin
@@ -293,7 +293,7 @@
       url = "github:recompithecus/fenestra/5e2805e76791eb503f2578f34897d06e7b1b8020";
       flake = false;
     };
-    # Settings, the Polkit agent and Calls: naming it gives Settings its AI
+    # Settings and the Polkit agent: naming it gives Settings its AI
     # providers and the agent the
     # keyring prompter (from-inputs.nix). The same nutus tag as
     # denial-apps-source since dce3b15a: the gated PIN support and Data usage
@@ -308,9 +308,9 @@
       url = "github:recompithecus/nutus/34ee7bc16ae58b9fe478b0dc48e8567189018710";
       flake = false;
     };
-    # A phone's own: Messages needs the modem, and Clock an alarm that wakes the
+    # A phone's own: Phone needs the modem, and Clock an alarm that wakes the
     # device (device.nix).
-    # Clock and Messages on asama (modules/devices/denial/_session/denial/clock-messages.nix):
+    # Clock and Phone on asama (modules/devices/denial/_session/denial/clock-messages.nix):
     # denial-keyring-apps' commit with local/messages-read-when-seen (a text is
     # read in dmail, and so in Whomever, only when the user sees it) and
     # local/clock-alarm-is-heard (an alarm without sound says so).
@@ -345,7 +345,7 @@
     # apps (modules/devices/denial/_session/denial/acceptance.nix). The forks keep only
     # the theming capability. The same theme as a package
     # (lib.themePackages.design-language) is what asama's shell, Settings,
-    # Polkit agent and Calls take; the compiled one is their fallback.
+    # Polkit agent and Phone take; the compiled one is their fallback.
     # A flake with no inputs.
     acceptance.url = "github:simonwjackson/acceptance/96a35aea6df7cff0bec41a4222fc5f411e6afabc";
     denial-dart-sdk = {

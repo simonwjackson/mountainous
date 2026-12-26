@@ -18,9 +18,8 @@
         "Settings" = denial.passthru.settings or null;
         "the Polkit agent" = denial.passthru.polkitAgent or null;
         "Tasks" = named "denial-tasks";
-        "Calls" = named "denial-calls";
         "Clock" = named "denial-clock";
-        "Messages" = named "denial-messages";
+        "Phone" = named "denial-phone";
         "Vector5" = (named "vector5").program or null;
       };
       markup = {

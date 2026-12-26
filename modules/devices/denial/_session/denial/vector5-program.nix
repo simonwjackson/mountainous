@@ -1,4 +1,4 @@
-# The program of Vector5 (vector5.nix), built as Calls is (calls.nix):
+# The program of Vector5 (vector5.nix), built as Phone is (phone.nix):
 # denial-apps, gpui and phonewave side by side, for aarch64.
 {
   lib,

@@ -9,7 +9,7 @@
 #   shell or app that reads theme packages takes it before what is compiled
 #   in; a folder of that name in ~/.local/share/denial/themes comes first.
 # - apps SRC DRV: DRV, a package built from the denial-apps source SRC
-#   (Settings, the Polkit agent, Calls, Clip, Markup, Tasks), with
+#   (Settings, the Polkit agent, Phone, Clip, Markup, Tasks), with
 #   Acceptance in denial-look's src/contributed.rs, the slot
 #   recompithecus/nutus leaves empty. The copy happens after unpacking, so
 #   the Cargo lock is still read from the flake input (no import from
