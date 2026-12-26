@@ -25,6 +25,7 @@ in
       "galaxy-book3-camera"
       "desktop"
       "launch"
+      "launch-behind-desktop"
       "desktop-shared"
       # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"
@@ -46,6 +47,8 @@ in
     module =
       { pkgs, ... }:
       {
+        mountainous.launch.builds = true;
+
         # Track the newest kernel in the locked nixpkgs revision on Myoko.
         # Keep Hiyori's recovery USB on the default kernel.
         boot.kernelPackages = pkgs.linuxPackages_latest;

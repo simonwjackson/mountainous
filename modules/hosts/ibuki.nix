@@ -11,12 +11,15 @@
       "disk"
       "server"
       "launch"
+      "launch-behind-services"
       "korri"
       "korri-pc"
     ];
 
     module = { pkgs, ... }: {
       mountainous.disk.device = "/dev/disk/by-id/ata-KINGSTON_SUV500M8240G_50026B7683B6CE9D";
+
+      mountainous.launch.builds = true;
 
       # Storage and network drivers probe automatically. The shared base
       # already supplies AHCI, sd_mod, USB support, firmware and microcode.

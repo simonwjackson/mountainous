@@ -37,6 +37,7 @@ in
     layers = [
       "server"
       "launch"
+      "launch-behind-services"
       # Only Korri's server part: other devices bring the UI (korri ADR 0051).
       "korri-server"
       "korri-pc"
@@ -168,6 +169,8 @@ in
         # Gaming belongs to Korri, Steam included: @korri:steam runs on x86_64
         # since korri-os/plugins 207796f, with the library in the person's
         # Korri Steam home.
+
+        mountainous.launch.builds = true;
 
         # Nobody works at this machine, so it carries no coding agent and
         # needs no AI gateway key.
