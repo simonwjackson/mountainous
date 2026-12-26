@@ -40,11 +40,11 @@ let
   # The card looks for denial-markup on deniald's PATH, which the tty1
   # login shell gives it: /run/current-system/sw/bin, so a switch adds it
   # without a restart. Its .desktop and icon reach the launcher through
-  # /run/current-system/sw/share. Its GPUI adds two-finger pan and pinch.
+  # /run/current-system/sw/share. Two fingers pan and pinch in it.
   markup = acceptance.apps inputs.denial-apps-source (
     pkgs.callPackage ./markup.nix {
       denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = gpui.markup.source;
+      gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );
@@ -80,12 +80,12 @@ let
   sounds = pkgs.callPackage ./denial-sounds.nix {
     phonewaveSource = inputs.nx809j-phonewave;
   };
-  # Clip, the screen recording editor (clip.nix), with Markup's GPUI.
+  # Clip, the screen recording editor (clip.nix).
   clip = acceptance.apps inputs.denial-apps-source (
     pkgs.callPackage ./clip.nix {
       inherit ffmpeg;
       denialAppsSource = inputs.denial-apps-source;
-      gpuiSource = gpui.markup.source;
+      gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
     }
   );

@@ -1,8 +1,8 @@
 # Denial's apps on asama run on GPUI (modules/devices/denial/_session/denial/gpui.nix says
-# which one each gets). Denial's settings lock names a GPUI commit, and the
+# which). Denial's settings lock names a GPUI commit, and the
 # apps are built with that commit plus a few fixes from Simon's fork. This
 # keeps the lock's word true: each app is built with the pin gpui.nix gives
-# it and no other, and each pin differs from the locked GPUI only in the
+# and no other, and that pin differs from the locked GPUI only in the
 # files listed there. A pin that brings anything else, or a listed file that
 # is no longer changed, fails here.
 { self, inputs, ... }:
@@ -20,12 +20,10 @@
         "Tasks" = named "denial-tasks";
         "Clock" = named "denial-clock";
         "Phone" = named "denial-phone";
-        "Vector5" = (named "vector5").program or null;
-      };
-      markup = {
         "Markup" = named "denial-markup";
         "Clip" = named "denial-clip";
         "photo search" = named "denial-photo-search";
+        "Vector5" = (named "vector5").program or null;
       };
       plain = builtins.unsafeDiscardStringContext;
       # The GPUI trees that a package's source copies in beside denial-apps.
@@ -34,7 +32,6 @@
         lib.filter (source: lib.hasInfix (plain "cp -R ${source} $out/gpui") (plain (drv.src.buildCommand or ""))) [
           gpui.locked
           gpui.apps.source
-          gpui.markup.source
         ];
       builtWith =
         source:
@@ -59,10 +56,8 @@
     {
       checks.asama-denial-gpui =
         assert lib.all lib.id (builtWith gpui.apps.source apps);
-        assert lib.all lib.id (builtWith gpui.markup.source markup);
         pkgs.runCommand "asama-denial-gpui" { } ''
           ${compare gpui.apps}
-          ${compare gpui.markup}
           touch $out
         '';
     };

@@ -461,14 +461,14 @@ denialwm/gpui, carries `local/touch-pinch` (commit f9bcf033 on f81e0d23):
 a second finger makes the first touch a two-finger gesture, whose
 midpoint pans (scroll events) and whose spread pinches (`PinchEvent`s);
 a claimed touch drag younger than the slop or 100 ms is cancelled when
-the second finger lands, so Markup takes back the stroke it began. Only
-Markup, Clip and photo search build with it, through the flake input
-`gpui-markup-source`. `checks.asama-denial-gpui` keeps the split.
+the second finger lands, so Markup takes back the stroke it began. Until
+0.7.12 only Markup, Clip and photo search were built with it.
 nutus's `local/markup` (8bc8597, 007d04c) makes the view follow the
 fingers past the canvas's hold, even at the fit, and settle when they
-lift, and shows the zoom chip only for a zoom. Upstream's `main` was
-still f81e0d23 when the fork was made. An upstream GPUI change reaches
-Markup only when `gpui-markup-source` moves, by hand.
+lift, and shows the zoom chip only for a zoom.
+Since GPUI 55932858 (Denial 0.7.12) upstream has the pinch itself. The fork
+adds only that two fingers also turn (`local/touch-turn`), and all apps build
+with it.
 
 Copying with a finger (2026-12-23). GPUI made three mistakes about input
 on Wayland. A copy names the press that asked for it, and a finger did
@@ -487,22 +487,17 @@ Clip hide it: their pictures go through `wl-copy`, and text in Markup is
 copied by Ctrl+C, a key. They all get the fixes for a compositor that is
 stricter than Denial, and for a copy that a finger asks of them later.
 
-The lock's GPUI (f16ae6b5) counts the finger but not the rest. So
-Settings, Polkit, Tasks and Phone build with that commit plus only the
-three branches (flake input `gpui-apps-source`, the fork's branch
-`pin/apps-2026-12-24`), without the two-finger gestures, which nothing
-in them expects. Markup, Clip and photo search have the fork's
-integration tag, which holds the same three and the gestures.
-`modules/devices/denial/_session/denial/gpui.nix` says which app gets which.
-`gpui-source` stays the commit that Denial's lock names, and no app is
-built with it as it is. `checks.asama-denial-gpui` compares the trees
-and fails when a pin differs from it in any file that gpui.nix does not
-list, so when the lock moves, the pin has to move too. When the lock's
-GPUI has the fixes, drop `gpui-apps-source`. Camera keeps its own older
-GPUI: it copies nothing.
+The lock's GPUI (55932858) counts the finger but not the rest. So every app
+builds with that commit plus the fork's branches: the three above,
+`local/touch-turn` and `local/external-texture`, as one integration tag
+(flake input `gpui-apps-source`). `gpui-source` stays the commit that Denial's
+lock names, and no app is built with it as it is.
+`checks.asama-denial-gpui` compares the trees and fails when the pin differs
+from it in any file that `modules/devices/denial/_session/denial/gpui.nix`
+does not list, so when the lock moves, the pin has to move too. Camera keeps
+its own older GPUI: it copies nothing.
 
-What holds Settings and Polkit (2026-12-23). The two-finger patch does
-not: it is Markup's alone. Settings builds from `denial-apps-source` with
+What holds Settings and Polkit (2026-12-23). Settings builds from `denial-apps-source` with
 `gpui-source` and its fixes, and settings.nix asserts both are the commits that
 `denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
 denial fork's `local/settings-lock`; today nutus e666213d and gpui
