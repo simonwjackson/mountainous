@@ -1203,17 +1203,17 @@
     "gpui-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798105645,
-        "narHash": "sha256-/NYb9NsrvNs3f8FE7Z5nRlzd8VRt9s7xkQ8ZaI5fvV0=",
+        "lastModified": 1798318579,
+        "narHash": "sha256-T0A9TviXKZswvYvhkZoTShR6D3VOsnQ69iqf1omrLjs=",
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "b054047c15d4d5621a5b659cd21ece86aac03ad2",
+        "rev": "78f150ed217673685f080bd35c8d71d850e8fd11",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "b054047c15d4d5621a5b659cd21ece86aac03ad2",
+        "rev": "78f150ed217673685f080bd35c8d71d850e8fd11",
         "type": "github"
       }
     },

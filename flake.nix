@@ -144,10 +144,9 @@
     # "Copying with a finger" and "Two-finger pan and pinch"). When Denial's
     # lock moves to another GPUI, this moves too. checks.asama-denial-gpui
     # keeps it to the files that gpui.nix lists.
-    # TODO: still the pin of 0.7.10. It takes the tag that holds
-    # local/external-texture and local/touch-turn on gpui 55932858.
+    # Now integration/2026-12-26-78f150ed2176: all 5 branches on 55932858.
     gpui-apps-source = {
-      url = "github:recompithecus/fenestra/b054047c15d4d5621a5b659cd21ece86aac03ad2";
+      url = "github:recompithecus/fenestra/78f150ed217673685f080bd35c8d71d850e8fd11";
       flake = false;
     };
     # Settings and the Polkit agent: naming it gives Settings its AI providers
