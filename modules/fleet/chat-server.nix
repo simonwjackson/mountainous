@@ -43,22 +43,42 @@ in
       # tmpfs it took 5 of 23 GB of memory (2026-12-26). It is outside /home,
       # so no snapshot has it, and it is emptied at boot.
       #
-      # A switch must never stop or restart tmp.mount: that stops every service
-      # with a private /tmp too, D-Bus first, and the switch dies half way. So
-      # it is a mount unit, which can say so, and a change waits for a boot.
-      boot.tmp.useTmpfs = lib.mkForce false;
+      # The base layer's tmp.mount stays as it is, and the folder on the disk is
+      # mounted over it. Another tmp.mount would make the switch stop the old
+      # one, and with it every service that has a private /tmp: D-Bus first,
+      # so that the switch died half way (2026-12-26).
       boot.tmp.cleanOnBoot = true;
-      system.activationScripts.tmpOnDisk = "install -d -m 1777 /permafrost/tmp";
-      systemd.mounts = [
-        {
-          what = "/permafrost/tmp";
-          where = "/tmp";
-          type = "none";
-          options = "bind,nosuid,nodev";
-          wantedBy = [ "local-fs.target" ];
-          unitConfig."X-RestartIfChanged" = false;
-        }
-      ];
+      systemd.services.tmp-on-disk = {
+        description = "Mount a folder on the disk over /tmp";
+        wantedBy = [ "local-fs.target" ];
+        before = [
+          "local-fs.target"
+          "systemd-tmpfiles-setup.service"
+        ];
+        after = [ "tmp.mount" ];
+        requires = [ "tmp.mount" ];
+        unitConfig = {
+          DefaultDependencies = false;
+          RequiresMountsFor = [ "/permafrost" ];
+        };
+        restartIfChanged = false;
+        stopIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        path = [
+          pkgs.coreutils
+          pkgs.util-linux
+        ];
+        script = ''
+          install -d -m 1777 /permafrost/tmp
+          case $(findmnt -n -o SOURCE --mountpoint /tmp | tail -n 1) in
+            */tmp\]) ;;
+            *) mount --bind -o nosuid,nodev /permafrost/tmp /tmp ;;
+          esac
+        '';
+      };
 
       # The agents' servers and Forgerie, for Simon's devices, as on Zao. The
       # address on the internet stays closed.
