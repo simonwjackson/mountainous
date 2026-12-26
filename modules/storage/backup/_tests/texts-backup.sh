@@ -6,7 +6,7 @@ set -euo pipefail
 
 root=$(mktemp -d)
 export HOME=$root DRILL_DIR=$root
-state=$root/dmail
+state=$root/dmail/store
 copy=$root/copy
 mkdir -p "$state/mms/one" "$copy"
 echo picture >"$state/mms/one/0-a.jpg"
@@ -160,4 +160,25 @@ began=$SECONDS
 if due; then fail "it is due without a way to the store"; fi
 if texts-backup-due "$state" "$root/good" 192.0.2.1; then fail "it is due without a way to the store"; fi
 [ $((SECONDS - began)) -lt 15 ] || fail "it waits too long for a store that does not answer"
-if texts-backup-due "$root/nothing" "$root/good" 127.0.0.1; then fail "it is due without a store"; fi
+
+# Where the store is. A missing one is a failure to systemd (255) and not
+# "nothing new" (1), also when the machine with the backups does not answer.
+says() { # WANTED-STATUS WORDS STORE
+  local status=0
+  texts-backup-due "$3" "$root/none" 127.0.0.1 1 2>"$root/said" || status=$?
+  [ "$status" = "$1" ] || fail "status $status and not $1 for $3: $(cat "$root/said")"
+  [ -z "$2" ] || grep -qF "$2" "$root/said" || fail "it does not say '$2': $(cat "$root/said")"
+}
+mkdir -p "$root/new/store" "$root/old/store" "$root/no" "$root/empty/store"
+invented() { sqlite3 "$1" "create table messages (text text); insert into messages values ('Invented')"; }
+invented "$root/new/store/messages.db"
+says 1 "" "$root/new/store"
+[ ! -s "$root/said" ] || fail "it complains of a good store: $(cat "$root/said")"
+invented "$root/old/messages.db"
+says 255 "the texts are in $root/old/messages.db" "$root/old/store"
+says 255 "there is no $root/no/store/messages.db" "$root/no/store"
+: >"$root/empty/store/messages.db"
+says 255 "there is no $root/empty/store/messages.db" "$root/empty/store"
+invented "$root/new/messages.db"
+says 1 "neither shown nor backed up" "$root/new/store"
+echo "a store in the old place, an empty one and none each fail the backup"

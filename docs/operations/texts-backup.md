@@ -1,7 +1,8 @@
 # Backup and restore of the phone's texts
 
 Texts to Asama's own number exist only on the phone: the modem service dmail
-keeps them in `/var/lib/dmail`. Asama sends an encrypted restic snapshot of them
+keeps them in `/var/lib/dmail/store` (until Denial 0.7.12 in `/var/lib/dmail`).
+Asama sends an encrypted restic snapshot of them
 to Aka. `modules/storage/backup/texts-backup.nix` says how and why. This page says how to get
 the texts back.
 
@@ -35,7 +36,12 @@ restic-backups-texts`.
 
 Alerts: "No new texts backup from asama" comes from Aka when its newest snapshot
 is older than three days. "Failed services on asama" (Beszel) means that about 40
-minutes of tries failed although Aka answered.
+minutes of tries failed. Either Aka answered and the backup broke, or the
+journal says "NO BACKUP OF THE TEXTS": there is no
+`/var/lib/dmail/store/messages.db`. Then look where the texts are before
+anything else (`ls -l /var/lib/dmail /var/lib/dmail/store`), and restart
+nothing. A file in the old place means that an older dmail runs, or that this
+one could not move it: `journalctl -u dmail` says why.
 
 ## Prove that a backup restores
 
@@ -80,57 +86,49 @@ With another key it cannot read its secrets or sign in to Aka.
 ### 3. Put the texts back
 
 On Asama, as root. This replaces the texts that are there now, and calls, texts
-and mobile data stop for some seconds. Set the ID, then paste the block whole.
-It ends with "restored", or stops with "STOP" and why. Until "from here on" it
-changes nothing: a snapshot that is missing, empty or damaged stops it there.
-That matters: a dmail that starts without its texts deletes every picture.
+and mobile data stop until the end. The timer goes first, so that nothing backs
+up a half-restored store. The hold comes before the stop: apps call dmail all
+the time, and a call would start it again.
 
 ```sh
+systemctl stop restic-backups-texts.timer restic-backups-texts.service
 id=<snapshot ID>
-bash -s -- "$id" <<'EOF'
-set -euo pipefail
-umask 077
-own=/var/lib/texts-backup new=$own/restore old=/var/lib/dmail
-before=$own/before-$(date +%Y%m%d-%H%M%S)
-timer=restic-backups-texts.timer hold=/run/systemd/system/dmail.service.d
-die() { echo "STOP: $*" >&2; exit 1; }
-rm -rf "$new"
-restic-texts restore "${1:?set id first}:$own/copy" --target "$new" </dev/null ||
-  die "no such snapshot; nothing is changed"
-[ -s "$new/messages.db" ] || die "the snapshot has no messages.db; nothing is changed"
-[ "$(find "$new/mms" -type f | wc -l)" = "$(cat "$new/mms-files")" ] || die "the snapshot lacks pictures; nothing is changed"
-# From here on. The timer goes first, so that nothing backs up a half-restored
-# store, and the hold before the stop: any app that calls dmail starts it again.
-systemctl stop "$timer" "${timer%.timer}.service"
-mkdir -p "$hold"
-printf '[Unit]\nConditionPathExists=!/run/dmail-hold\n' >"$hold/hold.conf"
+new=/var/lib/texts-backup/restore
+restic-texts restore "$id:/var/lib/texts-backup/copy" --target "$new"
+
+mkdir -p /run/systemd/system/dmail.service.d
+printf '[Unit]\nConditionPathExists=!/run/dmail-hold\n' >/run/systemd/system/dmail.service.d/hold.conf
 touch /run/dmail-hold
 systemctl daemon-reload
 systemctl stop dmail
-[ "$(systemctl show dmail -p MainPID --value)" = 0 ] || die "dmail still runs; no texts are changed"
-mkdir "$before"
-cp -a "$old" "$before/"
-diff -r "$old" "$before/dmail" >/dev/null || die "the copy of now differs; no texts are changed"
-rm -rf "$old"/messages.db* "$old/mms"
-cp -a "$new/mms" "$old/mms"
-install -m 600 "$new/messages.db" "$old/messages.db"
-sync -f "$old"
-rm /run/dmail-hold "$hold/hold.conf"
+systemctl is-active dmail    # go on only when this says "inactive"
+
+store=/var/lib/dmail/store
+mkdir -p -m 700 "$store" /var/lib/texts-backup/before
+mv "$store"/messages.db* /var/lib/texts-backup/before/
+install -m 600 "$new"/messages.db "$store"/messages.db
+mkdir -p "$store"/mms
+cp -a "$new"/mms/. "$store"/mms/
+
+rm /run/dmail-hold /run/systemd/system/dmail.service.d/hold.conf
 systemctl daemon-reload
-systemctl start dmail "$timer"
-echo "restored; the texts and pictures from before are in $before/dmail"
-EOF
+systemctl start dmail
 journalctl -u dmail -n 20 --no-pager
 ```
 
-After a "STOP" that says "no texts are changed", dmail is held. Start it again:
-`rm -f /run/dmail-hold /run/systemd/system/dmail.service.d/hold.conf; systemctl
-daemon-reload; systemctl start dmail restic-backups-texts.timer`.
+On a new phone there may be no `messages.db` yet; `mv` then says so, and that
+is fine. A snapshot from before Denial 0.7.12 goes to the same place: it names
+its pictures in the old folder, and dmail corrects that when it starts. Leave no
+`messages.db` in `/var/lib/dmail` itself, or dmail has two stores and shows one.
 
 The modem hands dmail what the SIM still holds, so texts since the snapshot can
-come back by themselves. Open Whomever and look for an old text and an old
-picture. When all is well, delete `restore` and `before-*` in
-`/var/lib/texts-backup`.
+come back by themselves. Open Whomever and look for an old text. When all is
+well:
+
+```sh
+systemctl start restic-backups-texts.timer
+rm -r "$new" /var/lib/texts-backup/before
+```
 
 ## What a restore does not give back
 

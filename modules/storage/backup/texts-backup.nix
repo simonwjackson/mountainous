@@ -2,12 +2,13 @@
 #
 # Nothing else has them: they go straight through the modem service dmail and
 # not over the Matrix server (Whomever's ADR 0003). dmail keeps them on the
-# phone, in /var/lib/dmail. So the phone sends an encrypted restic snapshot of
+# phone, in /var/lib/dmail/store. So the phone sends an encrypted restic snapshot of
 # that over SFTP to another machine, Aka by default (modules/storage/backup/_lib/backup-store.nix).
 #
 # Every 15 minutes the phone looks at two file times. It makes a snapshot when
 # a text came or went since the last one, and once a day in any case. Without a
-# way to the store it does nothing and tries again later. The timer never wakes
+# way to the store it does nothing and tries again later. Without a messages.db
+# it fails, and Beszel reports that (texts-backup-due.sh). The timer never wakes
 # the phone, a backup never holds up dmail (texts-backup-dump.sh), and it ends
 # by itself.
 #
@@ -29,7 +30,10 @@ let
   # The account on the store.
   account = "texts-backup";
   hostKeyAlias = "texts-backup-store";
-  dmail = "/var/lib/dmail";
+  # dmail's STORE (Phonewave, services/modem/dmail/src/config.rs). Until Denial
+  # 0.7.12 it was the folder above. modules/devices/asama/_system/mobile-data.nix
+  # refuses a dmail that does not keep its texts here.
+  dmail = "/var/lib/dmail/store";
   # On the phone: the copy that goes into the backup, and when the last good
   # one began.
   own = "/var/lib/${account}";

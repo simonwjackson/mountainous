@@ -2,7 +2,7 @@
 #
 #   texts-backup-dump OUT STATE
 #
-# STATE is dmail's directory. Writes to OUT (emptied first):
+# STATE is the directory of dmail's store. Writes to OUT (emptied first):
 #   messages.db   the store, as one consistent copy
 #   tables.tsv    what is in it (texts-backup-tables.sh)
 #   mms/          the files of picture messages, where there are any
