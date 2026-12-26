@@ -15,6 +15,7 @@ in
     system = "aarch64-linux";
     layers = [
       "server"
+      "launch"
       "permafrost"
       "oracle-vm"
       "send-builds"

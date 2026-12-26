@@ -24,6 +24,7 @@ in
     layers = [
       "galaxy-book3-camera"
       "desktop"
+      "launch"
       "desktop-shared"
       # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"

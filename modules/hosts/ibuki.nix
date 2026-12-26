@@ -10,6 +10,7 @@
     layers = [
       "disk"
       "server"
+      "launch"
       "korri"
       "korri-pc"
     ];

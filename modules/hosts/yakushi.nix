@@ -7,6 +7,7 @@
     layers = [
       "disk"
       "server"
+      "launch"
     ];
 
     module = {
