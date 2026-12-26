@@ -42,18 +42,22 @@ in
       # /tmp on the disk: agents fill it with builds and pictures, and as a
       # tmpfs it took 5 of 23 GB of memory (2026-12-26). It is outside /home,
       # so no snapshot has it, and it is emptied at boot.
+      #
+      # A mount unit and not `fileSystems`: a switch then keeps the name
+      # tmp.mount and reloads it. To stop that one stops every service with a
+      # private /tmp too, D-Bus first, and the switch dies half way.
       boot.tmp.useTmpfs = lib.mkForce false;
       boot.tmp.cleanOnBoot = true;
-      fileSystems."/tmp" = {
-        device = "/permafrost/tmp";
-        fsType = "none";
-        options = [
-          "bind"
-          "nosuid"
-          "nodev"
-          "x-systemd.requires-mounts-for=/permafrost"
-        ];
-      };
+      system.activationScripts.tmpOnDisk = "install -d -m 1777 /permafrost/tmp";
+      systemd.mounts = [
+        {
+          what = "/permafrost/tmp";
+          where = "/tmp";
+          type = "none";
+          options = "bind,nosuid,nodev";
+          wantedBy = [ "local-fs.target" ];
+        }
+      ];
 
       # The agents' servers and Forgerie, for Simon's devices, as on Zao. The
       # address on the internet stays closed.
@@ -89,7 +93,6 @@ in
       ];
 
       systemd.tmpfiles.rules = [
-        "d /permafrost/tmp 1777 root root 10d"
         # Checkouts of the `gh` skill hold work that is not pushed yet, and a
         # cache is in no snapshot. So ~/.cache/clones only points at them.
         "d /home/${user}/.local 0755 ${user} users -"
