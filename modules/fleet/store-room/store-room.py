@@ -19,9 +19,16 @@ in daily use goes only when room is short, and comes back with its next use.
 
 Only garbage goes, the oldest first. A path is as young as the youngest path
 that needs it. Garbage of the last day goes last, since somebody works with it,
-and only until `low` is free again: at the floor others begin to give way. When
-that is not enough, the dev shells' roots go too. Nix's own --max-freed takes
-paths in the order of the folder, so today's tools before last month's.
+and only until `low` is free again: at the floor others begin to give way. Nix's
+own --max-freed takes paths in the order of the folder, so today's tools before
+last month's.
+
+When that is not enough for `low`, dev shells lose their roots, the oldest first
+and one at a time: ours, and those that other tools made (`nix develop
+--profile`, direnv). A shell that a process was started in keeps its root. An
+idle one that was loaded into a running shell, as direnv does, is not seen: it
+loses its tools and fetches them at the next use. No other root is ever touched:
+not systems, not packages.
 """
 
 import argparse
@@ -38,6 +45,7 @@ HOUR, DAY = 3600, 86400
 KEEP_RECORD = 14 * DAY
 KEEP_SHELL = 7 * DAY
 SHELLS = Path("/nix/var/nix/gcroots/dev-shells")
+OTHERS = Path("/nix/var/nix/gcroots/auto")
 DATABASE = "file:/nix/var/nix/db/db.sqlite?mode=ro"
 BATCH_PATHS, BATCH_BYTES = 2000, 2 * GIB
 
@@ -144,9 +152,40 @@ def root_shells(now):
     return len(young)
 
 
-def unroot_shells():
-    for link in SHELLS.iterdir():
-        link.unlink()
+def rooted_shells():
+    """Every dev shell that has a root: its file, when it was made or linked last, and its roots."""
+    shells = {}
+    with sqlite3.connect(DATABASE, uri=True) as db:
+        made = dict(db.execute("select path, registrationTime from ValidPaths where path like '%-env'"))
+    for root in [*SHELLS.iterdir(), *OTHERS.iterdir()]:
+        try:
+            link = Path(os.readlink(root)) if root.parent == OTHERS else root
+            env = link.resolve(strict=True)
+            # What `nix develop` makes is a file. A folder of that name is a package.
+            if env.parent != Path("/nix/store") or not env.name.endswith("-env") or not env.is_file():
+                continue
+            at = max(link.lstat().st_mtime if root.parent == OTHERS else 0, made.get(str(env), 0))
+        except (OSError, RuntimeError):
+            continue
+        last, roots = shells.get(env, (0, []))
+        shells[env] = max(last, at), [*roots, root]
+    return sorted((at, env, roots) for env, (at, roots) in shells.items())
+
+
+def in_use(env):
+    """Whether a process was started in this shell: its PATH then has the shell's own in it."""
+    try:
+        path = json.loads(env.read_text())["variables"]["PATH"]["value"].encode()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        # Not a shell that we understand. Leave it.
+        return True
+    for process in Path("/proc").glob("[0-9]*/environ"):
+        try:
+            if path and path in process.read_bytes():
+                return True
+        except OSError:
+            pass
+    return False
 
 
 def garbage(now):
@@ -233,7 +272,9 @@ def main():
 
     if args.generations and not args.dry_run:
         nix("nix-env", "-p", "/nix/var/nix/profiles/system", "--delete-generations", args.generations)
-    for last in (False, True):
+
+    def clean():
+        nonlocal free
         old, young, age, sizes = garbage(now)
         total = lambda paths: sum(sizes.get(p, 0) for p in paths) / GIB
         say(
@@ -241,17 +282,30 @@ def main():
             f"{len(young)} younger ({total(young):.1f})"
         )
         if args.dry_run:
-            return 0
+            return
         for paths, goal in ((old, high), (young, low)):
             for batch in batches(paths, age, sizes, lambda: goal - free):
                 if free >= goal:
                     break
                 delete(batch)
-                size, free = look()
-        if free >= floor or last:
+                free = look()[1]
+
+    clean()
+    for at, env, roots in rooted_shells():
+        if free >= low:
             break
-        say("still less than the floor: the dev shells give way too")
-        unroot_shells()
+        used = in_use(env)
+        say(
+            f"dev shell {env.name}, {(now - at) / DAY:.1f} days old, {len(roots)} roots: "
+            + ("in use, stays" if used else "gives way")
+        )
+        if used or args.dry_run:
+            continue
+        for root in roots:
+            root.unlink(missing_ok=True)
+        clean()
+    if args.dry_run:
+        return 0
     attempt(lambda: note(time.time(), free))
     say(f"now {free / GIB:.1f} GiB free")
     if free < floor:

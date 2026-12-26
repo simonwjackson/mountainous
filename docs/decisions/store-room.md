@@ -36,12 +36,25 @@ clean-up. They stay as the last defence, at 8 and 12 GiB.
 `/nix/var/nix/gcroots/dev-shells`. Nix does not say when a path was last used, so
 the week counts from the day the shell was made. A shell in daily use can
 therefore go once a week, when room is short; its next use fetches it again.
-Below the floor, when no other garbage is left, the shells give way too.
+
+**Shells are the last thing before the snapshots.** When all garbage is gone and
+less than `low` is free, shells lose their roots, the oldest first and one at a
+time, until `low` is free. That includes shells that other tools keep with `nix
+develop --profile` or direnv: on 2026-12-26 those of two tools were up to three
+days old. A shell that a process was started in stays. Systems, packages and all other
+roots are never touched. The tool's link stays in its folder and points to
+nothing.
 
 ## Costs
 
 - `nix-shell -p`, `nix shell` and `nix run` leave no shell file, so they keep
   nothing beyond the day.
+- A shell that was loaded into a running shell, as direnv does, counts as unused
+  while nothing runs in it. It loses its tools and fetches them at the next use.
+- The age of another tool's shell is that of its link, which the tool writes once.
+  Nothing on the disk says when it was last used (`noatime`).
+- While something else fills the disk, shells between two commands go every ten
+  minutes and are fetched again.
 - A burst of more than `low` minus the floor between two looks can still reach
   the snapshots.
 - Btrfs that is short of metadata deletes nothing, with free space left. The disk
@@ -49,4 +62,6 @@ Below the floor, when no other garbage is left, the shells give way too.
 - Where something else fills the disk, no clean-up helps. The service then
   fails, which shows in `systemctl --failed`.
 - A switch restarts `nix-daemon`. Commands and builds that run go on: systemd
-  ends only the main process, and the socket stays open for new ones.
+  ends only the main process, and the socket stays open for new ones. A command
+  that connects in the very instant can fail (one of about 270 in two test runs
+  with five restarts each, none in the others or on Fuji's switch); nothing was begun then.
