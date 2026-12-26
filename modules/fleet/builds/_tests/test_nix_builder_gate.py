@@ -146,7 +146,7 @@ class Gate(unittest.TestCase):
         self.assertIn("away", result.stderr)
         self.assertFalse((self.root / "run" / "sessions").exists())
 
-    def test_serve_accepts_and_execs_the_daemon(self):
+    def test_serve_accepts_and_runs_the_daemon(self):
         self.gate("serve")  # NIX_BUILDER_GATE_DAEMON=true exits 0
         self.assertEqual(len(list((self.root / "run" / "sessions").glob("*"))), 1)
 

@@ -16,6 +16,9 @@ ordinary client, so `builders = ""` applies to the builds it asks for (the
 daemon accepts an empty builders list from any client). The builder's own
 builds still use the federation.
 
+The daemon runs behind nix-daemon-relay.py, which keeps it and the local
+daemon from waiting for each other while a path comes in.
+
 Rules (mode "home", used by a laptop):
   - at home (the default route's gateway has a MAC from homeMacs) and on
     mains power: accept by default;
@@ -47,6 +50,7 @@ RUN_DIR = Path(os.environ.get("NIX_BUILDER_GATE_RUN", "/run/nix-builder-gate"))
 POWER = Path(os.environ.get("NIX_BUILDER_GATE_POWER", "/sys/class/power_supply"))
 PROC = Path(os.environ.get("NIX_BUILDER_GATE_PROC", "/proc"))
 DAEMON = os.environ.get("NIX_BUILDER_GATE_DAEMON", "nix")
+RELAY = Path(__file__).with_name("nix-daemon-relay.py")
 SERVE = [
     "--extra-experimental-features", "mounted-ssh-store",  # for --process-ops
     "daemon", "--stdio", "--process-ops",
@@ -145,7 +149,8 @@ def sessions():
         except OSError:
             entry.unlink(missing_ok=True)
             continue
-        if any(part.endswith(b"nix") for part in command[:1]) and b"daemon" in command:
+        # The session is the relay's process, with the daemon's command behind it.
+        if any(part.endswith(b"nix") for part in command) and b"daemon" in command:
             alive.append(int(pid))
         else:
             entry.unlink(missing_ok=True)
@@ -209,7 +214,7 @@ def main(argv):
         folder = RUN_DIR / "sessions"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / str(os.getpid())).touch()
-        os.execvp(DAEMON, [DAEMON, *SERVE])
+        os.execv(sys.executable, [sys.executable, str(RELAY), DAEMON, *SERVE])
     if command == "status":
         state, _ = refresh(cfg)
         if "--json" in argv:

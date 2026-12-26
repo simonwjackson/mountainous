@@ -32,6 +32,15 @@ let
   # `unified`, where root signs in with it; drop it when Zao moves to cairn.
   zaoLegacyKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAW4YRgdrxZjOPks6Jy8q4txJ4LZTVUFhNadApat21AG root@zao for remote builders";
 
+  # The gate runs the relay that lies beside it.
+  gateScripts = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [
+      ./nix-builder-gate.py
+      ./nix-daemon-relay.py
+    ];
+  };
+
   # The machine's own work comes first; builds take what is left.
   idleBuilds = {
     nix.daemonCPUSchedPolicy = "idle";
@@ -91,7 +100,7 @@ let
           ]
         }:/run/wrappers/bin:${lib.makeBinPath [ pkgs.iputils ]}
         export NIX_BUILDER_GATE_DAEMON=${config.nix.package}/bin/nix
-        exec ${pkgs.python3}/bin/python3 ${./nix-builder-gate.py} "$@"
+        exec ${pkgs.python3}/bin/python3 ${gateScripts}/nix-builder-gate.py "$@"
       '';
       clientKeys = lib.attrValues (lib.filterAttrs (n: _: n != name) fleet.hostKeys) ++ [ zaoLegacyKey ];
     in
@@ -383,7 +392,8 @@ in
               nativeBuildInputs = [ pkgs.python3 ];
             }
             ''
-              python3 ${./_tests/test_nix_builder_gate.py} ${./nix-builder-gate.py}
+              python3 ${./_tests/test_nix_builder_gate.py} ${gateScripts}/nix-builder-gate.py
+              python3 ${./_tests/test_nix_daemon_relay.py} ${gateScripts}/nix-daemon-relay.py
               touch $out
             '';
       };
