@@ -121,6 +121,17 @@ in
           (pkgs.writeShellScriptBin "home-restore" ''exec ${lib.getExe restore} "$@"'')
         ];
 
+        # For the bad day: whoever logs in sees how to get something back.
+        users.motd = ''
+
+          Something deleted? Every 15 minutes a snapshot of /home, kept ${cfg.keep}. As root:
+            home-restore /home/<user>/<path>          the times that have it (UTC)
+            home-restore /home/<user>/<path> <time>   back as it was then; overwrites nothing
+          From another machine: ssh -F /dev/null root@${config.networking.hostName} home-restore ...
+          More, and the copy on another machine: docs/operations/home-copy.md in mountainous.
+
+        '';
+
         systemd.services.home-snapshots = {
           description = "Snapshot /home and drop the old ones";
           unitConfig.RequiresMountsFor = [
