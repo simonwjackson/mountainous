@@ -220,6 +220,8 @@
   },
   "sound": {
     "keyboardVibration": true,
+    "notificationTone": "none",
+    "ringtone": "",
     "swipeVibration": false,
     "vibration": true,
     "vibrationStrength": 1.0

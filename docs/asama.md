@@ -759,6 +759,24 @@ Limits: the phone's file cannot remove a key the defaults set, only change
 it. An app started before `/etc/xdg/denial/settings.json` existed takes its
 look from it at its next start.
 
+## Sounds
+
+Denial 0.7.12 has tones of its own, played by Phonewave's `denial-sounds`
+(`denial-sounds.nix`, on every Denial device). Each kind has its own volume,
+whatever the media volume is. Settings > Sound changes all of this on the
+device; the defaults are in the two `settings-defaults.json`.
+
+| What | Who plays it | Default here |
+| --- | --- | --- |
+| A call | `calls-manager`, with the tones built in | `sound.ringtone` "": Denial's tone, aloud. "none" only vibrates |
+| An alarm | `denial-clockd` | Denial's tone, never under 15% |
+| A notification | deniald | `sound.notificationTone` "none": silent, as before 0.7.12 |
+| A text, a chat | Whomever itself; it asks deniald for silence | Whomever's own setting |
+
+A call also vibrates, unless `sound.vibrateForCalls` is false. Do not disturb
+silences notifications, and not calls or alarms. The volume keys change the
+volume of what rings, 5% a press, and that stays for the next call.
+
 ## Settings > Plugins
 
 NixOS chooses asama's plugins; the phone cannot change them. Since Denial

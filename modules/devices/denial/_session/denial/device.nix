@@ -152,6 +152,7 @@ in
       tasks
       clip
       screenRecord
+      sounds
       vector5
       ffmpeg
       pkgs.xwayland
