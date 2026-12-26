@@ -36,6 +36,7 @@ in
     nixpkgs = inputs.korri.inputs.nixpkgs;
     layers = [
       "server"
+      "launch"
       # Only Korri's server part: other devices bring the UI (korri ADR 0051).
       "korri-server"
       "korri-pc"

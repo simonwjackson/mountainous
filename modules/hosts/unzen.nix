@@ -10,6 +10,7 @@
     system = "x86_64-linux";
     layers = [
       "server"
+      "launch"
       "media-applications"
       "media-scryer"
       "media-pipeline"
