@@ -31,6 +31,17 @@
       "--bin"
       "deniald"
     ];
+    # The fleet's Nix builds run as the first to go when memory is short
+    # (OOMScoreAdjust 1000, modules/fleet/launch). These two tests lower that
+    # to 200 for a child, which only root may do; on a device deniald starts
+    # below 200.
+    checkFlags = (old.checkFlags or [ ]) ++ [
+      "--skip=memory_protection::tests::a_launched_application_is_killable"
+      "--skip=memory_protection::tests::a_running_child_is_killable"
+    ];
+    # One at a time: a test that starts a program holds the other tests' open
+    # sockets for a moment, and then "a client that leaves" has not left.
+    dontUseCargoParallelTests = true;
     postInstall = ''
       test -x "$out/bin/deniald"
       "$out/bin/deniald" --version | grep -F "deniald ${version} (build ${version}; Flutter Engine ABI "
