@@ -48,9 +48,12 @@ in
   systemd.services.denial-clock-wake.wantedBy = [ "multi-user.target" ];
   systemd.user.services.denial-clockd = {
     wantedBy = [ "graphical-session.target" ];
-    # pw-play rings the alarm. wpctl is for the Clock that it starts over the
-    # lock screen, which asks for the volume.
+    # denial-sounds rings the alarm at the alarm volume, whatever the media
+    # volume is. pw-play stands in for it, and is silent when that is 0. wpctl
+    # is for the Clock that it starts over the lock screen, which asks for the
+    # volume.
     path = [
+      config.mountainous.denialDevice.sounds
       pkgs.pipewire
       pkgs.wireplumber
     ];

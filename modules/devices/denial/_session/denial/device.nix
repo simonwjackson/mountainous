@@ -7,7 +7,7 @@
 #
 # A device adds what its hardware alone needs or has: its session's
 # environment, its settings' defaults, and on asama the phone's apps
-# (Calls, Messages), the fan's Silent mode, photo search (the NPU), dictation
+# (Phone), the fan's Silent mode, photo search (the NPU), dictation
 # (Armv8.6 code, which the Tab S6 cannot run) and Clock. Clock stays there
 # until an alarm has woken a tablet from its sleep: until then it would ring
 # late or not at all.
@@ -74,6 +74,13 @@ let
     inherit ffmpeg;
     phonewaveSource = inputs.nx809j-phonewave;
   };
+  # Denial's tones (denial-sounds.nix): deniald plays a notification's from
+  # its PATH, Settings > Sound lists and tries them through
+  # /run/current-system/sw/bin (settings.nix), and Clock rings with them
+  # (clock-messages.nix).
+  sounds = pkgs.callPackage ./denial-sounds.nix {
+    phonewaveSource = inputs.nx809j-phonewave;
+  };
   # Clip, the screen recording editor (clip.nix), with Markup's GPUI.
   clip = acceptance.apps inputs.denial-apps-source (
     pkgs.callPackage ./clip.nix {
@@ -126,6 +133,12 @@ in
       readOnly = true;
       default = markup;
       description = "Markup, which photo search is built with.";
+    };
+    sounds = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = sounds;
+      description = "The player of Denial's tones, for the programs that start it.";
     };
   };
 

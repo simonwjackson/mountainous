@@ -1424,8 +1424,10 @@ Perpetua), so today an alarm needs only `denial-clockd` and sound. With
 suspend on it would not be safe: `nx809j-sleep` turns the kernel's alarm
 timers off as wakeup sources and sets the RTC for Android's alarm clocks
 alone. An assertion refuses to build that until `nx809j-sleep` reads
-`/var/lib/denial-clock-wake/wakes.json` too. An alarm plays at the volume of
-the sound output: Clock warns when it is off. A repeating alarm that is more
+`/var/lib/denial-clock-wake/wakes.json` too. An alarm plays at Denial's alarm
+volume (`sound.alarmVolume`, never under 15%), whatever the media volume is:
+`denial-clockd` rings with `denial-sounds`, which is in its PATH for that. A
+repeating alarm that is more
 than 5 minutes late (the phone was off) is dropped without a notice.
 
 Messages reads and marks dmail's store, as Whomever does: a text read,

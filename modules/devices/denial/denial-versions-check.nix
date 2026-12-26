@@ -49,6 +49,7 @@ in
         "denial-tasks"
         "denial-clip"
         "screen-record"
+        "denial-sounds"
         "vector5"
       ] (pname: host: only host pname);
       # Installed hosts that run Denial, by the package or by the module. The
