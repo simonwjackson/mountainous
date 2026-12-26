@@ -5,7 +5,7 @@ Fuji keeps two ways back. `modules/storage/home-snapshots/home-snapshots.nix` an
 
 | | Snapshots | Daily copy |
 | --- | --- | --- |
-| Where | the same disk, `/snapshots` on Fuji | another machine, `mountainous.features.home-copy.store`: Aka |
+| Where | the same disk, `/permafrost/snapshots` on Fuji, for root only | another machine, `mountainous.features.home-copy.store`: Aka |
 | When | every 15 minutes, kept two days; the oldest go earlier below 20 GiB free | 10:05 UTC, every version kept until somebody thins them out |
 | Who can delete it | root on Fuji | an account on Aka with the password; nobody on Fuji, root included |
 | For | a deleted or overwritten tree | a lost disk or machine |
@@ -13,12 +13,15 @@ Fuji keeps two ways back. `modules/storage/home-snapshots/home-snapshots.nix` an
 
 ## From a snapshot
 
-No root is needed. Find the last snapshot from before the accident:
+Only root can enter the folder with the snapshots. From Zao, first the times that have the
+path (UTC), then the one from before the accident:
 
 ```sh
-ls -d /snapshots/home.*/simonwjackson/code/sandbox/<project>
-cp -a --reflink=auto /snapshots/home.<time>/simonwjackson/code/sandbox/<project> ~/code/sandbox/
+ssh -F /dev/null root@fuji home-restore /home/simonwjackson/code/sandbox/<project>
+ssh -F /dev/null root@fuji home-restore /home/simonwjackson/code/sandbox/<project> <time>
 ```
+
+It overwrites nothing: when the path exists, the old one comes back beside it as `<path>.from-<time>`.
 
 ## From the daily copy, with Fuji running
 

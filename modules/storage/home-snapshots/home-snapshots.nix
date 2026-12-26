@@ -2,11 +2,12 @@
 # permafrost disk layout. They undo an accident: a tree that somebody deleted
 # or overwrote.
 #
-#   ls /snapshots                                       the times, in UTC
-#   cp -a --reflink=auto /snapshots/home.<time>/<user>/<path> ~/<path>
+#   home-restore /home/<user>/<path>           as root: the times that have it, in UTC
+#   home-restore /home/<user>/<path> <time>    as root: back as it was then
 #
-# A snapshot is read only, and it lies in a subvolume of root's. Whoever has
-# no root can read his own files in it and change nothing.
+# Three things keep a snapshot as it was, and each run checks them: it is read
+# only; its top folder is root's, since the owner of that one may switch read
+# only off; and only root can enter the folder that holds them all.
 #
 # When the disk runs short, the oldest go first (prune.sh), down to the last
 # hour. Subvolumes inside /home are never part of a snapshot: `outside` names
@@ -71,6 +72,10 @@ in
           text = builtins.readFile file;
         };
       prune = script "prune" ./_scripts/prune.sh [ pkgs.gawk ];
+      restore = script "restore" ./_scripts/restore.sh [
+        pkgs.gnutar
+        pkgs.util-linux
+      ];
       outside = script "outside" ./_scripts/outside.sh [ pkgs.git ];
       settings = pkgs.writeText "btrbk-home.conf" ''
         timestamp_format      long
@@ -111,8 +116,10 @@ in
       };
 
       config = {
-        environment.systemPackages = [ pkgs.btrbk ];
-        systemd.tmpfiles.rules = [ "L+ /snapshots - - - - ${dir}" ];
+        environment.systemPackages = [
+          pkgs.btrbk
+          (pkgs.writeShellScriptBin "home-restore" ''exec ${lib.getExe restore} "$@"'')
+        ];
 
         systemd.services.home-snapshots = {
           description = "Snapshot /home and drop the old ones";
@@ -128,9 +135,13 @@ in
           script = ''
             [ -e ${dir} ] || btrfs subvolume create ${dir}
             chown root:root ${dir}
-            chmod 0755 ${dir}
+            chmod 0700 ${dir}
             ${lib.getExe prune} ${dir} home ${toString (cfg.minFreeGiB * gib)} 4
             ${lib.getExe pkgs.btrbk} -c ${settings} run
+            for one in ${dir}/home.*; do
+              [ "$(btrfs property get "$one" ro)" = ro=true ] && [ "$(stat -c %u "$one")" = 0 ] ||
+                { echo "$one can be changed" >&2; exit 1; }
+            done
           '';
           serviceConfig = {
             Type = "oneshot";
