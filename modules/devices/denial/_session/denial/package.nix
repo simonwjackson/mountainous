@@ -207,16 +207,14 @@ stdenvNoCC.mkDerivation {
       rm -r "$out/lib/denial/flutter/data/flutter_assets"
       cp -R ${shell}/data/flutter_assets "$out/lib/denial/flutter/data/flutter_assets"
       # NixOS composes this shell's plugins (shell.nix), and the plugin
-      # manager cannot change them here: its build kit no longer passes its
-      # own check (autoPatchelf rewrote the kit's programs), apply would
-      # compile on the phone, and deniald turns away its compositions (the
-      # marker below). The installation metadata says so under `system`,
-      # with the plugins built in; Settings (the nutus fork's
-      # local/system-plugins) then lists them without switches.
-      jq --slurpfile plugins ${shell.composition}/plugins.json \
-        '.system = {by: "NixOS", plugins: $plugins[0]}' \
-        "$out/bin/denial-plugins.installation.json" >installation.json
-      install -m644 installation.json "$out/bin/denial-plugins.installation.json"
+      # manager cannot change them here: autoPatchelf rewrote the programs of
+      # its build kit, apply would compile on the phone, and deniald turns
+      # away its compositions (the marker below). So its command goes, with
+      # its metadata and the Dart SDK only it runs. Without the command
+      # Settings has no plugin switches, and deniald does not start it at
+      # login to build again (docs/asama.md, "Settings > Plugins").
+      rm -r "$out/bin/denial-plugins" "$out/bin/denial-plugins.installation.json" \
+        "$out/lib/denial/dart-sdk"
       ${lib.optionalString ((denialSource.rev or null) != releaseRevision) ''
         # The shell's source identity. deniald loads a plugin composition
         # only when its sealed identity equals this marker, and the plugin
@@ -300,8 +298,10 @@ stdenvNoCC.mkDerivation {
       test -n "$snapshot"
       grep -qaF "$snapshot" "$out/lib/denial/flutter/lib/libflutter_engine.so"
       test -f "$out/lib/denial/flutter/.denial-ui-source.json"
-      jq -e '.system.by == "NixOS" and (.system.plugins | length > 0)' \
-        "$out/bin/denial-plugins.installation.json"
+      if ls "$out"/bin | grep -F denial-plugins; then
+        echo "the plugin manager is still here: Settings would show switches that fail" >&2
+        exit 1
+      fi
       grep -qF -- "--dialog $out/lib/denial-apps/polkit" "$out/bin/denial-portal"
       cmp "$out/share/xdg-desktop-portal/portals/denial.portal" ${denialSource}/packaging/arch/denial.portal
       cmp "$out/share/xdg-desktop-portal/portals/denial-files.portal" ${denialSource}/packaging/arch/denial-files.portal

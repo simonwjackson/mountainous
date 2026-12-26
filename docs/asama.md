@@ -761,13 +761,11 @@ look from it at its next start.
 
 ## Settings > Plugins
 
-NixOS chooses asama's plugins; the phone shows them and cannot change
-them. The page reads "Built into this system" and lists the plugins the
-shell composes (`shell.nix` `composition`: each `plugins/<name>` that
-main.dart imports), with no switches. `package.nix` writes that list under
-`system` in `bin/denial-plugins.installation.json`; Settings reads it
-(nutus `local/system-plugins`). The plugins' own pages (Plugin settings)
-stay.
+NixOS chooses asama's plugins; the phone cannot change them. Since Denial
+0.7.12 the plugin manager's command is not installed (`package.nix` removes
+`bin/denial-plugins`): Settings then has no plugin switches, and lists only
+the running plugins that have options of their own. Before, the page read
+"Built into this system" (nutus `local/system-plugins`, now upstream's list).
 
 Why the plugin manager cannot work here (checked 2026-12-17): its `add`
 first verifies the release build kit, and autoPatchelf rewrote the kit's
@@ -777,7 +775,6 @@ on the phone (no builds on the phone), and deniald turns away its
 compositions (the source marker below). Denial has no runtime switch per
 plugin (its PLUGIN_DEVELOPMENT.md rules one out), so turning a built-in
 plugin such as the clock off is a change here and a system update.
-`denial-plugins` on the command line still fails the same way.
 
 ## Caffeine (a Denial plugin)
 

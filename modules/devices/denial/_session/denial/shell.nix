@@ -200,39 +200,6 @@ let
     ''
     + lib.concatMapStrings addLocalPlugin localPlugins
     + lib.concatStrings (lib.mapAttrsToList addContributions contributions);
-  # The plugins the shell composes, as [{name, description}] from their
-  # pubspecs: each package in plugins/ that main.dart imports. package.nix
-  # declares them to Settings (the installation metadata's `system`). It
-  # reads the patched source alone, so the shell does not compile again.
-  composition = stdenvNoCC.mkDerivation {
-    name = "denial-shell-plugins";
-    src = source;
-    nativeBuildInputs = [
-      yq-go
-      jq
-    ];
-    dontConfigure = true;
-    dontBuild = true;
-    postPatch = patchSource;
-    installPhase = ''
-      runHook preInstall
-      for pubspec in plugins/*/pubspec.yaml; do
-        name=$(yq -r .name "$pubspec")
-        grep -qF "import 'package:$name/" dart_shell/lib/main.dart || continue
-        yq -o=json -I=0 '{"name": .name, "description": .description}' "$pubspec"
-      done | jq -s . >plugins.json
-      install -Dm644 plugins.json "$out/plugins.json"
-      runHook postInstall
-    '';
-    doInstallCheck = true;
-    installCheckPhase = ''
-      runHook preInstallCheck
-      for name in denial_desktop ${lib.concatMapStringsSep " " (plugin: plugin.name) localPlugins}; do
-        jq -e --arg name "$name" 'any(.[]; .name == $name)' "$out/plugins.json" >/dev/null
-      done
-      runHook postInstallCheck
-    '';
-  };
 in
 assert lib.assertMsg (pubspecLock.source_sha256 == builtins.hashFile "sha256" "${root}/dart_shell/pubspec.lock") ''
   dart_shell/pubspec.lock changed without nix/dart_shell-pubspec-lock.json;
@@ -320,7 +287,6 @@ stdenvNoCC.mkDerivation {
       toolchain
       pubCache
       source
-      composition
       ;
   };
   meta = {
