@@ -1,0 +1,104 @@
+# The chat server: the machine where Forgerie and its agents run.
+#
+# The agents have an account of their own, `simonwjackson`, not `simon`:
+#   - `simon` is in wheel, which makes him root by password and by the Nix
+#     daemon. The agents' account is in neither group and has no password, so
+#     what they delete by mistake is in a snapshot that they cannot touch.
+#   - Its home is /home/simonwjackson, as on Zao, so every path that a chat,
+#     a worktree or a setting has stored is right here too.
+#
+# What this does not hold against: the agents may log in to Zao, and from
+# there an agent that wants to can become root here. The snapshots protect
+# against accidents.
+#
+# Forgerie itself is no part of this file: its own scripts install it as a
+# user service. Linger starts that one at boot.
+{ config, ... }:
+let
+  flake = config;
+in
+{
+  nixos.modules.chat-server =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      user = "simonwjackson";
+    in
+    {
+      users.users.${user} = {
+        isNormalUser = true;
+        uid = 1001;
+        description = "Simon's agents";
+        # The fleet's GitHub sign-in (modules/fleet/access/github.nix).
+        extraGroups = [ "github" ];
+        openssh.authorizedKeys.keys = [ flake.mountainous.sshKey ];
+        linger = true;
+      };
+
+      # /tmp on the disk: agents fill it with builds and pictures, and as a
+      # tmpfs it took 5 of 23 GB of memory (2026-12-26). It is outside /home,
+      # so no snapshot has it, and it is emptied at boot.
+      boot.tmp.useTmpfs = lib.mkForce false;
+      boot.tmp.cleanOnBoot = true;
+      systemd.tmpfiles.rules = [ "d /permafrost/tmp 1777 root root 10d" ];
+      fileSystems."/tmp" = {
+        device = "/permafrost/tmp";
+        fsType = "none";
+        options = [
+          "bind"
+          "nosuid"
+          "nodev"
+          "x-systemd.requires-mounts-for=/permafrost"
+        ];
+      };
+
+      # The agents' servers and Forgerie, for Simon's devices, as on Zao. The
+      # address on the internet stays closed.
+      networking.firewall.interfaces.tailscale0.allowedTCPPortRanges = [
+        {
+          from = 1024;
+          to = 65535;
+        }
+      ];
+
+      # npm packages bring programs that are not linked for NixOS.
+      programs.nix-ld.enable = true;
+
+      environment.systemPackages = [
+        pkgs.bun
+        pkgs.chromium
+        pkgs.direnv
+        pkgs.fd
+        pkgs.file
+        pkgs.gitleaks
+        pkgs.lsof
+        pkgs.nodejs
+        pkgs.python3
+        pkgs.ripgrep
+        pkgs.sqlite
+        pkgs.tree
+        pkgs.unzip
+      ];
+
+      mountainous.features.home-snapshots = {
+        outside.${user} = [
+          ".bun"
+          ".cache"
+          ".cargo"
+          ".npm"
+          ".npm-global"
+          ".rustup"
+          "build"
+        ];
+        builds.${user} = [
+          "code"
+          ".local/share/forgerie-rs/workspaces"
+          ".local/share/forgerie-rs/scratch"
+        ];
+      };
+    };
+}

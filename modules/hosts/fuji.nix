@@ -1,4 +1,5 @@
-# Oracle Cloud Ampere A1 VM (aarch64), on the permafrost layer. It builds
+# Oracle Cloud Ampere A1 VM (aarch64), on the permafrost layer: the chat
+# server, where Forgerie and its agents run (since 2026-12-26). It builds
 # nothing since 2026-12-25 (Simon: "Fuji stops being a builder now"); until
 # then it was the fleet's main ARM builder. See docs/plans/fuji-permafrost.md.
 let
@@ -16,6 +17,13 @@ in
       "oracle-vm"
       "send-builds"
       "keep-store"
+      # Forgerie's agents, in an account without root.
+      "chat-server"
+      "user-manager"
+      # What they delete by mistake comes back from these two.
+      "home-snapshots"
+      "home-copy"
+      "rsync-guard"
     ];
     module = {
       # The Oracle boot volume, by WWN.

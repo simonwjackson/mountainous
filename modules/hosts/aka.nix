@@ -44,6 +44,8 @@ in
       "matrix-backup-store"
       # And those of the texts on the phone.
       "texts-backup-store"
+      # And the daily copy of Fuji's /home, with the chats.
+      "home-copy-store"
     ];
 
     module =

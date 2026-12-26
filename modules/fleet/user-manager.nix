@@ -6,7 +6,7 @@
 # It saves no work: what ran under the manager is lost. A stop by root or at
 # shutdown is no failure and stays a stop.
 #
-# No host names it yet. It is meant for Zao, which still runs `unified`.
+# Fuji, the chat server, names it. Zao, which still runs `unified`, has its own.
 { inputs, ... }:
 let
   layer = {

@@ -1,0 +1,176 @@
+# A daily copy of /home to another machine, encrypted: restic over SFTP, as
+# the Matrix and texts backups do it (_lib/backup-store.nix). It holds when the
+# disk with the snapshots (modules/storage/home-snapshots) is gone.
+#
+# It reads the newest snapshot, so all files are of one moment. What is a
+# subvolume of its own inside /home (caches, node_modules, target) is not in a
+# snapshot and so not in the copy.
+#
+# `store` is the one name to change for another machine; that one needs the
+# home-copy-store layer.
+#
+# The password is in secrets/hosts/<host>.yaml, home-copy-password. The store
+# never gets it. Simon's master key opens that file too, so the copy can be
+# read when this host is gone. Restore: docs/operations/home-copy.md.
+{ config, self, ... }:
+let
+  fleet = config.fleet;
+  backups = lib: import ./_lib/backup-store.nix { inherit lib; };
+  account = "home-copy";
+  hostKeyAlias = "home-copy-store";
+  snapshots = "/permafrost/snapshots";
+in
+{
+  perSystem =
+    { pkgs, lib, ... }:
+    {
+      checks.home-copy =
+        let
+          problems = lib.concatLists (
+            lib.mapAttrsToList (
+              host: _:
+              let
+                c = self.nixosConfigurations.${host}.config;
+                name = c.mountainous.features.home-copy.store;
+              in
+              lib.optional (name == host) "${host}: the copy stays on the machine it protects"
+              ++ lib.optional (!(c.systemd.services ? home-snapshots)) "${host}: there is no snapshot to copy"
+              ++ (backups lib).problems {
+                inherit account host;
+                store = self.nixosConfigurations.${name}.config;
+                senderKey = fleet.hostKeys.${host};
+              }
+            ) (lib.filterAttrs (_: h: lib.elem "home-copy" h.layers) config.nixos.hosts)
+          );
+        in
+        if problems == [ ] then
+          pkgs.runCommand "home-copy" { } "touch $out"
+        else
+          throw "home-copy:\n  ${lib.concatStringsSep "\n  " problems}";
+    };
+
+  nixos.modules.home-copy =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      cfg = config.mountainous.features.home-copy;
+      password = config.sops.secrets.home-copy-password.path;
+      sftp = (backups lib).sftp {
+        inherit account hostKeyAlias;
+        inherit (cfg) store;
+        hostKey = (lib.findFirst (k: k.type == "ed25519") null config.services.openssh.hostKeys).path;
+      };
+      # restic with this repository and password: `restic-home snapshots`.
+      restic = pkgs.writeShellApplication {
+        name = "restic-home";
+        runtimeInputs = [
+          pkgs.openssh
+          pkgs.restic
+        ];
+        text = ''
+          export RESTIC_CACHE_DIR=/permafrost/cache/restic-home
+          exec restic -r sftp:${account}@${cfg.store}:/repo -o ${lib.escapeShellArg sftp} \
+            --password-file ${password} "$@"
+        '';
+      };
+    in
+    {
+      options.mountainous.features.home-copy.store = lib.mkOption {
+        type = lib.types.str;
+        default = "aka";
+        description = "Host that keeps the copy; it needs the home-copy-store layer.";
+      };
+
+      config = {
+        sops.secrets.home-copy-password = {
+          sopsFile = ../../../secrets/hosts/${config.networking.hostName}.yaml;
+          mode = "0400";
+        };
+        programs.ssh.knownHosts.${hostKeyAlias}.publicKey = fleet.hostKeys.${cfg.store};
+        environment.systemPackages = [ restic ];
+        systemd.services.home-copy = {
+          description = "Copy /home, encrypted, to ${cfg.store}";
+          wants = [ "network-online.target" ];
+          after = [
+            "network-online.target"
+            "tailscaled.service"
+          ];
+          path = [
+            restic
+            pkgs.coreutils
+            pkgs.findutils
+          ];
+          script = ''
+            newest=$(find ${snapshots} -mindepth 1 -maxdepth 1 -name 'home.*' | sort | tail -n 1)
+            [ -n "$newest" ] || { echo "no snapshot to copy" >&2; exit 1; }
+            restic-home cat config >/dev/null 2>&1 || restic-home init
+            restic-home unlock
+            # `.`: the same paths each day, so only what changed is read again.
+            cd "$newest"
+            restic-home backup . --host ${config.networking.hostName} --group-by host \
+              --ignore-inode --exclude-caches --tag home --quiet
+            cd /
+            restic-home forget --group-by host --keep-daily 7 --keep-weekly 4 --prune --quiet
+            restic-home check --read-data-subset=1% --quiet
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            Nice = 19;
+            CPUWeight = 5;
+            IOSchedulingClass = "idle";
+            MemoryHigh = "2G";
+            TimeoutStartSec = "8h";
+            Restart = "on-failure";
+            RestartSec = "20min";
+          };
+          unitConfig = {
+            StartLimitBurst = 4;
+            StartLimitIntervalSec = "12h";
+          };
+        };
+        systemd.timers.home-copy = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            # Three in the morning in Denver, a few minutes after a snapshot.
+            OnCalendar = "10:05";
+            Persistent = true;
+          };
+        };
+      };
+    };
+
+  # The machine that keeps the copy. It sees only encrypted data.
+  nixos.modules.home-copy-store =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }@args:
+    let
+      cfg = config.mountainous.features.home-copy-store;
+    in
+    {
+      options.mountainous.features.home-copy-store.client = lib.mkOption {
+        type = lib.types.str;
+        default = "fuji";
+        description = "The host that may store its copy here.";
+      };
+
+      config = (backups lib).store {
+        inherit account;
+        inherit (cfg) client;
+        title = "home";
+        clientKey = fleet.hostKeys.${cfg.client};
+        unit = "home-copy";
+        hours = 36;
+        # Morning in Denver.
+        onCalendar = "15:20";
+        notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
+      } args;
+    };
+}
