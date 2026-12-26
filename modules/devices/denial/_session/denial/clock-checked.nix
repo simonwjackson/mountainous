@@ -58,10 +58,11 @@ runCommand "${clock.pname}-${clock.version}-checked"
       [ -x $apps/$program ] || wrong "no $program in lib/denial-apps"
     done
 
-    # The world clock's zones, and the two fixes this source is taken for.
+    # The world clock's zones, the player that rings at the alarm volume, and
+    # local/clock-alarm-is-heard: a notification when no player could play.
     holds() { grep -qaF -- "$2" $apps/$1 || wrong "$1 does not hold '$2'"; }
     holds clock /etc/zoneinfo
-    holds clock 'The sound is off'
+    holds denial-clockd denial-sounds
     holds denial-clockd 'the alarm makes no sound'
     [ -s $clock/share/icons/hicolor/512x512/apps/org.denialwm.Clock.png ] || wrong "no icon"
 
