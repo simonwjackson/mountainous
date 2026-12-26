@@ -11,7 +11,6 @@
       "disk"
       "server"
       "launch"
-      "launch-behind-services"
       "korri"
       "korri-pc"
     ];

@@ -8,7 +8,6 @@
       "disk"
       "server"
       "launch"
-      "launch-behind-services"
     ];
 
     module = {

@@ -37,7 +37,6 @@ in
     layers = [
       "server"
       "launch"
-      "launch-behind-services"
       # Only Korri's server part: other devices bring the UI (korri ADR 0051).
       "korri-server"
       "korri-pc"
