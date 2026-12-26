@@ -4,8 +4,8 @@
 # apps see a metered connection (GLib, the portal, Qt). Without
 # NetworkManager dmail sets the link up itself, as before.
 #
-# dmail comes from recompithecus/phonewave local/dmail-nm-link
-# (flake input nx809j-phonewave-dmail). It already holds the IPv6 change
+# dmail comes from recompithecus/phonewave, local/dmail-nm-link and its
+# siblings (flake input nx809j-phonewave). It already holds the IPv6 change
 # that nixos-nx809j applies as a patch, so no patch here. Until
 # nixos-nx809j builds dmail from that branch, only the unit's ExecStart and
 # the dmailctl on PATH change; nixos-nx809j's unit, D-Bus files and device
@@ -24,7 +24,7 @@
   ...
 }:
 let
-  source = "${inputs.nx809j-phonewave-dmail}/services/modem/dmail";
+  source = "${inputs.nx809j-phonewave}/services/modem/dmail";
   dmail = config.hardware.nx809j.packages.dmail.overrideAttrs (old: {
     version = "${old.version}-nm-link";
     src = source;
@@ -37,9 +37,9 @@ in
   assertions = [
     {
       # The move that survives an interrupted start came with these tests.
-      assertion = builtins.pathExists "${source}/tests/store_move.rs";
+      assertion = builtins.pathExists "${source}/tests/store_move/leftovers.rs";
       message = ''
-        asama: nx809j-phonewave-dmail lacks local/dmail-store-move (4efb982).
+        asama: nx809j-phonewave lacks local/dmail-store-move (738d2f0).
         Without it an interrupted first start can leave texts or pictures
         behind, and an older dmail keeps the texts where the backup does not
         look (modules/storage/backup/texts-backup.nix).

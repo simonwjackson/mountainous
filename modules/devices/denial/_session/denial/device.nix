@@ -45,7 +45,7 @@ let
     pkgs.callPackage ./markup.nix {
       denialAppsSource = inputs.denial-apps-source;
       gpuiSource = gpui.markup.source;
-      phonewaveSource = inputs.markup-phonewave;
+      phonewaveSource = inputs.nx809j-phonewave;
     }
   );
   # Tasks, the task manager (tasks.nix): launcher entry and icon through

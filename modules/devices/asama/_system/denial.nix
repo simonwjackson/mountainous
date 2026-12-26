@@ -32,9 +32,7 @@ let
   # calls-manager (modules/devices/denial/_session/denial/calls-manager.nix): rings,
   # posts the call's notification and starts Phone (clock-messages.nix) over
   # the lock screen.
-  # From the integration pin, whose calls-manager reads the settings the
-  # session publishes; dmail's own pin (nx809j-phonewave-dmail) has an
-  # older copy. Both speak the same Voice1 Calls.
+  # From the same Phonewave as dmail (./mobile-data.nix).
   callsManager = pkgs.callPackage ../../denial/_session/denial/calls-manager.nix {
     phonewaveSource = inputs.nx809j-phonewave;
   };

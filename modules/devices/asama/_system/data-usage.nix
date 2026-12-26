@@ -7,12 +7,11 @@
 # It runs as its own user in group dmail. No limit is set by default.
 #
 # From recompithecus/phonewave local/data-usage (flake input
-# nx809j-phonewave-data-usage), which sits on local/dmail-nm-link, the branch
-# ./mobile-data.nix takes dmail from. Installs what its Makefile installs,
+# nx809j-phonewave, which dmail comes from too). Installs what its Makefile installs,
 # minus the sysusers file and the tail rule: the user is declared here, and
 # the unit is turned on here.
 #
-# Roll back: remove this file from ./configuration.nix and the input. The
+# Roll back: remove this file from ./configuration.nix. The
 # count stays in /var/lib/divergence.
 {
   inputs,
@@ -21,7 +20,7 @@
   ...
 }:
 let
-  src = "${inputs.nx809j-phonewave-data-usage}/services/modem/divergence";
+  src = "${inputs.nx809j-phonewave}/services/modem/divergence";
   divergence = pkgs.rustPlatform.buildRustPackage {
     pname = "divergence";
     version = "0.1.0-unstable-2026-12-23";

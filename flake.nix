@@ -19,36 +19,20 @@
       url = "github:simonwjackson/nixos-nx809j/b5b980d319f0dea1e2c4b59b734873921b3ed4a1";
       inputs.nixpkgs.follows = "korri/nixpkgs";
     };
-    # Phonewave through Simon's integration fork: upstream main plus the
-    # fork's local/* branches (local/speechd: dictation). Pin an
-    # integration/* tag's commit; the branch is rebuilt nightly. Markup,
-    # Tasks, Clip and screen-record find it beside denial-apps
-    # (modules/devices/asama/_system/denial.nix); speechd is built from it
-    # (modules/devices/denial/_session/denial/speech.nix). nixos-nx809j keeps its own pin.
-    # integration/2026-12-22-d6dbf7dbb00a (upstream dfbb300).
+    # Phonewave through Simon's integration fork, for every Denial device: tag
+    # integration/2026-12-26-dde88ac9fba6, upstream 193ee39 with the fork's 13
+    # local/* branches. Its README lists them. One pin for all that comes from
+    # it: dmail, the data count (divergence), calls-manager, denial-sounds,
+    # screen-record, speechd, and what Markup, Clip, Tasks, Clock, Phone and
+    # Vector5 find beside denial-apps. Pin an integration/* tag's commit; the
+    # branch is rebuilt nightly. nixos-nx809j keeps its own pin.
     nx809j-phonewave = {
-      url = "github:recompithecus/phonewave/d6dbf7dbb00a56a9ddac59282563213fda73fab8";
-      flake = false;
-    };
-    # dmail with NetworkManager setting up mobile data (option A of the Data
-    # Saver design): recompithecus/phonewave local/dmail-nm-link, which sits
-    # on local/dmail-qmi-ipv6, the same source as nixos-nx809j's dmail
-    # (denialwm 452024e plus the IPv6 patch). modules/devices/asama/_system/mobile-data.nix.
-    nx809j-phonewave-dmail = {
-      url = "github:recompithecus/phonewave/009a004bd9d4a66599b2c0da76e41e2fb33420fe";
-      flake = false;
-    };
-    # divergence, the mobile data count per SIM and billing cycle, with
-    # the warning and the cut-off at the limit (slices 1 and 2 of the Data
-    # Saver design): recompithecus/phonewave local/data-usage,
-    # on local/dmail-nm-link, the branch asama's dmail comes from.
-    # modules/devices/asama/_system/data-usage.nix.
-    nx809j-phonewave-data-usage = {
-      url = "github:recompithecus/phonewave/3403cb0bcc7318164258108accd6af98b3472327";
+      url = "github:recompithecus/phonewave/dde88ac9fba6147741034fefffbcdfc679387efc";
       flake = false;
     };
     # The Camera app's braun client matches the braun daemon nixos-nx809j
-    # runs: the Reixo0 fork, which alone has braun-loopback.
+    # runs: the Reixo0 fork, which alone has braun-loopback. So it stays apart
+    # from the pin above.
     nx809j-phonewave-camera.follows = "nixos-nx809j/nx809j-phonewave-camera";
     # Check-only Scryer candidate: integration/2026-12-20-18de6a843858.
     # Production keeps the signed release until the client migration passes.
@@ -188,11 +172,6 @@
     # or local/phone-unsent-states.
     asama-clock-messages-apps = {
       url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
-      flake = false;
-    };
-    # Markup links the AI provider crate. Leave the speech service pin alone.
-    markup-phonewave = {
-      url = "github:recompithecus/phonewave/0e0bb4930131b5021bad30db84c2a7783ada1f8b";
       flake = false;
     };
     # The shell from source (modules/devices/denial/_session/denial/shell.nix): the

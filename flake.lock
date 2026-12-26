@@ -1766,23 +1766,6 @@
         "type": "github"
       }
     },
-    "markup-phonewave": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797918632,
-        "narHash": "sha256-K4wU46zXmTC4gRgtVp+Tvtl9g8ehRpQmTScsPyD5BrM=",
-        "owner": "recompithecus",
-        "repo": "phonewave",
-        "rev": "0e0bb4930131b5021bad30db84c2a7783ada1f8b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "phonewave",
-        "rev": "0e0bb4930131b5021bad30db84c2a7783ada1f8b",
-        "type": "github"
-      }
-    },
     "mautrix-discord-src": {
       "flake": false,
       "locked": {
@@ -3064,40 +3047,6 @@
         "type": "github"
       }
     },
-    "nx809j-phonewave-data-usage": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797999400,
-        "narHash": "sha256-WGXXynmcOdrJUJv0jkansRxByvWpSgU5x2QE1aTJeiQ=",
-        "owner": "recompithecus",
-        "repo": "phonewave",
-        "rev": "3403cb0bcc7318164258108accd6af98b3472327",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "phonewave",
-        "rev": "3403cb0bcc7318164258108accd6af98b3472327",
-        "type": "github"
-      }
-    },
-    "nx809j-phonewave-dmail": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797890199,
-        "narHash": "sha256-2IYUXhdpuDKuR6UvCp1ETd41rGTl1xURpNAWVv6uinY=",
-        "owner": "recompithecus",
-        "repo": "phonewave",
-        "rev": "009a004bd9d4a66599b2c0da76e41e2fb33420fe",
-        "type": "github"
-      },
-      "original": {
-        "owner": "recompithecus",
-        "repo": "phonewave",
-        "rev": "009a004bd9d4a66599b2c0da76e41e2fb33420fe",
-        "type": "github"
-      }
-    },
     "nx809j-phonewave-npud": {
       "flake": false,
       "locked": {
@@ -3118,17 +3067,17 @@
     "nx809j-phonewave_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1797951327,
-        "narHash": "sha256-hf1ZOMcKKOJc7j0C2i/gkn3a1+y6eUM4hofvYZGDYhs=",
+        "lastModified": 1798313129,
+        "narHash": "sha256-267WOYn0NIl6y/p8LcIIiOBO1/JLnN0Q7CVsgd+Q5Ps=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "d6dbf7dbb00a56a9ddac59282563213fda73fab8",
+        "rev": "dde88ac9fba6147741034fefffbcdfc679387efc",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "d6dbf7dbb00a56a9ddac59282563213fda73fab8",
+        "rev": "dde88ac9fba6147741034fefffbcdfc679387efc",
         "type": "github"
       }
     },
@@ -3862,7 +3811,6 @@
         "korri": "korri",
         "korri-asama": "korri-asama",
         "libsignal-src": "libsignal-src",
-        "markup-phonewave": "markup-phonewave",
         "mautrix-discord-src": "mautrix-discord-src",
         "mautrix-gvoice-src": "mautrix-gvoice-src",
         "mautrix-linkedin-src": "mautrix-linkedin-src",
@@ -3889,8 +3837,6 @@
           "nixos-nx809j",
           "nx809j-phonewave-camera"
         ],
-        "nx809j-phonewave-data-usage": "nx809j-phonewave-data-usage",
-        "nx809j-phonewave-dmail": "nx809j-phonewave-dmail",
         "onepassword-extension-crx": "onepassword-extension-crx",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",
