@@ -237,26 +237,23 @@ turnip on the Adreno 840.
 Asama builds Denial from Simon's integration forks (the `fork-integration`
 skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 
-| Fork | Upstream | Carries |
+| Fork | Upstream | Carried on 0.7.10 |
 |---|---|---|
 | `recompithecus/denial` | denialwm/denial | `local/app-menu-stores`, `local/auto-private-check`, `local/data-usage`, `local/design-language-surfaces`, `local/design-language-theme`, `local/drawer-search`, `local/drawer-thumb`, `local/extra-dim`, `local/file-chooser-provider`, `local/home-holds-placed-only`, `local/keyring-after-pin`, `local/landscape-strip-halves`, `local/lock-notes-scroll`, `local/lock-portrait`, `local/osk-app-size`, `local/osk-dictation`, `local/osk-refined-look`, `local/osk-terminal-keys`, `local/overlay-own-entrance`, `local/photo-search`, `local/recents-load-strip`, `local/recents-stats-action`, `local/screen-record`, `local/screenshot-preview`, `local/settings-lock`, `local/shade-clock-room`, `local/speech-contract`, `local/split-cluster-gap`, `local/theme-files`, `local/theme-files-data-usage`, `local/theme-layer`, `local/ui-sheet`, `local/x11-window-hints` |
 | `recompithecus/nutus` | denialwm/denial-apps (Settings and the apps) | `local/ai-settings`, `local/auto-private-check`, `local/clip`, `local/clip-live-look`, `local/data-usage`, `local/extra-dim`, `local/file-chooser`, `local/file-picker-choice`, `local/keyring-prompt`, `local/look-theme-layer`, `local/markup`, `local/markup-auto-redact`, `local/markup-kit-host`, `local/ocr-providers`, `local/photo-search`, `local/process-data`, `local/recents-stats-action`, `local/settings-design-language`, `local/settings-dictation`, `local/settings-slider-scroll`, `local/system-plugins`, `local/task-manager`, `local/theme-files`, `local/theme-files-picture-mark`, `local/theming-guide`, `local/ui-sheet` |
 | `recompithecus/fenestra` | denialwm/gpui (every GPUI app but Camera) | `local/touch-selection`, `local/press-serial`, `local/late-seat-state`; Markup and Clip also `local/touch-turn` (holds `local/touch-pinch`'s commit) |
 
-Both forks follow upstream's `main`: denial is on the release v0.7.10
-(ffdf3ffc, 2026-12-24) and nutus on denial-apps 8ddbc4a, with gpui
-f16ae6b5, the two commits upstream's own lock names.
+The table is of 0.7.10. What a fork carries now, its integration tag's
+`.github/README.md` lists, and that is the place to look.
 
-The configuration is v0.7.10 since 2026-12-24: the three `denial-arch-*`
-inputs are 0.7.10's signed packages (Flutter 3.50.3, engine ABI
-`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as 0.7.5's, on a
-newer engine commit), and the source pins are denial
-integration/2026-12-24-07c55e501711 (33 branches) and nutus
-integration/2026-12-23-dce3b15a303e (26 branches), none left out. Every
-nutus input names that one commit. Markup and Clip take GPUI from fenestra
-integration/2026-12-24-5e2805e76791 (flake input `gpui-markup-source`), the
-other apps from its branch `pin/apps-2026-12-24` (`gpui-apps-source`); see
-"Copying with a finger" below.
+The configuration is v0.7.12 since 2026-12-26 (3ad35d87): the three
+`denial-arch-*` inputs are its signed packages (Flutter 3.50.3, engine ABI
+`denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as before), and the
+source pins are denial integration/2026-12-26-0875b69afb5c (45 branches),
+nutus integration/2026-12-26-e666213d1738 (41 branches on denial-apps 1a91d9e)
+and phonewave integration/2026-12-26-dde88ac9fba6 (13 branches), one of each
+for all apps and all devices. GPUI's locked commit is 55932858; for the apps'
+own see "Copying with a finger" below.
 tabs6 builds from the same pins: the package checks that the engine and
 the source belong together, and upstream's server keeps only its last
 releases.
@@ -508,8 +505,8 @@ What holds Settings and Polkit (2026-12-23). The two-finger patch does
 not: it is Markup's alone. Settings builds from `denial-apps-source` with
 `gpui-source` and its fixes, and settings.nix asserts both are the commits that
 `denial-source`'s `settings/SOURCE_LOCK.json` names (written by the
-denial fork's `local/settings-lock`; today nutus dce3b15a and gpui
-f16ae6b5). Settings moves only with that lock: a nutus integration tag,
+denial fork's `local/settings-lock`; today nutus e666213d and gpui
+55932858). Settings moves only with that lock: a nutus integration tag,
 then a denial integration whose lock names it, then
 `denial-source`. Acceptance's theme must build against the new
 tag too (acceptance.nix only adds `picture_mark`). `denial-keyring-apps`
