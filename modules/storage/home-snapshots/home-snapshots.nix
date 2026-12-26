@@ -72,10 +72,7 @@ in
           text = builtins.readFile file;
         };
       prune = script "prune" ./_scripts/prune.sh [ pkgs.gawk ];
-      restore = script "restore" ./_scripts/restore.sh [
-        pkgs.gnutar
-        pkgs.util-linux
-      ];
+      restore = script "restore" ./_scripts/restore.sh [ pkgs.util-linux ];
       outside = script "outside" ./_scripts/outside.sh [ pkgs.git ];
       settings = pkgs.writeText "btrbk-home.conf" ''
         timestamp_format      long
@@ -125,7 +122,7 @@ in
         users.motd = ''
 
           Something deleted? Every 15 minutes a snapshot of /home, kept ${cfg.keep}. As root:
-            home-restore /home/<user>/<path>          the times that have it (UTC)
+            home-restore /home/<user>/<path>          the times that have it
             home-restore /home/<user>/<path> <time>   back as it was then; overwrites nothing
           From another machine: ssh -F /dev/null root@${config.networking.hostName} home-restore ...
           More, and the copy on another machine: docs/operations/home-copy.md in mountainous.
@@ -147,8 +144,16 @@ in
             [ -e ${dir} ] || btrfs subvolume create ${dir}
             chown root:root ${dir}
             chmod 0700 ${dir}
-            ${lib.getExe prune} ${dir} home ${toString (cfg.minFreeGiB * gib)} 4
-            ${lib.getExe pkgs.btrbk} -c ${settings} run
+            # A restore that runs holds the lock, and then nothing is deleted.
+            exec 9>/run/lock/home-restore.lock
+            keep=
+            if flock --exclusive --nonblock 9; then
+              ${lib.getExe prune} ${dir} home ${toString (cfg.minFreeGiB * gib)} 4
+            else
+              echo "a restore runs: no snapshot is deleted now"
+              keep=--preserve
+            fi
+            ${lib.getExe pkgs.btrbk} -c ${settings} $keep run
             for one in ${dir}/home.*; do
               [ "$(btrfs property get "$one" ro)" = ro=true ] && [ "$(stat -c %u "$one")" = 0 ] ||
                 { echo "$one can be changed" >&2; exit 1; }

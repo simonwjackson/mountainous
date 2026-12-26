@@ -42,6 +42,18 @@ class Guard(unittest.TestCase):
             with self.subTest(dest):
                 self.refused("-a", "--delete", "src/", dest)
 
+    def test_one_folder_deeper(self):
+        for shelf in ("code/sandbox", ".config", ".local/share", ".local/share/forgerie-rs", "build", ".cache"):
+            os.makedirs(f"{self.home}/{shelf}", exist_ok=True)
+            with self.subTest(shelf):
+                self.refused("-a", "--delete", "src/", f"{self.home}/{shelf}/")
+                self.refused("-a", "--delete", "src/", f"aka:/home/simon/{shelf}/")
+                self.refused("-a", "--delete", "src/", f"aka:~/{shelf}")
+        for project in ("one", "two"):
+            os.makedirs(f"{self.root}/many/{project}/.git")
+        self.refused("-a", "--delete", "src/", self.root + "/many/")
+        self.assertEqual(self.run_it("-a", "--delete", "src/", self.root + "/many/one/").returncode, 0)
+
     def test_the_folder_one_stands_in(self):
         self.refused("-a", "--delete", self.root + "/src/", ".", cwd=self.home)
         self.refused("-a", "--delete", self.root + "/src/", "./", cwd=self.home + "/code")

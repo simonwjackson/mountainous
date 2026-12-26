@@ -1,4 +1,5 @@
-"""rsync, with one refusal: no --delete into /, a home folder or its code folder.
+"""rsync, with one refusal: no --delete into /, a home folder, or a folder of a
+home that only holds other things, such as ~/code or ~/.config.
 
 The real rsync does everything else. A delete there removes all that the
 source does not have, which is what an empty variable or a missing slash in a
@@ -29,6 +30,16 @@ LONG_WITH_VALUE = set(
     write-batch zc zl
     """.split()
 )
+
+
+# Below a home: folders that hold many things of their own. An empty variable at
+# the end of a path, `~/code/sandbox/$T/`, lands in one of them.
+SHELVES = """
+    code code/sandbox code/github code/github/simonwjackson code/azure build .cache .cache/clones
+    .config .local .local/bin .local/share .local/share/clones .local/state .ssh .agents .agents/skills .pi .pi/packages
+    .local/share/forgerie .local/share/forgerie-rs .local/share/forgerie-rs/workspaces
+    .local/share/forgerie-rs/scratch .local/share/forgerie-rs/sessions .local/share/forgerie-rs/attachments
+""".split()
 
 
 def parse(args):
@@ -94,7 +105,8 @@ def local_refusal(path):
     real = os.path.realpath(path or ".")
     for home in sorted(homes()):
         real_home = os.path.realpath(home)
-        for name, folder in (("a home folder", home), ("a whole code folder", home + "/code")):
+        shelves = (("which holds many things", f"{home}/{shelf}") for shelf in SHELVES)
+        for name, folder in (("a home folder", home), *shelves):
             real_folder = os.path.realpath(folder)
             if real == real_folder or same(real, folder):
                 return f"{real}, {name}"
@@ -102,6 +114,12 @@ def local_refusal(path):
             return f"{real}, which holds {home}"
     if real in ("/", "/home"):
         return f"{real}, which holds every home folder"
+    try:
+        projects = [e.name for e in os.scandir(real) if os.path.exists(e.path + "/.git")]
+    except OSError:
+        projects = []
+    if len(projects) > 1 and not os.path.exists(real + "/.git"):
+        return f"{real}, which holds {len(projects)} projects"
     return None
 
 
@@ -122,12 +140,13 @@ def remote_refusal(path):
     if home_relative:
         if parts and (parts[0].startswith("~") or parts[0] in ("$HOME", "${HOME}")):
             parts = parts[1:]
-        if parts in ([], ["code"]):
-            return "the home folder there" if not parts else "the whole code folder there"
-        return None
-    if parts in ([], ["home"], ["root"], ["root", "code"]):
+        if not parts:
+            return "the home folder there"
+        return f"~/{'/'.join(parts)} there, which holds many things" if "/".join(parts) in SHELVES else None
+    below = parts[1:] if parts[:1] == ["root"] else parts[2:]
+    if len(parts) < 2 and parts in ([], ["home"], ["root"]):
         return "/" + "/".join(parts) + " there"
-    if parts[0] == "home" and (len(parts) == 2 or (len(parts) == 3 and parts[2] == "code")):
+    if parts[0] in ("home", "root") and (not below or "/".join(below) in SHELVES):
         return "/" + "/".join(parts) + " there"
     return None
 

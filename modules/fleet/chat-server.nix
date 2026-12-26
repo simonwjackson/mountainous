@@ -113,25 +113,35 @@ in
         pkgs.unzip
       ];
 
-      systemd.tmpfiles.rules = [
-        # Checkouts of the `gh` skill hold work that is not pushed yet, and a
-        # cache is in no snapshot. So ~/.cache/clones only points at them.
-        "d /home/${user}/.local 0755 ${user} users -"
-        "d /home/${user}/.local/share 0755 ${user} users -"
-        "d /home/${user}/.local/share/clones 0755 ${user} users -"
-        "L /home/${user}/.cache/clones - ${user} users - /home/${user}/.local/share/clones"
-      ];
-
       mountainous.features.home-snapshots = {
         outside.${user} = [
           ".bun"
-          ".cache"
+          # Not ~/.cache whole: agents keep checkouts, research and other work
+          # in it. Only what a program fills again by itself.
+          ".cache/bun"
+          ".cache/chromium"
+          ".cache/direnv"
+          ".cache/go-build"
+          ".cache/huggingface"
+          ".cache/ms-playwright"
+          ".cache/nix"
+          ".cache/node-gyp"
+          ".cache/pip"
+          ".cache/pnpm"
+          ".cache/puppeteer"
+          ".cache/rust-script"
+          ".cache/sccache"
+          ".cache/typescript"
+          ".cache/uv"
+          ".cache/yarn"
+          ".cache/zig"
           ".cargo"
           ".npm"
           ".npm-global"
           ".rustup"
         ];
         builds.${user} = [
+          ".cache"
           "build"
           "code"
           ".local/share/forgerie-rs/workspaces"

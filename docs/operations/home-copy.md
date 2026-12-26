@@ -9,19 +9,20 @@ Fuji keeps two ways back. `modules/storage/home-snapshots/home-snapshots.nix` an
 | When | every 15 minutes, kept two days; the oldest go earlier below 20 GiB free | 10:05 UTC, every version kept until somebody thins them out |
 | Who can delete it | root on Fuji | an account on Aka with the password; nobody on Fuji, root included |
 | For | a deleted or overwritten tree | a lost disk or machine |
-| **Not in it** | `/tmp`; in `/home/simonwjackson`: `.cache` (but `.cache/clones` is in it), `.cargo`, `.rustup`, `.npm`, `.npm-global`, `.bun`; every `node_modules`; every Rust `target`; `/home/simon/whomever-ci` | the same |
+| **Not in it** | `/tmp`; in `/home/simonwjackson`: what programs fill again in `.cache` (`nix`, `uv`, `pip`, `pnpm`, `go-build`, `sccache`, `huggingface`, `ms-playwright` and the like: `modules/fleet/chat-server.nix` names them; all else in `.cache` is in it), `.cargo`, `.rustup`, `.npm`, `.npm-global`, `.bun`; every `node_modules`; every Rust `target`; `/home/simon/whomever-ci` | the same |
 
 ## From a snapshot
 
 Only root can enter the folder with the snapshots. From Zao, first the times that have the
-path (UTC), then the one from before the accident:
+path, in UTC and in Denver's time, then the one from before the accident:
 
 ```sh
 ssh -F /dev/null root@fuji home-restore /home/simonwjackson/code/sandbox/<project>
 ssh -F /dev/null root@fuji home-restore /home/simonwjackson/code/sandbox/<project> <time>
 ```
 
-It overwrites nothing: when the path exists, the old one comes back beside it as `<path>.from-<time>`.
+It takes seconds and no room, since the bytes are shared with the snapshot, and while it runs no
+snapshot is deleted. `node_modules` and `target` come back empty. It overwrites nothing: when the path exists, the old one comes back beside it as `<path>.from-<time>`.
 
 ## From the daily copy, with Fuji running
 
