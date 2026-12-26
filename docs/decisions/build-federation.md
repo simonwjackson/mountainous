@@ -61,6 +61,15 @@ on|off`) wins, and clears when a different router is seen. Losing the network,
 switching between wired and Wi-Fi, or plugging in clears nothing. A refusal
 looks to Nix like a failed connection, so it moves to the next builder.
 
+**The relay behind the gate.** Two Nix daemons that pass a path on can wait for
+each other for ever (Nix 2.34.8): the receiver logs one line for each file whose
+content already has the file system's maximum of hard links, and the sender does
+not read while it writes. `copying path ... to 'ssh-ng://...'` then stands still.
+On Aka 100 files `export {};` passed and 300 blocked (2026-12-26), so a large
+JavaScript closure is enough. `nix-daemon-relay.py` keeps those lines when both
+sides wait. A copy that does not go through the gate (`nix copy --to
+ssh-ng://simon@<host>`) still has the defect; copy as root there.
+
 ## Costs
 
 - oomd kills whole cgroups: all running builds with nix-daemon, or a whole
