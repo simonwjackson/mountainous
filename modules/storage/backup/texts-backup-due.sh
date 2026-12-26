@@ -26,10 +26,6 @@ if [ ! -s "$store/messages.db" ]; then
   fi
   exit 255
 fi
-# dmail uses the store alone then, and so does the backup.
-if [ -s "$old" ]; then
-  echo "warning: $old is there too; its texts are neither shown nor backed up" >&2
-fi
 if [ -e "$stamp" ] && [ -n "$(find "$stamp" -mmin -1200)" ]; then
   # Every read touches the shared memory file.
   changed=$(find "$store" -maxdepth 1 \( -name messages.db -o -name messages.db-wal \) -newer "$stamp")

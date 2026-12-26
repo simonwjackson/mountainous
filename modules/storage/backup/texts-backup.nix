@@ -62,6 +62,21 @@ let
         tables
       ];
       due = script "texts-backup-due" ./texts-backup-due.sh [ pkgs.bash ];
+      one-store = script "texts-one-store" ./texts-one-store.sh [ ];
+      # `dmail-state` and `texts-restore`, for root on the phone. The two
+      # scripts lie in one folder, where the second looks for the first, and
+      # run by hand from there too. The phone has no sqlite3 on its PATH.
+      by-hand = pkgs.runCommand "texts-by-hand" { } ''
+        install -Dm755 ${./dmail-state.sh} $out/libexec/dmail-state.sh
+        install -Dm755 ${./texts-restore.sh} $out/libexec/texts-restore.sh
+        patchShebangs $out/libexec
+        mkdir $out/bin
+        for name in dmail-state texts-restore; do
+          printf '#!%s\nPATH=%s:$PATH exec %s "$@"\n' ${pkgs.runtimeShell} ${pkgs.sqlite.bin}/bin \
+            $out/libexec/$name.sh >$out/bin/$name
+          chmod +x $out/bin/$name
+        done
+      '';
       drill = script "texts-restore-drill" ./texts-restore-drill.sh [
         pkgs.gawk
         pkgs.restic
@@ -93,6 +108,7 @@ in
               (unit.serviceConfig.TimeoutStartSec or "infinity") != "infinity"
             ) "a hung backup never ends"
             ++ want (unit.serviceConfig ? ExecCondition) "a phone out of reach counts as a failure"
+            ++ want (c.systemd.timers ? texts-one-store) "texts in two places go unseen"
             ++ want (
               !(lib.any (lib.hasInfix "dmail") (unit.requires ++ unit.conflicts ++ unit.before))
             ) "the backup can hold up dmail"
@@ -120,6 +136,7 @@ in
               nativeBuildInputs = [
                 tools.dump
                 tools.due
+                tools.one-store
                 tools.drill
                 pkgs.python3
                 pkgs.restic
@@ -130,6 +147,13 @@ in
               bash ${./_tests/texts-backup.sh}
               touch $out
             '';
+
+      # The restore as docs/operations/texts-backup.md has it, with systemd,
+      # restic and a dmail that deletes pictures without a text, as the real
+      # one does.
+      checks.texts-restore = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        import ./_tests/texts-restore-vm.nix { inherit pkgs tools; }
+      );
     };
 
   # The phone.
@@ -199,6 +223,26 @@ in
           checkOpts = [ "--read-data-subset=5%" ];
           timerConfig = {
             OnCalendar = "*:00/15";
+            RandomizedDelaySec = "1min";
+          };
+        };
+
+        environment.systemPackages = [ tools.by-hand ];
+
+        # Texts in two places, looked for once an hour. Not in the backup
+        # itself, which must go on.
+        systemd.services.texts-one-store = {
+          description = "Are dmail's texts in one place";
+          unitConfig.ConditionPathExists = "!/run/dmail-hold";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe tools.one-store} ${dmail}";
+          };
+        };
+        systemd.timers.texts-one-store = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnCalendar = "hourly";
             RandomizedDelaySec = "1min";
           };
         };

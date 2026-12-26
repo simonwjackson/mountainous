@@ -179,6 +179,12 @@ says 255 "the texts are in $root/old/messages.db" "$root/old/store"
 says 255 "there is no $root/no/store/messages.db" "$root/no/store"
 : >"$root/empty/store/messages.db"
 says 255 "there is no $root/empty/store/messages.db" "$root/empty/store"
+
+# Texts in both places: the backup goes on, and the unit for that fails.
+texts-one-store "$root/new/store" || fail "one store counts as two"
+texts-one-store "$root/no/store" || fail "no store counts as two"
 invented "$root/new/messages.db"
-says 1 "neither shown nor backed up" "$root/new/store"
+says 1 "" "$root/new/store"
+if texts-one-store "$root/new/store" 2>"$root/said"; then fail "two stores go unseen"; fi
+grep -qF "$root/new/messages.db are neither shown nor backed up" "$root/said" || fail "it does not say which: $(cat "$root/said")"
 echo "a store in the old place, an empty one and none each fail the backup"

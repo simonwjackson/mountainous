@@ -35,8 +35,10 @@ systemctl reset-failed restic-backups-texts; systemctl start
 restic-backups-texts`.
 
 Alerts: "No new texts backup from asama" comes from Aka when its newest snapshot
-is older than three days. "Failed services on asama" (Beszel) means that about 40
-minutes of tries failed. Either Aka answered and the backup broke, or the
+is older than three days. "Failed services on asama" comes from Beszel, and only
+once that alert is switched on for asama in Beszel's web UI: on 2026-12-26 it was
+off, so a failed backup told nobody for three days. It means that about 40
+minutes of tries failed, or that the texts are in two places (below). Either Aka answered and the backup broke, or the
 journal says "NO BACKUP OF THE TEXTS": there is no
 `/var/lib/dmail/store/messages.db`. Then look where the texts are before
 anything else (`ls -l /var/lib/dmail /var/lib/dmail/store`), and restart
@@ -85,49 +87,42 @@ With another key it cannot read its secrets or sign in to Aka.
 
 ### 3. Put the texts back
 
-On Asama, as root. This replaces the texts that are there now, and calls, texts
-and mobile data stop until the end. The timer goes first, so that nothing backs
-up a half-restored store. The hold comes before the stop: apps call dmail all
-the time, and a call would start it again.
+On Asama, as root. This replaces the texts that are there now. Calls, emergency
+calls included, texts and mobile data stop for less than a minute.
 
 ```sh
-systemctl stop restic-backups-texts.timer restic-backups-texts.service
-id=<snapshot ID>
-new=/var/lib/texts-backup/restore
-restic-texts restore "$id:/var/lib/texts-backup/copy" --target "$new"
-
-mkdir -p /run/systemd/system/dmail.service.d
-printf '[Unit]\nConditionPathExists=!/run/dmail-hold\n' >/run/systemd/system/dmail.service.d/hold.conf
-touch /run/dmail-hold
-systemctl daemon-reload
-systemctl stop dmail
-systemctl is-active dmail    # go on only when this says "inactive"
-
-store=/var/lib/dmail/store
-mkdir -p -m 700 "$store" /var/lib/texts-backup/before
-mv "$store"/messages.db* /var/lib/texts-backup/before/
-install -m 600 "$new"/messages.db "$store"/messages.db
-mkdir -p "$store"/mms
-cp -a "$new"/mms/. "$store"/mms/
-
-rm /run/dmail-hold /run/systemd/system/dmail.service.d/hold.conf
-systemctl daemon-reload
-systemctl start dmail
-journalctl -u dmail -n 20 --no-pager
+texts-restore <snapshot ID>
 ```
 
-On a new phone there may be no `messages.db` yet; `mv` then says so, and that
-is fine. A snapshot from before Denial 0.7.12 goes to the same place: it names
-its pictures in the old folder, and dmail corrects that when it starts. Leave no
-`messages.db` in `/var/lib/dmail` itself, or dmail has two stores and shows one.
+It ends with "restored", or stops with "STOP" and why. A snapshot that is
+missing, empty or damaged stops it before it touches anything. That matters: a
+dmail that starts without its texts deletes every picture. The whole store from
+before, pictures too, stays in `/var/lib/texts-backup/before-<time>`. After a
+"STOP" that comes later than "held", dmail is still held: `dmail-state release`.
 
 The modem hands dmail what the SIM still holds, so texts since the snapshot can
-come back by themselves. Open Whomever and look for an old text. When all is
-well:
+come back by themselves. Open Whomever and look for an old text and an old
+picture. When all is well, delete `restore` and `before-*` in
+`/var/lib/texts-backup`.
+
+A snapshot from before Denial 0.7.12 goes back the same way: dmail corrects the
+names of its pictures when it starts.
+
+`checks.texts-restore` restores a good snapshot and refuses four bad ones, on a
+machine with systemd and restic.
+
+## Texts in two places
+
+`texts-one-store.service` looks once an hour, and fails while there is a
+`messages.db` in `/var/lib/dmail` and another in `/var/lib/dmail/store`. That
+happens when an older system ran after Denial 0.7.12 had moved the texts. dmail
+and the backup use the second alone, and the backup goes on. Put them together,
+as root:
 
 ```sh
-systemctl start restic-backups-texts.timer
-rm -r "$new" /var/lib/texts-backup/before
+dmail-state hold
+dmail-state join /var/lib/dmail-before-join
+dmail-state release
 ```
 
 ## What a restore does not give back
