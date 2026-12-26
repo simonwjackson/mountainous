@@ -19,6 +19,15 @@ in {
       }
     ];
 
+    # A second entry for one machine needs a name of its own.
+    programs.ssh.extraConfig = lib.concatMapStrings (name:
+      lib.optionalString (registry.${name} ? host) ''
+        Host ${name}
+          HostName ${registry.${name}.host}
+          HostKeyAlias ${registry.${name}.host}
+      '')
+    cfg.use;
+
     nix = {
       distributedBuilds = true;
       buildMachines =
@@ -28,15 +37,13 @@ in {
               hostName = name;
               protocol = "ssh-ng";
             }
-            // registry.${name}
+            // removeAttrs registry.${name} ["host"]
         )
         cfg.use;
 
       settings = {
         # Without this a builder receives every dependency from this host. That is
-        # the expensive direction: the link to Fuji loses ~3% of packets, which
-        # holds a single TCP stream near 1.4 Mbit/s, while Fuji's own downlink is
-        # two orders of magnitude faster. Let the builder fetch from the caches.
+        # the expensive direction; let the builder fetch from the caches.
         builders-use-substitutes = true;
       };
     };

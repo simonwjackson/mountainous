@@ -20,7 +20,7 @@ in {
         declared there because it depends on this host's root SSH key being
         accepted by the builder.
       '';
-      example = ["fuji"];
+      example = ["aka"];
     };
   };
 }

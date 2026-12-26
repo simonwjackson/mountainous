@@ -615,9 +615,7 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       registry = import ./features/nix-builders/hosts.nix;
       zao = self.nixosConfigurations.zao.config;
-      fuji = builtins.head (builtins.filter (m: m.hostName == "fuji") zao.nix.buildMachines);
-      # Fuji has no /dev/kvm. Claiming otherwise sends it work it cannot run.
-      virtualised = ["kvm" "nixos-test"];
+      arm = builtins.filter (m: m.system == "aarch64-linux") zao.nix.buildMachines;
     in
       assert lib.assertMsg zao.nix.distributedBuilds
       "Zao must dispatch builds it cannot do itself";
@@ -627,12 +625,11 @@
       "Zao must build its own x86_64 outputs";
       assert lib.assertMsg (zao.nix.settings.builders == "@/etc/nix/machines")
       "Zao must read its builders from /etc/nix/machines";
-      assert lib.assertMsg (fuji.system == "aarch64-linux" && fuji.protocol == "ssh-ng" && fuji.sshUser == "simon")
-      "Zao must reach Fuji as an aarch64 builder over ssh-ng";
-      assert lib.assertMsg (fuji.publicHostKey == registry.fuji.publicHostKey)
-      "A builder must carry its host key, or root's SSH stops to ask about it";
-      assert lib.assertMsg (lib.intersectLists registry.fuji.supportedFeatures virtualised == [])
-      "Fuji has no /dev/kvm, so it must not advertise virtualisation features";
+      assert lib.assertMsg (map (m: m.hostName) arm == ["aka-aarch64-linux"])
+      "Aka is the one ARM builder; Fuji and Yari build nothing";
+      # Under QEMU there is no /dev/kvm. Claiming it sends work Aka cannot run.
+      assert lib.assertMsg (lib.intersectLists (builtins.head arm).supportedFeatures ["kvm" "nixos-test"] == [])
+      "An emulated builder must not advertise virtualisation features";
       assert lib.assertMsg zao.nix.settings.builders-use-substitutes
       "A builder must fetch dependencies from the caches, not over the lossy link from here";
       assert lib.assertMsg (!(builtins.elem "zao" (map (m: m.hostName) zao.nix.buildMachines)))
@@ -640,10 +637,9 @@
       assert lib.assertMsg (!(builtins.elem "unzen" (map (m: m.hostName) zao.nix.buildMachines)))
       "Unzen builds nothing (cairn modules/no-builds.nix); Zao must not send it builds";
         pkgs.runCommand "nix-builders" {} ''
-          ${pkgs.gnugrep}/bin/grep -Fq 'ssh-ng://simon@fuji aarch64-linux' \
+          ${pkgs.gnugrep}/bin/grep -Fq 'ssh-ng://simon@aka-aarch64-linux aarch64-linux' \
             ${zao.environment.etc."nix/machines".source}
-          ${pkgs.gnugrep}/bin/grep -Fq 'ssh-ng://simon@yari aarch64-linux' \
-            ${zao.environment.etc."nix/machines".source}
+          if ${pkgs.gnugrep}/bin/grep -E '@(fuji|yari|unzen) ' ${zao.environment.etc."nix/machines".source}; then exit 1; fi
           touch "$out"
         '';
 

@@ -70,14 +70,13 @@ in {
       proxy.enable = true;
     };
 
-    # Korri's aarch64 outputs must be built on aarch64 hardware: Fuji and Yari.
-    # Aka takes x86_64 builds, so Zao's own CPU stays free for the
-    # desktop and for agent compiles. Naming them once means a plain
+    # Aka takes the x86_64 builds, and the ARM ones under QEMU, so Zao's own CPU
+    # stays free for the chats. Fuji and Yari build nothing since 2026-12-25. Naming them once means a plain
     # `nix build` reaches them without --builders, and Nix spreads one
     # build's derivations across them.
     features.nix-builders = {
       enable = true;
-      use = ["aka" "fuji" "yari"];
+      use = ["aka" "aka-aarch64-linux"];
     };
 
     # Zao builds Korri's x86_64 outputs. Reading them from Korri's cache is
@@ -174,6 +173,13 @@ in {
   # fix. Zao must stay a build machine: check that nix.settings.max-jobs and
   # nix.distributedBuilds keep these values without the override.
   nix.distributedBuilds = lib.mkOverride 49 true;
+  # Zao also builds for the fleet, one job at a time. The chats come first.
+  nix.daemonCPUSchedPolicy = "idle";
+  nix.daemonIOSchedClass = "idle";
+  systemd.services.nix-daemon.serviceConfig = {
+    MemoryHigh = lib.mkDefault "25%";
+    MemoryMax = lib.mkDefault "35%";
+  };
   nix.settings = {
     # 4 builds of at most 4 cores each: 16 threads, Zao's thread count.
     # "auto" with cores = 0 allowed 16 builds of 16 threads each; on

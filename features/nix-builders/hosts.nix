@@ -5,33 +5,10 @@
 # accepts — so each host names the builders it can actually reach in
 # mountainous.features.nix-builders.use.
 #
-# Fuji is not yet a client of anything: its root has no SSH client key, so it
-# cannot log in to Zao. Giving it one is a separate change with new key material.
+# Fuji and Yari build nothing since 2026-12-25 (Simon). Aka builds for ARM too,
+# under QEMU. This is a copy of the registry on main-candidate
+# (modules/fleet/builds/build-federation.nix, `nix eval --json .#fleet`).
 {
-  fuji = {
-    system = "aarch64-linux";
-    # Reinstalled on cairn: the builder layer accepts Zao as simon via ssh-ng.
-    sshUser = "simon";
-    maxJobs = 4;
-    speedFactor = 1;
-    # This Oracle ARM instance has no /dev/kvm, so it must not be offered work
-    # that needs virtualisation — a nixos-test sent here fails rather than waits.
-    supportedFeatures = ["big-parallel" "benchmark"];
-    publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSU1LZE5aYjZxbmNTSGNBTEZ4dHpBRENEU0V0KzAzVkxoUlFtTlNuK3JIYTIgcm9vdEBmdWppCg==";
-  };
-
-  # Yari runs cairn (modules/builder.nix): user simon, and Zao's root key may
-  # only run nix-daemon --stdio, so the protocol must stay ssh-ng. Its daemon
-  # runs at idle priority behind Forgerie, and it has no /dev/kvm either.
-  yari = {
-    system = "aarch64-linux";
-    sshUser = "simon";
-    maxJobs = 4;
-    speedFactor = 1;
-    supportedFeatures = ["big-parallel" "benchmark"];
-    publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUl2Y2ZQTUQ4aUF2eHdXQThFcGZrOTVDdnN6anpzUVNEcGV0a2pnZFBaUGggcm9vdEB5YXJpCg==";
-  };
-
   # Aka runs cairn's build federation (modules/build-federation.nix):
   # user simon, and Zao's legacy root key may only run the builder gate, which
   # then runs the Nix daemon at idle priority under a memory limit. maxJobs
@@ -47,14 +24,27 @@
     publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUkzOS8waWJnalJyVHBBSGdEdTJvQkRVUHdFQy83bUJ3ZXkzS203Wk5SNXogcm9vdEBha2EK";
   };
 
+  # Aka's ARM builds, in slots of their own: Nix counts slots per host name.
+  # The name is an SSH alias for Aka (nixos.nix). No KVM under QEMU.
+  aka-aarch64-linux = {
+    host = "aka";
+    system = "aarch64-linux";
+    sshUser = "simon";
+    maxJobs = 2;
+    speedFactor = 1;
+    supportedFeatures = ["big-parallel" "benchmark"];
+    publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUkzOS8waWJnalJyVHBBSGdEdTJvQkRVUHdFQy83bUJ3ZXkzS203Wk5SNXogcm9vdEBha2EK";
+  };
+
   # Unzen builds nothing since 2026-12-24: it overheated and froze while it
   # built (cairn modules/no-builds.nix). It is no builder.
 
   zao = {
     system = "x86_64-linux";
     sshUser = "simonwjackson";
-    maxJobs = 16;
-    speedFactor = 4;
+    # The chats come first there.
+    maxJobs = 1;
+    speedFactor = 1;
     supportedFeatures = ["big-parallel" "benchmark" "kvm" "nixos-test"];
     publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUN1VmZOd25EYmZuY2ZKbjBybXhucGJ1STRBdXd3VElOYzg2NGVzU2ptcXYgcm9vdEB6YW8K";
   };
