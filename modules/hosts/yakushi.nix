@@ -9,10 +9,13 @@
       "server"
       "launch"
       "launch-behind-services"
+      "store-room"
     ];
 
     module = {
       mountainous.launch.builds = true;
+      # 112 GiB of disk. The weekly clean-up took generations of 14 days too.
+      mountainous.storeRoom.oldGenerations = "14d";
 
       # Apple's ANS2 controller exposes this 4K-sector SSD through the stock nvme driver.
       mountainous.disk.device = "/dev/disk/by-id/nvme-APPLE_SSD_AP0128M_C07847401KEKXPGAT";

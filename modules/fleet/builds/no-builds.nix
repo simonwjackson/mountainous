@@ -123,8 +123,4 @@ in
       nix.settings.max-jobs = lib.mkForce 0;
       mountainous.federation.client = lib.mkForce true;
     };
-
-  # A host that stopped building on 2026-12-25 keeps the build results in its
-  # store: the server layer's weekly collection would delete them.
-  nixos.modules.keep-store.nix.gc.automatic = false;
 }

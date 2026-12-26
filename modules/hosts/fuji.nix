@@ -16,7 +16,7 @@ in
       "permafrost"
       "oracle-vm"
       "send-builds"
-      "keep-store"
+      "store-room"
       # Forgerie's agents, in an account without root.
       "chat-server"
       "user-manager"

@@ -18,7 +18,7 @@ in
       "permafrost"
       "oracle-vm"
       "send-builds"
-      "keep-store"
+      "store-room"
       "openclaw"
       "tailnet-names"
       # Synapse on the tailnet only (https://matrix.<tailnet>), for Sennit

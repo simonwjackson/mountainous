@@ -1,0 +1,46 @@
+# Room on the disk of machines whose Nix store grows
+
+Decided 2026-12-26. Code: `modules/fleet/store-room/`. Test:
+`checks.x86_64-linux.store-room-vm`. Hosts: Fuji, Yari, Yakushi.
+
+## Problem
+
+Fuji's store took 51 GB (unpacked) in half a day, and 41 GB of the store was
+garbage. Nix cleaned below 15 GiB free, but the snapshots of /home delete their
+oldest below 20 GiB. So the way back would have shrunk before any garbage went.
+Yari's store was never cleaned, and Yakushi's by the week.
+
+## Decision
+
+**The store gives way first, by need, the oldest first** (`store-room.py`, every
+10 minutes). Its values follow from the disk and from what came in the last 14
+days:
+
+| | Value |
+|---|---|
+| floor | a tenth of the disk, or what others on it count on when that is more (Fuji: `minFreeGiB` of the snapshots) |
+| low | the floor plus the most that came in one hour: below it, the clean-up starts |
+| high | low plus the most that came in one day, at most half of the disk: there it stops |
+
+Rooted paths and paths in use never go. A path is as young as the youngest path
+that needs it. Garbage of the last day goes only below the floor.
+
+Nix's own `min-free` and `max-free` alone do not do this. They take garbage in
+the order of the folder, so today's tools before last month's, and where
+something else fills the disk, each `nix` command would start another full
+clean-up. They stay as the last defence, at 8 and 12 GiB.
+
+**Dev shells of the last week keep a root** in
+`/nix/var/nix/gcroots/dev-shells`. Nix does not say when a path was last used, so
+the week counts from the day the shell was made. A shell in daily use can
+therefore go once a week, when room is short; its next use fetches it again.
+Below the floor, when no other garbage is left, the shells give way too.
+
+## Costs
+
+- `nix-shell -p`, `nix shell` and `nix run` leave no shell file, so they keep
+  nothing beyond the day.
+- Where something else fills the disk, no clean-up helps. The service then
+  fails, which shows in `systemctl --failed`.
+- A switch restarts `nix-daemon`. Commands and builds that run go on: systemd
+  ends only the main process, and the socket stays open for new ones.

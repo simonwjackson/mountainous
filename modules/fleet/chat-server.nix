@@ -89,10 +89,9 @@ in
         }
       ];
 
-      # The store keeps old ARM results (keep-store), but never at the cost of
-      # the chats' disk: Nix collects by itself below 15 GiB.
-      nix.settings.min-free = 15 * 1024 * 1024 * 1024;
-      nix.settings.max-free = 30 * 1024 * 1024 * 1024;
+      # The Nix store gives way before the snapshots of /home do: these go
+      # early below `minFreeGiB` (modules/fleet/store-room).
+      mountainous.storeRoom.floorGiB = config.mountainous.features.home-snapshots.minFreeGiB;
 
       # npm packages bring programs that are not linked for NixOS.
       programs.nix-ld.enable = true;
