@@ -83,7 +83,7 @@ index e2ea4c42..e965ee21 100644
              return Err("physical output pools do not match the active scanouts".into());
          }
  
-@@ -1444,6 +1474,46 @@ impl OutputSwapchains {
+@@ -1444,6 +1474,47 @@ impl OutputSwapchains {
          let mut hdr_displays = Vec::new();
          let mut displays = Vec::new();
          for plan in plans {
@@ -121,6 +121,7 @@ index e2ea4c42..e965ee21 100644
 +                    copies_for_look: None,
 +                    plane_color: None,
 +                    crtc: denial_color::output_color::CrtcStages::default(),
++                    crtc_gamut: None,
 +                    overlay_plan: None,
 +                    underlay_plan: None,
 +                    underlay: None,
@@ -565,7 +566,7 @@ index 020d6baf..0898ba43 100644
              return Err("cannot replace an unconsumed Flutter output frame".into());
          }
  
-@@ -2637,6 +2648,29 @@ impl OutputScheduler {
+@@ -2637,6 +2648,30 @@ impl OutputScheduler {
                      render_fence: None,
                  })
                  .expect("prevalidated output Ready slot changed during publication");
@@ -588,6 +589,7 @@ index 020d6baf..0898ba43 100644
 +                in_fences_ready: true,
 +                used_submit_lead: Duration::ZERO,
 +                switched_mode: false,
++                wake_from_idle: false,
 +                feedback,
 +                direct: None,
 +                render_fence: None,
@@ -618,7 +620,7 @@ index 020d6baf..0898ba43 100644
          self.pipelines
              .iter()
              .find(|pipeline| pipeline.output_id == output)
-@@ -4240,6 +4283,76 @@ impl OutputScheduler {
+@@ -4240,6 +4283,77 @@ impl OutputScheduler {
          Ok(())
      }
  
@@ -675,6 +677,7 @@ index 020d6baf..0898ba43 100644
 +            sequence: None,
 +            timeline_target: frame.request.tick.presentation_target,
 +            budget: None,
++            wake_from_idle: false,
 +        };
 +        if frontend.sampled_frame_presented(presentation, &frame.feedback) {
 +            frontend.display_handle.flush_clients()?;
