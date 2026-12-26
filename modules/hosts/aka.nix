@@ -23,6 +23,7 @@ in
     # The fleet's ARM builds, under QEMU, behind its x86 work: fewer slots
     # than the native builds have, and idle CPU priority as all builds here.
     emulates.aarch64-linux.maxJobs = 2;
+    resultsKey = "aka-results-1:pcccvWFyBfN+wI8HXZf2dmGgbj5CL9px4QE4Yekfqhw=";
     inherit hostKey;
     # Room for a stream and its game before builds.
     memoryHigh = "50%";

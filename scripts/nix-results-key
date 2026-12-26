@@ -1,0 +1,22 @@
+#!/usr/bin/env nix-shell
+#! nix-shell -i bash -p sops ssh-to-age
+# Makes the key with which a builder signs what it built (modules/fleet/builds/build-results.nix).
+#   scripts/nix-results-key <host>
+# Run it where the master key is (Zao). The secret half goes into secrets/hosts/<host>.yaml and is
+# never shown, neither here nor in a process list; the line for modules/hosts/<host>.nix is printed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+host=${1:?which host}
+file=secrets/hosts/$host.yaml
+[ -f "modules/hosts/$host.nix" ] && [ -f "$file" ] || { echo "no host $host with a secrets file" >&2; exit 64; }
+nix() { command nix --extra-experimental-features nix-command "$@"; }
+SOPS_AGE_KEY=$(ssh-to-age -private-key -i "${MOUNTAINOUS_MASTER_KEY:-$HOME/.ssh/id_ed25519}")
+export SOPS_AGE_KEY
+if sops decrypt --extract '["nix-results-key"]' "$file" >/dev/null 2>&1; then
+  echo "$host has a key already. A new one would make every signature until now worthless." >&2
+  exit 1
+fi
+secret=$(nix key generate-secret --key-name "$host-results-1")
+printf '"%s"' "$secret" | sops set --value-stdin "$file" '["nix-results-key"]'
+[ "$(sops decrypt --extract '["nix-results-key"]' "$file")" = "$secret" ] || { echo "the secret did not arrive" >&2; exit 1; }
+echo "    resultsKey = \"$(nix key convert-secret-to-public <<<"$secret")\";"

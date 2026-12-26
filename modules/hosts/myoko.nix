@@ -15,6 +15,7 @@ in
     memoryHigh = "40%";
     memoryMax = "50%";
     gate = "home";
+    resultsKey = "myoko-results-1:LYD5DB1sUWguZxRE+xyBG3l516+LHBRQJLIEPQ7EqGk=";
     inherit hostKey;
   };
   fleet.hostKeys.myoko = hostKey;

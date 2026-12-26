@@ -1,0 +1,50 @@
+# Agents' Nix builds run in a builder's own store
+
+Decided 2026-12-26. Code: `modules/fleet/builds-there/`,
+`modules/fleet/builds/build-results.nix`. Test: `checks.x86_64-linux.builds-there-vm`.
+
+## Problem
+
+Fuji builds nothing, but Nix makes every input of a remote build valid in the
+store of the machine that asks, before it gives the build to a builder. A
+trivial x86 build brought 197 paths and 477 MB to Fuji. On 2026-12-26, 40 GB
+(unpacked) came in two hours, most of it the inputs of two systems for other
+machines: compilers, browsers, emulators.
+
+## Decision
+
+The agents' `nix` on Fuji is a front (`nix-front.sh`). `nix build` goes to
+`nix-build-there.py`; every other command goes to Nix as it is.
+
+1. The plan is worked out here. Its `.drv` files go to one builder.
+2. **Which builder:** one with room now (less than half of its processor used,
+   nobody in its launcher's line) before one that is busy; then the one that has
+   most of the direct inputs; then the faster one. The launcher says what is free.
+   A builder that does not take builds, or lacks a system or feature, is left out.
+3. The build runs there over ssh, with no other builders. Never more jobs at once
+   than `maxJobs` of that builder, over all agents. When every builder is full, it
+   waits. When the command ends here, the build ends there. What another builder
+   has built already, it fetches from that one's signed store.
+4. A result that the command asks for comes from the builder's signed store
+   (`resultsKey`, port 5097, tailnet only), without what built it.
+
+A builder that is off, or goes away: the next one. No builder, or an option that
+the front does not know: the plain `nix build`.
+
+**Not in the launcher's line.** Tried on 2026-12-26: a build of one second waited
+four minutes, since a run nobody has seen starts beside others only with half of
+the memory free. Nix builds run behind everything else on a builder and under a
+memory cap, so they need no place in that line. The Queue page does not show them.
+
+**The builders' stores are no substituters of every command.** They are only
+trusted, and the front names the one that just built. A builder that sleeps would
+otherwise cost every `nix` command a wait.
+
+## Costs
+
+- A build takes about 2 s longer to start (4.2 s against 1.9 s for a trivial one).
+- Fuji counts jobs for its own agents only. Others who build on the same builder
+  are not seen, as before.
+- Fuji trusts the builders' signatures. It took their results unsigned before.
+- `nix-build`, `nix run` and `nix shell` still build the old way.
+- Evaluation still brings sources to Fuji.

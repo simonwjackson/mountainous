@@ -89,6 +89,9 @@ in
         }
       ];
 
+      # What an agent builds is built elsewhere, and only its result comes here.
+      mountainous.buildsThere.users = [ user ];
+
       # The Nix store gives way before the snapshots of /home do: these go
       # early below `minFreeGiB` (modules/fleet/store-room).
       mountainous.storeRoom.floorGiB = config.mountainous.features.home-snapshots.minFreeGiB;
