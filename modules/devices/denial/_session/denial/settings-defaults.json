@@ -221,7 +221,7 @@
   "sound": {
     "keyboardVibration": true,
     "notificationTone": "none",
-    "ringtone": "",
+    "ringtone": "none",
     "swipeVibration": false,
     "vibration": true,
     "vibrationStrength": 1.0

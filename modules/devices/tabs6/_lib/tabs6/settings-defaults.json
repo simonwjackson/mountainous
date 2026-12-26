@@ -9,6 +9,7 @@
     "screenOffLockDelaySeconds": 30
   },
   "sound": {
-    "notificationTone": "none"
+    "notificationTone": "none",
+    "ringtone": "none"
   }
 }

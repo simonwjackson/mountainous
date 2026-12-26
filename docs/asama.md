@@ -768,9 +768,9 @@ device; the defaults are in the two `settings-defaults.json`.
 
 | What | Who plays it | Default here |
 | --- | --- | --- |
-| A call | `calls-manager`, with the tones built in | `sound.ringtone` "": Denial's tone, aloud. "none" only vibrates |
+| A call | `calls-manager`, with the tones built in | `sound.ringtone` "none": it only vibrates (Simon, 2026-12-26). "" would ring aloud with Denial's tone |
 | An alarm | `denial-clockd` | Denial's tone, never under 15% |
-| A notification | deniald | `sound.notificationTone` "none": silent, as before 0.7.12 |
+| A notification | deniald | `sound.notificationTone` "none": silent (Simon, 2026-12-26) |
 | A text, a chat | Whomever itself; it asks deniald for silence | Whomever's own setting |
 
 A call also vibrates, unless `sound.vibrateForCalls` is false. Do not disturb
