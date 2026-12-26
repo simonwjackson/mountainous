@@ -43,9 +43,9 @@ in
       # tmpfs it took 5 of 23 GB of memory (2026-12-26). It is outside /home,
       # so no snapshot has it, and it is emptied at boot.
       #
-      # A mount unit and not `fileSystems`: a switch then keeps the name
-      # tmp.mount and reloads it. To stop that one stops every service with a
-      # private /tmp too, D-Bus first, and the switch dies half way.
+      # A switch must never stop or restart tmp.mount: that stops every service
+      # with a private /tmp too, D-Bus first, and the switch dies half way. So
+      # it is a mount unit, which can say so, and a change waits for a boot.
       boot.tmp.useTmpfs = lib.mkForce false;
       boot.tmp.cleanOnBoot = true;
       system.activationScripts.tmpOnDisk = "install -d -m 1777 /permafrost/tmp";
@@ -56,6 +56,7 @@ in
           type = "none";
           options = "bind,nosuid,nodev";
           wantedBy = [ "local-fs.target" ];
+          unitConfig."X-RestartIfChanged" = false;
         }
       ];
 
