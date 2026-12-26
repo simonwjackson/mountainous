@@ -20,6 +20,9 @@ in
       "kvm"
       "nixos-test"
     ];
+    # The fleet's ARM builds, under QEMU, behind its x86 work: fewer slots
+    # than the native builds have, and idle CPU priority as all builds here.
+    emulates.aarch64-linux.maxJobs = 2;
     inherit hostKey;
     # Room for a stream and its game before builds.
     memoryHigh = "50%";

@@ -33,6 +33,7 @@ let
     memoryHigh = "60%";
     memoryMax = "70%";
     managed = true;
+    emulates = { };
   };
   fleet = {
     builders = {

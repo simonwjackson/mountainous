@@ -55,6 +55,31 @@ let
       others = lib.filterAttrs (
         n: _: n != name && (cfg.only == null || builtins.elem n cfg.only)
       ) fleet.builders;
+      # What a client is offered: one machine per builder and, for each system
+      # a builder emulates, a second one behind an alias of its own. Nix keeps
+      # its job slots and speedFactor per host name, so emulated builds never
+      # take the slots of the builder's native ones.
+      offers = lib.concatMapAttrs (
+        n: b:
+        {
+          "nix-builder-${n}" = {
+            host = n;
+            builder = b;
+            inherit (b) system maxJobs speedFactor features;
+          };
+        }
+        // lib.mapAttrs' (
+          system: e:
+          lib.nameValuePair "nix-builder-${n}-${system}" {
+            host = n;
+            builder = b;
+            inherit system;
+            inherit (e) maxJobs speedFactor;
+            # An emulated build has no KVM.
+            features = lib.subtractLists [ "kvm" "nixos-test" ] b.features;
+          }
+        ) b.emulates
+      ) others;
       hostKeyPath =
         (lib.findFirst (k: k.type == "ed25519") {
           path = "/etc/ssh/ssh_host_ed25519_key";
@@ -95,14 +120,15 @@ let
       config = lib.mkMerge [
         (lib.mkIf (cfg.client && others != { }) {
           nix.distributedBuilds = true;
-          nix.buildMachines = lib.mapAttrsToList (n: b: {
-            hostName = "nix-builder-${n}";
+          nix.buildMachines = lib.mapAttrsToList (alias: o: {
+            hostName = alias;
             protocol = "ssh-ng";
-            inherit (b) sshUser maxJobs speedFactor;
+            inherit (o.builder) sshUser;
+            inherit (o) maxJobs speedFactor;
             sshKey = hostKeyPath;
-            systems = [ b.system ];
-            supportedFeatures = b.features;
-          }) others;
+            systems = [ o.system ];
+            supportedFeatures = o.features;
+          }) offers;
           # A builder fetches dependencies from the caches itself instead of
           # receiving every one of them over this host's uplink.
           nix.settings.builders-use-substitutes = true;
@@ -110,15 +136,15 @@ let
           # the port and the expected host key; a builder that is down or
           # refuses fails within seconds, and Nix moves on.
           programs.ssh.extraConfig = lib.concatStrings (
-            lib.mapAttrsToList (n: b: ''
-              Host nix-builder-${n}
-                HostName ${n}
-                Port ${toString b.sshPort}
-                HostKeyAlias nix-builder-${n}
+            lib.mapAttrsToList (alias: o: ''
+              Host ${alias}
+                HostName ${o.host}
+                Port ${toString o.builder.sshPort}
+                HostKeyAlias nix-builder-${o.host}
                 ConnectTimeout 5
                 BatchMode yes
                 ServerAliveInterval 30
-            '') others
+            '') offers
           );
           programs.ssh.knownHosts = lib.mapAttrs' (
             n: b: lib.nameValuePair "nix-builder-${n}" { publicKey = b.hostKey; }
@@ -126,6 +152,12 @@ let
         })
 
         (lib.mkIf serving idleBuilds)
+        # The static emulator is loaded into the kernel at registration, so
+        # build sandboxes need no path to it.
+        (lib.mkIf (serving && me.emulates != { }) {
+          boot.binfmt.emulatedSystems = lib.attrNames me.emulates;
+          boot.binfmt.preferStaticEmulators = true;
+        })
         (lib.mkIf serving {
           users.users.${me.sshUser}.openssh.authorizedKeys.keys = map (
             key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}''
@@ -178,6 +210,25 @@ let
         system = mkOption {
           type = types.str;
           default = "x86_64-linux";
+        };
+        emulates = mkOption {
+          type = types.attrsOf (
+            types.submodule {
+              options = {
+                maxJobs = mkOption {
+                  type = types.ints.positive;
+                  default = 1;
+                  description = "Emulated builds at once, next to the native ones.";
+                };
+                speedFactor = mkOption {
+                  type = types.ints.positive;
+                  default = 1;
+                };
+              };
+            }
+          );
+          default = { };
+          description = "Other systems this machine builds for under QEMU, each with its own slots.";
         };
         cpus = mkOption {
           type = types.ints.positive;
