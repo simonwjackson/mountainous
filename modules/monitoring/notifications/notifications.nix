@@ -34,7 +34,11 @@ in
         {
           pname = "notify-sync";
           version = "1.0.0";
-          src = ./_packages/notify-sync;
+          # Without the README, so that a text edit rebuilds nothing.
+          src = pkgs.lib.fileset.toSource {
+            root = ./_packages/notify-sync;
+            fileset = pkgs.lib.fileset.difference ./_packages/notify-sync ./_packages/notify-sync/README.md;
+          };
           modules = ./_packages/notify-sync/gomod2nix.toml;
           go = pkgs.go;
           CGO_ENABLED = 0;
