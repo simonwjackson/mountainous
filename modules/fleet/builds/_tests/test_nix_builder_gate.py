@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 GATE = Path(sys.argv.pop(1)).resolve()
@@ -67,8 +68,12 @@ class Gate(unittest.TestCase):
             NIX_BUILDER_GATE_POWER=str(self.root / "power"),
             NIX_BUILDER_GATE_PROC=str(self.root / "proc"),
             NIX_BUILDER_GATE_DAEMON="true",
+            NIX_BUILDER_GATE_CONDITION=str(self.root / "condition"),
         )
-        result = subprocess.run([sys.executable, str(GATE), *args], capture_output=True, text=True, env=env)
+        # The pipes end only when nobody has them open any more: what the gate leaves running must not.
+        result = subprocess.run(
+            [sys.executable, str(GATE), *args], capture_output=True, text=True, env=env, timeout=10
+        )
         self.assertEqual(result.returncode, expect, result.stderr)
         return result
 
@@ -149,6 +154,54 @@ class Gate(unittest.TestCase):
     def test_serve_accepts_and_runs_the_daemon(self):
         self.gate("serve")  # NIX_BUILDER_GATE_DAEMON=true exits 0
         self.assertEqual(len(list((self.root / "run" / "sessions").glob("*"))), 1)
+
+    def condition(self, script):
+        path = self.root / "condition"
+        path.write_text(f"#!/bin/sh\n{script}\n")
+        path.chmod(0o755)
+
+    def told(self):
+        """What the gate told `condition`, once it has."""
+        path = self.root / "told"
+        until = time.monotonic() + 10
+        while not path.exists() or not path.read_text().endswith("\n"):
+            self.assertLess(time.monotonic(), until, "nothing was told")
+            time.sleep(0.01)
+        text = path.read_text().strip()
+        path.unlink()
+        return text
+
+    def test_serve_tells_condition_what_it_decided(self):
+        self.condition(f'echo "$*" > "{self.root}/told"')
+        self.gate("serve")
+        self.assertEqual(self.told(), "condition compare nix-gate yes --why home")
+        self.power(False)
+        self.gate("serve", expect=1)
+        self.assertEqual(self.told(), "condition compare nix-gate no --why battery")
+        self.gate("set", "on")
+        self.gate("status")
+        self.gate("serve")
+        self.assertEqual(self.told(), "condition compare nix-gate yes --why choice-on --by-hand on")
+
+    def test_no_failure_of_condition_reaches_the_session(self):
+        def times(script):
+            if script is None:
+                (self.root / "condition").unlink(missing_ok=True)
+            else:
+                self.condition(script)
+            began = time.monotonic()
+            good = self.gate("serve")
+            self.power(False)
+            bad = self.gate("serve", expect=1)
+            self.power(True)
+            return time.monotonic() - began, (good.stdout, good.stderr, bad.stdout, bad.stderr)
+
+        _, without = times(None)
+        noise = "echo noise; echo noise >&2; "
+        for script in (noise + "exit 1", noise + "sleep 30", noise + "cat", noise + "kill -9 $$"):
+            took, output = times(script)
+            self.assertEqual(output, without, script)
+            self.assertLess(took, 5, script)
 
     def test_running_counts_only_live_daemon_sessions(self):
         sessions = self.root / "run" / "sessions"

@@ -28,6 +28,12 @@ Rules (mode "home", used by a laptop):
     seen. Losing the network clears nothing.
 Mode "always" accepts every session.
 
+Side by side: the rules above decide. After `serve` has decided, the launcher's
+command `condition` is told, and writes a line where the common rule of
+forgerie-rs (docs/condition.md there) would have answered differently:
+`forgerie-launch condition differences` shows them. It runs on its own, and no
+failure of it reaches the session.
+
 Commands:
   serve              gate one SSH session (used by authorized_keys)
   status [--json]    print the decision and why
@@ -49,6 +55,7 @@ STATE_DIR = Path(os.environ.get("NIX_BUILDER_GATE_STATE", "/var/lib/nix-builder-
 RUN_DIR = Path(os.environ.get("NIX_BUILDER_GATE_RUN", "/run/nix-builder-gate"))
 POWER = Path(os.environ.get("NIX_BUILDER_GATE_POWER", "/sys/class/power_supply"))
 PROC = Path(os.environ.get("NIX_BUILDER_GATE_PROC", "/proc"))
+CONDITION = os.environ.get("NIX_BUILDER_GATE_CONDITION", os.path.expanduser("~/.local/bin/forgerie-launch"))
 DAEMON = os.environ.get("NIX_BUILDER_GATE_DAEMON", "nix")
 RELAY = Path(__file__).with_name("nix-daemon-relay.py")
 SERVE = [
@@ -203,11 +210,44 @@ def refresh(cfg):
     return state, mac
 
 
+def compare(state):
+    """Tell `condition` what was decided, and go on at once.
+
+    The one that starts it ends before it does, so the relay, which this
+    process becomes, never has a child it did not start. It gets none of the
+    session's files: Nix speaks its protocol on them, and the session ends only
+    when nobody has them open.
+    """
+    command = [CONDITION, "condition", "compare", "nix-gate", "yes" if state["accepting"] else "no"]
+    command += ["--why", state["reason"]]
+    if state["choice"]:
+        command += ["--by-hand", state["choice"]]
+    try:
+        first = os.fork()
+        if first:
+            os.waitpid(first, 0)
+            return
+    except OSError:
+        return
+    try:
+        os.setsid()
+        if os.fork() == 0:
+            nothing = os.open(os.devnull, os.O_RDWR)
+            for stream in range(3):
+                os.dup2(nothing, stream)
+            os.closerange(3, 1024)
+            os.execv(command[0], command)
+    finally:
+        # Also after an error: this copy of the gate must never go on.
+        os._exit(0)
+
+
 def main(argv):
     cfg = config()
     command = argv[1] if len(argv) > 1 else "status"
     if command == "serve":
         state, _ = refresh(cfg)
+        compare(state)
         if not state["accepting"]:
             log(f"refusing remote builds: {state['reason']}")
             return 1
