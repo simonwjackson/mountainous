@@ -1,16 +1,15 @@
-# Denial 0.7.10, upstream's signed aarch64 Pacman packages
+# Denial 0.7.12, upstream's signed aarch64 Pacman packages
 # (packages.denialwm.org/arch/aarch64), unpacked and patched for NixOS.
 # Upstream's flake builds x86_64 only; these archives carry the arm64
-# Flutter engine. Signatures and hashes were checked on 2026-12-23 with the
-# 0.6.12 procedure (~/.local/state/korri/denial-arch-0.7.3/fetch-0.7.3.sh on
-# zao, with 0.7.10): every .sig is a good signature asserted for
-# AE4108FA5E91E26BE0EE331E0F5B3AD16E023091, and each flake input's file is
-# the checked archive (SHA-256):
-#   denial                50aaf9fcb8b56f1960a8cf2798a7126a39d4283de8e003dc11e2365a79b545d1
-#   denial-flutter-engine 908773ced9baf51fb555d5f1bcd894588c99de9fa1f1f6415a50cd6931ad05ff
-#   denial-plugin-manager 622d5f321c36a1f24b158168869c8db07d879c6498b1b50104f70b90291fefe1
-# 0.7.10 keeps 0.7.5's Flutter 3.50.3 (flutter_generation 3.50.3.denial1,
-# Dart 3.14.3) with a newer engine commit; its kit names ffdf3ffc.
+# Flutter engine. On 2026-12-26 each .sig was checked with gpg against the
+# source tree's packaging/arch/denial-repo-key.asc: a good signature of
+# AE4108FA5E91E26BE0EE331E0F5B3AD16E023091's. Each flake input's file is the
+# checked archive (SHA-256):
+#   denial                03d8902c3d90fa839258da35a6b093bd3b1445cf2cf678e94c371c959919c7c1
+#   denial-flutter-engine e3acd4f6fc84f8dafd98f28acf434decd10c2928abea9a1ac2d4eb39489657ab
+#   denial-plugin-manager b47bd8f77270ee7c65f67207d8d8014486450875dec61bc1557cbb458988713f
+# Flutter stays 3.50.3 (flutter_generation 3.50.3.denial1, Dart 3.14.3), and
+# the kit names 3ad35d87, which is v0.7.12.
 #
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
@@ -27,11 +26,6 @@
   lib,
   callPackage,
   denialSource ? null,
-  # The shell's and deniald's source when they are ahead of denialSource, and
-  # Settings' when it is ahead of keyringApps; null: the same. The first two
-  # share a wire, so they always move together.
-  aheadSource ? null,
-  aheadSettings ? null,
   # For the shell: the denial-plugin-manager archive (it carries the plugin
   # build kit), the denial-plugins commit dart_shell/pubspec.lock names, and
   # the Dart SDK zip the kit names.
@@ -82,24 +76,19 @@ let
   # with the three denial-arch-* inputs. releaseRevision is the commit those
   # packages were built from (their kit.json identity). shell-toolchain.nix
   # takes both from here and checks them against the kit.
-  version = "0.7.10";
-  releaseRevision = "ffdf3ffcdad38e533ae99e55d0afa54c90915ef9";
-  ahead = if aheadSource == null then denialSource else aheadSource;
+  version = "0.7.12";
+  releaseRevision = "3ad35d8718a6000a3343ff802e4b6fbf1976f07c";
   compositor =
     if denialSource == null then
       null
     else
-      callPackage ./compositor.nix {
-        denialSource = ahead;
-        inherit version;
-      };
+      callPackage ./compositor.nix { inherit denialSource version; };
   shell =
     if denialSource == null then
       null
     else
       callPackage ./shell.nix {
-        inherit taskbarSource localPlugins;
-        denialSource = ahead;
+        inherit denialSource taskbarSource localPlugins;
         toolchain = callPackage ./shell-toolchain.nix {
           inherit
             pluginManagerArchive
@@ -110,8 +99,7 @@ let
         };
       };
   endsWithConnection = import ./gpui-connection-end.nix;
-  settingsApps = if aheadSettings != null then aheadSettings else keyringApps;
-  settingsSource = if settingsApps != null then settingsApps else denialAppsSource;
+  settingsSource = if keyringApps != null then keyringApps else denialAppsSource;
   settings =
     if denialAppsSource == null then
       null
@@ -124,8 +112,8 @@ let
               denialAppsSource
               gpuiSource
               lockedGpuiSource
+              keyringApps
               ;
-            keyringApps = settingsApps;
           }
         )
       );

@@ -3,7 +3,7 @@
 # its volume in Denial's settings, whatever the media volume is: an output
 # that is lower is raised for the sound and put back.
 #
-# Who starts it, by name from the PATH or as Settings does (settings.nix):
+# Who starts it, by name from the PATH:
 #
 # - denial-clockd, for an alarm (clock-messages.nix). Without it an alarm
 #   plays under the media volume, and is silent when that is 0.

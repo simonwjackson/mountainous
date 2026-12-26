@@ -82,16 +82,6 @@ rustPlatform.buildRustPackage {
     # GPUI's git dependencies, each at the commit the lock names.
     allowBuiltinFetchGit = true;
   };
-  # Settings lists and tries Denial's tones with denial-sounds, which it seeks
-  # only in /usr/bin (apps/settings/src/tones.rs). Here it is the one that
-  # device.nix installs. This goes when the pinned source looks in the PATH
-  # (nutus local/settings-finds-sounds).
-  postPatch = ''
-    if grep -qF '"/usr/bin/denial-sounds"' src/tones.rs; then
-      substituteInPlace src/tones.rs \
-        --replace-fail /usr/bin/denial-sounds /run/current-system/sw/bin/denial-sounds
-    fi
-  '';
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [
     fontconfig

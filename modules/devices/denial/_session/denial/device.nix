@@ -74,10 +74,9 @@ let
     inherit ffmpeg;
     phonewaveSource = inputs.nx809j-phonewave;
   };
-  # Denial's tones (denial-sounds.nix): deniald plays a notification's from
-  # its PATH, Settings > Sound lists and tries them through
-  # /run/current-system/sw/bin (settings.nix), and Clock rings with them
-  # (clock-messages.nix).
+  # Denial's tones (denial-sounds.nix): deniald plays a notification's, and
+  # Settings > Sound lists and tries them, both from their PATH. Clock rings
+  # with them (clock-messages.nix).
   sounds = pkgs.callPackage ./denial-sounds.nix {
     phonewaveSource = inputs.nx809j-phonewave;
   };

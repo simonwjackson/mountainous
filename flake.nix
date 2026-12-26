@@ -73,15 +73,15 @@
     };
     # Denial's signed aarch64 Pacman packages (modules/devices/denial/_session/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.10-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.10-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.12-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.10-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
@@ -214,62 +214,21 @@
       url = "github:recompithecus/denial/1f5977ce239659d9d065a75890e362dce3bf64b0";
       flake = false;
     };
-    # AI quota (docs/asama.md): the tile and its Settings page. Both are
-    # scratch branches, scratch/asama-quota-page: denial-source plus the
-    # fork's quota branches, for the shell and deniald, and
-    # denial-keyring-apps plus the rows a plugin's page can have, for
-    # Settings. The portal and the Polkit agent stay on the older pins. Move
-    # them together; they go once those pins have the plugin.
-    denial-quota-source = {
-      url = "github:recompithecus/denial/d58436398aea54285fab6da21166fc21cb205645";
-      flake = false;
-    };
-    denial-quota-apps = {
-      url = "github:recompithecus/nutus/7ec6adb756df0973e554bdfebbf52338b9f646cc";
-      flake = false;
-    };
-    # Settings from source (modules/devices/denial/_session/denial/settings.nix): the
-    # commits denial-source's settings/SOURCE_LOCK.json names. af8c5d3c is
-    # recompithecus/nutus integration af8c5d3c: denial-apps
-    # 3e7dd7e (99c7945's file chooser, a screen for each app, Remote
-    # control, encryption state) plus local/clip, local/extra-dim,
-    # local/file-chooser (upstream's files.rs as it ships; the fork's
-    # dialog beside it as Denial Files, --denial-files),
-    # local/file-picker-choice (Settings > Apps > File picker: every
-    # installed FileChooser backend; the choice goes in
-    # ~/.config/xdg-desktop-portal/denial-portals.conf and restarts
-    # xdg-desktop-portal), local/gamepad-idle, local/look-theme-layer (the
-    # theme takes spec lengths as shell lp at the reference App size, 1.25:
-    # denial-look's shell_length),
-    # local/markup, local/monitor-only, local/process-data,
-    # local/recents-stats-action, local/settings-design-language (Settings
-    # reads the theme; denial-look's contributed.rs slot, which Acceptance
-    # fills), local/auto-private-check,
-    # local/settings-slider-scroll (a scroll that starts on a slider
-    # scrolls the page), local/system-plugins and local/task-manager.
-    # local/app-info-page and local/droidloom-unit-path are retired for
-    # denial-apps 8077188 and 4ceb423. denial-apps needs gpui f81e0d23
-    # (Window::system_insets).
-    # Now nutus integration/2026-12-23-dce3b15a303e, the commit denial
-    # 07c55e50's settings lock names: 26 branches on denial-apps 8ddbc4a
-    # (gpui f16ae6b5), none left out. New since af8c5d3c: the gated PIN
-    # support in local/ai-settings and local/keyring-prompt,
-    # local/data-usage, local/photo-search, local/clip-live-look,
-    # local/theme-files and local/theme-files-picture-mark.
-    # local/gamepad-idle and local/monitor-only were retired before it.
-    # Every app of every Denial device comes from it (device.nix), but Settings,
-    # the Polkit agent and, on asama, Clock and Phone, which are named below: Markup,
-    # denial-redact, photo search, Tasks, Clip and Vector5. Keep the photo
-    # search's watcher and Markup's lease on one source.
+    # Every app of every Denial device (device.nix; clock-messages.nix for
+    # asama's Clock and Phone): the integration fork recompithecus/nutus, tag
+    # integration/2026-12-26-e666213d1738, all 41 branches on denial-apps
+    # 1a91d9e. Its README lists them. denial-source's settings/SOURCE_LOCK.json
+    # must name this commit (settings.nix asserts it). The three inputs name
+    # one commit; they are three so that a device's own app can go ahead.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/dce3b15a303e428ac2e86887e8d6dfc8bc4f4e55";
+      url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
       flake = false;
     };
     # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
     # (settings.nix asserts it). No app is built with it as it is: which one
     # each app gets is in modules/devices/denial/_session/denial/gpui.nix.
     gpui-source = {
-      url = "github:denialwm/gpui/f16ae6b54b9c06aca3525638fd655cce9a7a957f";
+      url = "github:denialwm/gpui/559328586ce062d375fa6e79be13d8a8468b5ac4";
       flake = false;
     };
     # GPUI for Settings, Polkit, Tasks, Clock and Phone: gpui-source plus the fixes
@@ -293,29 +252,18 @@
       url = "github:recompithecus/fenestra/5e2805e76791eb503f2578f34897d06e7b1b8020";
       flake = false;
     };
-    # Settings and the Polkit agent: naming it gives Settings its AI
-    # providers and the agent the
-    # keyring prompter (from-inputs.nix). The same nutus tag as
-    # denial-apps-source since dce3b15a: the gated PIN support and Data usage
-    # with its notifier, once the side branch asama/keyring-pin (4444fd70),
-    # are local/ai-settings, local/keyring-prompt and local/data-usage there.
-    # Ahead of it with the theme apps (local/theme-look-apps, on dce3b15a):
-    # Settings, the Polkit agent and Calls read theme packages.
-    # 2026-12-24: 8e772ff plus local/plugin-page-route (a1ec9a5: `settings
-    # plugin:<page id>` opens one plugin's page, for the Tailscale panel's
-    # More settings), merged on nutus's scratch/asama-plugin-page-route.
+    # Settings and the Polkit agent: naming it gives Settings its AI providers
+    # and the agent the keyring prompter (from-inputs.nix).
     denial-keyring-apps = {
-      url = "github:recompithecus/nutus/34ee7bc16ae58b9fe478b0dc48e8567189018710";
+      url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
       flake = false;
     };
-    # A phone's own: Phone needs the modem, and Clock an alarm that wakes the
-    # device (device.nix).
-    # Clock and Phone on asama (modules/devices/denial/_session/denial/clock-messages.nix):
-    # denial-keyring-apps' commit with local/messages-read-when-seen (a text is
-    # read in dmail, and so in Whomever, only when the user sees it) and
-    # local/clock-alarm-is-heard (an alarm without sound says so).
+    # Clock and Phone on asama (modules/devices/denial/_session/denial/clock-messages.nix),
+    # a phone's own: Phone needs the modem, and Clock an alarm that wakes the
+    # device. phone.nix refuses a commit without local/messages-read-when-seen
+    # or local/phone-unsent-states.
     asama-clock-messages-apps = {
-      url = "github:recompithecus/nutus/b3f858c43b2ab744c057d4a992c0f514862f3223";
+      url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
       flake = false;
     };
     # Markup links the AI provider crate. Leave the speech service pin alone.

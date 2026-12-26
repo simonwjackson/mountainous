@@ -24,8 +24,10 @@
   # picks the exit node. The panel needs ShellQuickTileDetail, the fork's
   # local/quick-tile-detail, so it needs fromSource.
   tailscale ? false,
-  # The shell takes the AI quota tile and its Settings page (asama). They
-  # need what only denial-quota-source has yet.
+  # The shell takes the AI quota tile and its Settings page (asama), as soon
+  # as denial-source has the plugin (the fork's local/quota-plugin). The
+  # 0.7.12 integration left it out for a merge conflict, so until then there
+  # is no tile.
   quotaTile ? false,
 }:
 assert fanMode -> fromSource;
@@ -40,10 +42,6 @@ let
 in
 pkgs.callPackage ./package.nix {
   denialSource = if fromSource then inputs.denial-source else null;
-  # The shell, deniald and Settings, ahead for AI quota, on every device
-  # alike (checks.denial-versions), also where the quota plugin is off.
-  aheadSource = if fromSource then inputs.denial-quota-source else null;
-  aheadSettings = if fromSource && keyringApps != null then inputs.denial-quota-apps else null;
   # The shell and Settings from source as well (shell.nix, settings.nix).
   pluginManagerArchive = inputs.denial-arch-plugin-manager;
   taskbarSource = inputs.denial-plugins-source;
@@ -62,9 +60,9 @@ pkgs.callPackage ./package.nix {
   ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode
   ++ pkgs.lib.optional tailscale inputs.simon-denial-plugins.lib.localPlugins.tailscale
   ++ pkgs.lib.optional fromSource acceptance.plugin
-  ++ pkgs.lib.optional quotaTile {
+  ++ pkgs.lib.optional (quotaTile && builtins.pathExists "${inputs.denial-source}/plugins/denial_quota") {
     name = "denial_quota";
-    src = inputs.denial-quota-source + "/plugins/denial_quota";
+    src = inputs.denial-source + "/plugins/denial_quota";
     provides = [
       {
         contract = "package:denial_flutter_sdk/dashboard.dart#ShellQuickTile";
