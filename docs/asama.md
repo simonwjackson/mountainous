@@ -133,10 +133,10 @@ after a test on the phone shows that kmscon follows the new card.
 
 ## Deploy
 
-The phone does not build (`max-jobs = 0`; Simon, 2026-12-14). Its builders
-are fuji and yari; a build started on the phone goes to them. Zao never
-builds either: build the toplevel from zao, which offloads to fuji and
-yari, then copy it and switch:
+The phone does not build (`max-jobs = 0`; Simon, 2026-12-14). A build
+started on the phone goes to the fleet's builders; aka builds ARM, under QEMU
+([build-federation](decisions/build-federation.md)). Build the toplevel from
+zao, which sends it to aka, then copy it and switch:
 
 ```sh
 top=$(nix build --no-link --print-out-paths .#nixosConfigurations.asama.config.system.build.toplevel)

@@ -76,7 +76,7 @@ in
       };
     };
 
-  # Fuji (a builder) and Aka (a builder and Korri source) run without
+  # Fuji and Aka (a builder and Korri source) run without
   # Syncthing. Their pi settings stay local.
   mountainous.fleetSync.folders.pi = {
     hosts = lib.subtractLists [

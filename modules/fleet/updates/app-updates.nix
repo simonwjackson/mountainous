@@ -76,16 +76,10 @@ in
         builtins.toJSON {
           stateDirectory = state;
           inherit apps;
-          builder = {
-            knownHosts = "${../../../deploy/known_hosts}";
-            alias = "fuji";
-            hostName = "fuji.hummingbird-lake.ts.net";
-            privateKey = "${state}/ssh/builder_ed25519";
-          };
           nativeBuilders.aarch64-linux = {
             knownHosts = "${../../../deploy/known_hosts}";
-            alias = "yari";
-            hostName = "yari.hummingbird-lake.ts.net";
+            alias = "aka";
+            hostName = "aka.hummingbird-lake.ts.net";
             privateKey = "${state}/ssh/builder_ed25519";
           };
           hosts = lib.mapAttrs (_: host: host.system) enrolledHosts;

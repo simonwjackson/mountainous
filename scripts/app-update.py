@@ -63,7 +63,7 @@ def build_command(system, attribute, flags):
     """Build through the host's Nix daemon, with its own job and builder settings.
 
     The updater runs on Unzen, which builds nothing itself (layer send-builds:
-    no local jobs; Aka, Fuji and Yari build). This command never sets a job
+    no local jobs; the fleet's builders build). This command never sets a job
     count, core count or builder list: on 2026-12-25 such an override made
     Unzen compile its candidates itself at 90-95 °C. Guarded by
     modules/fleet/updates/_tests/test_app_update.py and checks.no-builds.
@@ -92,7 +92,7 @@ def candidate_flags(input_name, ref):
 def native_build(attribute, flags, transport, run):
     """Evaluate locally, realize on the named native builder, then fetch to sign.
 
-    The forced SSH command sets bounds on Yari itself. Remote-store build
+    The forced SSH command sets bounds on the builder itself. Remote-store build
     options alone cannot prevent that daemon delegating to another builder.
     """
     drv = run(["nix", "eval", attribute + ".drvPath", "--raw", *flags])

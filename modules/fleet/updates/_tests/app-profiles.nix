@@ -29,10 +29,6 @@ assert builtins.all (
   && c.mountainous.appDeployment.builderPublicKey == unzen.mountainous.appDeployment.builderPublicKey
   && builtins.elem "restrict ${c.mountainous.appDeployment.deployPublicKey}" c.users.users.app-deploy.openssh.authorizedKeys.keys
   && builtins.elem c.mountainous.appDeployment.signingPublicKey c.nix.settings.trusted-public-keys
-  && (
-    name != "fuji"
-    || builtins.elem "restrict,command=\"${c.nix.package}/bin/nix-daemon --stdio\" ${c.mountainous.appDeployment.builderPublicKey}" c.users.users.simon.openssh.authorizedKeys.keys
-  )
   && c.users.users.app-deploy.isSystemUser
   && !(builtins.elem "wheel" c.users.users.app-deploy.extraGroups)
   && !(builtins.elem "app-deploy" c.nix.settings.trusted-users)

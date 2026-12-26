@@ -3,8 +3,8 @@
 #
 # A host file adds one entry:
 #
-#   fleet.builders.unzen = { cpus = 8; speedFactor = 4; hostKey = "ssh-ed25519 ..."; };
-#   fleet.hostKeys.unzen = "ssh-ed25519 ...";   # its client identity
+#   fleet.builders.aka = { cpus = 12; speedFactor = 4; hostKey = "ssh-ed25519 ..."; };
+#   fleet.hostKeys.aka = "ssh-ed25519 ...";   # its client identity
 #
 # From those entries each host gets:
 #   - as a client: one `nix.buildMachines` entry per other builder, reached
@@ -52,9 +52,7 @@ let
       cfg = config.mountainous.federation;
       me = fleet.builders.${name} or null;
       serving = me != null && me.managed;
-      others = lib.filterAttrs (
-        n: _: n != name && (cfg.only == null || builtins.elem n cfg.only)
-      ) fleet.builders;
+      others = lib.filterAttrs (n: _: n != name) fleet.builders;
       # What a client is offered: one machine per builder and, for each system
       # a builder emulates, a second one behind an alias of its own. Nix keeps
       # its job slots and speedFactor per host name, so emulated builds never
@@ -103,11 +101,6 @@ let
           type = lib.types.bool;
           default = true;
           description = "Send builds to the fleet's builders.";
-        };
-        only = lib.mkOption {
-          type = lib.types.nullOr (lib.types.listOf lib.types.str);
-          default = null;
-          description = "Send builds only to these builders (null: every other builder).";
         };
         gate = lib.mkOption {
           type = lib.types.package;
@@ -313,8 +306,10 @@ in
     # Zao runs `unified`. It is listed here so cairn hosts can use it;
     # `unified` keeps a copy of this registry (features/nix-builders).
     fleet.builders.zao = {
+      # The chats run here and come first: one build at a time.
       cpus = 16;
-      speedFactor = 3;
+      maxJobs = 1;
+      speedFactor = 1;
       sshUser = "simonwjackson";
       features = [
         "big-parallel"
@@ -336,8 +331,6 @@ in
     };
 
     nixos.modules.base = federation fleet;
-    nixos.modules.idle-builds = idleBuilds;
-
     # On flash storage we can send work, but never build locally. Unlike
     # no-builds, this does not opt the host out of the federation.
     nixos.modules.remote-builds.nix.settings.max-jobs = 0;

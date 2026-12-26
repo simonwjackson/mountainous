@@ -9,6 +9,11 @@ in
   fleet.builders.myoko = {
     cpus = 16;
     speedFactor = 1;
+    # Simon's desktop comes first: two builds in at most half of its 15 GB.
+    # Four builds used up the memory on 2026-12-24.
+    maxJobs = 2;
+    memoryHigh = "40%";
+    memoryMax = "50%";
     gate = "home";
     inherit hostKey;
   };

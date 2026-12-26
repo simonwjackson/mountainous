@@ -102,7 +102,7 @@ class AppUpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Native target build transport"):
             updater.build_command("aarch64-linux", ".#checks.aarch64-linux.app-pi", [])
 
-    def test_native_transport_realizes_on_yari_then_fetches_for_signing(self):
+    def test_native_transport_realizes_on_the_builder_then_fetches_for_signing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             log = root / "commands.jsonl"

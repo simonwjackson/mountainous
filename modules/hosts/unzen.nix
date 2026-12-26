@@ -30,7 +30,7 @@
       "youtube"
       "valhalla-routing"
       "storage-alerts-media"
-      # Every build goes to Aka, Fuji or Yari (modules/fleet/builds/no-builds.nix).
+      # Every build goes to the fleet's builders (modules/fleet/builds/no-builds.nix).
       "send-builds"
     ];
 

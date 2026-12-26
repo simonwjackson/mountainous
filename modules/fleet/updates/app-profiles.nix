@@ -124,7 +124,7 @@ in
                     && lib.hasPrefix "app-updater-1:" access.signingPublicKey
                     && lib.hasPrefix "ssh-ed25519 " access.builderPublicKey
                   );
-                message = "appDeployment requires dedicated deploy, app-updater-1 signing and Fuji builder public keys; provision them before enabling access.";
+                message = "appDeployment requires dedicated deploy, app-updater-1 signing and builder public keys; provision them before enabling access.";
               }
             ];
             users.groups.app-deploy = { };
@@ -144,12 +144,8 @@ in
             ) (lib.attrValues apps);
             nix.settings.trusted-public-keys = lib.optional access.enable access.signingPublicKey;
           }
-          (lib.mkIf (config.networking.hostName == "fuji" && access.enable) {
-            users.users.simon.openssh.authorizedKeys.keys = [
-              "restrict,command=\"${config.nix.package}/bin/nix-daemon --stdio\" ${access.builderPublicKey}"
-            ];
-          })
-          (lib.mkIf (config.networking.hostName == "yari" && access.enable) {
+          # Aka builds the ARM apps, under QEMU (fleet.builders.aka.emulates).
+          (lib.mkIf (config.networking.hostName == "aka" && access.enable) {
             users.users.simon.openssh.authorizedKeys.keys = [
               ''restrict,command="${nativeBuild}" ${access.builderPublicKey}''
             ];

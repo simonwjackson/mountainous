@@ -1,5 +1,5 @@
-# Oracle Cloud Ampere A1 VM (aarch64): the OpenClaw host, and the fleet's
-# second aarch64 builder.
+# Oracle Cloud Ampere A1 VM (aarch64): the OpenClaw and Matrix host. It
+# builds nothing since 2026-12-25 (Simon: "yari will not be a build server").
 #
 # The disk layout is the permafrost layer (modules/fleet/install/permafrost.nix), installed
 # on 2026-10-12 with `nix run .#install`. Change it with `nixos-rebuild`. See
@@ -8,12 +8,7 @@ let
   hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvcfPMD8iAvxwWA8Epfk95CvszjzsQSDpetkjgdPZPh";
 in
 {
-  # aarch64 builder, at idle priority behind OpenClaw. No /dev/kvm.
-  fleet.builders.yari = {
-    system = "aarch64-linux";
-    cpus = 4;
-    inherit hostKey;
-  };
+  # Its identity as a build client: it sends every build away.
   fleet.hostKeys.yari = hostKey;
 
   nixos.hosts.yari = {
@@ -22,9 +17,8 @@ in
       "server"
       "permafrost"
       "oracle-vm"
-      "builder"
-      # OpenClaw comes first even when Yari is not a managed builder.
-      "idle-builds"
+      "send-builds"
+      "keep-store"
       "openclaw"
       "tailnet-names"
       # Synapse on the tailnet only (https://matrix.<tailnet>), for Sennit

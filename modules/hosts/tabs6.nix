@@ -6,11 +6,11 @@
   #
   # Enrolled 2026-12-15: its own SSH host key (keystore tabs6/, the key the
   # tablet already had) reads the fleet secrets, and it is a build client of
-  # the federation (fuji, yari), like asama.
+  # the federation, like asama.
   #
   # Rollback: `tabs6-esp rollback` on the tablet, or volume-down at power-on
   # and LAST KNOWN GOOD, boots the dedicated Korri system again.
-  # Its build-client identity, so it can send work to fuji and yari.
+  # Its build-client identity, so it can send work to the builders.
   fleet.hostKeys.tabs6 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T";
 
   nixos.hosts.tabs6 = {

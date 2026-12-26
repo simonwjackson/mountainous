@@ -52,7 +52,7 @@ providers, so that fallback does not guarantee CLIProxyAPI or a particular
 model. Keep `defaultTools = [ "+codemode" ]` in the shared preferences to use
 classify() through codemode. Nix no longer enforces that choice.
 
-Fuji keeps local pi settings because its builder-only contract forbids
+Fuji keeps local pi settings because it runs no
 Syncthing. Zao is not a fleet host and is not a sync peer.
 
 ## Declarative trust
@@ -115,10 +115,10 @@ need a phone identity. No other host joins this folder. See
 
 ## Updater preparation and limits
 
-Unzen's deploy and Fuji-builder SSH keys and signing key live in
+Unzen's deploy and builder SSH keys and signing key live in
 `/var/lib/app-updater`. Only public halves are committed. The app-deploy
-account can write app profiles, not system profiles. The Fuji builder key
-is restricted to `nix-daemon --stdio`. Deploy-rs verifies signatures and
+account can write app profiles, not system profiles. The builder key
+opens only `app-native-build` on Aka, which builds the ARM apps under QEMU. Deploy-rs verifies signatures and
 provides app-scoped rollback.
 
 The updater uses a fixed, clean source checkout at
@@ -134,7 +134,6 @@ works. Until then the service's condition keeps the timer from deploying.
 Unzen's boot partition currently has I/O errors. Do not reboot or attempt a
 persistent system switch until that fault is repaired. Hiyori is offline
 and its SSH host pin is still missing. Myoko requires a Tailscale SSH check.
-The first aarch64 app build is not yet complete and needs Fuji.
 
 ## Add another app or sync folder
 

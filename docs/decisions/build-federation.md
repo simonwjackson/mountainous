@@ -35,14 +35,22 @@ for the rest of that `nix build` (Nix 2.34.1, `build-remote.cc`).
 
 | Builder | speedFactor | Notes |
 |---|---|---|
-| aka (unified) | 4 | MemoryMax 60%; games run in user slices, oomd off there |
-| zao (unified) | 3 | also a client; 32 GiB swapfile behind zram |
-| myoko | 1 | gate `home` |
-| fuji, yari | 1 | aarch64 only |
+| aka | 4 | 3 jobs, MemoryMax 60%; games run in user slices, oomd off there |
+| aka, aarch64 | 1 | 2 jobs of its own, under QEMU: the only ARM builder |
+| zao (unified) | 1 | 1 job, behind the chats; also a client |
+| myoko | 1 | 2 jobs, MemoryMax 50%, behind Simon's desktop; gate `home` |
+
+Fuji and Yari stopped building on 2026-12-25 (Simon): Fuji serves the chats,
+Yari serves Matrix and OpenClaw. A build for ARM is emulated, so it takes many
+times as long as it did there. `emulates` in a builder's entry gives each
+emulated system an SSH alias of its own, because Nix counts job slots per host
+name. Nix gives a job to a free builder before it gives a second one to Aka,
+whatever the speedFactor; idle priority and the job counts keep Zao and Myoko
+usable, not the order.
 
 Rakku and Tate never build. Unzen builds nothing since 2026-12-24 (it overheated and froze while it built):
-layer `send-builds` sets `max-jobs = 0` and sends every build to Aka, Fuji
-and Yari only, never to Zao; `checks.no-builds` guards it. Ibuki is a Korri device; Korri locks
+layer `send-builds` sets `max-jobs = 0` and sends every build away, on Fuji
+and Yari too; `checks.no-builds` guards it. Ibuki is a Korri device; Korri locks
 `max-jobs = 0` and `distributedBuilds = false`. Hiyori sends builds and never
 builds (`max-jobs = 0`): a build with no builder reachable fails.
 
@@ -59,7 +67,7 @@ looks to Nix like a failed connection, so it moves to the next builder.
   SSH session that runs a heavy evaluation.
 - A build that needs more than a builder's MemoryMax fails instead of
   finishing slowly.
-- Zao and Aka run `unified`, which keeps a copy of this registry in
-  `features/nix-builders/fleet.json`. A change here must be copied there.
+- Zao runs `unified`, which keeps a copy of this registry in
+  `features/nix-builders/hosts.nix`. A change here must be copied there.
 - Myoko's gate trusts the router MAC: a new router stops Myoko building until
   `fleet.homeMacs` is updated.

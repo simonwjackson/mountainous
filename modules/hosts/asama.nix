@@ -1,6 +1,6 @@
 { inputs, ... }:
 {
-  # Its build-client identity, so it can send work to fuji and yari
+  # Its build-client identity, so it can send work to the builders
   # (docs/decisions/asama-heat.md: the phone itself does not build).
   fleet.hostKeys.asama = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm";
 

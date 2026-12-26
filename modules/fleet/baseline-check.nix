@@ -44,7 +44,6 @@ in
           ++ want (
             !(has "server") || (c.time.timeZone == "UTC" && !c.services.automatic-timezoned.enable)
           ) "a server is not on UTC"
-          ++ want (!(has "builder") || c.nix.settings.substituters != [ ]) "a builder has no substituters"
           # modules/fleet/memory-guard.nix: no host may lock you out by running out of memory.
           ++ want (
             c.systemd.services.sshd.serviceConfig.MemoryMin or null == "64M"
