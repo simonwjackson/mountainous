@@ -5,6 +5,11 @@
 # The sender signs in with its own SSH host key, as the build federation does,
 # to an account that can only use SFTP inside its own directory. It can still
 # delete what it sent: whoever is root on the sender can delete the backups.
+#
+# With `appendOnly` it cannot: the account answers only with rclone's restic
+# server, which adds files and never changes or deletes one (locks aside). Then
+# nothing on the sender can thin the old backups out either; that is a job for
+# somebody with the password on the store.
 { lib }:
 let
   # The directory of an account on the store. The repository is `repo` in it,
@@ -38,6 +43,29 @@ in
     in
     "sftp.command='${ssh}'";
 
+  # The same way for an `appendOnly` store: restic talks to the rclone there.
+  appendOnly =
+    {
+      account,
+      store,
+      hostKey,
+      hostKeyAlias,
+    }:
+    let
+      ssh = lib.concatStringsSep " " [
+        "ssh -F /dev/null"
+        "-i ${hostKey}"
+        "-o IdentitiesOnly=yes"
+        "-o BatchMode=yes"
+        "-o StrictHostKeyChecking=yes"
+        "-o HostKeyAlias=${hostKeyAlias}"
+        "-o ConnectTimeout=20"
+        "-o ServerAliveInterval=30"
+        "${account}@${store}"
+      ];
+    in
+    "rclone.program=${ssh}";
+
   # What is wrong with the store's side, for the check of a backup.
   problems =
     {
@@ -45,6 +73,7 @@ in
       senderKey,
       store,
       host,
+      appendOnly ? false,
     }:
     let
       keys = store.users.users.${account}.openssh.authorizedKeys.keys or [ ];
@@ -53,8 +82,11 @@ in
     in
     want (lib.any (lib.hasSuffix senderKey) keys) "${name} does not let ${host} in"
     ++ want (
-      lib.all (lib.hasPrefix "restrict ") keys
-      && lib.hasInfix "Match User ${account}\n  ChrootDirectory ${homeOf account}\n  ForceCommand internal-sftp\n" store.services.openssh.extraConfig
+      if appendOnly then
+        lib.all (k: lib.hasPrefix "restrict,command=\"" k && lib.hasInfix "--append-only" k) keys
+      else
+        lib.all (lib.hasPrefix "restrict ") keys
+        && lib.hasInfix "Match User ${account}\n  ChrootDirectory ${homeOf account}\n  ForceCommand internal-sftp\n" store.services.openssh.extraConfig
     ) "the backup account on ${name} can do more than SFTP in its directory"
     ++ want (store.systemd.timers ? "${account}-fresh") "${name} does not notice when backups stop";
 
@@ -73,6 +105,7 @@ in
       hours,
       onCalendar,
       notify,
+      appendOnly ? false,
     }:
     {
       config,
@@ -81,6 +114,7 @@ in
     }:
     let
       home = homeOf account;
+      serve = "${lib.getExe pkgs.rclone} serve restic --stdio --append-only ${home}/repo";
       host = config.networking.hostName;
       secrets = config.sops.secrets;
       fresh = pkgs.writeShellApplication {
@@ -109,19 +143,23 @@ in
         isSystemUser = true;
         group = account;
         inherit home;
-        openssh.authorizedKeys.keys = [ "restrict ${clientKey}" ];
+        openssh.authorizedKeys.keys = [
+          (if appendOnly then "restrict,command=\"${serve}\" ${clientKey}" else "restrict ${clientKey}")
+        ];
+        # sshd starts the command of a key through the account's shell.
+        shell = lib.mkIf appendOnly pkgs.bashInteractive;
       };
       # sshd wants the root of a chroot to belong to root.
       systemd.tmpfiles.rules = [
         "d ${home} 0755 root root -"
         "d ${home}/repo 0700 ${account} ${account} -"
       ];
-      services.openssh.extraConfig = lib.mkAfter ''
+      services.openssh.extraConfig = lib.mkIf (!appendOnly) (lib.mkAfter ''
         Match User ${account}
           ChrootDirectory ${home}
           ForceCommand internal-sftp
         Match all
-      '';
+      '');
 
       systemd.services."${account}-fresh" = {
         description = "Report when ${title} backups stop arriving";

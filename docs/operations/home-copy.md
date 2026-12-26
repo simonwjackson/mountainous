@@ -6,9 +6,10 @@ Fuji keeps two ways back. `modules/storage/home-snapshots/home-snapshots.nix` an
 | | Snapshots | Daily copy |
 | --- | --- | --- |
 | Where | the same disk, `/snapshots` on Fuji | another machine, `mountainous.features.home-copy.store`: Aka |
-| When | every 15 minutes, kept two days; the oldest go earlier below 20 GiB free | 10:05 UTC, kept 7 daily and 4 weekly |
+| When | every 15 minutes, kept two days; the oldest go earlier below 20 GiB free | 10:05 UTC, every version kept until somebody thins them out |
+| Who can delete it | root on Fuji | an account on Aka with the password; nobody on Fuji, root included |
 | For | a deleted or overwritten tree | a lost disk or machine |
-| Not in it | caches, `~/build`, `node_modules`, `target`, `/tmp` | the same |
+| **Not in it** | `/tmp`; in `/home/simonwjackson`: `.cache` (but `.cache/clones` is in it), `.cargo`, `.rustup`, `.npm`, `.npm-global`, `.bun`; every `node_modules`; every Rust `target`; `/home/simon/whomever-ci` | the same |
 
 ## From a snapshot
 
@@ -42,3 +43,7 @@ nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
   ssh -F /dev/null root@aka \
     'read -r RESTIC_PASSWORD; export RESTIC_PASSWORD; nix run nixpkgs#restic -- -r /var/lib/home-copy/repo --no-lock snapshots'
 ```
+
+To thin out old versions, which only works on Aka, replace `--no-lock snapshots` with
+`forget --group-by host --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune`, and
+afterwards run `chown -R home-copy:home-copy /var/lib/home-copy/repo` there.

@@ -1,6 +1,11 @@
-# A daily copy of /home to another machine, encrypted: restic over SFTP, as
-# the Matrix and texts backups do it (_lib/backup-store.nix). It holds when the
-# disk with the snapshots (modules/storage/home-snapshots) is gone.
+# A daily copy of /home to another machine, encrypted, with every version kept
+# (_lib/backup-store.nix, `appendOnly`). It holds when the disk with the
+# snapshots (modules/storage/home-snapshots) is gone.
+#
+# It is no mirror: a file deleted here stays in the versions there, and this
+# host, root included, can add a version and never change or delete one. So
+# nothing thins the versions out by itself; docs/operations/home-copy.md has
+# the command.
 #
 # It reads the newest snapshot, so all files are of one moment. What is a
 # subvolume of its own inside /home (caches, node_modules, target) is not in a
@@ -37,6 +42,7 @@ in
               ++ lib.optional (!(c.systemd.services ? home-snapshots)) "${host}: there is no snapshot to copy"
               ++ (backups lib).problems {
                 inherit account host;
+                appendOnly = true;
                 store = self.nixosConfigurations.${name}.config;
                 senderKey = fleet.hostKeys.${host};
               }
@@ -59,7 +65,7 @@ in
     let
       cfg = config.mountainous.features.home-copy;
       password = config.sops.secrets.home-copy-password.path;
-      sftp = (backups lib).sftp {
+      way = (backups lib).appendOnly {
         inherit account hostKeyAlias;
         inherit (cfg) store;
         hostKey = (lib.findFirst (k: k.type == "ed25519") null config.services.openssh.hostKeys).path;
@@ -73,7 +79,7 @@ in
         ];
         text = ''
           export RESTIC_CACHE_DIR=/permafrost/cache/restic-home
-          exec restic -r sftp:${account}@${cfg.store}:/repo -o ${lib.escapeShellArg sftp} \
+          exec restic -r rclone: -o ${lib.escapeShellArg way} \
             --password-file ${password} "$@"
         '';
       };
@@ -114,7 +120,6 @@ in
             restic-home backup . --host ${config.networking.hostName} --group-by host \
               --ignore-inode --exclude-caches --tag home --quiet
             cd /
-            restic-home forget --group-by host --keep-daily 7 --keep-weekly 4 --prune --quiet
             restic-home check --read-data-subset=1% --quiet
           '';
           serviceConfig = {
@@ -164,6 +169,7 @@ in
       config = (backups lib).store {
         inherit account;
         inherit (cfg) client;
+        appendOnly = true;
         title = "home";
         clientKey = fleet.hostKeys.${cfg.client};
         unit = "home-copy";

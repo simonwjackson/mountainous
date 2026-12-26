@@ -44,7 +44,6 @@ in
       # so no snapshot has it, and it is emptied at boot.
       boot.tmp.useTmpfs = lib.mkForce false;
       boot.tmp.cleanOnBoot = true;
-      systemd.tmpfiles.rules = [ "d /permafrost/tmp 1777 root root 10d" ];
       fileSystems."/tmp" = {
         device = "/permafrost/tmp";
         fsType = "none";
@@ -84,6 +83,16 @@ in
         pkgs.unzip
       ];
 
+      systemd.tmpfiles.rules = [
+        "d /permafrost/tmp 1777 root root 10d"
+        # Checkouts of the `gh` skill hold work that is not pushed yet, and a
+        # cache is in no snapshot. So ~/.cache/clones only points at them.
+        "d /home/${user}/.local 0755 ${user} users -"
+        "d /home/${user}/.local/share 0755 ${user} users -"
+        "d /home/${user}/.local/share/clones 0755 ${user} users -"
+        "L /home/${user}/.cache/clones - ${user} users - /home/${user}/.local/share/clones"
+      ];
+
       mountainous.features.home-snapshots = {
         outside.${user} = [
           ".bun"
@@ -92,9 +101,9 @@ in
           ".npm"
           ".npm-global"
           ".rustup"
-          "build"
         ];
         builds.${user} = [
+          "build"
           "code"
           ".local/share/forgerie-rs/workspaces"
           ".local/share/forgerie-rs/scratch"
