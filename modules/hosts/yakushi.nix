@@ -8,9 +8,12 @@
       "disk"
       "server"
       "launch"
+      "launch-behind-services"
     ];
 
     module = {
+      mountainous.launch.builds = true;
+
       # Apple's ANS2 controller exposes this 4K-sector SSD through the stock nvme driver.
       mountainous.disk.device = "/dev/disk/by-id/nvme-APPLE_SSD_AP0128M_C07847401KEKXPGAT";
     };
