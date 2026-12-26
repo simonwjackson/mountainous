@@ -185,6 +185,13 @@ let
             mode = me.gate;
             homeMacs = fleet.homeMacs;
           };
+          # The same wish for the common rule (forgerie-rs, docs/condition.md),
+          # which today only writes down where it differs from the gate and
+          # from the launcher.
+          environment.etc."condition.toml".source = (pkgs.formats.toml { }).generate "condition.toml" {
+            wishes = lib.optional (me.gate == "home") "home";
+            home = fleet.homeMacs;
+          };
           systemd.tmpfiles.rules = [
             "d /var/lib/nix-builder-gate 0755 ${me.sshUser} users -"
             "d /run/nix-builder-gate 0755 ${me.sshUser} users -"
