@@ -13,6 +13,7 @@ in {
     ./commitments.nix
     ./disko.nix
     ./hardware.nix
+    ./launched-work.nix
     ./nscd.nix
     ./user-manager.nix
   ];
