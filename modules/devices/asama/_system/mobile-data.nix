@@ -9,23 +9,43 @@
 # that nixos-nx809j applies as a patch, so no patch here. Until
 # nixos-nx809j builds dmail from that branch, only the unit's ExecStart and
 # the dmailctl on PATH change; nixos-nx809j's unit, D-Bus files and device
-# file stay.
+# file stay. Its crates are the ones its own lock names, not nixos-nx809j's.
 #
-# Roll back: remove this file from ./configuration.nix and the input.
+# THE TEXTS. This dmail keeps texts, pictures and the call log in
+# /var/lib/dmail/store, and moves them there at its first start
+# (local/dmail-store-move). An older dmail, nixos-nx809j's own too, looks only
+# in /var/lib/dmail and shows nothing. So going back to an older system or
+# taking this file away needs the texts moved back first, with dmail stopped.
 {
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }:
 let
+  source = "${inputs.nx809j-phonewave-dmail}/services/modem/dmail";
   dmail = config.hardware.nx809j.packages.dmail.overrideAttrs (old: {
     version = "${old.version}-nm-link";
-    src = "${inputs.nx809j-phonewave-dmail}/services/modem/dmail";
+    src = source;
     patches = [ ];
+    # Without this the crates stay those of nixos-nx809j's older lock.
+    cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = "${source}/Cargo.lock"; };
   });
 in
 {
+  assertions = [
+    {
+      # The move that survives an interrupted start came with these tests.
+      assertion = builtins.pathExists "${source}/tests/store_move.rs";
+      message = ''
+        asama: nx809j-phonewave-dmail lacks local/dmail-store-move (4efb982).
+        Without it an interrupted first start can leave texts or pictures
+        behind, and an older dmail keeps the texts where the backup does not
+        look (modules/storage/backup/texts-backup.nix).
+      '';
+    }
+  ];
   systemd.services.dmail.serviceConfig.ExecStart = [
     ""
     "${dmail}/bin/dmail"
