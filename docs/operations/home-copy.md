@@ -51,3 +51,11 @@ nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
 To thin out old versions, which only works on Aka, replace `--no-lock snapshots` with
 `forget --group-by host --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune`, and
 afterwards run `chown -R home-copy:home-copy /var/lib/home-copy/repo` there.
+
+## The agents' tools, if they are lost
+
+`.npm`, `.npm-global`, `.bun` and every `node_modules` below `code` are in no snapshot. On Fuji nothing of the agents lives in
+them alone: their programs (`rg`, `fd`, `bun`, `node`, `python3`, `chromium`) are part of the system, and the pi profile,
+`~/.local/share/forgerie/agent` with its own `node_modules`, is in the snapshots. Only three packages of the profile lie below
+`code`: `pi-youtube-transcript`, `ebay-seller` and `pi-mobbin`. Run `npm ci` in each, or `packaging/fuji/config.sh` of
+forgerie-rs on Zao, which brings the whole profile again.

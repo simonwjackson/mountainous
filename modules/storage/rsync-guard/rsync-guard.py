@@ -153,6 +153,11 @@ def remote_refusal(path):
 
 def refusal(args):
     deletes, serves, sends, paths = parse(args)
+    # `-slogDtpre.iLsfx`: the letters before `e` are options, and `s` says that
+    # the rest, --delete and the folder too, comes later over the connection.
+    hidden = any(a[:1] == "-" and a[:2] != "--" and "s" in a.split("e")[0] for a in args)
+    if serves and not sends and hidden:
+        return "a folder that the sender does not name in time (rsync -s, --secluded-args): send without -s"
     if not deletes or sends:
         return None
     if serves:

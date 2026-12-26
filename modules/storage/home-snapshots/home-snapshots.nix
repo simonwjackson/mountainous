@@ -148,6 +148,8 @@ in
             exec 9>/run/lock/home-restore.lock
             keep=
             if flock --exclusive --nonblock 9; then
+              # What a killed restore left: with the lock, none runs.
+              rm -rf /home/.home-restore.??????
               ${lib.getExe prune} ${dir} home ${toString (cfg.minFreeGiB * gib)} 4
             else
               echo "a restore runs: no snapshot is deleted now"

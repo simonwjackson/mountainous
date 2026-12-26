@@ -81,6 +81,18 @@ class Guard(unittest.TestCase):
         self.refused("--server", "-logDtpre.iLsfxCIvu", "--delete-during", ".", self.home + "/")
         self.refused("--server", "-logDtpre.iLsfxCIvu", "--delete-during", ".", "code", cwd=self.home)
 
+    def test_a_sender_that_hides_its_arguments(self):
+        shell = self.root + "/shell"
+        with open(shell, "w") as f:
+            f.write('#!/bin/sh\nshift\nexec "$@"\n')
+        os.chmod(shell, 0o755)
+        far = ("-e", shell, f"--rsync-path={GUARD}")
+        r = self.run_it("-a", "--delete", "-s", *far, "src/", f"x:{self.root}/copy/")
+        self.assertIn("without -s", r.stderr)
+        self.assertFalse(os.path.exists(self.root + "/copy"))
+        r = self.run_it("-a", "--delete", *far, "src/", f"x:{self.root}/copy/")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_a_named_folder_is_no_problem(self):
         r = self.run_it("-a", "--delete", "src/", self.home + "/code/project/")
         self.assertEqual(r.returncode, 0, r.stderr)

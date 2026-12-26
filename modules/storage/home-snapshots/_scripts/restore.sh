@@ -31,8 +31,8 @@ if [ "$#" = 1 ]; then
     exit 1
   fi
   echo
-  echo "Next, with the last time before the accident:"
-  echo "  home-restore $(printf %q "$path") $last"
+  echo "Next, with a TIME from before the accident (the newest can already hold the damage):"
+  echo "  home-restore $(printf %q "$path") TIME"
   exit 0
 fi
 
@@ -52,6 +52,13 @@ trap 'rm -rf -- "$staging"' EXIT
 cp -a --reflink=always -- "$from" "$staging/it"
 chown "$owner:$group" "$staging"
 "${as[@]}" mkdir -p -- "$(dirname "$to")"
+# To move a folder its owner must be able to write in it; the mode comes back after.
+mode=
+if [ -d "$staging/it" ] && [ ! -L "$staging/it" ]; then
+  mode=$(stat -c %a -- "$staging/it")
+  chmod u+rwx -- "$staging/it"
+fi
 "${as[@]}" mv -T -- "$staging/it" "$to"
+[ -z "$mode" ] || "${as[@]}" chmod "$mode" -- "$to"
 echo "$to is back as it was at $2 UTC"
 echo "node_modules, Rust's target folders and named caches are in no snapshot: they are empty, so install or build again."
