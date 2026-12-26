@@ -128,90 +128,14 @@
       url = "file+https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
       flake = false;
     };
-    # denialwm/denial main 15b033b1 (2026-12-20, dev after v0.7.5: the
-    # hold menu on home with App info and Remove from home (#452), New apps
-    # on home (#472), a full-screen request survives Desktop view (#463),
-    # only the home button wakes a dark screen (#464), virtual pointers and
-    # keyboards behind automation.protocols (#466), frameless X11 windows
-    # that draw their own shape (#467), Denial's file chooser (#471), the
-    # wake in the way the phone is held (#473), plugin status-bar marks
-    # (#474), home widgets (#459), osk.split and the animation speed) plus
-    # the integration fork recompithecus/denial, tag
-    # integration/2026-12-22-cb8abdbc007f: local/keyring-after-pin (offer keyring unlock
-    # after the first PIN since restart), local/app-long-press-menu (Hide
-    # app, Uninstall, Undo in every orientation, the desk launcher's menu,
-    # on upstream's hold menu), local/app-menu-stores, local/drawer-search,
-    # local/design-language-theme and local/theme-layer (the theme layer;
-    # the design language itself is Acceptance, below),
-    # local/design-language-surfaces (a phone's notification cards and
-    # other shell surfaces read the theme), local/drawer-thumb (the phone
-    # drawer as Simon designed it: search by the thumb, a Recent row, the
-    # design language's denser grid, hidden apps by search, layout.json
-    # keyboardOnOpen and showLabels), local/extra-dim,
-    # local/file-chooser-provider (a second FileChooser backend,
-    # denial-files: `denial-portal --denial-files` starts the Polkit
-    # agent's --denial-files, Denial Files; upstream's denial backend and
-    # its --file-chooser stay as upstream ships them; package.nix,
-    # portals.nix),
-    # local/gamepad-idle (power.gamepadWakesDisplay on upstream's watcher),
-    # local/home-holds-placed-only (the fork's layout.json keeps what it
-    # placed), local/landscape-strip-halves, local/lock-portrait,
-    # local/monitor-only, local/osk-refined-look, local/osk-terminal-keys
-    # (the shortcut keys fill the suggestion strip from its left edge to
-    # the toggle; the keyboard keeps its height),
-    # local/osk-app-size (the keyboard follows App size, apps.scale),
-    # local/osk-dictation (the keyboard's mic dictates through the speech
-    # provider), local/overlay-own-entrance, local/phone-split-layout,
-    # local/phone-split-shell, local/phone-split-strip-halves,
-    # local/recents-stats-action, local/recents-load-strip (the design
-    # language's recents as Simon decided it: the load as one strip of
-    # numbers under the card with a chevron to Tasks, red only past the bad
-    # point, card names in the title step, the turned card shrinking so its
-    # name clears the status bar; Denial's own theme unchanged),
-    # local/rotation-suggestion,
-    # local/speech-contract (docs only: the speech D-Bus contract),
-    # local/screen-record and local/screenshot-preview,
-    # local/auto-private-check (the preview card runs `denial-redact check`
-    # on a new screenshot and offers Hide and Undo when it finds private
-    # details; denial-redact comes from denial-apps-source, on PATH),
-    # local/settings-lock, local/shade-clock-room, local/split-cluster-gap,
-    # local/ui-sheet (CI and tests only)
-    # and local/x11-window-hints (frameless docks and splashes, ICCCM No
-    # Input). local/file-chooser, local/orientation-before-wake,
-    # local/phone-fullscreen-survives-desktop, local/status-indicators and
-    # local/virtual-pointer are retired for upstream's #471, #473, #463,
-    # #474 and #466 (docs/asama.md).
-    # 2026-12-22: integration/2026-12-22-aa675dd66c82 (upstream main
-    # b6e73218 with #495: mobile split groups, baa10f9a), 29 branches, none
-    # left out (local/osk-app-size fe0431b0: App size, and the text
-    # selection bar sizes the keyboard as the sheet does; the
-    # local/phone-split-* branches are retired for upstream's split groups;
-    # local/lock-notes-scroll: the lock's notifications scroll first).
-    # 2026-12-24: integration/2026-12-24-07c55e501711, on upstream's release
-    # v0.7.10 (ffdf3ffc): 33 branches, none left out. New since the pins
-    # before it: local/theme-files and local/theme-files-data-usage (a theme
-    # as a file). local/app-long-press-menu is part of local/app-menu-stores.
-    # Its settings lock names nutus dce3b15a and gpui f16ae6b5. The photo
-    # drawer, the keyring step after PIN unlock and the Mobile data tile,
-    # which were asama's alone, are in it, so both inputs name it:
-    # the Mobile data tile shows divergence's count ("6.8 GB left", a bar,
-    # red at the limit) and a long press opens Settings' data-usage page;
-    # Data Saver's tile and mark are built but not shown (Simon,
-    # 2026-12-22: not until the per-app block exists).
-    # Every Denial device runs this one, ahead of that tag with theme
-    # packages (share/denial/themes): that
-    # tag's branches with local/theme-look and its siblings, 0e0f6f01.
-    # 2026-12-24: 4ea88a48 plus local/quick-tile-detail (a4e87309: a plugin's
-    # quick tile opens a detail panel on a long press, which can end with
-    # More settings, for the Tailscale tile) and local/live-settings-page
-    # (fce810db: a plugin's Settings page follows live state), merged on the
-    # fork's scratch/asama-quick-tile-detail.
-    # 2026-12-25: scratch/asama-bar-join (base 0.7.10): every branch of
-    # 81bbf40a plus the desktop top bar joined to its dashboard and
-    # local/theme-look-screen-record. A scratch commit: the pin is the one
-    # line below. Its settings lock still names nutus dce3b15a, gpui f16ae6b5.
+    # Every Denial device's Denial (device.nix): the integration fork
+    # recompithecus/denial, tag integration/2026-12-26-0875b69afb5c, which is
+    # upstream v0.7.12 (3ad35d87) with 45 branches. Its README lists them, and
+    # each branch says what it is for. All of scratch/asama-bar-join 1f5977ce,
+    # the last on 0.7.10, is in it. Its settings lock names nutus e666213d and
+    # gpui 55932858, the denial-apps-source and gpui-source below.
     denial-source = {
-      url = "github:recompithecus/denial/1f5977ce239659d9d065a75890e362dce3bf64b0";
+      url = "github:recompithecus/denial/0875b69afb5c70cab7eb1c0ecaec56b5164a4a7c";
       flake = false;
     };
     # Every app of every Denial device (device.nix; clock-messages.nix for
