@@ -170,7 +170,7 @@ pkgs.testers.runNixOSTest {
         assert left == old[3:], left
         chat.succeed(f"test -e {rooted} && test -e {young} && test -e {env}")
 
-    with subtest("young garbage goes only below the floor, and dev shells last of all"):
+    with subtest("young garbage goes after the old, and dev shells last of all"):
         print(chat.execute(f"{room} 'FREE=55 sh /root/disk'"))
         chat.fail(f"test -e {young}")
         chat.succeed(f"test -e {rooted} && test -e {env}")

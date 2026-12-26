@@ -23,7 +23,9 @@ days:
 | high | low plus the most that came in one day, at most half of the disk: there it stops |
 
 Rooted paths and paths in use never go. A path is as young as the youngest path
-that needs it. Garbage of the last day goes only below the floor.
+that needs it. Garbage of the last day goes last, and only until `low` is free
+again: at the floor the snapshots begin to go. On 2026-12-26, 29.9 of the 31.6
+GiB of garbage on Fuji was younger than a day.
 
 Nix's own `min-free` and `max-free` alone do not do this. They take garbage in
 the order of the folder, so today's tools before last month's, and where
@@ -40,6 +42,10 @@ Below the floor, when no other garbage is left, the shells give way too.
 
 - `nix-shell -p`, `nix shell` and `nix run` leave no shell file, so they keep
   nothing beyond the day.
+- A burst of more than `low` minus the floor between two looks can still reach
+  the snapshots.
+- Btrfs that is short of metadata deletes nothing, with free space left. The disk
+  alert has to say so (`btrfs filesystem usage`).
 - Where something else fills the disk, no clean-up helps. The service then
   fails, which shows in `systemctl --failed`.
 - A switch restarts `nix-daemon`. Commands and builds that run go on: systemd

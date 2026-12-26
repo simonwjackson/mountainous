@@ -18,10 +18,10 @@ the week counts from the day the shell was made. After it, a shell that is still
 in daily use goes only when room is short, and comes back with its next use.
 
 Only garbage goes, the oldest first. A path is as young as the youngest path
-that needs it. Garbage of the last day stays, since somebody works with it,
-except when less than the floor is free; then the dev shells' roots go last.
-Nix's own --max-freed takes paths in
-the order of the folder, so it would take today's tools before last month's.
+that needs it. Garbage of the last day goes last, since somebody works with it,
+and only until `low` is free again: at the floor others begin to give way. When
+that is not enough, the dev shells' roots go too. Nix's own --max-freed takes
+paths in the order of the folder, so today's tools before last month's.
 """
 
 import argparse
@@ -109,6 +109,13 @@ def database(dead):
         for referrer, reference in db.execute("select referrer, reference from Refs"):
             if referrer != reference and referrer in names and reference in names:
                 referrers.setdefault(names[reference], []).append(names[referrer])
+        # Nix keeps a .drv as long as an output that it made is there.
+        for drv, output in db.execute(
+            "select o.drv, v.id from DerivationOutputs o join ValidPaths v on v.path = o.path "
+            "join ValidPaths d on d.id = o.drv and d.path = v.deriver"
+        ):
+            if drv in names and output in names:
+                referrers.setdefault(names[drv], []).append(names[output])
     for path in dead - registered.keys():
         # Left over from a build that broke off: no entry, only files.
         try:
@@ -152,8 +159,13 @@ def garbage(now):
     return old, order[len(old):], age, sizes
 
 
-def nix(*args):
-    return subprocess.run(args, capture_output=True, text=True)
+# On a full disk Nix cannot open its database unless it gives up its reserve.
+RESERVE = Path("/nix/var/nix/db/reserved")
+FULL = []
+
+
+def nix(command, *args):
+    return subprocess.run([command, *FULL, *args], capture_output=True, text=True)
 
 
 def delete(batch):
@@ -199,12 +211,23 @@ def main():
             new.write_text(json.dumps(record))
             new.replace(args.state)
 
-    note(now, free)
+    if free < GIB // 16:
+        FULL.extend(["--option", "gc-reserved-space", "0"])
+        RESERVE.unlink(missing_ok=True)
+        os.sync()
+
+    def attempt(what):
+        try:
+            return what()
+        except OSError as error:
+            print(f"goes on without: {error}", flush=True)
+
+    attempt(lambda: note(now, free))
     floor, low, high = marks(size, args.floor_gib * GIB, record)
     say = lambda text: print(text, flush=True)
     say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
     if not args.dry_run:
-        say(f"{root_shells(now)} dev shells of the last week keep a root")
+        say(f"{attempt(lambda: root_shells(now))} dev shells of the last week keep a root")
     if free >= low:
         return 0
 
@@ -219,7 +242,7 @@ def main():
         )
         if args.dry_run:
             return 0
-        for paths, goal in ((old, high), (young, floor)):
+        for paths, goal in ((old, high), (young, low)):
             for batch in batches(paths, age, sizes, lambda: goal - free):
                 if free >= goal:
                     break
@@ -229,7 +252,7 @@ def main():
             break
         say("still less than the floor: the dev shells give way too")
         unroot_shells()
-    note(time.time(), free)
+    attempt(lambda: note(time.time(), free))
     say(f"now {free / GIB:.1f} GiB free")
     if free < floor:
         say("the store has nothing more to give: something else fills this disk")
