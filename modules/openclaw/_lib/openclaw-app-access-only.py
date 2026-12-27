@@ -7,7 +7,8 @@ The two calls that read the session for an App lack an option that other calls h
 alone; its open fix is openclaw/openclaw#200000. When a release has it, `apply` says so, and this file can go.
 
 A bundle's name and the names inside it change with each release, and since 2026.12 the code is on few long lines. So both calls
-are found by what they do: the file has one read for the view that the caller names (`...view.agentId`), and one other.
+are found by what they do: the file has one read for the view that the caller names (`...view.agentId`), and one other in the
+handler of `mcp.app.view`. A read in another handler is none of this file's business.
 """
 
 from pathlib import Path
@@ -25,6 +26,7 @@ VIEW = re.compile(
     rf"{SPACE}{NAME}\.view\.agentId{DONE}{SPACE}\)"
 )
 MADE = re.compile(rf"{CALL}{NAME}{SPACE},{SPACE}{NAME}{SPACE},{SPACE}{NAME}{DONE}{SPACE}\)")
+HANDLER = re.compile(rf"[\"'`]mcp\.app\.(?P<name>\w+)[\"'`]{SPACE}:")
 # What gives the option its meaning, in the function itself.
 MEANING = re.compile(rf"\bfunction\s+retainSessionScopedRead\(.*?\.allowMetadataChanges\s*\?.*?!hasSessionReadAccessChanged\(", re.S)
 
@@ -39,10 +41,15 @@ def find(root):
             f"{': ' + ', '.join(p.name for p in files) if files else ''}. Upstream changed it: see openclaw/openclaw#199765."
         )
     text = texts[files[0]]
-    calls = [list(VIEW.finditer(text)), list(MADE.finditer(text))]
+    calls = [list(VIEW.finditer(text)), []]
+    handlers = [*HANDLER.finditer(text)]
+    for i, handler in enumerate(handlers):
+        if handler["name"] == "view":
+            end = handlers[i + 1].start() if i + 1 < len(handlers) else len(text)
+            calls[1] += MADE.finditer(text, handler.end(), end)
     if [len(c) for c in calls] != [1, 1]:
         raise SystemExit(
-            f"{files[0].name} has {len(calls[0])} reads for a named view and {len(calls[1])} for a new one, not one of each. "
+            f"{files[0].name} has {len(calls[0])} reads for a named view and {len(calls[1])} in the handler of mcp.app.view, not one of each. "
             "Upstream changed it: see openclaw/openclaw#199765."
         )
     if sum(1 for t in texts.values() if MEANING.search(t)) != 1:

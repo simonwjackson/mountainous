@@ -56,7 +56,6 @@ package.overrideAttrs (old: {
     + ''
       ${pkgs.python3}/bin/python3 ${./openclaw-app-access-only.py} apply "$out/lib/openclaw"
       # openclaw/openclaw#199843: fullscreen must override inline display:block.
-      # Fixed upstream by #193069; remove once every deployed release has that.
       ${node}/bin/node ${./openclaw-fullscreen.mjs} apply "$out/lib/openclaw"
     '';
   doInstallCheck = true;

@@ -10,9 +10,18 @@ SCRIPT = sys.argv.pop(1)
 READ = "async function retainSessionScopedRead(e,t,n,r={}){return x(r.allowMetadataChanges?(e,t)=>!hasSessionReadAccessChanged(e,t):void 0)}"
 # As 2026.11.3 and 2026.12.20 have them.
 OLD = """const read = await retainSessionScopedRead(options, requireString(params, "sessionKey"), active.view.agentId);
+const mcpAppHandlers = {
+\t"mcp.app.formResource": h(1),
+\t"mcp.app.view": mcpAppHandler(async (options) => {
 \t\tconst read = await retainSessionScopedRead(options, sessionKey, agentId);
+\t\tcontext.broadcastToConnIds("mcp.app.hostContextChanged", {});
+\t}),
+\t"mcp.app.openFile": h(2)
 """
-NEW = "const u=await retainSessionScopedRead(t,requireString(n,`sessionKey`),l.view.agentId);if(u)f();const s=await retainSessionScopedRead(e,i,a);g()"
+NEW = (
+    "const u=await retainSessionScopedRead(t,requireString(n,`sessionKey`),l.view.agentId);const q={'mcp.app.formResource':h(1),"
+    "\"mcp.app.view\":m(async e=>{const s=await retainSessionScopedRead(e,i,a);x(`mcp.app.hostContextChanged`,{})}),\"mcp.app.openFile\":h(2)}"
+)
 OTHER = "const o=await retainSessionScopedRead(e,a.sessionKey,a.agentId,{allowMetadataChanges:true});const p=await retainSessionScopedRead(e,a,b)"
 
 
@@ -35,6 +44,14 @@ class AccessOnly(unittest.TestCase):
             self.assertEqual(now["app"].count("allowMetadataChanges"), 2)
             self.assertEqual(now["other"], OTHER)
 
+    def test_a_read_in_another_handler_stays(self):
+        more = NEW.replace("h(2)", "m(async e=>{const s=await retainSessionScopedRead(e,b,c)})").replace("h(1)", "m(async()=>await retainSessionScopedRead(e,y,z))")
+        (apply, check), now = self.run_on("apply", "check", app=more)
+        self.assertEqual([apply.returncode, check.returncode], [0, 0], apply.stderr)
+        self.assertIn("retainSessionScopedRead(e,b,c)", now["app"])
+        self.assertIn("retainSessionScopedRead(e,y,z)", now["app"])
+        self.assertIn("retainSessionScopedRead(e,i,a, { allowMetadataChanges: true })", now["app"])
+
     def test_upstream_has_it(self):
         fixed = NEW.replace("agentId)", "agentId,{allowMetadataChanges:true})").replace("(e,i,a)", "(e,i,a,{allowMetadataChanges:!0})")
         (apply, check), now = self.run_on("apply", "check", app=fixed)
@@ -48,6 +65,7 @@ class AccessOnly(unittest.TestCase):
             ({}, "in 0 files"),
             ({"app": NEW, "twin": NEW}, "in 2 files"),
             ({"app": NEW + ";" + NEW}, "2 reads for a named view and 2"),
+            ({"app": NEW.replace("mcp.app.view", "mcp.app.show")}, "1 reads for a named view and 0"),
             ({"app": NEW.replace("(e,i,a)", "(e,i,a,{more:1})")}, "1 reads for a named view and 0"),
             ({"app": half}, "one has not"),
             ({"app": NEW, "read": READ.replace("allowMetadataChanges", "loose")}, "does not know"),

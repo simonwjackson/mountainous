@@ -1,87 +1,75 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { brotliDecompressSync, gunzipSync } from 'node:zlib';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { apply, check, needed } from '../_lib/openclaw-fullscreen.mjs';
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
+import { apply, check } from '../_lib/openclaw-fullscreen.mjs';
 
-const before = 'mcp-app-view[display-mode=fullscreen]{z-index:1000;background:var(--bg);box-sizing:border-box;border:0;flex-direction:column;height:100dvh;margin:0;padding-top:40px;display:flex;position:fixed;inset:0}';
-const inline = 'mcp-app-view{width:100%;display:block}';
-function fixture(t) {
+// As 2026.11.3 and 2026.12.20 have it.
+const old = 'mcp-app-view[display-mode=fullscreen]{z-index:1000;background:var(--bg);box-sizing:border-box;border:0;flex-direction:column;height:100dvh;margin:0;padding-top:40px;display:flex;position:fixed;inset:0}';
+const now = old.replace('box-sizing:border-box;', '');
+const rest = 'mcp-app-view{width:100%;display:block}mcp-app-view[display-mode=fullscreen] .mount{flex:1;min-height:0}mcp-app-view[fill-container]{display:flex}';
+function fixture(t, content, name = 'mcp-app-view-DVdCBS-Z.css') {
   const root = mkdtempSync(join(tmpdir(), 'openclaw-fullscreen-'));
   t.after(() => rmSync(root, { recursive: true }));
   const assets = join(root, 'dist/control-ui/assets');
   mkdirSync(assets, { recursive: true });
-  return { root, assets, css: join(assets, 'mcp-app-view-registration-test.css') };
+  const css = join(assets, name);
+  writeFileSync(css, content);
+  writeFileSync(join(assets, 'other.css'), 'a{display:block}');
+  return { root, assets, css };
 }
 
-test('only fullscreen changes and both encodings match the built CSS', t => {
-  const { root, css } = fixture(t);
-  writeFileSync(css, inline + before);
-  assert.throws(() => check(root));
+for (const [label, rule] of [['2026.11.3', old], ['2026.12.20', now]]) {
+  test(`${label}: only the fullscreen rule changes, and the encodings with it`, t => {
+    const { root, css } = fixture(t, rest + rule);
+    writeFileSync(css + '.gz', gzipSync(rest + rule));
+    writeFileSync(css + '.br', brotliCompressSync(rest + rule));
+    assert.throws(() => check(root), /no !important/);
+    apply(root);
+    const after = rest + rule.replace('display:flex;', 'display:flex!important;');
+    assert.equal(readFileSync(css, 'utf8'), after);
+    assert.equal(gunzipSync(readFileSync(css + '.gz')).toString(), after);
+    assert.equal(brotliDecompressSync(readFileSync(css + '.br')).toString(), after);
+    check(root);
+    writeFileSync(css + '.gz', gzipSync('outdated'));
+    assert.throws(() => check(root), /stale .gz/);
+  });
+}
+
+test('an encoding that the release does not bring is not made', t => {
+  const { root, css } = fixture(t, now);
   apply(root);
-  assert.equal(readFileSync(css, 'utf8'), inline + before.replace('display:flex;', 'display:flex!important;'));
   check(root);
-  for (const [suffix, decode] of [['.gz', gunzipSync], ['.br', brotliDecompressSync]]) {
-    assert.deepEqual(decode(readFileSync(css + suffix)), readFileSync(css));
-    const saved = readFileSync(css + suffix);
-    writeFileSync(css + suffix, 'outdated');
-    assert.throws(() => check(root));
-    writeFileSync(css + suffix, saved);
-  }
-  assert.throws(() => apply(root), /exactly once/);
+  assert.ok(!existsSync(css + '.gz') && !existsSync(css + '.br'));
 });
 
-for (const [label, content] of [['duplicate', inline + before + before], ['changed', inline + before.replace('40px', '41px')]]) {
-  test(`${label} selector fails before writing`, t => {
-    const { root, css } = fixture(t);
-    writeFileSync(css, content);
-    assert.throws(() => apply(root), /exactly once/);
+test('with !important already: nothing is written', t => {
+  const { root, css } = fixture(t, now.replace('display:flex;', 'display:flex !important;'));
+  const before = readFileSync(css, 'utf8');
+  apply(root);
+  check(root);
+  assert.equal(readFileSync(css, 'utf8'), before);
+});
+
+for (const [label, content, words] of [
+  ['no rule', rest, /found 0/],
+  ['two rules', now + now, /exactly one rule/],
+  ['no display', now.replace('display:flex;', ''), /sets display 0 times/],
+  ['two displays', now.replace('display:flex;', 'display:flex;display:grid;'), /sets display 2 times/],
+  ['another box', now.replace('display:flex;', 'display:grid;'), /no flex box/],
+]) {
+  test(`${label}: fails with a sentence, before anything is written`, t => {
+    const { root, css } = fixture(t, content);
+    assert.throws(() => apply(root), words);
     assert.equal(readFileSync(css, 'utf8'), content);
   });
 }
 
-test('a stylesheet without the fullscreen rule is not the one', t => {
-  const { root, css } = fixture(t);
-  writeFileSync(css, inline);
-  assert.throws(() => apply(root), /found 0/);
-  assert.equal(readFileSync(css, 'utf8'), inline);
-});
-
-test('missing or multiple assets fail before writing', t => {
-  const { root, assets, css } = fixture(t);
-  assert.throws(() => apply(root), /exactly one/);
-  writeFileSync(css, inline + before);
-  writeFileSync(join(assets, 'mcp-app-view-registration-other.css'), inline + before);
-  assert.throws(() => apply(root), /exactly one/);
-  assert.equal(readFileSync(css, 'utf8'), inline + before);
-});
-
-// As 2026.11.3, 2026.11.5-beta.3 and 2026.12.20 render it.
-const lit = 'I`<mcp-app-view\n .height=${r}\n .onHeightChange=${e=>n(e)}\n style=${`display:block;min-height:${r}px`}\n>`';
-const solid = 'V(`<mcp-app-view style=display:block>`,1),V(`<iframe>`)';
-const fixed = 'V(`<mcp-app-view>`,1),V(`<iframe class=x>`),V(`<div style=display:block>`)';
-for (const [label, script, wants] of [['lit', lit, true], ['solid', solid, true], ['fixed upstream', fixed, false]]) {
-  test(`${label}: the renderer says whether a fix is needed`, t => {
-    const { root, assets, css } = fixture(t);
-    writeFileSync(css, inline + before);
-    writeFileSync(join(assets, 'other.js'), 'V(`<mcp-app-view class=board-widget__mcp-app-view>`,1)');
-    writeFileSync(join(assets, 'chat.js'), script);
-    assert.equal(needed(root), wants);
-    const tool = fileURLToPath(new URL('../_lib/openclaw-fullscreen.mjs', import.meta.url));
-    const run = mode => spawnSync(process.execPath, [tool, mode, root], { encoding: 'utf8' });
-    assert.equal(run('check').status, wants ? 1 : 0);
-    assert.equal(run('apply').status, 0);
-    assert.equal(run('check').status, 0);
-    assert.equal(readFileSync(css, 'utf8') === inline + before, !wants);
-  });
-}
-
-test('no renderer at all is no answer', t => {
-  const { root, css } = fixture(t);
-  writeFileSync(css, inline + before);
-  assert.throws(() => needed(root), /no script renders/);
+test('two stylesheets with the rule: fails before anything is written', t => {
+  const { root, assets, css } = fixture(t, now);
+  writeFileSync(join(assets, 'twin.css'), now);
+  assert.throws(() => apply(root), /found 2/);
+  assert.equal(readFileSync(css, 'utf8'), now);
 });
