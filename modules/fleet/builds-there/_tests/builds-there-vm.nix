@@ -207,6 +207,7 @@ pkgs.testers.runNixOSTest {
         began = time.time()
         code, out, err = build("silent", "--argstr tools silent --no-link")
         print(f"MEASURED a store that does not answer: code {code}, {time.time() - began:.0f} s")
+        assert time.time() - began < 50, "it waited longer than five times five seconds"
         assert code == 0 and "nix build: on two" in err and "tool-silent.drv'..." in err, err
         one.succeed("for f in iptables ip6tables; do ${pkgs.iptables}/bin/$f -D INPUT -p tcp --dport 5000 -j DROP; done")
 

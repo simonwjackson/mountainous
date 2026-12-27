@@ -227,9 +227,10 @@ class There:
             print(f"nix build: {name} does not take the plan: {sent.stderr.strip()[-300:]}", file=sys.stderr)
             return AWAY
         # No builders: what comes to this one is built by it. What another one has built, it fetches from there, and
-        # builds it itself when that one stops answering.
+        # builds it itself when that one stops answering. Nix tries five times: with its own 15 s each that took 81 s,
+        # with 5 s, as ssh has here, 31 s.
         others = " ".join(self.builders[n]["results"] for n in self.answered if n != name)
-        config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nfallback = true\nextra-substituters = {others}"
+        config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nfallback = true\nconnect-timeout = 5\nextra-substituters = {others}"
         command = ["env", "NIX_CONFIG=" + config, "nix", "build", *(d + "^*" for d in drvs), "--no-link", *words]
         print(f"nix build: on {name}", file=sys.stderr, flush=True)
         # Its input stays open as long as this process lives.
