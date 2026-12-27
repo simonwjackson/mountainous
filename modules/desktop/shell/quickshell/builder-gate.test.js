@@ -120,16 +120,6 @@ assert.equal(g.mark(ready(states.home), "off"), "none");
 // (latch) for it, so the view has no latch rule.
 assert.equal(g.latched, undefined);
 
-// ---- one click
-assert.equal(g.clickAction(ready(states.home), ""), "off");
-assert.equal(g.clickAction(ready(states.away), ""), "on");
-// Not "on": that would hold away from home and on the battery, until somebody thinks of it.
-assert.equal(g.clickAction(ready(states.choiceOff), ""), "default");
-assert.equal(g.clickAction(ready(states.choiceOn), ""), "off");
-assert.equal(g.clickAction(g.failure("x"), ""), "panel");
-assert.equal(g.clickAction(g.loading(), ""), "panel");
-assert.equal(g.clickAction(ready(states.home), "off"), "panel");
-
 // ---- a manual choice says how long it lasts, in the panel and the tooltip
 for (const s of [states.choiceOn, states.choiceOff]) {
     assert.match(g.reasonText(ready(s)), /until you change it/);
@@ -138,8 +128,8 @@ for (const s of [states.choiceOn, states.choiceOff]) {
 for (const s of [states.home, states.away, states.battery, states.noNetwork])
     assert.match(g.reasonText(ready(s)), /default|No network/);
 assert.match(g.reasonText(g.failure("status exited 2")), /status exited 2/);
-assert.match(g.tooltip(ready(states.home), "", null).slice(-1)[0], /^Click to turn builds off/);
-assert.match(g.tooltip(ready(states.away), "", null).slice(-1)[0], /^Click to turn builds on/);
+for (const s of [states.home, states.away, states.choiceOff])
+    assert.equal(g.tooltip(ready(s), "", null).slice(-1)[0], "Click to change it");
 assert.match(g.tooltip(g.failure("x"), "", null).join("\n"), /Click for details/);
 assert.match(g.tooltip(ready(states.home), "", {command: "off", detail: "permission denied"})[0],
     /^Could not turn builds off: permission denied$/);
@@ -162,7 +152,23 @@ assert.equal(byId(a, "default").detail, "No manual choice to clear");
 assert.equal(byId(a, "stop").enabled, false);
 assert.equal(byId(a, "stop").detail, "No builds running");
 a = g.actions(ready(states.choiceOff), "");
-assert.equal(byId(a, "toggle").command, "on");
+// Not "on": that would hold away from home and on battery, until somebody thinks of it.
+assert.equal(byId(a, "toggle").command, "default");
+assert.equal(byId(a, "toggle").hint, "");
+// Where the rule itself refuses, the switch is the way to "on", and it says what that means.
+for (const s of [states.away, states.battery, states.noNetwork]) {
+    const t = byId(g.actions(ready(s), ""), "toggle");
+    assert.equal(t.command, "on");
+    assert.match(t.hint, /on battery and away from home, until you change it/);
+    assert.equal(byId(g.actions(ready(s), "on"), "toggle").hint, "");
+}
+for (const s of [states.home, states.choiceOn]) assert.equal(byId(g.actions(ready(s), ""), "toggle").hint, "");
+assert.match(g.reasonText(ready(states.choiceOn)), /on battery and away from home/);
+// Whatever an action sends, the gate and the panel's words know it.
+for (const s of Object.values(states)) for (const x of g.actions(ready(s), "")) {
+    assert.ok(["on", "off", "default", "stop"].includes(x.command), x.command);
+    assert.notEqual(g.headline(ready(s), x.command), undefined);
+}
 assert.equal(byId(a, "default").enabled, true);
 // Home on mains: the default would accept.
 assert.equal(byId(a, "default").label, "Use default (on)");

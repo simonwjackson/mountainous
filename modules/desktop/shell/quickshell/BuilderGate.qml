@@ -40,12 +40,6 @@ Scope {
         probe.running = true;
     }
 
-    // One click on the bar: a manual choice the other way, or back to the default.
-    function toggle() {
-        const action = Gate.clickAction(root.sample, root.pending);
-        if (action !== "panel") root.run(action);
-    }
-
     // command: "on", "off", "default" or "stop".
     function run(command) {
         if (root.pending !== "" || !root.enabled) return;

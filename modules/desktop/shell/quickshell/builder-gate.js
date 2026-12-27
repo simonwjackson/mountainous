@@ -140,17 +140,6 @@ function mark(sample, pending) {
     return sample.value.accepting ? "on" : "off";
 }
 
-// What one click on the bar does. "on" or "off" sets a manual choice; "panel"
-// opens the panel, because without a valid status there is no way to know
-// which way a toggle goes. A click takes your own "off" back to the default,
-// never to "on": that beats the battery and being away, and it stays until you
-// change it. The panel has it.
-function clickAction(sample, pending) {
-    if (pending || sample.kind !== "ready") return "panel";
-    if (sample.value.accepting) return "off";
-    return sample.value.choice === "off" ? "default" : "on";
-}
-
 function headline(sample, pending) {
     if (pending) return PENDING_WORDS[pending];
     if (sample.kind === "error") return "Status unknown";
@@ -175,7 +164,7 @@ function reasonText(sample) {
     case "battery": return "On battery, so myoko refuses by default.";
     case "no-network": return "No network, so myoko refuses.";
     case "condition": return "Refusing: " + (v.words || "no reason was given") + ".";
-    case "choice-on": return "You turned builds on. This lasts until you change it.";
+    case "choice-on": return "You turned builds on, also on battery and away from home. This lasts until you change it.";
     case "choice-off": return "You turned builds off. This lasts until you change it.";
     }
     return "";
@@ -217,7 +206,12 @@ function actions(sample, pending) {
         key: "T",
         label: "Accept builds",
         checked: !!(v && v.accepting),
-        command: v ? (v.accepting ? "off" : "on") : "",
+        // Your own "off" goes back to the default, not to "on": that beats
+        // the battery and being away, and it stays until you change it.
+        command: v ? (v.accepting ? "off" : v.choice === "off" ? "default" : "on") : "",
+        // Beside the switch, when it would do just that.
+        hint: ready && !v.accepting && v.choice !== "off"
+            ? "If you turn this on, myoko also builds on battery and away from home, until you change it." : "",
         enabled: ready,
         detail: waiting || (ready ? "" : "The switch waits for a valid status")
     });
@@ -250,7 +244,7 @@ function actionErrorText(actionError) {
     return "Could not " + what + why;
 }
 
-// The bar's tooltip, as lines: the state, why, and what a click does.
+// The bar's tooltip, as lines: the state and why. A click opens the panel.
 function tooltip(sample, pending, actionError) {
     var lines = [];
     if (actionError) lines.push(actionErrorText(actionError));
@@ -268,8 +262,7 @@ function tooltip(sample, pending, actionError) {
     lines.push(headline(sample, ""));
     lines.push(reasonText(sample));
     if (note) lines.push(note);
-    lines.push(v.accepting ? "Click to turn builds off. Right-click for more."
-        : "Click to turn builds on. Right-click for more.");
+    lines.push("Click to change it");
     return lines;
 }
 

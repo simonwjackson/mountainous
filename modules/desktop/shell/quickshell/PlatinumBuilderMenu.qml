@@ -182,6 +182,26 @@ PlatinumMenuFrame {
         }
     }
 
+    // What turning it on means, where the rule itself refuses.
+    Item {
+        Layout.fillWidth: true
+        visible: frame.toggle.hint !== ""
+        implicitHeight: toggleHint.implicitHeight + 6
+
+        Text {
+            id: toggleHint
+            x: Kit.PlatinumTokens.menuTextLeft
+            width: parent.width - x - frame.rightInset
+            text: frame.toggle.hint
+            wrapMode: Text.Wrap
+            color: Kit.PlatinumTokens.menuText
+            font.family: Kit.PlatinumTokens.platinumFont
+            font.pixelSize: Kit.PlatinumTokens.platinumSmall
+            font.letterSpacing: Kit.PlatinumTokens.platinumTracking
+            lineHeight: 1.15
+        }
+    }
+
     // Use default and Stop: one width, on the text edge, each with
     // its letter on the right edge.
     Repeater {
