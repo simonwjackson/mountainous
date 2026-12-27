@@ -80,6 +80,10 @@ so an unplugged device ends its part, and another machine builds the rest.
 **A machine that is carried away is no failure.** The front hands a build on
 unless Nix says that the builder itself failed.
 
+**Never more builds than `maxJobs`, over all connections.** Nix's `max-jobs` holds
+for one connection, and a client may ask for more. So the agents' daemon has
+build users of its own, as many as it may have jobs.
+
 Tests: `checks.nix-builder-gate`, and with a launcher from forgerie-rs
 (`packaging/launch/static.sh`)
 `legacyPackages.x86_64-linux.tablet-builder-vm`.

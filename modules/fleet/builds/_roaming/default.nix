@@ -26,6 +26,9 @@ let
   launcher = "${home}/.local/bin/forgerie-launch";
   gateProgram = "${gate}/bin/nix-builder-gate";
   nix = config.nix.package;
+  # The daemon's max-jobs holds for one connection only, and a client may ask for
+  # more. A build needs a build user, so as many of its own are the real limit.
+  builders = map (n: "${user}-${toString n}") (lib.range 1 me.maxJobs);
   cgroup = "/sys/fs/cgroup/system.slice/nix-agents.service";
   runuser = "${pkgs.util-linux}/bin/runuser";
   script =
@@ -44,7 +47,12 @@ let
     exit 1
   '';
   door = script "roaming-door" {
-    PATH = "/run/wrappers/bin:${lib.makeBinPath [ pkgs.gnugrep pkgs.coreutils ]}";
+    PATH = "/run/wrappers/bin:${
+      lib.makeBinPath [
+        pkgs.gnugrep
+        pkgs.coreutils
+      ]
+    }";
     inherit owner;
     launcher = asked;
     gate = gateProgram;
@@ -62,7 +70,11 @@ let
     '';
   } ./door.sh;
   part = script "roaming-part" {
-    PATH = lib.makeBinPath [ pkgs.gnugrep pkgs.coreutils pkgs.util-linux ];
+    PATH = lib.makeBinPath [
+      pkgs.gnugrep
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
     inherit owner home launcher;
     gate = gateProgram;
   } ./part.sh;
@@ -70,14 +82,25 @@ let
 in
 {
   config = lib.mkIf (me != null && me.managed && me.roams) {
-    users.users.${user} = {
-      isSystemUser = true;
-      group = user;
-      # sshd runs the door through it.
-      shell = "${pkgs.bash}/bin/bash";
-      openssh.authorizedKeys.keys = map (key: ''restrict,command="${door}" ${key}'') fleet.agentKeys;
+    users.users =
+      lib.genAttrs builders (_: {
+        isSystemUser = true;
+        group = "${user}ers";
+        description = "Builds what the agents send";
+      })
+      // {
+        ${user} = {
+          isSystemUser = true;
+          group = user;
+          # sshd runs the door through it.
+          shell = "${pkgs.bash}/bin/bash";
+          openssh.authorizedKeys.keys = map (key: ''restrict,command="${door}" ${key}'') fleet.agentKeys;
+        };
+      };
+    users.groups = {
+      ${user} = { };
+      "${user}ers".members = builders;
     };
-    users.groups.${user} = { };
     security.sudo.extraRules = [
       {
         users = [ user ];
@@ -119,6 +142,7 @@ in
         use-cgroups = true
         builders =
         max-jobs = ${toString me.maxJobs}
+        build-users-group = ${user}ers
         allowed-users = ${user}
         trusted-users = root
         pre-build-hook = ${part}
@@ -143,8 +167,9 @@ in
         Type = "notify";
         ExecStart = "${guard} ${runuser} -u ${owner} -- ${pkgs.coreutils}/bin/env HOME=${home} ${launcher} condition running --json";
         ExecStopPost = "${guard} --thaw";
-        # A look takes ten seconds at most, and there are five between two.
-        WatchdogSec = 25;
+        # It says each second that it lives, also while it waits for an answer,
+        # and every five between two looks. The time asleep does not count.
+        WatchdogSec = 10;
       };
     };
   };

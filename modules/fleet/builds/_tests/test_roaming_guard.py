@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 spec = importlib.util.spec_from_file_location("guard", sys.argv.pop(1))
@@ -14,6 +15,21 @@ spec.loader.exec_module(guard)
 
 def said(amount, version=1):
     return json.dumps({"version": version, "amount": amount, "words": "…"})
+
+
+class Ask(unittest.TestCase):
+    def test_it_beats_while_it_waits_and_waits_no_longer_than_it_may(self):
+        beats, limit = [], guard.LIMIT
+        notify, guard.notify, guard.LIMIT = guard.notify, beats.append, 2
+        try:
+            self.assertEqual(guard.ask(["sh", "-c", "echo '%s'" % said("everything")]), "go")
+            began = time.monotonic()
+            self.assertIsNone(guard.ask(["sh", "-c", "sleep 30 & sleep 30"]))
+            self.assertLess(time.monotonic() - began, 5)
+            self.assertGreaterEqual(len(beats), 2)
+            self.assertIsNone(guard.ask(["/no/such/program"]))
+        finally:
+            guard.notify, guard.LIMIT = notify, limit
 
 
 class Guard(unittest.TestCase):

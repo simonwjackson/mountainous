@@ -27,6 +27,7 @@ both again. ExecStopPost thaws what is left.
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -51,11 +52,27 @@ def understand(code, text):
 
 
 def ask(command):
+    """Its answer, or None. While it waits it says each second that it lives: a slow answer is no hanging guard."""
     try:
-        done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=LIMIT)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        child = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True
+        )
+    except OSError:
         return None
-    return understand(done.returncode, done.stdout)
+    until = time.monotonic() + LIMIT
+    while True:
+        try:
+            said = child.communicate(timeout=1)[0]
+            return understand(child.returncode, said.decode(errors="replace"))
+        except subprocess.TimeoutExpired:
+            notify("WATCHDOG=1")
+        if time.monotonic() > until:
+            # With what it started. One that the kernel holds stays; nobody waits for it.
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            return None
 
 
 def processes(folder):

@@ -424,6 +424,16 @@ pkgs.testers.runNixOSTest {
             print(f"CASE {salt}: gone after {took:.1f} s, {code}: {text[-200:]}")
             assert code == "0" and "on server" in text, text
 
+    with subtest("two connections at once: still one build, whatever the client asks for"):
+        for n in (1, 2):
+            chat.succeed(f"su - agent -c 'setsid nix build --store ssh-ng://agents-build@tablet --eval-store auto --max-jobs 5 -f ${jobs} --argstr salt twice{n} --argstr seconds 12 --no-link >/tmp/twice{n} 2>&1 &'")
+        most = 0
+        for _ in range(30):
+            most = max(most, int(tablet.execute(f"grep -l 'populated 1' {CGROUP}/nix-build-*/cgroup.events | wc -l")[1].strip()))
+            time.sleep(1)
+        assert most == 1, most
+        tablet.wait_until_succeeds("ls -d /nix/store/*-result-twice1 /nix/store/*-result-twice2", timeout=60)
+
     with subtest("a build that fails keeps its code and is not tried elsewhere"):
         chat.succeed("cat > /tmp/bad.nix <<'E'\nderivation { name = \"bad\"; system = builtins.currentSystem; builder = \"/bin/sh\"; args = [ \"-c\" \"exit 3\" ]; }\nE")
         code, out = chat.execute("su - agent -c 'nix build -f /tmp/bad.nix --no-link' 2>&1")
