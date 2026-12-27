@@ -122,6 +122,7 @@ in
         description = "Provision the read-only Beszel login for beszel-mcp";
         requires = [ "beszel-hub.service" ];
         after = [ "beszel-hub.service" ];
+        environment.PYTHONPATH = "${./_hub}";
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
