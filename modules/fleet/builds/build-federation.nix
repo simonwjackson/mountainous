@@ -183,6 +183,7 @@ let
           environment.systemPackages = [ gate ];
           environment.etc."nix-builder-gate.json".text = builtins.toJSON {
             mode = me.gate;
+            inherit (me) rule compare;
             homeMacs = fleet.homeMacs;
           };
           # The same wish for the common rule (forgerie-rs, docs/condition.md),
@@ -197,10 +198,24 @@ let
             "d /run/nix-builder-gate 0755 ${me.sshUser} users -"
             "d /run/nix-builder-gate/sessions 0755 ${me.sshUser} users -"
           ];
+          # The gate had a switch of its own. What it said last goes to the
+          # launcher's once; without that, the gate reads both.
+          systemd.services.nix-builder-gate-switch = {
+            description = "One switch for all builds: the launcher's";
+            wantedBy = [ "multi-user.target" ];
+            after = [ "network.target" ];
+            unitConfig.ConditionPathExists = "/var/lib/nix-builder-gate/choice.json";
+            serviceConfig = {
+              Type = "oneshot";
+              User = me.sshUser;
+              ExecStart = "${gate}/bin/nix-builder-gate refresh";
+              TimeoutStartSec = 60;
+            };
+          };
         })
 
         # A home gate learns about a new network at once, not only at the
-        # next build: a choice made on another router is cleared here.
+        # next build, and so does the bar, which reads its state file.
         (lib.mkIf (serving && me.gate == "home") {
           networking.networkmanager.dispatcherScripts = [
             {
@@ -283,6 +298,19 @@ let
           ];
           default = "always";
           description = "home: accept only at home on mains power, unless the owner chooses otherwise.";
+        };
+        rule = mkOption {
+          type = types.enum [
+            "own"
+            "condition"
+          ];
+          default = "own";
+          description = "Who decides: the gate's own rules, or the common one that the launcher obeys too (forgerie-rs, docs/condition.md). The way back is this line.";
+        };
+        compare = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Write down where the common rule and the gate's own would answer differently.";
         };
         memoryHigh = mkOption {
           type = types.str;
