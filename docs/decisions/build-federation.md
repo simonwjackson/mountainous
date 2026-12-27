@@ -80,3 +80,15 @@ ssh-ng://simon@<host>`) still has the defect; copy as root there.
   `features/nix-builders/hosts.nix`. A change here must be copied there.
 - Myoko's gate trusts the router MAC: a new router stops Myoko building until
   `fleet.homeMacs` is updated.
+
+## A build whose memory ran out (2026-12-27)
+
+When memory runs out, the kernel ends one process of a build, and a shell around it may go on: `if tool; then yes; else NO`
+then ends well with the wrong result, valid in the store. Of 14,571 such kills in the logs one was in a Nix build, and that
+build failed. A check that refused such results deleted good ones, so nothing is refused; it is told:
+
+- The front of the agents' `nix build` (`modules/fleet/builds-there`) says it in the build's own output.
+- `build-kills` on Aka, Myoko and Yakushi sends Simon one message for each such build that ended well, whoever asked for it,
+  with the command that compares it with a new one.
+
+Not seen: a build that spoils its result for another reason, such as a full disk, and builds on machines without that service.
