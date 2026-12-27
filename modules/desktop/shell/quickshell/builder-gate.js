@@ -142,10 +142,13 @@ function mark(sample, pending) {
 
 // What one click on the bar does. "on" or "off" sets a manual choice; "panel"
 // opens the panel, because without a valid status there is no way to know
-// which way a toggle goes.
+// which way a toggle goes. A click takes your own "off" back to the default,
+// never to "on": that beats the battery and being away, and it stays until you
+// change it. The panel has it.
 function clickAction(sample, pending) {
     if (pending || sample.kind !== "ready") return "panel";
-    return sample.value.accepting ? "off" : "on";
+    if (sample.value.accepting) return "off";
+    return sample.value.choice === "off" ? "default" : "on";
 }
 
 function headline(sample, pending) {

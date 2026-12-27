@@ -28,7 +28,8 @@ There is one switch for all builds, and the launcher (forgerie-rs) keeps it:
 `set` asks the launcher to change it, and the gate reads what it says. It stays
 until somebody changes it. The gate had one of its own until 2026-12-26, which
 was forgotten at another router; carry_over() takes the last of it along.
-Mode "always" accepts every session.
+Mode "always" accepts every session, unless the switch says "off". A switch file
+that is there but makes no sense counts as "off".
 
 Side by side: the rules above decide. After `serve` has decided, the launcher's
 command `condition` is told, and writes a line where the common rule of
@@ -48,6 +49,7 @@ Commands:
 
 import json
 import os
+import pwd
 from pathlib import Path
 import signal
 import subprocess
@@ -59,9 +61,11 @@ STATE_DIR = Path(os.environ.get("NIX_BUILDER_GATE_STATE", "/var/lib/nix-builder-
 RUN_DIR = Path(os.environ.get("NIX_BUILDER_GATE_RUN", "/run/nix-builder-gate"))
 POWER = Path(os.environ.get("NIX_BUILDER_GATE_POWER", "/sys/class/power_supply"))
 PROC = Path(os.environ.get("NIX_BUILDER_GATE_PROC", "/proc"))
-CONDITION = os.environ.get("NIX_BUILDER_GATE_CONDITION", os.path.expanduser("~/.local/bin/forgerie-launch"))
+# Not $HOME: who starts the gate may have left that of root.
+HOME = Path(pwd.getpwuid(os.getuid()).pw_dir)
+CONDITION = os.environ.get("NIX_BUILDER_GATE_CONDITION", str(HOME / ".local/bin/forgerie-launch"))
 SWITCH = Path(
-    os.environ.get("NIX_BUILDER_GATE_SWITCH", os.path.expanduser("~/.local/state/forgerie-launch/switch.json"))
+    os.environ.get("NIX_BUILDER_GATE_SWITCH", HOME / ".local/state/forgerie-launch/switch.json")
 )
 DAEMON = os.environ.get("NIX_BUILDER_GATE_DAEMON", "nix")
 RELAY = Path(__file__).with_name("nix-daemon-relay.py")
@@ -144,14 +148,22 @@ def launcher(*words, limit=10):
 
 
 def by_hand():
-    """What somebody set at the launcher: "on", "off" or None. From its file, so it holds while the launcher restarts."""
+    """What somebody set at the launcher: "on", "off" or None. From its file, so it holds while the launcher restarts.
+
+    No file: nobody switched. A file that nobody can make sense of may be an "off", so it is one.
+    """
     try:
         value = json.loads(SWITCH.read_text())
-    except (OSError, ValueError):
+        hand, frozen = value["by_hand"], value.get("frozen", False)
+    except FileNotFoundError:
         return None
-    if value.get("frozen"):
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
         return "off"
-    return {True: "on", False: "off"}.get(value.get("by_hand"))
+    if frozen is not False or hand is False:
+        return "off"
+    if hand is None:
+        return None
+    return "on" if hand is True else "off"
 
 
 def merge(old, hand):
@@ -168,17 +180,21 @@ def switch():
 
 
 def set_switch(choice):
-    """Ask the launcher. The gate's old choice is kept beside, for the way back."""
+    """Ask the launcher. None, or why it did not work. The gate's old choice is kept beside, for the way back."""
     words = ["accept", {"on": "on", "off": "off", None: "auto"}[choice]]
     if choice == "off":
         words += ["--why", "somebody switched it off at the Nix gate"]
     done = launcher(*words)
     if done is None or done[0] != 0:
-        return False
+        return "the launcher keeps the switch, and it does not answer: nothing is changed"
+    # Its yes is not enough: it also says yes when it could not write the switch down.
+    now = by_hand()
+    if now != choice:
+        return f"the launcher took it, but its switch still says {now or 'automatic'}, not {choice or 'automatic'}"
     old = STATE_DIR / "choice.json"
     if old.exists():
         old.replace(STATE_DIR / "choice.json.before")
-    return True
+    return None
 
 
 def carry_over():
@@ -186,7 +202,7 @@ def carry_over():
     if old is None:
         return
     choice = merge(old["choice"], by_hand())
-    if set_switch(choice):
+    if set_switch(choice) is None:
         log(f"the gate's own choice '{old['choice']}' is gone; the machine's switch is now {choice or 'automatic'}")
 
 
@@ -221,7 +237,8 @@ def sessions():
 def decide(cfg, mac, mains, choice):
     """Return (accepting, reason, location). Pure: no I/O."""
     if cfg["mode"] != "home":
-        return True, "always", "unknown"
+        # "off" by hand counts on every machine.
+        return (False, "choice-off", "unknown") if choice == "off" else (True, "always", "unknown")
     if mac is None:
         location = "unknown"
     elif mac in cfg["homeMacs"]:
@@ -349,8 +366,9 @@ def main(argv):
             print(f"{word} remote builds ({state['reason']}); {state['running']} running")
         return 0
     if command == "set" and len(argv) == 3 and argv[2] in ("on", "off", "default"):
-        if not set_switch(None if argv[2] == "default" else argv[2]):
-            log("the launcher keeps the switch, and it does not answer: nothing is changed")
+        failed = set_switch(None if argv[2] == "default" else argv[2])
+        if failed:
+            log(failed)
             return 1
         state, _ = refresh(cfg)
         print(json.dumps(state))
