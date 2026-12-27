@@ -1,6 +1,27 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
   fleet.hostKeys.daisen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz";
+  # Offered to the agents' `nix build` only (modules/fleet/builds-there), and
+  # only once its launcher has the role "build". That waits for a long build on
+  # the dock with a battery below 45 degrees (forgerie-rs, docs/condition.md).
+  fleet.builders.daisen = {
+    system = "aarch64-linux";
+    cpus = 8;
+    maxJobs = 1;
+    roams = true;
+    gate = "home";
+    rule = "condition";
+    wishes = [
+      "dark-or-docked"
+      "home"
+    ];
+    # 10 GB of memory: nothing big.
+    features = [ ];
+    memoryHigh = "40%";
+    memoryMax = "50%";
+    resultsKey = "daisen-results-1:Ww1MnT3RkqqpAn7BgxnronLbkku0IZKXwWUOo+iZaLI=";
+    hostKey = config.fleet.hostKeys.daisen;
+  };
   # daisen, the Galaxy Tab S9 Ultra. The hardware is modules/devices/tabs9u/_lib/tabs9u, layer "tabs9u".
   nixos.hosts.daisen = {
     system = "aarch64-linux";

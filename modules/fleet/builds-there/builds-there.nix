@@ -79,6 +79,13 @@ in
   perSystem =
     { pkgs, lib, ... }:
     {
+      # With a real launcher, so it is no check:
+      #   nix build --impure --expr '(builtins.getFlake (toString ./.)).legacyPackages.x86_64-linux.tablet-builder-vm ./forgerie-launch-x86_64'
+      legacyPackages.tablet-builder-vm =
+        launcher: import ./_tests/tablet-builder-vm.nix {
+          inherit pkgs buildsThere launcher;
+          federation = config.flake.lib.buildFederation;
+        };
       checks.builds-there-vm = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
         import ./_tests/builds-there-vm.nix { inherit pkgs buildsThere; }
       );

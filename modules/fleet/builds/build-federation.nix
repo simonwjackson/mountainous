@@ -163,11 +163,15 @@ let
           boot.binfmt.preferStaticEmulators = true;
         })
         (lib.mkIf serving {
-          users.users.${me.sshUser}.openssh.authorizedKeys.keys = map (
-            key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}''
-          ) clientKeys;
+          users.users.${me.sshUser}.openssh.authorizedKeys.keys =
+            lib.optionals (!me.roams) (
+              map (key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}'') clientKeys
+            )
+            ++ fleet.agentKeys;
 
-          nix.settings.max-jobs = me.maxJobs;
+          # A device that roams builds only what builds-there brings, with a
+          # limit of its own; a `nix build` typed on it goes elsewhere.
+          nix.settings.max-jobs = lib.mkIf (!me.roams) me.maxJobs;
           nix.settings.cores = lib.min 4 me.cpus;
           mountainous.memoryGuard.nixDaemon = {
             memoryHigh = me.memoryHigh;
@@ -190,7 +194,7 @@ let
           # which today only writes down where it differs from the gate and
           # from the launcher.
           environment.etc."condition.toml".source = (pkgs.formats.toml { }).generate "condition.toml" {
-            wishes = lib.optional (me.gate == "home") "home";
+            inherit (me) wishes;
             home = fleet.homeMacs;
           };
           systemd.tmpfiles.rules = [
@@ -307,6 +311,17 @@ let
           default = "own";
           description = "Who decides: the gate's own rules, or the common one that the launcher obeys too (forgerie-rs, docs/condition.md). The way back is this line.";
         };
+        wishes = mkOption {
+          type = types.listOf (
+            types.enum [
+              "dark-or-docked"
+              "home"
+            ]
+          );
+          default = lib.optional (config.gate == "home") "home";
+          defaultText = lib.literalExpression ''lib.optional (gate == "home") "home"'';
+          description = "What must be so before something new starts, by the common rule (forgerie-rs, docs/condition.md).";
+        };
         compare = mkOption {
           type = types.bool;
           default = true;
@@ -346,6 +361,11 @@ in
       default = { };
       description = "Each machine's ed25519 SSH host key: its identity as a build client.";
     };
+    agentKeys = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "SSH keys of the chat server's agents. A builder lets them in as its sshUser: builds-there runs `nix build` there.";
+    };
     homeMacs = mkOption {
       type = types.listOf types.str;
       default = [ ];
@@ -382,6 +402,8 @@ in
     };
 
     nixos.modules.base = federation fleet;
+    # For tests that bring a fleet of their own.
+    flake.lib.buildFederation = federation;
     # On flash storage we can send work, but never build locally. Unlike
     # no-builds, this does not opt the host out of the federation.
     nixos.modules.remote-builds.nix.settings.max-jobs = 0;

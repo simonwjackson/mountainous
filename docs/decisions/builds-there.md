@@ -44,6 +44,22 @@ memory cap, so they need no place in that line. The Queue page does not show the
 trusted, and the front names the one that just built. A builder that sleeps would
 otherwise cost every `nix` command a wait.
 
+## Asama and Daisen
+
+Both are declared as builders for ARM (`roams`, rule `condition`), and neither
+builds: the front takes a machine only when its launcher has the role `build`,
+and the condition says no while nobody states a limit for the battery's heat.
+Both come after a long, watched build on the dock with a battery below 45
+degrees, and Simon's word: on 2026-12-14 he ended builds on the phone.
+
+They then build with a dark screen or on a dock, at home, on a charger. Nix
+itself never sees them, so no command waits for a device in a pocket. Their
+own `max-jobs` stays 0: a `nix build` typed on them goes elsewhere.
+`fleet.agentKeys` lets the chat server's agents in as simon on every builder.
+
+Test, with a launcher from forgerie-rs (`packaging/launch/static.sh`):
+`legacyPackages.x86_64-linux.tablet-builder-vm`.
+
 ## Costs
 
 - A build takes about 2 s longer to start (4.2 s against 1.9 s for a trivial one).

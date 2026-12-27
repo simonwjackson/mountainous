@@ -9,6 +9,9 @@ in
   # Its identity as a build client: it sends every build away.
   fleet.hostKeys.fuji = hostKey;
 
+  # The agents of the chat server sign in to the builders with it.
+  fleet.agentKeys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINDzqhOonn70cDXLTn2/habmYo6N1lzLzu2HqwlC6s/W agents@fuji" ];
+
   nixos.hosts.fuji = {
     system = "aarch64-linux";
     layers = [

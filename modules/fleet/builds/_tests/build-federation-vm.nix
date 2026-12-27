@@ -19,6 +19,7 @@
   memoryGuard,
 }:
 let
+  inherit (pkgs) lib;
   keys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
   hostKey = keys.snakeOilEd25519PublicKey;
   entry = speedFactor: gate: {
@@ -37,6 +38,7 @@ let
     compare = true;
     emulates = { };
     roams = false;
+    wishes = lib.optional (gate == "home") "home";
   };
   fleet = {
     builders = {
@@ -49,6 +51,7 @@ let
       client = hostKey;
     };
     homeMacs = [ "02:00:00:00:00:01" ];
+    agentKeys = [ ];
   };
   common =
     { lib, ... }:
