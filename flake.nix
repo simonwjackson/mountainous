@@ -122,14 +122,12 @@
       url = "github:recompithecus/denial/0875b69afb5c70cab7eb1c0ecaec56b5164a4a7c";
       flake = false;
     };
-    # Every app of every Denial device (device.nix; clock-messages.nix for
+    # The apps of every Denial device (device.nix; clock-messages.nix for
     # asama's Clock and Phone): the integration fork recompithecus/nutus, tag
-    # integration/2026-12-26-e666213d1738, all 41 branches on denial-apps
-    # 1a91d9e. Its README lists them. denial-source's settings/SOURCE_LOCK.json
-    # must name this commit (settings.nix asserts it). The three inputs name
-    # one commit; they are three so that a device's own app can go ahead.
+    # integration/2026-12-27-f084d5e48278, 42 branches on denial-apps 1a91d9e.
+    # Its README lists them.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
+      url = "github:recompithecus/nutus/f084d5e482783cc6ceeadd24ecac78fb021e013d";
       flake = false;
     };
     # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
@@ -149,10 +147,12 @@
       url = "github:recompithecus/fenestra/78f150ed217673685f080bd35c8d71d850e8fd11";
       flake = false;
     };
-    # Settings and the Polkit agent: naming it gives Settings its AI providers
-    # and the agent the keyring prompter (from-inputs.nix).
+    # Settings alone: the commit that denial-source's settings/SOURCE_LOCK.json
+    # names (settings.nix asserts it). An input of its own, so that Settings can
+    # move with Denial and no other app is built again. Naming it gives Settings
+    # its AI providers.
     denial-keyring-apps = {
-      url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
+      url = "github:recompithecus/nutus/f084d5e482783cc6ceeadd24ecac78fb021e013d";
       flake = false;
     };
     # Clock and Phone on asama (modules/devices/denial/_session/denial/clock-messages.nix),
@@ -160,7 +160,7 @@
     # device. phone.nix refuses a commit without local/messages-read-when-seen
     # or local/phone-unsent-states.
     asama-clock-messages-apps = {
-      url = "github:recompithecus/nutus/e666213d17387daffa3e23dc8e9d27cbb33923ef";
+      url = "github:recompithecus/nutus/f084d5e482783cc6ceeadd24ecac78fb021e013d";
       flake = false;
     };
     # The shell from source (modules/devices/denial/_session/denial/shell.nix): the
@@ -187,7 +187,7 @@
     # (lib.themePackages.design-language) is what asama's shell, Settings,
     # Polkit agent and Phone take; the compiled one is their fallback.
     # A flake with no inputs.
-    acceptance.url = "github:simonwjackson/acceptance/96a35aea6df7cff0bec41a4222fc5f411e6afabc";
+    acceptance.url = "github:simonwjackson/acceptance/8387ce66a41732ca8ecc5b925ec20bce6275b908";
     denial-dart-sdk = {
       url = "file+https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-arm64-release.zip";
       flake = false;

@@ -82,8 +82,7 @@ pkgs.callPackage ./package.nix {
   # The Polkit agent and its dialogs, the file chooser among them
   # (polkit.nix), with denial-portal from denial-source (portal.nix).
   inherit keyringApps;
-  polkitSource =
-    if !fromSource then null else if keyringApps != null then keyringApps else inputs.denial-apps-source;
+  polkitSource = if fromSource then inputs.denial-apps-source else null;
   gpuiSource = gpui.apps.source;
   lockedGpuiSource = gpui.locked;
   archives = [

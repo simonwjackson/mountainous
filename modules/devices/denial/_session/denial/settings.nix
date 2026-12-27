@@ -23,8 +23,8 @@
   lockedGpuiSource,
 }:
 let
-  # Check both base pins, though asama overlays its own Settings and GPUI
-  # gets fixes. checks.asama-denial-gpui keeps those to the fixes' files.
+  # Check both pins: what Settings is built from, and the GPUI under the
+  # fixes. checks.asama-denial-gpui keeps those to the fixes' files.
   apps = if keyringApps != null then keyringApps else denialAppsSource;
   sourceLock = lib.importJSON "${denialSource}/settings/SOURCE_LOCK.json";
   pinned =
@@ -53,7 +53,7 @@ let
   ];
   runtimeLibraryPath = lib.makeLibraryPath dlopened;
 in
-assert pinned "denial-apps-source" denialAppsSource sourceLock.denial_apps;
+assert pinned (if keyringApps != null then "denial-keyring-apps" else "denial-apps-source") apps sourceLock.denial_apps;
 assert pinned "gpui-source" lockedGpuiSource sourceLock.gpui;
 rustPlatform.buildRustPackage {
   pname = "denial-settings";
