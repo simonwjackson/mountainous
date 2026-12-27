@@ -257,12 +257,44 @@ pkgs.testers.runNixOSTest {
         fresh = source("fresh", 0, lock)
         other = add("notacopy")
         sql(other, 50)
-        out = chat.succeed(f"{clean} --copies 60 --dry-run")
-        assert "3 source copies" in out and there(copies) == [True] * 3, out
-        out = chat.succeed(f"{clean} --copies 60")
+        # A download is called `source` too, and has a deriver. One lock lies in a folder below.
+        download = source("download", 9)
+        chat.succeed(f"${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"update ValidPaths set deriver = '/nix/store/00000000000000000000000000000000-x.drv' where path = '{download}'\"")
+        below = source("below", 9)
+        sri_of = lambda p: json.loads(chat.succeed(f"nix path-info --json {p}"))
+        below_hash = next(iter(sri_of(below).values()))["narHash"]
+        chat.succeed("rm -rf /tmp/s; mkdir -p /tmp/s/source/nix/shell")
+        chat.succeed("echo '" + json.dumps({"nodes": {"a": {"locked": {"narHash": below_hash}}}}) + "' > /tmp/s/source/nix/shell/flake.lock")
+        copies.append(chat.succeed("nix-store --add /tmp/s/source").strip())
+        sql(copies[-1], 2)
+        copies_only = f"{clean} --copies --state /tmp/copies/record.json"
+        out = chat.succeed(f"{copies_only} --dry-run")
+        assert "4 source copies" in out and there(copies) == [True] * 4, out
+        out = chat.succeed(copies_only)
         print("CASE copies:", out)
-        assert there(copies) == [False] * 3 and "3 deleted" in out, out
-        assert there([given, held, fresh, other]) == [True] * 4
+        assert there(copies) == [False] * 4 and "4 deleted" in out, out
+        assert there([given, below, download, held, fresh, other]) == [True] * 6
+
+    with subtest("the locks went with the copies: their inputs are still known the next time, for 14 days"):
+        chat.succeed(f"nix-store --delete {fresh}")
+        chat.succeed(f"{copies_only}")
+        assert there([given, below]) == [True, True]
+        # A lock file that cannot be read says nothing, and no lock at all is no reason to stop.
+        chat.succeed("cp /tmp/copies/locks.json /tmp/locks.keep; echo '{' > /tmp/copies/locks.json")
+        assert "2 source copies" in chat.succeed(f"{copies_only} --dry-run")
+        chat.succeed("${python} -c 'import json; d = json.load(open(\"/tmp/locks.keep\")); json.dump({p: [at - 15 * 86400, h] for p, (at, h) in d.items()}, open(\"/tmp/copies/locks.json\", \"w\"))'")
+        assert "2 source copies" in chat.succeed(f"{copies_only} --dry-run")
+        chat.succeed("cp /tmp/locks.keep /tmp/copies/locks.json")
+        assert "0 source copies" in chat.succeed(f"{copies_only} --dry-run")
+        fresh = source("fresh", 0, lock)
+
+    with subtest("a path that somebody uses since we looked: only that one stays, and .links is read once"):
+        many = [source(f"many{n}", 3, lock) for n in range(6)]
+        chat.succeed(f"mkdir -p /tmp/bin; cat > /tmp/bin/nix-store <<'E'\n#!${pkgs.runtimeShell}\n[ \"$1\" = --delete ] && {{ echo x >> /tmp/calls; [ -e /tmp/late-done ] || {{ ${pkgs.coreutils}/bin/ln -s {many[2]} /nix/var/nix/gcroots/late; touch /tmp/late-done; }}; }}\nexec ${pkgs.nix}/bin/nix-store \"$@\"\nE\nchmod +x /tmp/bin/nix-store")
+        out = chat.succeed(f"PATH=/tmp/bin:$PATH {copies_only}")
+        print("CASE used meanwhile:", out, chat.succeed("wc -l < /tmp/calls"))
+        assert there(many) == [False, False, True, False, False, False] and "5 deleted" in out, out
+        assert chat.succeed("wc -l < /tmp/calls").strip() == "2"
 
     with subtest("metadata of btrfs is short, bytes are not: a repair first, then copies, then the oldest, young copies before the rest"):
         old_copy, young_copy = source("oldcopy", 3, lock), fresh
@@ -286,7 +318,7 @@ pkgs.testers.runNixOSTest {
             steps.append(four_there())
             print("CASE metadata", base, steps[-1], out)
         assert steps == [[False, True, True, True], [False, False, True, True], [False, False, False, True]], steps
-        assert there([held, rooted]) == [True] * 2
+        assert there([held, rooted, many[2]]) == [True] * 3
 
     with subtest("the service runs as it is installed"):
         print(chat.succeed("cat /var/lib/store-room/record.json; systemctl list-timers store-room.timer --no-pager; journalctl -u store-room --no-pager | tail -4"))

@@ -27,6 +27,8 @@ in
       "desktop"
       "launch"
       "launch-behind-desktop"
+      # Its Nix store has no weekly clean-up: it gives way by need.
+      "store-room"
       "desktop-shared"
       # Simon's keyboard remap (modules/desktop/kanata/kanata.nix).
       "kanata"

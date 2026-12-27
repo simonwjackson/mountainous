@@ -1,7 +1,7 @@
 # Room on the disk of machines whose Nix store grows
 
 Decided 2026-12-26. Code: `modules/fleet/store-room/`. Test:
-`checks.x86_64-linux.store-room-vm`. Hosts: Fuji, Yari, Yakushi.
+`checks.x86_64-linux.store-room-vm`. Hosts: Fuji, Yari, Yakushi, Myoko.
 
 ## Problem
 
@@ -49,9 +49,13 @@ is called `source` too, but some `flake.lock` in the store names its hash. When
 room is short, copies older than a day go before all other old garbage, and
 younger ones before all other young garbage (most of Yakushi's were younger).
 
-Without need they stay: that a flake's input is told from a copy by a lock that
-goes with the copies, and what each deletion costs in a large store, is not
-settled yet.
+The locks that name the inputs lie in the copies themselves. So their hashes are
+written to `/var/lib/store-room/locks.json` before anything goes, and count for 14
+days after the last copy that had them. What has a deriver or a signature is a
+download, not a copy.
+
+Without need they stay. Machines without this clean-up have `nix-gc` once a week,
+which takes them with all other garbage.
 
 **Metadata has marks of its own**, made as those for bytes: the floor is what the
 watch (`modules/storage/health/btrfs-room.py`) calls fine, `low` and `high` add
@@ -86,8 +90,9 @@ nothing.
 - Putting chunks together moves data while builds run, with a rest of 15 seconds
   between two steps, and it cannot help where the data itself fills the disk. On a
   disk with the scheduler `none`, as Fuji has, idle priority does nothing.
-- A copy whose project has no `flake.lock` in the store beside it cannot be told
-  from an input that no lock names. Such an input is fetched again.
+- An input that no lock in the store has named for 14 days counts as a copy. It is
+  fetched again.
+- The first look reads every source copy once: 126 s on Aka with 5,700, later 42.
 - An alarm for failed services that was taken away by hand in Beszel's page comes
   back with the next start of the hub.
 - Beszel tells of the first failed service of a machine. While one is failed, a

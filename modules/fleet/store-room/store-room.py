@@ -1,7 +1,7 @@
 """Make room on the disk by taking old garbage out of the Nix store.
 
 Usage: store-room.py --floor-gib N [--generations 14d] [--state FILE] [--dry-run]
-       store-room.py --copies SECONDS [--dry-run]
+       store-room.py --copies [--state FILE] [--dry-run]
 
 It looks every few minutes (store-room.timer) and does nothing while the disk
 has room. All its values come from the disk and from what it measured there:
@@ -37,11 +37,13 @@ most that came in one hour and one day.
 Source copies go first. `nix develop`, `nix build` and the like copy a project's
 folder into the store whenever it has changed, and need it only to read the
 flake: on 2026-12-27 they were 8.6 of the 10.4 million files in Yakushi's store.
-They are called `source`, as the inputs of a flake are. An input has its hash in
-some flake.lock, a copy has not. When room is short, those older than a day go
-before all other garbage, and the younger ones before all other young garbage.
-With --copies those older than a day go without need too, for so many seconds; no
-machine does that yet.
+They are called `source`, as the inputs of a flake and many downloads are. A
+download has a deriver or a signature. An input has its hash in some flake.lock,
+and those locks lie in the copies: so their hashes are written to locks.json
+before anything goes, and count for 14 days after the last copy that had them.
+When room is short, copies older than a day go before all other garbage, and the
+younger ones before all other young garbage. --copies takes only
+those older than a day, without need, in one call. It is for use by hand.
 
 When that is not enough for `low`, dev shells lose their roots, the oldest first
 and one at a time: ours, and those that other tools made (`nix develop
@@ -56,6 +58,7 @@ import base64
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -66,12 +69,16 @@ GIB = 1024**3
 HOUR, DAY = 3600, 86400
 KEEP_RECORD = 14 * DAY
 KEEP_SHELL = 7 * DAY
+KEEP_LOCKS = 14 * DAY
+# Of a hash, so many letters are enough to tell it from the others.
+CUT = 16
 SHELLS = Path("/nix/var/nix/gcroots/dev-shells")
 OTHERS = Path("/nix/var/nix/gcroots/auto")
 DATABASE = "file:/nix/var/nix/db/db.sqlite?mode=ro"
 BATCH_PATHS, BATCH_BYTES = 2000, 2 * GIB
-# Where files count and not bytes, no size says how much a path gives back: look again after so many.
-FEW_PATHS = 20
+# Where files count and not bytes, no size says how much a path gives back: look again after so many. Not after each few, since
+# every call that deletes reads the whole of /nix/store/.links: 5 s on Yakushi with its names cached, 2 to 6 minutes on Aka.
+FEW_PATHS = 200
 
 
 def growth(record, window):
@@ -166,27 +173,54 @@ def database(dead):
     return registered, sizes, referrers
 
 
-def locked():
-    """The hashes of all inputs that a flake.lock in the store names, as the database writes them."""
+def locks_of(source):
+    """The hashes of the inputs that the flake.lock files of a folder name, as the database writes them, cut short."""
     found = set()
+    top = source.rstrip("/").count("/")
+    for folder, below, files in os.walk(source):
+        # Deeper ones are other people's: tests and packages that came along.
+        below[:] = [] if folder.count("/") - top >= 3 else [b for b in below if b not in ("node_modules", ".git", "target")]
+        if "flake.lock" in files:
+            try:
+                nodes = json.loads(Path(folder, "flake.lock").read_text())["nodes"].values()
+                hashes = [node.get("locked", {}).get("narHash", "") for node in nodes]
+                found.update(base64.b64decode(h[7:]).hex()[:CUT] for h in hashes if h.startswith("sha256-"))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+    return sorted(found)
+
+
+def locked(now, state):
+    """The hashes of all inputs that a lock in the store names, or named within the last 14 days. Kept in `state`."""
+    try:
+        known = json.loads(state.read_text())
+        known = {path: (float(at), list(hashes)) for path, (at, hashes) in known.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        known = {}
     with sqlite3.connect(DATABASE, uri=True) as db:
-        sources = db.execute("select path from ValidPaths where path like '%-source'").fetchall()
-    for (path,) in sources:
-        try:
-            nodes = json.loads(Path(path, "flake.lock").read_text())["nodes"].values()
-            hashes = [node.get("locked", {}).get("narHash", "") for node in nodes]
-            found.update("sha256:" + base64.b64decode(h[7:]).hex() for h in hashes if h.startswith("sha256-"))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
-    return found
+        sources = [p for (p,) in db.execute("select path from ValidPaths where path like '%-source'")]
+    # A path in the store never changes: each is read once.
+    for path in sources:
+        known[path] = now, known[path][1] if path in known else locks_of(path)
+    known = {path: (at, hashes) for path, (at, hashes) in known.items() if now - at < KEEP_LOCKS}
+    state.parent.mkdir(parents=True, exist_ok=True)
+    new = state.with_suffix(".new")
+    with open(new, "w") as file:
+        json.dump(known, file)
+        file.flush()
+        os.fsync(file.fileno())
+    new.replace(state)
+    return {h for _, hashes in known.values() for h in hashes}
 
 
-def source_copies(dead, referrers):
+def source_copies(dead, referrers, inputs):
     """Those of the dead paths that are a copy of somebody's folder, and that nothing needs."""
-    inputs = locked()
     with sqlite3.connect(DATABASE, uri=True) as db:
-        sources = dict(db.execute("select path, hash from ValidPaths where path like '%-source'"))
-    return {p for p in dead if p in sources and sources[p] not in inputs and not referrers.get(p)}
+        sources = db.execute(
+            "select path, hash from ValidPaths where path like '%-source' and ca like 'fixed:r:sha256:%' "
+            "and coalesce(deriver, '') = '' and coalesce(sigs, '') = ''"
+        ).fetchall()
+    return {p for p, hashed in sources if p in dead and hashed[7:][:CUT] not in inputs and not referrers.get(p)}
 
 
 def root_shells(now):
@@ -244,12 +278,17 @@ def in_use(env):
     return False
 
 
-def garbage(now):
+def garbage(now, locks):
     """Dead paths older than a day and younger ones, each with the source copies first and then the oldest; age and size."""
     dead = nix("nix-store", "--gc", "--print-dead").stdout.split()
     registered, sizes, referrers = database(dead)
     age = ages(dead, registered, referrers)
-    copies = source_copies(dead, referrers)
+    try:
+        copies = source_copies(set(dead), referrers, locked(now, locks))
+    except OSError as error:
+        # Without the hashes nobody can tell. Then they are garbage like any other.
+        print(f"source copies are not told apart: {error}", flush=True)
+        copies = set()
     order = sorted(dead, key=lambda p: (p not in copies, age[p]))
     old = [p for p in order if age[p] < now - DAY]
     young = [p for p in order if age[p] >= now - DAY]
@@ -277,30 +316,34 @@ def nix(command, *args):
 
 
 def delete(batch):
-    result = nix("nix-store", "--delete", *batch)
-    if result.returncode == 0:
-        return
-    if len(batch) == 1:
-        # Somebody uses it since we looked. It stays.
-        return
-    middle = len(batch) // 2
-    delete(batch[:middle])
-    delete(batch[middle:])
+    """Deletes what nobody uses. Nix stops at the first path that somebody does, and names it: that one stays."""
+    while batch:
+        result = nix("nix-store", "--delete", *batch)
+        if result.returncode == 0:
+            return
+        named = [p for p in re.findall(r"/nix/store/[^\s'\"]+", result.stderr) if p in batch]
+        batch = [p for p in batch if p not in named and os.path.lexists(p)]
+        if not named:
+            if len(batch) < 2:
+                return
+            # It says something else. By halves, so that one bad path spoils nothing.
+            middle = len(batch) // 2
+            delete(batch[:middle])
+            batch = batch[middle:]
 
 
-def only_copies(seconds, dry_run):
-    """Takes source copies older than a day, the oldest first, until the time is over."""
+def only_copies(locks, dry_run):
+    """Takes the source copies older than a day, the oldest first, in one call."""
     begin = time.monotonic()
-    old, _, age, _, copies = garbage(time.time())
+    old, _, age, _, copies = garbage(time.time(), locks)
     old = [p for p in old if p in copies]
     print(f"{len(old)} source copies older than a day that nobody holds", flush=True)
-    gone = 0
-    for i in range(0, len(old), FEW_PATHS):
-        if dry_run or time.monotonic() - begin > seconds:
-            break
-        delete(old[i : i + FEW_PATHS])
-        gone += sum(not os.path.lexists(p) for p in old[i : i + FEW_PATHS])
-    print(f"{gone} deleted in {time.monotonic() - begin:.0f} s", flush=True)
+    if old and not dry_run:
+        # The rest goes the next day.
+        batch = old[:BATCH_PATHS]
+        delete(batch)
+        gone = sum(not os.path.lexists(p) for p in batch)
+        print(f"{gone} deleted in {time.monotonic() - begin:.0f} s", flush=True)
     return 0
 
 
@@ -310,15 +353,16 @@ def main():
     args.add_argument("--generations", help="system generations older than this go too, when room is short")
     args.add_argument("--state", type=Path, default=Path("/var/lib/store-room/record.json"))
     args.add_argument("--dry-run", action="store_true")
-    args.add_argument("--copies", type=int, metavar="SECONDS", help="only source copies older than a day, without need")
+    args.add_argument("--copies", action="store_true", help="only source copies older than a day, without need")
     args.add_argument("--btrfs-room", type=Path, help="btrfs-room.py, which knows the room for metadata")
     args.add_argument("--repair", help="a command that makes room for metadata without deleting anything")
     args.add_argument("--sys", default="/sys/fs/btrfs", help="for tests: where the kernel tells of btrfs")
     args.add_argument("--fs", help="for tests: the name of the folder in --sys")
     args.add_argument("--disk", help="for tests: a command that prints the size and the free bytes")
     args = args.parse_args()
-    if args.copies is not None:
-        return only_copies(args.copies, args.dry_run)
+    locks = args.state.with_name("locks.json")
+    if args.copies:
+        return only_copies(locks, args.dry_run)
 
     metadata = metadata_of(args)
 
@@ -394,7 +438,7 @@ def main():
 
     def clean():
         nonlocal free
-        old, young, age, sizes, copies = garbage(now)
+        old, young, age, sizes, copies = garbage(now, locks)
         total = lambda paths: sum(sizes.get(p, 0) for p in paths) / GIB
         say(
             f"garbage: {len(old)} paths older than a day ({total(old):.1f} GiB unpacked), "
