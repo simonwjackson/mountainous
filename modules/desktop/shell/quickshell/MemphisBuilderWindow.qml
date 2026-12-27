@@ -130,6 +130,13 @@ MemphisWindow {
             }
             MemphisText { x: parent.width - width; text: root.toggle.key; accessMarks: false; color: Kit.MemphisTokens.gray }
         }
+        MemphisText {
+            visible: root.toggle.hint !== ""
+            width: parent.width
+            wrap: true
+            text: root.toggle.hint
+            accessMarks: false
+        }
         Repeater {
             model: root.others
             Item {
