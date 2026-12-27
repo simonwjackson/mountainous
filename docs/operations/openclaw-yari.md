@@ -98,8 +98,9 @@ Never run `nix flake check`; use the focused checks and native ARM validation.
 ### A release that changes the stored data
 
 `openclaw-config` compares the schemas of a release with those of the stored data (`_lib/openclaw-stored-data.json`) and stops
-one that differs, until it is released there by name. **Only the weekly updater asks it.** A switch of Yari by hand with a newer
-`nix-openclaw` in `flake.lock` goes past it, and the old version cannot read the data afterwards. So before every such switch:
+one that differs, until it is released there by name. **Only the weekly updater asks it.** A deploy of the app profile by hand
+(`.#yari.openclaw`) with a newer nix-openclaw goes past it, because both gateways start from the app profile, and the old version
+cannot read the data afterwards. So before every such deploy, and before a switch of Yari's system:
 
 ```sh
 jq -r '.nodes["nix-openclaw"].locked.rev' flake.lock                      # 412fc9f9... is 2026.11.3
@@ -109,7 +110,7 @@ nix build --no-link -L .#checks.aarch64-linux.openclaw-config             # has 
 ### The weekly updates that failed on 2026-12-27
 
 `app-update-openclaw` (exit 1, 02:15) and `app-update-pyxis` (exit 1, Dec 26 at 22:15) failed on Unzen. A switch of Unzen that day
-cleared both marks; nothing was repaired. OpenClaw's now stops at the lock above on purpose. Pyxis's cause is still open.
+cleared both marks; nothing was repaired. OpenClaw's stops at the settings check or the lock. Pyxis's cause is still open.
 
 Frozen transitional inputs on a new evaluator (copy, do not build them):
 
