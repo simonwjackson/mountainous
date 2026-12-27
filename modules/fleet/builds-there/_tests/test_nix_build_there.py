@@ -1,7 +1,9 @@
 """The parts of nix-build-there.py that need no machine. Usage: python3 test_nix_build_there.py SCRIPT"""
 
 import importlib.util
+import os
 import sys
+import tempfile
 import unittest
 
 spec = importlib.util.spec_from_file_location("there", sys.argv.pop(1))
@@ -34,6 +36,28 @@ class Choice(unittest.TestCase):
 
     def test_unknown_numbers(self):
         self.assertEqual(there.order({"a": machine(None), "b": machine(60)}, {})[0], "b")
+
+
+class Slots(unittest.TestCase):
+    AKA = {"name": "aka", "maxJobs": 3, "emulates": {"aarch64-linux": 2}}
+
+    def test_an_emulated_system_has_its_own(self):
+        self.assertEqual(there.slots("aka", self.AKA, {"x86_64-linux"}), ("aka", 3))
+        self.assertEqual(there.slots("aka", self.AKA, {"aarch64-linux", "x86_64-linux"}), ("aka-aarch64-linux", 2))
+        self.assertEqual(there.slots("myoko", {"maxJobs": 2}, {"x86_64-linux"}), ("myoko", 2))
+
+    def test_never_more_arm_builds_than_two(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.environ["XDG_RUNTIME_DIR"] = folder
+            front = there.There({"nix": "nix", "launcher": "launcher", "builders": [self.AKA]})
+            front.systems = {"aarch64-linux"}
+            held = [front.take("aka") for _ in range(4)]
+            self.assertEqual([len(h) for h in held], [1, 1, 0, 0])
+            front.systems = {"x86_64-linux"}
+            x86 = [front.take("aka") for _ in range(3)]
+            self.assertEqual([len(h) for h in x86], [2, 1, 0], "ARM builds take none of the others' slots")
+            for file in sum(held + x86, []):
+                file.close()
 
 
 class Words(unittest.TestCase):

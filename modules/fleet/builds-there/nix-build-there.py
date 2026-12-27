@@ -141,12 +141,21 @@ def needs(paths):
     return systems, features
 
 
+def slots(name, builder, systems):
+    """Which slots a plan uses on a builder, and how many there are. A system that it emulates has its own, as in Nix."""
+    for system, most in sorted(builder.get("emulates", {}).items()):
+        if system in systems:
+            return f"{name}-{system}", most
+    return name, builder["maxJobs"]
+
+
 class There:
     def __init__(self, config):
         self.nix = config["nix"]
         self.launcher = config["launcher"]
         self.builders = {b["name"]: b for b in config["builders"]}
         self.answered = []  # those that did, while we chose
+        self.systems = set()  # of the plan
 
     def read(self, *args, **more):
         return subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, **more)
@@ -167,6 +176,7 @@ class There:
 
     def candidates(self, drvs, shown):
         systems, _ = needs(self.read("nix-store", "-qR", *drvs).stdout.split())
+        self.systems = systems
         features = set()
         for d in shown.values():
             env = d.get("env", {})
@@ -226,8 +236,9 @@ class There:
         folder = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/nix-build-there-{os.getuid()}") / "nix-builders"
         folder.mkdir(parents=True, exist_ok=True)
         free = []
-        for slot in range(self.builders[name]["maxJobs"]):
-            file = open(folder / f"{name}-{slot}", "w")
+        kind, most = slots(name, self.builders[name], self.systems)
+        for slot in range(most):
+            file = open(folder / f"{kind}-{slot}", "w")
             try:
                 fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 free.append(file)

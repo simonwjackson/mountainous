@@ -22,7 +22,8 @@ The agents' `nix` on Fuji is a front (`nix-front.sh`). `nix build` goes to
    most of the direct inputs; then the faster one. The launcher says what is free.
    A builder that does not take builds, or lacks a system or feature, is left out.
 3. The build runs there over ssh, with no other builders. Never more jobs at once
-   than `maxJobs` of that builder, over all agents. When every builder is full, it
+   than `maxJobs` of that builder, over all agents; ARM builds, which aka
+   emulates, have their own two slots there, as in Nix. When every builder is full, it
    waits. When the command ends here, the build ends there. What another builder
    has built already, it fetches from that one's signed store.
 4. A result that the command asks for comes from the builder's signed store
@@ -48,3 +49,6 @@ otherwise cost every `nix` command a wait.
 - Fuji trusts the builders' signatures. It took their results unsigned before.
 - `nix-build`, `nix run` and `nix shell` still build the old way.
 - Evaluation still brings sources to Fuji.
+- Options that the front does not know go to the plain command, and then the
+  inputs come to Fuji as before: `--rebuild`, `--keep-failed`, `--show-trace`,
+  `--option`, `--store`, `--max-jobs`, `--dry-run`.
