@@ -113,7 +113,7 @@ in
     quotaTile = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "The shell gets the AI quota tile. The user sets the router's address as plugins.\"denial_quota.routerUrl\" in Denial's settings.";
+      description = "The shell gets the AI quota tile and its Settings page. The user sets the router's address as plugins.\"denial_quota.routerUrl\" in Denial's settings.";
     };
     denial = lib.mkOption {
       type = lib.types.package;

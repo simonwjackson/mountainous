@@ -131,15 +131,21 @@ its device mid-boot. fbcon moves to msm by itself. Set
 `mountainous.bootScreen.kmscon = true` only once msm is in the initrd, or
 after a test on the phone shows that kmscon follows the new card.
 
-### AI quota tile
+### AI quota
 
-Since 2026-12-26 the shell has an AI quota tile (`plugins/denial_quota` on
-recompithecus/denial `scratch/asama-quota-tile`, input
-`denial-quota-tile-source`; `mountainous.denialDevice.quotaTile`). It is the
-tile alone: its Settings page, pins and refills need a newer deniald and
-Settings. It reads the router at `plugins."denial_quota.routerUrl"` in
-`~/.config/denial/settings.json`, set by hand on the phone. The same shell
-compiles on asama itself in about a minute.
+Since 2026-12-26 the shell has an AI quota tile, and a tap opens its page in
+Settings (`plugins/denial_quota`; `mountainous.denialDevice.quotaTile`). The
+page needs a shell, a deniald and a Settings that speak the same rows, so
+those three come from two scratch branches of their own, both named
+`scratch/asama-quota-page`: input `denial-quota-source` (recompithecus/denial:
+denial-source plus the fork's quota branches) and `denial-quota-apps`
+(recompithecus/nutus: denial-keyring-apps plus the rows). The portal and the
+Polkit agent stay on the older pins. Pins and refills also need the quota
+router to accept the origin `denial://quota`.
+
+The router's address is `plugins."denial_quota.routerUrl"` in
+`~/.config/denial/settings.json`, set by hand on the phone. asama compiles all
+three itself: the shell in a minute, Settings and deniald in about ten each.
 
 ## Deploy
 

@@ -24,8 +24,8 @@
   # picks the exit node. The panel needs ShellQuickTileDetail, the fork's
   # local/quick-tile-detail, so it needs fromSource.
   tailscale ? false,
-  # The shell takes the AI quota tile (asama). It needs QuickTileState.tint,
-  # which only the shell's own source has yet (denial-quota-tile-source).
+  # The shell takes the AI quota tile and its Settings page (asama). They
+  # need what only denial-quota-source has yet.
   quotaTile ? false,
 }:
 assert fanMode -> fromSource;
@@ -40,9 +40,10 @@ let
 in
 pkgs.callPackage ./package.nix {
   denialSource = if fromSource then inputs.denial-source else null;
-  # One shell source on every device (checks.denial-versions), also where the
-  # quota tile is off.
-  shellSource = if fromSource then inputs.denial-quota-tile-source else null;
+  # The shell, deniald and Settings, ahead for AI quota, on every device
+  # alike (checks.denial-versions), also where the quota plugin is off.
+  aheadSource = if fromSource then inputs.denial-quota-source else null;
+  aheadSettings = if fromSource && keyringApps != null then inputs.denial-quota-apps else null;
   # The shell and Settings from source as well (shell.nix, settings.nix).
   pluginManagerArchive = inputs.denial-arch-plugin-manager;
   taskbarSource = inputs.denial-plugins-source;
@@ -63,14 +64,19 @@ pkgs.callPackage ./package.nix {
   ++ pkgs.lib.optional fromSource acceptance.plugin
   ++ pkgs.lib.optional quotaTile {
     name = "denial_quota";
-    src = inputs.denial-quota-tile-source + "/plugins/denial_quota";
+    src = inputs.denial-quota-source + "/plugins/denial_quota";
     provides = [
       {
         contract = "package:denial_flutter_sdk/dashboard.dart#ShellQuickTile";
         count = 1;
       }
+      {
+        contract = "package:denial_flutter_sdk/plugin_settings.dart#ShellSettingsPage";
+        count = 1;
+      }
     ];
     quickTiles = [ "QuotaTile()" ];
+    settingsPages = [ "QuotaSettingsPage()" ];
   };
   themeApps = if fromSource then acceptance.apps else (src: drv: drv);
   dartSdk = inputs.denial-dart-sdk;

@@ -27,8 +27,11 @@
   lib,
   callPackage,
   denialSource ? null,
-  # The shell's source when it is ahead of denialSource; null: the same.
-  shellSource ? null,
+  # The shell's and deniald's source when they are ahead of denialSource, and
+  # Settings' when it is ahead of keyringApps; null: the same. The first two
+  # share a wire, so they always move together.
+  aheadSource ? null,
+  aheadSettings ? null,
   # For the shell: the denial-plugin-manager archive (it carries the plugin
   # build kit), the denial-plugins commit dart_shell/pubspec.lock names, and
   # the Dart SDK zip the kit names.
@@ -81,18 +84,22 @@ let
   # takes both from here and checks them against the kit.
   version = "0.7.10";
   releaseRevision = "ffdf3ffcdad38e533ae99e55d0afa54c90915ef9";
+  ahead = if aheadSource == null then denialSource else aheadSource;
   compositor =
     if denialSource == null then
       null
     else
-      callPackage ./compositor.nix { inherit denialSource version; };
+      callPackage ./compositor.nix {
+        denialSource = ahead;
+        inherit version;
+      };
   shell =
     if denialSource == null then
       null
     else
       callPackage ./shell.nix {
         inherit taskbarSource localPlugins;
-        denialSource = if shellSource == null then denialSource else shellSource;
+        denialSource = ahead;
         toolchain = callPackage ./shell-toolchain.nix {
           inherit
             pluginManagerArchive
@@ -103,7 +110,8 @@ let
         };
       };
   endsWithConnection = import ./gpui-connection-end.nix;
-  settingsSource = if keyringApps != null then keyringApps else denialAppsSource;
+  settingsApps = if aheadSettings != null then aheadSettings else keyringApps;
+  settingsSource = if settingsApps != null then settingsApps else denialAppsSource;
   settings =
     if denialAppsSource == null then
       null
@@ -116,8 +124,8 @@ let
               denialAppsSource
               gpuiSource
               lockedGpuiSource
-              keyringApps
               ;
+            keyringApps = settingsApps;
           }
         )
       );
