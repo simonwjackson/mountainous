@@ -1,6 +1,7 @@
 """Make room on the disk by taking old garbage out of the Nix store.
 
 Usage: store-room.py --floor-gib N [--generations 14d] [--state FILE] [--dry-run]
+       store-room.py --copies SECONDS [--dry-run]
 
 It looks every few minutes (store-room.timer) and does nothing while the disk
 has room. All its values come from the disk and from what it measured there:
@@ -28,6 +29,19 @@ and only until `low` is free again: at the floor others begin to give way. Nix's
 own --max-freed takes paths in the order of the folder, so today's tools before
 last month's.
 
+Btrfs can run out of room for its metadata while many GB are free: files count
+there, not bytes. So metadata has marks of its own, made in the same way: floor
+is what the watch calls fine (btrfs-room.py, --btrfs-room), low and high add the
+most that came in one hour and one day.
+
+Source copies go first. `nix develop`, `nix build` and the like copy a project's
+folder into the store whenever it has changed, and need it only to read the
+flake: on 2026-12-27 they were 8.6 of the 10.4 million files in Yakushi's store.
+They are called `source`, as the inputs of a flake are. An input has its hash in
+some flake.lock, a copy has not. When room is short, those older than a day go
+before all other garbage, and the younger ones before all other young garbage.
+With --copies those older than a day go without need too, for so many seconds.
+
 When that is not enough for `low`, dev shells lose their roots, the oldest first
 and one at a time: ours, and those that other tools made (`nix develop
 --profile`, direnv). A shell that a process was started in keeps its root. An
@@ -37,6 +51,8 @@ not systems, not packages.
 """
 
 import argparse
+import base64
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -53,6 +69,8 @@ SHELLS = Path("/nix/var/nix/gcroots/dev-shells")
 OTHERS = Path("/nix/var/nix/gcroots/auto")
 DATABASE = "file:/nix/var/nix/db/db.sqlite?mode=ro"
 BATCH_PATHS, BATCH_BYTES = 2000, 2 * GIB
+# Where files count and not bytes, no size says how much a path gives back: look again after so many.
+FEW_PATHS = 20
 
 
 def growth(record, window):
@@ -81,6 +99,15 @@ def marks(size, floor, record):
     return floor, low, max(low, min(low + day, size // 2))
 
 
+def metadata_marks(room, record):
+    """Low and high for the room that btrfs has for metadata. `record`: [time, metadata in use], in order."""
+    known = record and record[-1][0] - record[0][0] >= DAY
+    low = room.least + (growth(record, HOUR) if known else room.least)
+    high = low + (growth(record, DAY) if known else room.least)
+    # Never aim at more than half of what there can be.
+    return low, max(low, min(high, room.most / 2))
+
+
 def ages(dead, registered, referrers):
     """The time of the youngest path that needs each dead path, itself included."""
     age = {}
@@ -98,13 +125,13 @@ def ages(dead, registered, referrers):
     return age
 
 
-def batches(order, age, sizes, missing):
+def batches(order, age, sizes, missing, most=BATCH_PATHS):
     """Cuts the list after what is still `missing()`, and only where the age changes: what needs a path goes with it."""
     batch, total = [], 0
     for i, path in enumerate(order):
         batch.append(path)
         total += sizes.get(path, 0)
-        full = len(batch) >= BATCH_PATHS or total >= min(missing(), BATCH_BYTES)
+        full = len(batch) >= most or total >= min(missing(), BATCH_BYTES)
         if i + 1 == len(order) or (full and age[order[i + 1]] != age[path]):
             yield batch
             batch, total = [], 0
@@ -136,6 +163,29 @@ def database(dead):
         except OSError:
             registered[path] = 0
     return registered, sizes, referrers
+
+
+def locked():
+    """The hashes of all inputs that a flake.lock in the store names, as the database writes them."""
+    found = set()
+    with sqlite3.connect(DATABASE, uri=True) as db:
+        sources = db.execute("select path from ValidPaths where path like '%-source'").fetchall()
+    for (path,) in sources:
+        try:
+            nodes = json.loads(Path(path, "flake.lock").read_text())["nodes"].values()
+            hashes = [node.get("locked", {}).get("narHash", "") for node in nodes]
+            found.update("sha256:" + base64.b64decode(h[7:]).hex() for h in hashes if h.startswith("sha256-"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return found
+
+
+def source_copies(dead, referrers):
+    """Those of the dead paths that are a copy of somebody's folder, and that nothing needs."""
+    inputs = locked()
+    with sqlite3.connect(DATABASE, uri=True) as db:
+        sources = dict(db.execute("select path, hash from ValidPaths where path like '%-source'"))
+    return {p for p in dead if p in sources and sources[p] not in inputs and not referrers.get(p)}
 
 
 def root_shells(now):
@@ -194,13 +244,26 @@ def in_use(env):
 
 
 def garbage(now):
-    """Dead paths older than a day and younger ones, each the oldest first, with age and size."""
+    """Dead paths older than a day and younger ones, each with the source copies first and then the oldest; age and size."""
     dead = nix("nix-store", "--gc", "--print-dead").stdout.split()
     registered, sizes, referrers = database(dead)
     age = ages(dead, registered, referrers)
-    order = sorted(dead, key=lambda p: age[p])
+    copies = source_copies(dead, referrers)
+    order = sorted(dead, key=lambda p: (p not in copies, age[p]))
     old = [p for p in order if age[p] < now - DAY]
-    return old, order[len(old):], age, sizes
+    young = [p for p in order if age[p] >= now - DAY]
+    return old, young, age, sizes, copies
+
+
+def metadata_of(args):
+    """A function that tells the room for metadata now, or None where the store is on no btrfs."""
+    if not args.btrfs_room:
+        return None
+    spec = importlib.util.spec_from_file_location("btrfs_room", args.btrfs_room)
+    btrfs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(btrfs)
+    fs = Path(args.sys, args.fs) if args.fs else btrfs.of("/nix/store", args.sys)
+    return (lambda: btrfs.look(fs)) if fs else None
 
 
 # On a full disk Nix cannot open its database unless it gives up its reserve.
@@ -224,14 +287,39 @@ def delete(batch):
     delete(batch[middle:])
 
 
+def only_copies(seconds, dry_run):
+    """Takes source copies older than a day, the oldest first, until the time is over."""
+    begin = time.monotonic()
+    old, _, age, _, copies = garbage(time.time())
+    old = [p for p in old if p in copies]
+    print(f"{len(old)} source copies older than a day that nobody holds", flush=True)
+    gone = 0
+    for i in range(0, len(old), FEW_PATHS):
+        if dry_run or time.monotonic() - begin > seconds:
+            break
+        delete(old[i : i + FEW_PATHS])
+        gone += sum(not os.path.lexists(p) for p in old[i : i + FEW_PATHS])
+    print(f"{gone} deleted in {time.monotonic() - begin:.0f} s", flush=True)
+    return 0
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--floor-gib", type=int, default=0)
     args.add_argument("--generations", help="system generations older than this go too, when room is short")
     args.add_argument("--state", type=Path, default=Path("/var/lib/store-room/record.json"))
     args.add_argument("--dry-run", action="store_true")
+    args.add_argument("--copies", type=int, metavar="SECONDS", help="only source copies older than a day, without need")
+    args.add_argument("--btrfs-room", type=Path, help="btrfs-room.py, which knows the room for metadata")
+    args.add_argument("--repair", help="a command that makes room for metadata without deleting anything")
+    args.add_argument("--sys", default="/sys/fs/btrfs", help="for tests: where the kernel tells of btrfs")
+    args.add_argument("--fs", help="for tests: the name of the folder in --sys")
     args.add_argument("--disk", help="for tests: a command that prints the size and the free bytes")
     args = args.parse_args()
+    if args.copies is not None:
+        return only_copies(args.copies, args.dry_run)
+
+    metadata = metadata_of(args)
 
     def look():
         if args.disk:
@@ -256,7 +344,7 @@ def main():
             new.replace(path)
 
     def note(at, free):
-        record.append([at, size - free])
+        record.append([at, size - free, *([metadata().used] if metadata else [])])
         write(args.state, record)
 
     def tell():
@@ -279,9 +367,25 @@ def main():
     say = lambda text: print(text, flush=True)
     say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
     attempt(tell)
+    meta_low = meta_high = 0
+    if metadata:
+        meta_low, meta_high = metadata_marks(metadata(), [[r[0], r[2]] for r in record if len(r) > 2])
+        say(f"metadata: room for {metadata().left / GIB:.1f} GiB; low {meta_low / GIB:.1f}, high {meta_high / GIB:.1f}")
+    # Each has a goal of its own: only what was short at the start is brought to `high`.
+    scarce = free < low
+    meta_scarce = metadata is not None and metadata().left < meta_low
+
+    def enough(high_too):
+        fine = free >= (high if high_too and scarce else low)
+        return fine and (not metadata or metadata().left >= (meta_high if high_too and meta_scarce else meta_low))
+
     if not args.dry_run:
         say(f"{attempt(lambda: root_shells(now))} dev shells of the last week keep a root")
-    if free >= low:
+    if meta_scarce and args.repair and not args.dry_run:
+        # It deletes nothing, so it goes before anything that does.
+        done = subprocess.run(args.repair, shell=True, capture_output=True, text=True)
+        say(f"asked for a repair of the metadata ({done.returncode}): room for {metadata().left / GIB:.1f} GiB now")
+    if enough(False):
         return 0
 
     if args.generations and not args.dry_run:
@@ -289,24 +393,31 @@ def main():
 
     def clean():
         nonlocal free
-        old, young, age, sizes = garbage(now)
+        old, young, age, sizes, copies = garbage(now)
         total = lambda paths: sum(sizes.get(p, 0) for p in paths) / GIB
         say(
             f"garbage: {len(old)} paths older than a day ({total(old):.1f} GiB unpacked), "
-            f"{len(young)} younger ({total(young):.1f})"
+            f"{len(young)} younger ({total(young):.1f}); {len(copies)} of them source copies"
         )
         if args.dry_run:
             return
-        for paths, goal in ((old, high), (young, low)):
-            for batch in batches(paths, age, sizes, lambda: goal - free):
-                if free >= goal:
+        parts = [
+            ([p for p in paths if (p in copies) == first], high_too)
+            for paths, high_too in ((old, True), (young, False))
+            for first in (True, False)
+        ]
+        for paths, high_too in parts:
+            goal = high if high_too and scarce else low
+            missing = lambda: goal - free if goal > free else BATCH_BYTES
+            for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
+                if enough(high_too):
                     break
                 delete(batch)
                 free = look()[1]
 
     clean()
     for at, env, roots in rooted_shells():
-        if free >= low:
+        if enough(False):
             break
         used = in_use(env)
         say(

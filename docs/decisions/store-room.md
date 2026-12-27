@@ -41,6 +41,26 @@ clean-up. They stay as the last defence, at 8 and 12 GiB.
 the week counts from the day the shell was made. A shell in daily use can
 therefore go once a week, when room is short; its next use fetches it again.
 
+**Copies of project folders go first.** `nix develop` and `nix build` copy a
+project's folder into the store whenever it has changed, called `source`. On
+2026-12-27 360 of them were 8.6 of the 10.4 million files in Yakushi's store, and
+its btrfs had no room for metadata: nothing could be written. An input of a flake
+is called `source` too, but some `flake.lock` in the store names its hash. When
+room is short, copies older than a day go before all other old garbage, and
+younger ones before all other young garbage (most of Yakushi's were younger).
+
+Without need, `source-copies` takes those older than a day, for five minutes every
+hour, on every machine that builds or serves. Aka had 3,304 of them and will
+need about half a day (estimate, at the speed seen on Yakushi).
+
+**Metadata has marks of its own**, made as those for bytes: the floor is what the
+watch (`modules/storage/health/btrfs-room.py`) calls fine, `low` and `high` add
+the most that came in an hour and in a day. When it is short, the watch first
+puts half-empty data chunks together, which deletes nothing. It does so by itself
+too, at most once an hour, when the disk has no room for one more chunk of
+metadata. It fails only when that did not help, and Beszel then tells Simon:
+`mountainous.beszel.alarm` is on for all that build or serve.
+
 **Shells are the last thing before the snapshots.** When all garbage is gone and
 less than `low` is free, shells lose their roots, the oldest first and one at a
 time, until `low` is free. That includes shells that other tools keep with `nix
@@ -61,8 +81,14 @@ nothing.
   minutes and are fetched again.
 - A burst of more than `low` minus the floor between two looks can still reach
   the snapshots.
-- Btrfs that is short of metadata deletes nothing, with free space left. The disk
-  alert has to say so (`btrfs filesystem usage`).
+- Putting chunks together moves data while builds run, and it cannot help where
+  the data itself fills the disk.
+- A copy whose project has no `flake.lock` in the store beside it cannot be told
+  from an input that no lock names. Such an input is fetched again.
+- An alarm for failed services that was taken away by hand in Beszel's page comes
+  back with the next start of the hub.
+- Beszel tells of the first failed service of a machine. While one is failed, a
+  second one is not told.
 - Where something else fills the disk, no clean-up helps. The service then
   fails, which shows in `systemctl --failed`.
 - A switch restarts `nix-daemon`. Commands and builds that run go on: systemd
