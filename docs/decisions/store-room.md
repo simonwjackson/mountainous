@@ -22,6 +22,10 @@ days:
 | low | the floor plus the most that came in one hour: below it, the clean-up starts |
 | high | low plus the most that came in one day, at most half of the disk: there it stops |
 
+The values move with the growth. Each look writes them, in bytes, to
+`/var/lib/store-room/marks.json`, which every user can read. What else cleans on
+the same disk begins above `low`; otherwise the store gives way in its place.
+
 Rooted paths and paths in use never go. A path is as young as the youngest path
 that needs it. Garbage of the last day goes last, and only until `low` is free
 again: at the floor the snapshots begin to go. On 2026-12-26, 29.9 of the 31.6
