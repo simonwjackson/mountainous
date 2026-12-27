@@ -20,7 +20,7 @@ let
         phonewaveSource = inputs.nx809j-phonewave;
       }
     );
-  clock = cross.callPackage ./clock-checked.nix { clock = build ./clock.nix; };
+  clock = pkgs.callPackage ./clock-checked.nix { clock = build ./clock.nix; };
   sleep = config.hardware.nx809j.sleep;
 in
 {
