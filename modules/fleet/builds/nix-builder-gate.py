@@ -23,23 +23,27 @@ Rules (mode "home", used by a laptop):
   - at home (the default route's gateway has a MAC from homeMacs) and on
     mains power: accept by default;
   - away, on battery, or with no default route: refuse by default;
-  - a manual choice ("on" or "off") wins over the default. It is stored with
-    the gateway MAC it was made on, and it clears when a different gateway is
-    seen. Losing the network clears nothing.
+  - the switch of this machine ("on" or "off" by hand) wins over the default.
+There is one switch for all builds, and the launcher (forgerie-rs) keeps it:
+`set` asks the launcher to change it, and the gate reads what it says. It stays
+until somebody changes it. The gate had one of its own until 2026-12-26, which
+was forgotten at another router; carry_over() takes the last of it along.
 Mode "always" accepts every session.
 
 Side by side: the rules above decide. After `serve` has decided, the launcher's
 command `condition` is told, and writes a line where the common rule of
 forgerie-rs (docs/condition.md there) would have answered differently:
 `forgerie-launch condition differences` shows them. It runs on its own, and no
-failure of it reaches the session.
+failure of it reaches the session. "rule" in the configuration says which of the
+two decides: "own" (these rules) or "condition". Then no answer is a no.
+"compare": false writes nothing down.
 
 Commands:
   serve              gate one SSH session (used by authorized_keys)
   status [--json]    print the decision and why
-  set on|off|default store or clear the manual choice
+  set on|off|default change the machine's switch, through the launcher
   stop               end the remote builds running now
-  refresh            clear a stale choice and rewrite the state file
+  refresh            rewrite the state file, and carry an old choice over
 """
 
 import json
@@ -56,6 +60,9 @@ RUN_DIR = Path(os.environ.get("NIX_BUILDER_GATE_RUN", "/run/nix-builder-gate"))
 POWER = Path(os.environ.get("NIX_BUILDER_GATE_POWER", "/sys/class/power_supply"))
 PROC = Path(os.environ.get("NIX_BUILDER_GATE_PROC", "/proc"))
 CONDITION = os.environ.get("NIX_BUILDER_GATE_CONDITION", os.path.expanduser("~/.local/bin/forgerie-launch"))
+SWITCH = Path(
+    os.environ.get("NIX_BUILDER_GATE_SWITCH", os.path.expanduser("~/.local/state/forgerie-launch/switch.json"))
+)
 DAEMON = os.environ.get("NIX_BUILDER_GATE_DAEMON", "nix")
 RELAY = Path(__file__).with_name("nix-daemon-relay.py")
 SERVE = [
@@ -127,13 +134,60 @@ def load_choice():
     return value
 
 
-def save_choice(value):
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    path = STATE_DIR / "choice.json"
-    if value is None:
-        path.unlink(missing_ok=True)
+def launcher(*words, limit=10):
+    """Run the launcher's command. Its exit code and output, or None when it gives no answer in time."""
+    try:
+        done = subprocess.run([CONDITION, *words], capture_output=True, text=True, timeout=limit, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.returncode, done.stdout
+
+
+def by_hand():
+    """What somebody set at the launcher: "on", "off" or None. From its file, so it holds while the launcher restarts."""
+    try:
+        value = json.loads(SWITCH.read_text())
+    except (OSError, ValueError):
+        return None
+    if value.get("frozen"):
+        return "off"
+    return {True: "on", False: "off"}.get(value.get("by_hand"))
+
+
+def merge(old, hand):
+    """Two switches become one: off if either is off, on only if both are on, else automatic."""
+    if "off" in (old, hand):
+        return "off"
+    return "on" if old == hand == "on" else None
+
+
+def switch():
+    """The machine's switch, with a choice from the gate's own time that is not carried over yet."""
+    old = load_choice()
+    return by_hand() if old is None else merge(old["choice"], by_hand())
+
+
+def set_switch(choice):
+    """Ask the launcher. The gate's old choice is kept beside, for the way back."""
+    words = ["accept", {"on": "on", "off": "off", None: "auto"}[choice]]
+    if choice == "off":
+        words += ["--why", "somebody switched it off at the Nix gate"]
+    done = launcher(*words)
+    if done is None or done[0] != 0:
+        return False
+    old = STATE_DIR / "choice.json"
+    if old.exists():
+        old.replace(STATE_DIR / "choice.json.before")
+    return True
+
+
+def carry_over():
+    old = load_choice()
+    if old is None:
         return
-    write_atomic(path, value)
+    choice = merge(old["choice"], by_hand())
+    if set_switch(choice):
+        log(f"the gate's own choice '{old['choice']}' is gone; the machine's switch is now {choice or 'automatic'}")
 
 
 def write_atomic(path, value):
@@ -175,7 +229,7 @@ def decide(cfg, mac, mains, choice):
     else:
         location = "away"
     if choice is not None:
-        return choice["choice"] == "on", "choice-" + choice["choice"], location
+        return choice == "on", "choice-" + choice, location
     if mac is None:
         return False, "no-network", location
     if location == "away":
@@ -185,29 +239,55 @@ def decide(cfg, mac, mains, choice):
     return True, "home", location
 
 
+# The common rule's reasons in the words that the bar knows; any other is "condition", with its own words.
+REASONS = {
+    "fine": "home",
+    "by-hand": "choice-on",
+    "switched-off": "choice-off",
+    "on-battery": "battery",
+    "loses-charge": "battery",
+    "away": "away",
+}
+
+
+def ask_condition(choice):
+    """Return (accepting, reason, words) by the common rule. No answer, or one nobody understands, is a no."""
+    words = ["condition", "start", "--json"] + (["--by-hand", choice] if choice else [])
+    done = launcher(*words)
+    try:
+        said = json.loads(done[1])
+        yes = done[0] == 0 and said["yes"] is True and said["version"] == 1
+        return yes, REASONS.get(said["reason"], "condition"), str(said["words"])
+    except (TypeError, ValueError, KeyError):
+        return False, "condition", "the common rule gives no answer"
+
+
 def refresh(cfg):
-    """Clear a choice made on another network, then return the full state."""
+    """Return the full state, and write it down for the bar."""
     mac = gateway_mac() if cfg["mode"] == "home" else None
-    choice = load_choice()
-    if choice is not None and mac and choice.get("mac") != mac:
-        log(f"network changed; clearing the manual choice '{choice['choice']}'")
-        save_choice(None)
-        choice = None
+    choice = switch()
     mains = on_mains()
     accepting, reason, location = decide(cfg, mac, mains, choice)
+    words = None
+    if cfg.get("rule") == "condition":
+        accepting, reason, words = ask_condition(choice)
     state = {
         "accepting": accepting,
         "reason": reason,
         "location": location,
         "power": "ac" if mains else "battery",
-        "choice": choice["choice"] if choice else None,
+        "choice": choice,
         "running": len(sessions()),
     }
+    if words:
+        state["words"] = words
     try:
         write_atomic(RUN_DIR / "state.json", state)
     except OSError:
         pass
-    return state, mac
+    # What the gate's own rule says, whichever is obeyed: that is what is compared.
+    own = dict(zip(("accepting", "reason"), decide(cfg, mac, mains, choice)), choice=choice)
+    return state, own
 
 
 def compare(state):
@@ -236,6 +316,8 @@ def compare(state):
             for stream in range(3):
                 os.dup2(nothing, stream)
             os.closerange(3, 1024)
+            # It outlives the program that takes its place: one that hangs ends too.
+            signal.alarm(20)
             os.execv(command[0], command)
     finally:
         # Also after an error: this copy of the gate must never go on.
@@ -246,8 +328,10 @@ def main(argv):
     cfg = config()
     command = argv[1] if len(argv) > 1 else "status"
     if command == "serve":
-        state, _ = refresh(cfg)
-        compare(state)
+        # Never a carry-over here: a session waits for nothing but the decision.
+        state, own = refresh(cfg)
+        if cfg.get("compare", True):
+            compare(own)
         if not state["accepting"]:
             log(f"refusing remote builds: {state['reason']}")
             return 1
@@ -256,6 +340,7 @@ def main(argv):
         (folder / str(os.getpid())).touch()
         os.execv(sys.executable, [sys.executable, str(RELAY), DAEMON, *SERVE])
     if command == "status":
+        carry_over()
         state, _ = refresh(cfg)
         if "--json" in argv:
             print(json.dumps(state))
@@ -264,11 +349,9 @@ def main(argv):
             print(f"{word} remote builds ({state['reason']}); {state['running']} running")
         return 0
     if command == "set" and len(argv) == 3 and argv[2] in ("on", "off", "default"):
-        _, mac = refresh(cfg)
-        if argv[2] == "default":
-            save_choice(None)
-        else:
-            save_choice({"choice": argv[2], "mac": mac})
+        if not set_switch(None if argv[2] == "default" else argv[2]):
+            log("the launcher keeps the switch, and it does not answer: nothing is changed")
+            return 1
         state, _ = refresh(cfg)
         print(json.dumps(state))
         return 0
@@ -281,6 +364,7 @@ def main(argv):
         refresh(cfg)
         return 0
     if command == "refresh":
+        carry_over()
         refresh(cfg)
         return 0
     print(__doc__, file=sys.stderr)

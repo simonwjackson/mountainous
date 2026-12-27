@@ -7,7 +7,7 @@
 //   {accepting, reason, location, power, choice, running}
 // Output: the words, tone and actions that the bar and the panel draw.
 
-var REASONS = ["home", "away", "battery", "choice-on", "choice-off", "no-network"];
+var REASONS = ["home", "away", "battery", "choice-on", "choice-off", "no-network", "condition"];
 var LOCATIONS = ["home", "away", "unknown"];
 var POWERS = ["ac", "battery"];
 // The reasons that mean "accepting". Every other reason means "refusing".
@@ -66,7 +66,9 @@ function parse(text) {
         location: value.location,
         power: value.power,
         choice: value.choice,
-        running: value.running
+        running: value.running,
+        // The launcher's rule in its own words, when it decides.
+        words: typeof value.words === "string" ? value.words : ""
     }};
 }
 
@@ -117,6 +119,7 @@ function barText(sample, pending, actionError, form) {
     case "away": return "Builds off: away";
     case "battery": return "Builds off: battery";
     case "no-network": return "Builds off: offline";
+    case "condition": return "Builds off";
     }
     return "Builds !";
 }
@@ -168,8 +171,9 @@ function reasonText(sample) {
     case "away": return "Away from home, so myoko refuses by default.";
     case "battery": return "On battery, so myoko refuses by default.";
     case "no-network": return "No network, so myoko refuses.";
-    case "choice-on": return "You turned builds on. This lasts until myoko joins another network.";
-    case "choice-off": return "You turned builds off. This lasts until myoko joins another network.";
+    case "condition": return "Refusing: " + (v.words || "no reason was given") + ".";
+    case "choice-on": return "You turned builds on. This lasts until you change it.";
+    case "choice-off": return "You turned builds off. This lasts until you change it.";
     }
     return "";
 }

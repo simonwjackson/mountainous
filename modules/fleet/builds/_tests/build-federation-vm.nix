@@ -33,6 +33,8 @@ let
     memoryHigh = "60%";
     memoryMax = "70%";
     managed = true;
+    rule = "own";
+    compare = true;
     emulates = { };
     roams = false;
   };
@@ -78,6 +80,12 @@ let
         substituters = lib.mkForce [ ];
       };
       networking.firewall.allowedTCPPorts = [ 22 ];
+      environment.systemPackages = [ pkgs.pkgsStatic.busybox ];
+      systemd.tmpfiles.rules = [
+        "d /home/simon/.local 0755 simon users -"
+        "d /home/simon/.local/bin 0755 simon users -"
+        "L /home/simon/.local/bin/forgerie-launch - - - - ${launcher}"
+      ];
       zramSwap.enable = true;
       virtualisation.memorySize = 1536;
       # React within seconds in the test; production keeps systemd's 30 s
@@ -99,6 +107,24 @@ let
       nix build --impure --no-link --print-out-paths -L \
         --store 'ssh-ng://simon@nix-builder-laptop?ssh-key=/etc/ssh/ssh_host_ed25519_key' \
         --expr 'derivation { name = "${name}"; system = builtins.currentSystem; builder = "/bin/sh"; args = [ "-c" "echo ${name} > $out" ]; }' 2>&1
+    '';
+  # The launcher's part that the gate uses, in place of the launcher: `accept`
+  # writes the switch down.
+  launcher = pkgs.writeShellScript "forgerie-launch" ''
+    [ "$1" = accept ] || exit 0
+    case $2 in on) v=true;; off) v=false;; *) v=null;; esac
+    mkdir -p ~/.local/state/forgerie-launch
+    echo "{\"by_hand\": $v, \"frozen\": false}" > ~/.local/state/forgerie-launch/switch.json
+  '';
+  # A build of about 20 s that says something each second, asked for by the
+  # client and built on the laptop.
+  slowJob =
+    name: options:
+    pkgs.writeShellScript "slow-job-${name}" ''
+      nix build --impure --no-link --print-out-paths -L ${options} \
+        --store 'ssh-ng://simon@nix-builder-laptop?ssh-key=/etc/ssh/ssh_host_ed25519_key' \
+        --expr 'derivation { name = "${name}"; system = builtins.currentSystem; builder = "/bin/sh"; args = [ "-c" "n=0; while [ $n -lt 20 ]; do n=$((n+1)); echo tick $n; ''${builtins.storePath "${pkgs.pkgsStatic.busybox}"}/bin/busybox sleep 1; done; echo ${name} > $out" ]; }' > /root/${name}.log 2>&1
+      echo "exit $?" >> /root/${name}.log
     '';
   ssh = "ssh -i /root/k -o StrictHostKeyChecking=no -o ConnectTimeout=10";
 in
@@ -157,6 +183,37 @@ pkgs.testers.runNixOSTest {
         path = out.strip().splitlines()[-1]
         laptop.succeed(f"test -e {path}")
         fast.fail(f"test -e {path}")
+
+    # What a pause for a hot battery does to Nix (forgerie-rs, docs/condition.md).
+    # Nothing in the fleet does it yet.
+    def slow(name, job, still):
+        client.succeed(f"systemd-run --unit={name} -E PATH=/run/current-system/sw/bin -E HOME=/root {job}")
+        try:
+            client.wait_until_succeeds(f"grep -q 'tick 3' /root/{name}.log", timeout=datetime.timedelta(seconds=60))
+        except Exception:
+            print("CASE log:", client.succeed(f"cat /root/{name}.log"))
+            raise
+        laptop.succeed("systemctl freeze nix-daemon.service")
+        laptop.fail("su simon -c 'timeout 5 nix store ping'")
+        client.succeed(f"sleep {still}")
+        ticks = client.succeed(f"grep -c tick /root/{name}.log").strip()
+        assert int(ticks) < 15, ticks
+        laptop.succeed("systemctl thaw nix-daemon.service")
+        client.wait_until_succeeds(f"grep -q '^exit' /root/{name}.log", timeout=datetime.timedelta(seconds=90))
+        said = client.succeed(f"tail -5 /root/{name}.log")
+        print(f"CASE pause {name}: {said}")
+        return said
+
+    with subtest("a build that another machine sent survives a pause of the daemon"):
+        assert "exit 0" in slow("plain", "${slowJob "plain" ""}", 100)
+
+    with subtest("what a sender's time limit does with a pause"):
+        # First without one: does the limit reach the builder at all?
+        client.succeed("systemd-run --wait --unit=control -E PATH=/run/current-system/sw/bin -E HOME=/root ${slowJob "control" "--option timeout 8"} || true")
+        control = client.succeed("tail -3 /root/control.log")
+        print("CASE limit without a pause:", control)
+        slow("silent", "${slowJob "silent" "--option max-silent-time 30"}", 60)
+        slow("limited", "${slowJob "limited" "--option timeout 60"}", 70)
 
     with subtest("oomd ends a cgroup under sustained pressure while SSH answers"):
         fast.succeed(

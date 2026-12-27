@@ -131,8 +131,8 @@ assert.equal(g.clickAction(ready(states.home), "off"), "panel");
 
 // ---- a manual choice says how long it lasts, in the panel and the tooltip
 for (const s of [states.choiceOn, states.choiceOff]) {
-    assert.match(g.reasonText(ready(s)), /until myoko joins another network/);
-    assert.match(g.tooltip(ready(s), "", null).join("\n"), /until myoko joins another network/);
+    assert.match(g.reasonText(ready(s)), /until you change it/);
+    assert.match(g.tooltip(ready(s), "", null).join("\n"), /until you change it/);
 }
 for (const s of [states.home, states.away, states.battery, states.noNetwork])
     assert.match(g.reasonText(ready(s)), /default|No network/);
