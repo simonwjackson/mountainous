@@ -131,6 +131,16 @@ its device mid-boot. fbcon moves to msm by itself. Set
 `mountainous.bootScreen.kmscon = true` only once msm is in the initrd, or
 after a test on the phone shows that kmscon follows the new card.
 
+### AI quota tile
+
+Since 2026-12-26 the shell has an AI quota tile (`plugins/denial_quota` on
+recompithecus/denial `scratch/asama-quota-tile`, input
+`denial-quota-tile-source`; `mountainous.denialDevice.quotaTile`). It is the
+tile alone: its Settings page, pins and refills need a newer deniald and
+Settings. It reads the router at `plugins."denial_quota.routerUrl"` in
+`~/.config/denial/settings.json`, set by hand on the phone. The same shell
+compiles on asama itself in about a minute.
+
 ## Deploy
 
 The phone does not build (`max-jobs = 0`; Simon, 2026-12-14). A build

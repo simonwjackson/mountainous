@@ -644,6 +644,23 @@
         "type": "github"
       }
     },
+    "denial-quota-tile-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798339959,
+        "narHash": "sha256-FCU4TPWMGqmWZqqtWpRvogh9KnjzHVm9ruoikD9HAUc=",
+        "owner": "recompithecus",
+        "repo": "denial",
+        "rev": "47cc00c16bbbc23804db6886203b10b9d694da93",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "denial",
+        "rev": "47cc00c16bbbc23804db6886203b10b9d694da93",
+        "type": "github"
+      }
+    },
     "denial-source": {
       "flake": false,
       "locked": {
@@ -3829,6 +3846,7 @@
         "denial-dart-sdk": "denial-dart-sdk",
         "denial-keyring-apps": "denial-keyring-apps",
         "denial-plugins-source": "denial-plugins-source",
+        "denial-quota-tile-source": "denial-quota-tile-source",
         "denial-source": "denial-source",
         "deploy-rs": "deploy-rs",
         "disko": "disko",

@@ -29,7 +29,7 @@ let
     inherit pkgs inputs;
     keyringApps = inputs.denial-keyring-apps;
     fromSource = true;
-    inherit (cfg) fanMode;
+    inherit (cfg) fanMode quotaTile;
     # Dark mode's tile and Settings page, with its service (dark-mode.nix).
     darkMode = config.services.denial-dark-mode.enable;
     # The Tailscale tile and its exit node panel; simon is tailscaled's
@@ -109,6 +109,11 @@ in
       type = lib.types.bool;
       default = false;
       description = "The device has nixos-nx809j's fan mode: the shell gets Silent mode's tile and mark.";
+    };
+    quotaTile = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "The shell gets the AI quota tile. The user sets the router's address as plugins.\"denial_quota.routerUrl\" in Denial's settings.";
     };
     denial = lib.mkOption {
       type = lib.types.package;

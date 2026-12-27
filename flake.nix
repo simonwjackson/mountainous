@@ -214,6 +214,15 @@
       url = "github:recompithecus/denial/1f5977ce239659d9d065a75890e362dce3bf64b0";
       flake = false;
     };
+    # The shell alone, for asama's AI quota tile (plugins/denial_quota):
+    # scratch/asama-quota-tile is denial-source plus the fork's quick tile
+    # tint and that plugin. deniald, the portal and Settings stay on
+    # denial-source, so the tile compiles no Rust. Move both together; it goes
+    # once denial-source has the plugin.
+    denial-quota-tile-source = {
+      url = "github:recompithecus/denial/47cc00c16bbbc23804db6886203b10b9d694da93";
+      flake = false;
+    };
     # Settings from source (modules/devices/denial/_session/denial/settings.nix): the
     # commits denial-source's settings/SOURCE_LOCK.json names. af8c5d3c is
     # recompithecus/nutus integration af8c5d3c: denial-apps

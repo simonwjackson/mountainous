@@ -27,6 +27,8 @@
   lib,
   callPackage,
   denialSource ? null,
+  # The shell's source when it is ahead of denialSource; null: the same.
+  shellSource ? null,
   # For the shell: the denial-plugin-manager archive (it carries the plugin
   # build kit), the denial-plugins commit dart_shell/pubspec.lock names, and
   # the Dart SDK zip the kit names.
@@ -89,7 +91,8 @@ let
       null
     else
       callPackage ./shell.nix {
-        inherit denialSource taskbarSource localPlugins;
+        inherit taskbarSource localPlugins;
+        denialSource = if shellSource == null then denialSource else shellSource;
         toolchain = callPackage ./shell-toolchain.nix {
           inherit
             pluginManagerArchive
