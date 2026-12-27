@@ -13,11 +13,15 @@ reserve, and the chunks that can still be made. It fails below a tenth of what
 the metadata takes now, or below one more reserve, whichever is more. Beszel
 reports a failed unit where the machine has that alarm (modules/monitoring/beszel).
 
---repair: when the disk has no room for one more chunk of metadata, half-empty
+--repair: when the disk has no room for two more chunks of metadata, half-empty
 data chunks are put together, the emptiest first and two at a time, until there
-is room for a chunk and that same tenth, or five minutes are over. That took 30
+is room for three and that same tenth, or five minutes are over. That took 30
 seconds on Yakushi. At most one repair an hour. It moves data and deletes none.
 It cannot help where the data itself fills the disk.
+
+The launcher (forgerie-rs, crates/launch/src/disk.rs) reckons `left` in the same
+way, takes no builds below 0.5 GiB and opens again above 1 GiB. With metadata
+twice and chunks of 1 GiB, a repair is due from 2 GiB down, and ends above 3.
 """
 
 import argparse
@@ -104,7 +108,7 @@ def told(room):
 def repair(fs, where, target):
     room, until = look(fs), time.monotonic() + LIMIT
     # `least` is metadata; on the disk it takes all copies.
-    goal = room.chunk + room.least * room.chunk / number(fs / "allocation" / "metadata" / "chunk_size")
+    goal = 3 * room.chunk + room.least * room.chunk / number(fs / "allocation" / "metadata" / "chunk_size")
     say(f"{where}: repair begins: {told(room)}; wanted: {goal / GB:.1f} GB in no chunk")
     for full in STEPS:
         while room.unused < goal and time.monotonic() < until:
@@ -130,10 +134,10 @@ def main():
     short = False
     for fs in all_btrfs(args.root):
         room, where = look(fs), ", ".join(names(fs))
-        if args.repair and room.unused < room.chunk and (fs / "allocation" / "metadata").is_dir():
+        if args.repair and room.unused < 2 * room.chunk and (fs / "allocation" / "metadata").is_dir():
             target = next((t for t, device in mounts(args.mountinfo) if device in names(fs)), None)
             stamp = args.state / fs.name if args.state else None
-            # The timer itself comes once an hour, give or take a minute.
+            # The timer comes every ten minutes, give or take a minute.
             lately = stamp and stamp.exists() and time.time() - stamp.stat().st_mtime < HOUR - 120
             if target and not lately:
                 if stamp:

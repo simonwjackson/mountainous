@@ -48,10 +48,13 @@ class Room(unittest.TestCase):
     # Yakushi at 3:00 AM on 2026-12-27.
     YAKUSHI = dict(size=120256987136, data=109501743104, meta_used=5013422080, meta_total=5368709120, reserve=320536576)
 
-    def test_yakushi_is_repaired_until_there_is_room_for_a_chunk_and_a_tenth(self):
+    def test_yakushi_is_repaired_until_there_is_room_for_three_chunks_and_a_tenth(self):
         result = self.run_with(**self.YAKUSHI, balance="open(f, 'r+').write(str(int(open(f).read()) - 10**9)); print('Done')")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.count("Done"), 4, result.stdout)
+        # Three chunks and a tenth of the metadata, each twice: 7.4 GB, 1 GB a step.
+        self.assertEqual(result.stdout.count("Done"), 8, result.stdout)
+        # The launcher opens a machine above 1 GiB.
+        self.assertIn("room for 4.0 GB more metadata", result.stdout)
 
     def test_a_repair_that_does_not_help_fails_loudly_and_is_not_tried_again_within_the_hour(self):
         result = self.run_with(**self.YAKUSHI, balance="print('Done, had to relocate 0 out of 109 chunks')")
