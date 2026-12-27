@@ -30,6 +30,9 @@
 }:
 let
   hostNames = builtins.attrNames config.nixos.enrolledHosts;
+  alarmed = builtins.filter (
+    h: self.nixosConfigurations.${h}.config.mountainous.beszel.alarm
+  ) hostNames;
   hubPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKhkSuyrf+twVaJAZ2Kc1e03mC0rt3rk98vCX+7bQFJ6 beszel-hub";
   hubName = "beszel";
   tailnet = "hummingbird-lake.ts.net";
@@ -66,6 +69,11 @@ let
           type = lib.types.bool;
           default = true;
           description = "Report this host to the Beszel hub.";
+        };
+        alarm = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Tell Simon when a service of this host has failed. On for what builds or serves.";
         };
         hubUrl = lib.mkOption {
           type = lib.types.str;
@@ -223,6 +231,35 @@ let
         isSystemUser = true;
         group = "beszel-notify";
       };
+      systemd.services.beszel-alarms = {
+        description = "The alarm for failed services, for every host that builds or serves";
+        wantedBy = [ "multi-user.target" ];
+        requires = [ "beszel-hub.service" ];
+        after = [ "beszel-hub.service" ];
+        environment.PYTHONPATH = "${./_hub}";
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          # Reads the hub's database; every write goes through the hub's API.
+          User = "beszel-hub";
+          Group = "beszel-hub";
+          ExecStart = lib.escapeShellArgs (
+            [
+              "${pkgs.python3}/bin/python3"
+              "${./beszel-alarms.py}"
+              "--hub"
+              "http://127.0.0.1:${toString hubPort}"
+              "--db"
+              "${data}/data.db"
+            ]
+            ++ alarmed
+          );
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectHome = true;
+          ProtectSystem = "strict";
+        };
+      };
       systemd.services.beszel-notify = {
         description = "Forward Beszel alerts to the notify topic";
         wantedBy = [ "multi-user.target" ];
@@ -306,6 +343,10 @@ in
             '';
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
+        beszel-alarms-vm = import ./_tests/beszel-alarms-vm.nix {
+          inherit pkgs;
+          beszel = beszel pkgs;
+        };
         beszel-contract =
           let
             configs = builtins.mapAttrs (_: s: s.config) self.nixosConfigurations;
@@ -356,6 +397,8 @@ in
     };
 
   nixos.modules.base = agent;
+  nixos.modules.server.mountainous.beszel.alarm = true;
+  nixos.modules.launch.mountainous.beszel.alarm = true;
   nixos.modules.beszel-hub = hub;
   # Virtual disks report no SMART data.
   nixos.modules.oracle-vm.services.beszel.agent.smartmon.enable = false;
