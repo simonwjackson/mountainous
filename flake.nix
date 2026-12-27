@@ -113,13 +113,13 @@
       flake = false;
     };
     # Every Denial device's Denial (device.nix): the integration fork
-    # recompithecus/denial, tag integration/2026-12-27-2d6802f2b366, which is
+    # recompithecus/denial, tag integration/2026-12-27-fc9ec0498fa1, which is
     # upstream v0.7.12 (3ad35d87) with 50 branches. Its README lists them, and
     # each branch says what it is for. All of scratch/asama-bar-join 1f5977ce,
-    # the last on 0.7.10, is in it. Its settings lock names gpui 55932858,
-    # the gpui-source below, and an older nutus (settings.nix, aheadOfLock).
+    # the last on 0.7.10, is in it. Its settings lock names the nutus
+    # and gpui commits below.
     denial-source = {
-      url = "github:recompithecus/denial/2d6802f2b36618520e4baa625ca705b06a093936";
+      url = "github:recompithecus/denial/fc9ec0498fa1e36bb4c56d769b11fd6bfd73ce28";
       flake = false;
     };
     # The apps of every Denial device (device.nix; clock-messages.nix for
