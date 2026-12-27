@@ -9,6 +9,11 @@ has room. All its values come from the disk and from what it measured there:
     low    floor + the most that came in one hour      below: make room
     high   low + the most that came in one day         until: this much is free
 
+Each look writes them to marks.json beside its record, for everybody to read: who
+else cleans on this disk begins above `low`. All in bytes, `at` in seconds:
+
+    {"at": 1798334400, "size": …, "free": …, "floor": …, "low": …, "high": …}
+
 Growth is what was added in the last 14 days, whoever added it. Until a day is
 on record, a twentieth and a tenth of the disk stand in for it.
 
@@ -242,13 +247,21 @@ def main():
     except (OSError, ValueError):
         record = []
 
+    def write(path, value):
+        if not args.dry_run:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            new = path.with_suffix(".new")
+            new.write_text(json.dumps(value))
+            new.chmod(0o644)
+            new.replace(path)
+
     def note(at, free):
         record.append([at, size - free])
-        if not args.dry_run:
-            args.state.parent.mkdir(parents=True, exist_ok=True)
-            new = args.state.with_suffix(".new")
-            new.write_text(json.dumps(record))
-            new.replace(args.state)
+        write(args.state, record)
+
+    def tell():
+        said = {"at": int(time.time()), "size": size, "free": free, "floor": floor, "low": low, "high": high}
+        write(args.state.with_name("marks.json"), said)
 
     if free < GIB // 16:
         FULL.extend(["--option", "gc-reserved-space", "0"])
@@ -265,6 +278,7 @@ def main():
     floor, low, high = marks(size, args.floor_gib * GIB, record)
     say = lambda text: print(text, flush=True)
     say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
+    attempt(tell)
     if not args.dry_run:
         say(f"{attempt(lambda: root_shells(now))} dev shells of the last week keep a root")
     if free >= low:
@@ -307,6 +321,7 @@ def main():
     if args.dry_run:
         return 0
     attempt(lambda: note(time.time(), free))
+    attempt(tell)
     say(f"now {free / GIB:.1f} GiB free")
     if free < floor:
         say("the store has nothing more to give: something else fills this disk")

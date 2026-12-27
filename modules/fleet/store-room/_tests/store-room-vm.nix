@@ -231,5 +231,10 @@ pkgs.testers.runNixOSTest {
     with subtest("the service runs as it is installed"):
         print(chat.succeed("cat /var/lib/store-room/record.json; systemctl list-timers store-room.timer --no-pager; journalctl -u store-room --no-pager | tail -4"))
         chat.succeed("systemctl is-active store-room.timer")
+        marks = json.loads(chat.succeed("su - agent -c 'cat /var/lib/store-room/marks.json'"))
+        print("MEASURED marks:", marks)
+        size, free = map(int, chat.succeed("stat -fc '%b %S %a' /nix/store | awk '{print $1*$2, $3*$2}'").split())
+        assert marks["size"] == size and marks["floor"] == size // 10 < marks["low"] < marks["high"], marks
+        assert abs(marks["free"] - free) < 200 * 1048576 and abs(marks["at"] - time.time()) < 86400, marks
   '';
 }
