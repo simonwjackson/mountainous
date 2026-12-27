@@ -35,6 +35,10 @@ let
       Point the ${name} flake input at that commit, or move the lock in the
       Denial source.
     '';
+  # A nutus tag that is newer than the one Denial's lock names, taken on
+  # purpose: 7545ebc7a45f has the AI quota page and Phone's safe retry on the
+  # same denial-apps and GPUI. It goes once the lock names it.
+  aheadOfLock = "7545ebc7a45f8669051643aa6e0e78e8cf711389";
   # denial-apps finds gpui beside itself.
   source = runCommand "denial-settings-source" { } ''
     mkdir $out
@@ -53,7 +57,7 @@ let
   ];
   runtimeLibraryPath = lib.makeLibraryPath dlopened;
 in
-assert pinned (if keyringApps != null then "denial-keyring-apps" else "denial-apps-source") apps sourceLock.denial_apps;
+assert (apps.rev or null) == aheadOfLock || pinned (if keyringApps != null then "denial-keyring-apps" else "denial-apps-source") apps sourceLock.denial_apps;
 assert pinned "gpui-source" lockedGpuiSource sourceLock.gpui;
 rustPlatform.buildRustPackage {
   pname = "denial-settings";

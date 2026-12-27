@@ -113,21 +113,22 @@
       flake = false;
     };
     # Every Denial device's Denial (device.nix): the integration fork
-    # recompithecus/denial, tag integration/2026-12-26-0875b69afb5c, which is
+    # recompithecus/denial, tag integration/2026-12-27-58284ac9f0a3, which is
     # upstream v0.7.12 (3ad35d87) with 45 branches. Its README lists them, and
     # each branch says what it is for. All of scratch/asama-bar-join 1f5977ce,
-    # the last on 0.7.10, is in it. Its settings lock names nutus e666213d and
-    # gpui 55932858, the denial-apps-source and gpui-source below.
+    # the last on 0.7.10, is in it. Its settings lock names gpui 55932858,
+    # the gpui-source below, and an older nutus (settings.nix, aheadOfLock).
     denial-source = {
-      url = "github:recompithecus/denial/0875b69afb5c70cab7eb1c0ecaec56b5164a4a7c";
+      url = "github:recompithecus/denial/58284ac9f0a3d2918bd67d1f54cabbd3a0958e43";
       flake = false;
     };
     # The apps of every Denial device (device.nix; clock-messages.nix for
     # asama's Clock and Phone): the integration fork recompithecus/nutus, tag
-    # integration/2026-12-27-f084d5e48278, 42 branches on denial-apps 1a91d9e.
+    # integration/2026-12-27-7545ebc7a45f, on denial-apps 1a91d9e, with
+    # the AI quota page's rows.
     # Its README lists them.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/f084d5e482783cc6ceeadd24ecac78fb021e013d";
+      url = "github:recompithecus/nutus/7545ebc7a45f8669051643aa6e0e78e8cf711389";
       flake = false;
     };
     # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
@@ -152,7 +153,7 @@
     # move with Denial and no other app is built again. Naming it gives Settings
     # its AI providers.
     denial-keyring-apps = {
-      url = "github:recompithecus/nutus/f084d5e482783cc6ceeadd24ecac78fb021e013d";
+      url = "github:recompithecus/nutus/7545ebc7a45f8669051643aa6e0e78e8cf711389";
       flake = false;
     };
     # Clock and Phone on asama (modules/devices/denial/_session/denial/clock-messages.nix),
@@ -160,7 +161,7 @@
     # device. phone.nix refuses a commit without local/messages-read-when-seen
     # or local/phone-unsent-states.
     asama-clock-messages-apps = {
-      url = "github:recompithecus/nutus/f084d5e482783cc6ceeadd24ecac78fb021e013d";
+      url = "github:recompithecus/nutus/7545ebc7a45f8669051643aa6e0e78e8cf711389";
       flake = false;
     };
     # The shell from source (modules/devices/denial/_session/denial/shell.nix): the
