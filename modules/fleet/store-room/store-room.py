@@ -134,12 +134,15 @@ def ages(dead, registered, referrers):
 
 
 def batches(order, age, sizes, missing, most=BATCH_PATHS):
-    """Cuts the list after what is still `missing()`, and only where the age changes: what needs a path goes with it."""
+    """Cuts the list after what is still `missing()`, and only where the age changes: what needs a path goes with it.
+
+    `missing()` is None where bytes are not short: then only the number of paths counts."""
     batch, total = [], 0
     for i, path in enumerate(order):
         batch.append(path)
         total += sizes.get(path, 0)
-        full = len(batch) >= most or total >= min(missing(), BATCH_BYTES)
+        short = missing()
+        full = len(batch) >= most or (short is not None and total >= min(short, BATCH_BYTES))
         if i + 1 == len(order) or (full and age[order[i + 1]] != age[path]):
             yield batch
             batch, total = [], 0
@@ -190,7 +193,7 @@ def locks_of(source):
     return sorted(found)
 
 
-def locked(now, state):
+def locked(now, state, dry_run):
     """The hashes of all inputs that a lock in the store names, or named within the last 14 days. Kept in `state`."""
     try:
         known = json.loads(state.read_text())
@@ -203,6 +206,9 @@ def locked(now, state):
     for path in sources:
         known[path] = now, known[path][1] if path in known else locks_of(path)
     known = {path: (at, hashes) for path, (at, hashes) in known.items() if now - at < KEEP_LOCKS}
+    hashes = {h for _, named in known.values() for h in named}
+    if dry_run:
+        return hashes
     state.parent.mkdir(parents=True, exist_ok=True)
     new = state.with_suffix(".new")
     with open(new, "w") as file:
@@ -210,7 +216,7 @@ def locked(now, state):
         file.flush()
         os.fsync(file.fileno())
     new.replace(state)
-    return {h for _, hashes in known.values() for h in hashes}
+    return hashes
 
 
 def source_copies(dead, referrers, inputs):
@@ -278,13 +284,13 @@ def in_use(env):
     return False
 
 
-def garbage(now, locks):
+def garbage(now, locks, dry_run=False):
     """Dead paths older than a day and younger ones, each with the source copies first and then the oldest; age and size."""
     dead = nix("nix-store", "--gc", "--print-dead").stdout.split()
     registered, sizes, referrers = database(dead)
     age = ages(dead, registered, referrers)
     try:
-        copies = source_copies(set(dead), referrers, locked(now, locks))
+        copies = source_copies(set(dead), referrers, locked(now, locks, dry_run))
     except OSError as error:
         # Without the hashes nobody can tell. Then they are garbage like any other.
         print(f"source copies are not told apart: {error}", flush=True)
@@ -316,26 +322,37 @@ def nix(command, *args):
 
 
 def delete(batch):
-    """Deletes what nobody uses. Nix stops at the first path that somebody does, and names it: that one stays."""
+    """Deletes what nobody uses, and then what only .links still has of it."""
+    if not delete_unused(batch):
+        # A call that stops at a held path does not get to .links, so the blocks of what it deleted are still taken. One that
+        # deletes nothing does.
+        nix("nix-store", "--delete")
+
+
+def delete_unused(batch):
+    """Nix stops at the first path that somebody uses, and names it: that one stays. Whether the last call ended well."""
+    ended = False
     while batch:
         result = nix("nix-store", "--delete", *batch)
-        if result.returncode == 0:
-            return
+        ended = result.returncode == 0
+        if ended:
+            break
         named = [p for p in re.findall(r"/nix/store/[^\s'\"]+", result.stderr) if p in batch]
         batch = [p for p in batch if p not in named and os.path.lexists(p)]
         if not named:
             if len(batch) < 2:
-                return
+                break
             # It says something else. By halves, so that one bad path spoils nothing.
             middle = len(batch) // 2
-            delete(batch[:middle])
+            ended = delete_unused(batch[:middle])
             batch = batch[middle:]
+    return ended
 
 
 def only_copies(locks, dry_run):
     """Takes the source copies older than a day, the oldest first, in one call."""
     begin = time.monotonic()
-    old, _, age, _, copies = garbage(time.time(), locks)
+    old, _, age, _, copies = garbage(time.time(), locks, dry_run)
     old = [p for p in old if p in copies]
     print(f"{len(old)} source copies older than a day that nobody holds", flush=True)
     if old and not dry_run:
@@ -438,7 +455,7 @@ def main():
 
     def clean():
         nonlocal free
-        old, young, age, sizes, copies = garbage(now, locks)
+        old, young, age, sizes, copies = garbage(now, locks, args.dry_run)
         total = lambda paths: sum(sizes.get(p, 0) for p in paths) / GIB
         say(
             f"garbage: {len(old)} paths older than a day ({total(old):.1f} GiB unpacked), "
@@ -453,7 +470,7 @@ def main():
         ]
         for paths, high_too in parts:
             goal = high if high_too and scarce else low
-            missing = lambda: goal - free if goal > free else BATCH_BYTES
+            missing = lambda: goal - free if goal > free else None
             for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
                 if enough(high_too):
                     break

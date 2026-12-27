@@ -240,7 +240,7 @@ pkgs.testers.runNixOSTest {
         chat.succeed(f"rm -rf /tmp/s; mkdir -p /tmp/s/source; echo {name} > /tmp/s/source/name")
         if lock:
             chat.succeed(f"echo '{lock}' > /tmp/s/source/flake.lock")
-        path = chat.succeed("nix-store --add /tmp/s/source").strip()
+        path = chat.succeed("nix-store --add --option auto-optimise-store true /tmp/s/source").strip()
         sql(path, days)
         return path
 
@@ -296,6 +296,45 @@ pkgs.testers.runNixOSTest {
         assert there(many) == [False, False, True, False, False, False] and "5 deleted" in out, out
         assert chat.succeed("wc -l < /tmp/calls").strip() == "2"
 
+    links = lambda: int(chat.succeed("find /nix/store/.links -links 1 | wc -l"))
+
+    with subtest("the last path of a batch is held: what the others left in .links goes too"):
+        chat.succeed("rm -f /tmp/calls /tmp/late-done /nix/var/nix/gcroots/late; nix-store --delete " + many[2])
+        many = []
+        for n in range(5):
+            many.append(source(f"last{n}", 4 - n * 0.1, lock))
+        chat.succeed(f"sed -i 's#ln -s /nix/store/[^ ]*#ln -s {many[4]}#' /tmp/bin/nix-store")
+        assert int(chat.succeed("ls /nix/store/.links | wc -l")) >= 5, "the test has no links to leave"
+        out = chat.succeed(f"PATH=/tmp/bin:$PATH {copies_only}")
+        print("CASE last one held:", out, "links with one name:", links(), "calls", chat.succeed("wc -l < /tmp/calls"))
+        assert there(many) == [False] * 4 + [True] and "4 deleted" in out and links() == 0, out
+
+    with subtest("a dry run writes nothing, and counts without root too"):
+        chat.succeed("rm -f /nix/var/nix/gcroots/late; cp /tmp/copies/locks.json /tmp/locks.keep; touch -d '-1 hour' /tmp/copies/locks.json; ls -la --time-style=full-iso /tmp/copies > /tmp/ls1")
+        count = lambda text: int(re.search(r"(\d+) source copies", text).group(1))
+        root = count(chat.succeed(f"{copies_only} --dry-run"))
+        # The one that was held a moment ago is among them.
+        assert root >= 1 and there(many[4:]) == [True]
+        code, out = chat.execute(agent(f"{clean} --copies --state /var/lib/nowhere/record.json --dry-run"))
+        # It cannot read what root has written down, so it can only count more.
+        assert code == 0 and count(out) >= root, out
+        chat.succeed("ls -la --time-style=full-iso /tmp/copies | cmp - /tmp/ls1; test ! -e /var/lib/nowhere")
+
+    with subtest("many large copies, bytes enough: few calls"):
+        big = []
+        for n in range(6):
+            big.append(source(f"big{n}", 3, lock))
+            chat.succeed(f"${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"update ValidPaths set narSize = 3000000000 where path = '{big[-1]}'\"")
+            sql(big[-1], 3 + n * 0.1)
+        chat.succeed("mkdir -p /tmp/sys/y/allocation/metadata /tmp/sys/y/devices/vda; echo 0 > /tmp/sys/y/allocation/global_rsv_size; echo 2097152 > /tmp/sys/y/devices/vda/size; cd /tmp/sys/y/allocation/metadata; echo 1073741824 | tee total_bytes disk_total chunk_size > /dev/null; echo 1000000000 > bytes_used; rm -f /tmp/calls; touch /tmp/late-done")
+        chat.execute(f"PATH=/tmp/bin:$PATH {clean} --state /tmp/big/record.json --btrfs-room ${../../../storage/health/btrfs-room.py} --sys /tmp/sys --fs y --disk 'echo 419430400 300000000' > /tmp/big.out")
+        print("CASE big:", there(big), chat.succeed("cat /tmp/big.out; wc -l < /tmp/calls"))
+        # All copies, and then the rest of the garbage: a call for each part, not for each 2 GiB.
+        assert not any(there(big)) and int(chat.succeed("wc -l < /tmp/calls")) <= 5
+        chat.succeed("nix-store --realise ${shell} ${job} > /dev/null; true")
+        other, fresh = add("notacopy2"), source("fresh2", 0, lock)
+        sql(other, 50)
+
     with subtest("metadata of btrfs is short, bytes are not: a repair first, then copies, then the oldest, young copies before the rest"):
         old_copy, young_copy = source("oldcopy", 3, lock), fresh
         old_other, young_other = other, add("youngother")
@@ -318,7 +357,7 @@ pkgs.testers.runNixOSTest {
             steps.append(four_there())
             print("CASE metadata", base, steps[-1], out)
         assert steps == [[False, True, True, True], [False, False, True, True], [False, False, False, True]], steps
-        assert there([held, rooted, many[2]]) == [True] * 3
+        assert there([held, rooted]) == [True] * 2
 
     with subtest("the service runs as it is installed"):
         print(chat.succeed("cat /var/lib/store-room/record.json; systemctl list-timers store-room.timer --no-pager; journalctl -u store-room --no-pager | tail -4"))
