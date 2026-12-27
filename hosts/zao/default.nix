@@ -190,10 +190,14 @@ in {
   # Zao also builds for the fleet, one job at a time. The chats come first.
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
-  systemd.services.nix-daemon.serviceConfig = {
-    MemoryHigh = lib.mkDefault "25%";
-    MemoryMax = lib.mkDefault "35%";
-  };
+  # A brake and no MemoryMax: above a maximum the kernel ends one process of a
+  # build, and its shell goes on. `if tool; then yes; else NO` then ends well
+  # with the wrong result, valid in the store. Known: this limit no longer
+  # causes that, but the kernel still does when the whole machine runs out of
+  # memory. And a brake that is reached under heavy load made Zao stall for
+  # 10 to 32 s (2026-12-27); the daemon's highest use from Friday to Sunday was
+  # 4.9 GB, so it should be rare. If a stall comes from it, the limit goes.
+  systemd.services.nix-daemon.serviceConfig.MemoryHigh = lib.mkDefault "25%";
   nix.settings = {
     # 4 builds of at most 4 cores each: 16 threads, Zao's thread count.
     # "auto" with cores = 0 allowed 16 builds of 16 threads each; on
