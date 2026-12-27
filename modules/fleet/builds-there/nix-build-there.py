@@ -44,12 +44,20 @@ RESULT = {"--print-out-paths": 0, "--json": 0, "-o": 1, "--out-link": 1, "--prof
 IDLE_PCT = 50
 # ssh's code for "no such machine", also when the connection breaks later.
 AWAY = 255
-# On the builder. When this end goes, for whatever reason, the build ends too.
-FOLLOW = """
+# On the builder. When this end goes, for whatever reason, the build ends too. $0: what is built.
+#
+# When memory runs out, the kernel ends one process of a build, and a shell around it may go on and finish with a wrong result.
+# So whoever reads the build hears of it. The count is that of the whole daemon: it may have been a build beside this one. It
+# changes nothing, neither the result nor the exit code.
+FOLLOW = r"""
+killed() { awk '$1 == "oom_kill" { print $2 }' "/sys/fs/cgroup$(systemctl show nix-daemon -p ControlGroup --value)/memory.events"; } 2>/dev/null
 if command -v nix-builder-gate >/dev/null && ! nix-builder-gate status --json | grep -q '"accepting": *true'; then
   echo "nix build: this builder takes no builds now" >&2
   exit 255
 fi
+# No count, no word: a wrong alarm would be worse than one that is missing.
+before=$(killed)
+since=$(date +%s)
 exec 3<&0
 "$@" </dev/null &
 build=$!
@@ -58,6 +66,10 @@ watch=$!
 wait "$build"
 code=$?
 kill "$watch" 2>/dev/null
+if [ "$(killed)" -gt "$before" ] 2>/dev/null; then
+  what=$(journalctl -k -q -o cat --since "@$since" 2>/dev/null | sed -n 's/.*oom-kill:.*nix-daemon.*,task=\([^,]*\),.*/\1/p' | sort -u | paste -sd, -)
+  echo "nix build: WARNING: memory ran out on $(uname -n), and the kernel ended ${what:-a process} while $0 was built. The result may be wrong even if the build ended well: compare it with nix build --rebuild" >&2
+fi
 exit "$code"
 """
 
@@ -233,8 +245,9 @@ class There:
         config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nfallback = true\nconnect-timeout = 5\nextra-substituters = {others}"
         command = ["env", "NIX_CONFIG=" + config, "nix", "build", *(d + "^*" for d in drvs), "--no-link", *words]
         print(f"nix build: on {name}", file=sys.stderr, flush=True)
+        what = ", ".join(d.split("-", 1)[1].removesuffix(".drv") for d in drvs[:3]) + (" and more" if len(drvs) > 3 else "")
         # Its input stays open as long as this process lives.
-        return subprocess.Popen(self.ssh(name, "sh", "-c", FOLLOW, "sh", *command), stdin=subprocess.PIPE).wait()
+        return subprocess.Popen(self.ssh(name, "sh", "-c", FOLLOW, what, *command), stdin=subprocess.PIPE).wait()
 
     def take(self, name):
         """Slots of a builder, as open files, or none: all but one of the free ones, so the next command starts too."""
