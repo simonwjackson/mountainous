@@ -1,5 +1,8 @@
 // Temporary dist fix: the chat renderer's inline display:block wins over
 // fullscreen flex. Keep inline unchanged; reject unknown or patched bundles.
+// Releases with openclaw/openclaw#193069 (2026.12.20 has it) render without that
+// inline display: there is nothing to fix there, and nothing is written. When no
+// deployed release needs it any more, this file can go.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -11,9 +14,17 @@ const after = before.replace('display:flex;', 'display:flex!important;');
 const inline = 'mcp-app-view{width:100%;display:block}';
 function target(root) {
   const assets = join(root, 'dist/control-ui/assets');
-  const names = readdirSync(assets).filter(name => /^mcp-app-view-registration-.*\.css$/.test(name));
-  assert.equal(names.length, 1, 'expected exactly one MCP App stylesheet');
+  // By what is in it: names change with each release.
+  const names = readdirSync(assets).filter(name => name.endsWith('.css') && readFileSync(join(assets, name), 'utf8').includes('mcp-app-view[display-mode=fullscreen]{'));
+  assert.equal(names.length, 1, `expected exactly one MCP App stylesheet, found ${names.length}: upstream changed it, see openclaw/openclaw#199843`);
   return join(assets, names[0]);
+}
+// Whether some renderer still gives <mcp-app-view> an inline display:block. `[^<]` keeps the look inside that one tag.
+export function needed(root) {
+  const assets = join(root, 'dist/control-ui/assets');
+  const scripts = readdirSync(assets).filter(name => name.endsWith('.js')).map(name => readFileSync(join(assets, name), 'utf8')).filter(text => text.includes('<mcp-app-view'));
+  assert.ok(scripts.length > 0, 'no script renders an MCP App view: upstream changed it, see openclaw/openclaw#199843');
+  return scripts.some(text => /<mcp-app-view\b[^<]*?\bstyle=[^<]{0,12}?display:\s*block/.test(text));
 }
 function once(css, selector) {
   assert.equal(css.split(selector).length - 1, 1, 'selector must match exactly once; unknown or already patched build');
@@ -42,5 +53,9 @@ export function check(root) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [mode, root] = process.argv.slice(2);
   assert.ok(['apply', 'check'].includes(mode) && root, 'usage: openclaw-fullscreen.mjs apply|check ROOT');
-  (mode === 'apply' ? apply : check)(root);
+  if (needed(root)) (mode === 'apply' ? apply : check)(root);
+  else {
+    target(root);
+    console.log(`${mode}: this release shows MCP Apps in fullscreen by itself (openclaw/openclaw#193069)`);
+  }
 }

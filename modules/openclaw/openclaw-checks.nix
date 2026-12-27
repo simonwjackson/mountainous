@@ -542,7 +542,8 @@
           touch $out
         '';
         openclaw-app-access-only = pkgs.runCommand "openclaw-app-access-only" { } ''
-          ${pkgs.python3}/bin/python3 ${./_tests/openclaw-app-access-only.py} ${gateway.package}/lib/openclaw
+          ${pkgs.python3}/bin/python3 ${./_tests/test_openclaw_app_access_only.py} ${./_lib/openclaw-app-access-only.py}
+          ${pkgs.python3}/bin/python3 ${./_lib/openclaw-app-access-only.py} check ${gateway.package}/lib/openclaw
           touch $out
         '';
         openclaw-config = pkgs.runCommand "openclaw-config" { } ''

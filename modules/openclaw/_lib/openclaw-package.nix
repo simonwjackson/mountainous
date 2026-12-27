@@ -47,25 +47,21 @@ let
 in
 package.overrideAttrs (old: {
   # openclaw/openclaw#199765: remove once upstream uses access-only app reads.
-  # Upstream's install script does not run postInstall. Preflight every hunk
-  # before changing the installed dist; a renamed/changed bundle must fail.
+  # Upstream's install script does not run postInstall. Both scripts find their
+  # place by its content, since a bundle's name changes with each release; a
+  # changed place fails with a sentence, before anything is written.
   installPhase =
     old.installPhase
     + "\n"
     + ''
-      ${pkgs.python3}/bin/python3 ${../_tests/openclaw-app-access-only.py} "$out/lib/openclaw" --unpatched
-      ${pkgs.patch}/bin/patch --batch --forward --fuzz=0 --dry-run -p1 \
-        -d "$out/lib/openclaw" < ${./openclaw-app-access-only.patch}
-      ${pkgs.patch}/bin/patch --batch --forward --fuzz=0 -p1 \
-        -d "$out/lib/openclaw" < ${./openclaw-app-access-only.patch}
+      ${pkgs.python3}/bin/python3 ${./openclaw-app-access-only.py} apply "$out/lib/openclaw"
       # openclaw/openclaw#199843: fullscreen must override inline display:block.
-      # Remove once a deployed release fixes it. Merged #197899 may change this
-      # area. Regenerate both encodings; an upstream asset change must fail.
+      # Fixed upstream by #193069; remove once every deployed release has that.
       ${node}/bin/node ${./openclaw-fullscreen.mjs} apply "$out/lib/openclaw"
     '';
   doInstallCheck = true;
   installCheckPhase = (old.installCheckPhase or "") + ''
-    ${pkgs.python3}/bin/python3 ${../_tests/openclaw-app-access-only.py} "$out/lib/openclaw"
+    ${pkgs.python3}/bin/python3 ${./openclaw-app-access-only.py} check "$out/lib/openclaw"
     ${node}/bin/node ${./openclaw-fullscreen.mjs} check "$out/lib/openclaw"
   '';
   passthru = old.passthru // {
