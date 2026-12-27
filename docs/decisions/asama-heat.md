@@ -128,3 +128,15 @@ burst started the fan. The port to Perpetua:
    - **4 °C earlier** is an estimate, not a measurement: at level 3 instead
      of up to 21 the case sheds heat slower. The dock heat test should check
      it in Silent mode too.
+
+## The watched build on the dock
+
+`scripts/dock-heat/run.sh <device> <minutes> <folder on it> <curve.csv> -- <command>` starts a long build on asama or daisen
+and brings the curve of its battery. The device ends the build by itself (`device.sh`): at 45 degrees, when the heat cannot be
+read, does not move while another sensor rises by 5 degrees, or falls faster than a battery can, without outside power, without
+the other side for a minute, and when its watcher is gone or hangs. Nothing is installed; a restart of the device ends all of it.
+In a VM with sensors made of files (`checks.dock-heat-vm`, 2026-12-26) the build was gone within 7 s of a wrong or too hot
+reading, 16 s after the network was gone, and 15 s after the watcher was frozen. Begin with a cool device: asama had 40
+  degrees on 2026-12-26 from normal use.
+
+It needs Simon's word: decision 3 still holds.
