@@ -2357,6 +2357,10 @@ and system together. It does not erase persistent reader state or reset history.
 
 ## Personal Gmail — step 3: hourly filing and morning brief
 
+**The hourly filing is dropped (Simon, 2026-12-27).** OpenClaw had switched the job off by itself on Dec 5 after ten failures. Its
+declaration, unit and prompt are gone from this repository, and the stored job is removed. The mail that it archived stays archived.
+What follows about it is history.
+
 Simon approved this step on 2026-11-12. Only his descriptor declares
 `mailFilingJob`. The required oneshot reconciles `mountainous:mail-not-me`
 through `cron.add` and `cron.update`, retaining its ID and history. It never

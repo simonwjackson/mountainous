@@ -149,7 +149,6 @@ in
     enableMorningBrief = true;
     enableWindDown = true;
     enableVoice = true;
-    mailFilingJob = import ./openclaw-mail-filing.nix;
     enableEbaySelling = true;
     enablePaceAlerts = true;
     # Canva's remote MCP server with each sender's own Canva sign-in (modules/openclaw/_lib/openclaw-canva.nix).

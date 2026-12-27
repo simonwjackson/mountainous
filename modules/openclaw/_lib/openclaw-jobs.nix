@@ -30,7 +30,6 @@ let
   paceAlerts = pkgs.writeText "openclaw-pace-alerts.json" (
     builtins.toJSON (import ./openclaw-pace-alerts.nix)
   );
-  mailFiling = pkgs.writeText "openclaw-mail-filing.json" (builtins.toJSON person.mailFilingJob);
   ensureJob =
     name: job:
     pkgs.writeShellApplication {
@@ -88,8 +87,5 @@ in
   );
   openclaw-pace-alerts = lib.mkIf (person.enablePaceAlerts or false) (
     reconcile "pace-alerts" paceAlerts "Reconcile the declarative six-hour Denver Pace alerts"
-  );
-  openclaw-mail-filing = lib.mkIf (person ? mailFilingJob) (
-    reconcile "mail-filing" mailFiling "Reconcile the declarative hourly Not Me mail filing"
   );
 }

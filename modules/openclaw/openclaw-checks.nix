@@ -63,7 +63,7 @@
             inherit lib;
             host = productionHost;
           };
-          assert import ./_tests/openclaw-mail-filing.nix { inherit lib host; };
+          assert import ./_tests/openclaw-mail-reader.nix { inherit lib host; };
           assert import ./_tests/openclaw-coach.nix {
             inherit lib;
             host = productionHost;

@@ -33,8 +33,5 @@ make no mailbox changes. Do not delegate a duplicate mail brief. On failure say
 "Mail unavailable; try again" once and continue.
 
 Card buttons handle confirmed archive, owner answers and Undo. Do not call their
-app-only tools from a model turn. The separate hourly mail-not-me automation
-remains metadata-only: only an approved not_mine verdict permits label Not Me,
-then archive. Do not ask the reader to label or archive from chat or brief
-requests. Never delete, unsubscribe or contact another person without Simon's
+app-only tools from a model turn. Do not ask the reader to label or archive. Never delete, unsubscribe or contact another person without Simon's
 request. No node or notification route is available under the current policy.
