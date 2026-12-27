@@ -45,6 +45,20 @@ in {
     memoryPercent = 50;
   };
 
+  # ── The store at night ───────────────────────────────────────────
+  # Both nightly jobs walk the whole store, and the kernel keeps every name
+  # they saw: nix-gc held up to 5.6 GB, nix-optimise 4.4 GB (2026-12-27).
+  # A machine full of names stalls when something wants memory. Inside a
+  # bound the names stay the job's own; a walk with 1 GB (4.5 million
+  # names) took 224 s, and last night's whole nix-gc without one 301 s.
+  systemd.services.nix-gc.serviceConfig = {
+    MemoryHigh = "1G";
+    MemoryMax = "2G";
+  };
+  # auto-optimise-store links each new path as it comes; the nightly walk
+  # over everything saved 17 KiB more.
+  nix.optimise.automatic = false;
+
   mountainous = {
     presets.core = {
       enable = true;
