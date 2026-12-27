@@ -26,6 +26,7 @@ let
   launcher = "${home}/.local/bin/forgerie-launch";
   gateProgram = "${gate}/bin/nix-builder-gate";
   nix = config.nix.package;
+  whole = import ../_whole { inherit pkgs nix; };
   # The daemon's max-jobs holds for one connection only, and a client may ask for
   # more. A build needs a build user, so as many of its own are the real limit.
   builders = map (n: "${user}-${toString n}") (lib.range 1 me.maxJobs);
@@ -75,6 +76,7 @@ let
       pkgs.coreutils
       pkgs.util-linux
     ];
+    before = whole.before;
     inherit owner home launcher;
     gate = gateProgram;
   } ./part.sh;
@@ -146,12 +148,19 @@ in
         allowed-users = ${user}
         trusted-users = root
         pre-build-hook = ${part}
+        post-build-hook = ${whole.after}
       '';
       serviceConfig = {
         ExecStart = "${nix}/bin/nix-daemon --daemon";
         Delegate = true;
         # Its builds end with it.
         KillMode = "control-group";
+        # Never SIGTERM: a build's shell does not hear it, its tool dies of it, and
+        # what the shell makes then would count while the daemon still lives. So
+        # the daemon goes first, all at once, and its builds after it.
+        ExecStop = "${guard} --end";
+        KillSignal = "SIGKILL";
+        SuccessExitStatus = "SIGKILL";
         TimeoutStopSec = 3;
         MemoryHigh = me.memoryHigh;
         MemoryMax = me.memoryMax;

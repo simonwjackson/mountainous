@@ -15,7 +15,7 @@ while kill -0 "$PPID" 2>/dev/null; do
   as_owner "$launcher" condition running --json >/dev/null || code=$?
   case $code in
   0)
-    as_owner "$gate" status --json | grep -q '"accepting": *true' && exit 0
+    if as_owner "$gate" status --json | grep -q '"accepting": *true'; then exec "$before" "$@"; fi
     echo "this builder takes no builds any more" >&2
     exit 1
     ;;

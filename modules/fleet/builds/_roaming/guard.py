@@ -115,6 +115,7 @@ class Guard:
         said = ask(self.command)
         self.silent = None if said else self.silent or self.clock()
         if self.silent is not None and self.clock() - self.silent >= GIVE_UP:
+            # They stand still since the first look without an answer, so none of their processes sees another one die.
             for build in there:
                 put(build, "cgroup.kill", "1")
             return f"no answer for {GIVE_UP:.0f} s: {len(there)} builds end"
@@ -133,6 +134,16 @@ def thaw(cgroup):
         put(build, "cgroup.freeze", "0")
 
 
+def end(cgroup):
+    """All of it, now. First who could take a result, each group in one go by the kernel; then the builds."""
+    put(cgroup / "nix-daemon", "cgroup.kill", "1")
+    until = time.monotonic() + 2
+    while processes(cgroup / "nix-daemon") and time.monotonic() < until:
+        time.sleep(0.01)
+    for build in cgroup.glob("nix-build-*"):
+        put(build, "cgroup.kill", "1")
+
+
 def notify(text):
     address = os.environ.get("NOTIFY_SOCKET")
     if address:
@@ -145,6 +156,8 @@ def main():
     cgroup = Path(sys.argv[1])
     if sys.argv[2:] == ["--thaw"]:
         return thaw(cgroup)
+    if sys.argv[2:] == ["--end"]:
+        return end(cgroup)
     guard = Guard(cgroup, sys.argv[2:])
     STOP.unlink(missing_ok=True)
     busy = time.monotonic()

@@ -46,6 +46,8 @@ RESULT = {"--print-out-paths": 0, "--json": 0, "-o": 1, "--out-link": 1, "--prof
 IDLE_PCT = 50
 # ssh's code for "no such machine", also when the connection breaks later.
 AWAY = 255
+# A device that roams: a failure there is no verdict yet. One builder that stays where it is has the last word.
+LET_ANOTHER = -1
 # On the builder. When this end goes, for whatever reason, the build ends too.
 FOLLOW = """
 if command -v nix-builder-gate >/dev/null && ! nix-builder-gate status --json | grep -q '"accepting": *true'; then
@@ -152,8 +154,15 @@ def slots(name, builder, systems):
     return name, builder["maxJobs"]
 
 
-# In Nix's words. "due to signal" is not among them: so ends a build that is stopped.
-FAILED = re.compile(rb"builder failed with exit code|hash mismatch in fixed-output|timed out after")
+# What no other machine would do better, in Nix's own words. Its lines begin so; those of a build have "name> " or "       > "
+# before them. A builder that failed is not among them: on a small device the kernel may have ended its compiler for memory, or
+# the disk was full.
+FINAL = re.compile(
+    rb"^(?:error: |       (?=[A-Za-z]))[^>\n]*"
+    rb"(?:hash mismatch in fixed-output|is not allowed to refer to|bytes of log output|failed to produce output)",
+    re.M,
+)
+COLOURS = re.compile(rb"\x1b\[[0-9;]*m")
 SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"]
 
 
@@ -163,15 +172,15 @@ def dies_with_us():
 
 
 def passed_on(child):
-    """Hands on what a build says. Its exit code, and whether the build itself failed: a machine that is carried away, gets
-    too hot or shuts its gate ends one too, and then another machine takes it."""
-    failed, last = False, b""
+    """Hands on what a build says. Its exit code, and whether its failure is the same on every machine."""
+    final, last = False, b""
     while text := child.stderr.read1(65536):
         sys.stderr.buffer.write(text)
         sys.stderr.buffer.flush()
-        failed = failed or FAILED.search(last + text) is not None
-        last = text[-100:]
-    return child.wait(), failed
+        # Whole lines: a word may come in two pieces.
+        *lines, last = (last + text).split(b"\n")
+        final = final or FINAL.search(COLOURS.sub(b"", b"\n".join(lines))) is not None
+    return child.wait(), final or FINAL.search(COLOURS.sub(b"", last)) is not None
 
 
 class There:
@@ -274,10 +283,10 @@ class There:
             # options along: the limits and the other stores are the door's.
             there = [self.nix, "build", "--store", self.store(name), "--eval-store", "auto", *plan]
             child = subprocess.Popen(there, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, env=self.environment(), preexec_fn=dies_with_us)
-            code, failed = passed_on(child)
-            if code and not failed:
-                print(f"nix build: {name} did not end it", file=sys.stderr, flush=True)
-                return AWAY
+            code, final = passed_on(child)
+            if code and not final:
+                print(f"nix build: it did not end well on {name}", file=sys.stderr, flush=True)
+                return LET_ANOTHER
             return code
         # Its input stays open as long as this process lives.
         return subprocess.Popen(self.ssh(name, "sh", "-c", FOLLOW, "sh", *command), stdin=subprocess.PIPE).wait()
@@ -340,6 +349,9 @@ def main():
         code = there.build(name, drvs, build, len(held))
         for slot in held:
             slot.close()
+        if code == LET_ANOTHER:
+            code = AWAY
+            names = [n for n in names if n == name or not there.builders[n].get("roams")]
         if code == AWAY:
             names.remove(name)
             # The next one must not ask it for results either.

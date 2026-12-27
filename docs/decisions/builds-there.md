@@ -77,8 +77,20 @@ answer freezes too, and after 5 minutes ends the builds. The daemon does not run
 without the guard. Before each part the gate is asked again (`pre-build-hook`),
 so an unplugged device ends its part, and another machine builds the rest.
 
-**A machine that is carried away is no failure.** The front hands a build on
-unless Nix says that the builder itself failed.
+**A build that is cut off never counts.** A build's shell is the first process in
+its sandbox and does not hear SIGTERM. Its tool dies of it, and `if tool; then yes;
+else NO` goes on and makes the wrong thing with exit code 0. So the agents' daemon
+goes first, by the kernel and all at once, and its builds after it: nobody is left
+who could take a result. The same happens when memory runs out, since the kernel
+ends one process. There a hook refuses the result (`_whole/`). In the VM 18 builds
+were cut off in eight ways: stopped by hand, guard killed, guard stuck, daemon
+updated, daemon killed, memory full, device asleep, device restarted. None left a
+result.
+
+**A failure on such a device is no verdict.** Its memory or disk may be the
+reason, so one fixed builder tries once, and its exit code counts. Only what is
+the same everywhere is final at once: a wrong hash, a forbidden reference, a log
+that is too long, a missing output.
 
 **Never more builds than `maxJobs`, over all connections.** Nix's `max-jobs` holds
 for one connection, and a client may ask for more. So the agents' daemon has
@@ -88,7 +100,13 @@ Tests: `checks.nix-builder-gate`, and with a launcher from forgerie-rs
 (`packaging/launch/static.sh`)
 `legacyPackages.x86_64-linux.tablet-builder-vm`.
 
-Costs: a build that stands still can lose its connections, and a `timeout` in it
+**Accepted:** while the gate says yes, the agents' key can also ask the store for
+other things that Nix allows a user without rights: clean out what nobody holds,
+and add paths that are named by their contents. Nix has no setting against it, and
+a filter would have to read its protocol. It can lose nothing that cannot be
+fetched or built again.
+
+Costs: a real failure is built twice. A build that stands still can lose its connections, and a `timeout` in it
 counts the pause. What Simon builds on the device himself is not held. A `nix
 build` typed there for something that an agent's frozen build makes waits for it.
 

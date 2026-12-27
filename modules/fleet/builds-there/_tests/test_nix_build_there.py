@@ -67,16 +67,35 @@ class Slots(unittest.TestCase):
 
 
 class PassedOn(unittest.TestCase):
-    def test_a_machine_that_is_gone_is_no_failure(self):
-        def run(words, code=1):
-            child = subprocess.Popen(["sh", "-c", f"printf '%s' '{words}' >&2; exit {code}"], stderr=subprocess.PIPE)
-            return there.passed_on(child)
+    def run_(self, words, code=1):
+        child = subprocess.Popen(["printf", "%s", words], stdout=subprocess.PIPE)
+        words = child.communicate()[0].decode()
+        child = subprocess.Popen(["sh", "-c", 'printf "%s" "$1" >&2; exit "$2"', "sh", words, str(code)], stderr=subprocess.PIPE)
+        return there.passed_on(child)
 
-        self.assertEqual(run("       Reason: builder failed with exit code 3."), (1, True))
-        self.assertEqual(run("error: hash mismatch in fixed-output derivation"), (1, True))
-        self.assertEqual(run("       Reason: builder failed due to signal 9 (Killed)."), (1, False))
-        self.assertEqual(run("error: Nix daemon disconnected unexpectedly (maybe it crashed?)"), (1, False))
-        self.assertEqual(run("", 0), (0, False))
+    def test_what_is_the_same_everywhere(self):
+        for words in (
+            "error: hash mismatch in fixed-output derivation '/nix/store/a.drv':\n  specified: x",
+            "error: Cannot build '/nix/store/a.drv'.\n       Reason: x\n\x1b[31;1merror:\x1b[0m output '/nix/store/a' is not allowed to refer to the following paths:",
+            "error: a killed after writing more than 100 bytes of log output",
+            "error: builder for '/nix/store/a.drv' failed to produce output path for output 'out' at /b",
+        ):
+            self.assertEqual(self.run_(words), (1, True), words)
+
+    def test_what_may_be_the_device(self):
+        for words in (
+            "error: Cannot build '/nix/store/a.drv'.\n       Reason: builder failed with exit code 101.",
+            "       Reason: builder failed due to signal 9 (Killed).",
+            "error: Nix daemon disconnected unexpectedly (maybe it crashed?)",
+            "error: a timed out after 60 seconds",
+            "error: writing to file: No space left on device",
+        ):
+            self.assertEqual(self.run_(words), (1, False), words)
+
+    def test_the_words_of_a_build_are_not_nix(self):
+        for line in ("a> error: hash mismatch in fixed-output derivation", "       > error: hash mismatch in fixed-output derivation", "error: 3 > 2 hash mismatch in fixed-output"):
+            self.assertEqual(self.run_(line + "\nerror: Cannot build"), (1, False), line)
+        self.assertEqual(self.run_("", 0), (0, False))
 
 
 class NoLauncher(unittest.TestCase):

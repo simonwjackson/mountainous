@@ -80,6 +80,17 @@ let
     in
     part (builtins.fromJSON parts)
   '';
+  # One long command, and a shell that takes its failure for an answer. The wrong one is "NO".
+  choice = pkgs.writeText "choice.nix" ''
+    { salt, seconds }:
+    let busybox = "''${builtins.storePath "${pkgs.pkgsStatic.busybox}"}/bin/busybox"; in
+    derivation {
+      name = "choice-''${salt}";
+      system = builtins.currentSystem;
+      builder = busybox;
+      args = [ "sh" "-c" "if ''${busybox} sleep ''${seconds}; then echo yes > $out; else echo NO > $out; fi" ];
+    }
+  '';
   # Only for this test.
   signing =
     name:
@@ -332,10 +343,18 @@ pkgs.testers.runNixOSTest {
         assert "tablet-1:" in chat.succeed(f"nix path-info --sigs {out.strip()}")
         assert re.search(r"part-1-shared' from 'http://server:5097'", err), err
 
+    def taken():
+        """Until the asker sees the tablet as a builder, three times in a row: a launcher looks every few seconds only."""
+        seen, until = 0, time.time() + 120
+        while seen < 3:
+            assert time.time() < until, gate()
+            code, out = chat.execute("su - agent -c 'forgerie-launch place status --json'")
+            t = [m for m in json.loads(out) if m["machine"] == "tablet"][0]
+            seen = seen + 1 if t["reach"] == "ok" and "build" in t["roles"] and t["accepts"]["on"] and gate()["accepting"] else 0
+            time.sleep(1)
+
     def run(salt, more):
-        # The launcher looks every few seconds only.
-        chat.wait_until_succeeds("su - agent -c 'forgerie-launch place status --json' | tr '{' '\\n' | grep -A1 accepts | head -2 | grep -q '\"on\":true'", timeout=60)
-        wait(lambda: gate()["accepting"], 60)
+        taken()
         chat.succeed(f"rm -f /tmp/{salt}.code; install -o agent /dev/null /tmp/{salt}; su - agent -c 'cd /tmp; setsid sh -c \"nix build -f ${jobs} --argstr salt {salt} {more} --no-link -L 2>/tmp/{salt}; echo \\$? > /tmp/{salt}.code\" >/dev/null 2>&1 &'")
 
     def ended(salt, limit=90):
@@ -361,7 +380,7 @@ pkgs.testers.runNixOSTest {
         plugged(False)
         code, text = ended("parts")
         print("CASE parts:", code, text)
-        assert code == "0" and "tablet did not end it" in text and "nix build: on server" in text, text
+        assert code == "0" and "it did not end well on tablet" in text and "nix build: on server" in text, text
         tablet.succeed("ls -d /nix/store/*-part-1-parts"); tablet.fail("ls -d /nix/store/*-result-parts")
         server.succeed("ls -d /nix/store/*-result-parts")
         plugged(True)
@@ -424,6 +443,47 @@ pkgs.testers.runNixOSTest {
             print(f"CASE {salt}: gone after {took:.1f} s, {code}: {text[-200:]}")
             assert code == "0" and "on server" in text, text
 
+    def oom():
+        tablet.succeed("P=$(pgrep -f '[b]usybox sleep [0-9]' | tail -1); echo 1000 > /proc/$P/oom_score_adj; echo f > /proc/sysrq-trigger")
+
+    def asleep():
+        tablet.send_monitor_command("stop"); time.sleep(50); tablet.send_monitor_command("cont"); time.sleep(5)
+
+    def reboot():
+        tablet.execute("systemctl reboot >/dev/null 2>&1 &", check_return=False)
+        tablet.wait_for_shutdown(); tablet.start(); tablet.wait_for_unit("multi-user.target"); tablet.wait_for_unit("sshd.service")
+        plugged(True)
+        tablet.succeed("echo 4 > /sys/class/graphics/fb0/blank")
+        tablet.wait_until_succeeds("su - simon -c 'XDG_RUNTIME_DIR=/run/user/1000 forgerie-launch status'")
+
+    with subtest("however the daemon ends: a build that is cut off never counts as good"):
+        ways = {
+            "handstop": lambda: tablet.succeed("su - simon -c 'nix-builder-gate stop'"),
+            "guardkill": lambda: tablet.succeed("systemctl kill -s KILL nix-agents-guard"),
+            "guardhang": lambda: tablet.succeed("systemctl kill -s STOP nix-agents-guard"),
+            "update": lambda: tablet.succeed("systemctl restart nix-agents.service"),
+            "daemonkill": lambda: tablet.succeed("systemctl kill -s KILL --kill-whom=main nix-agents.service"),
+            "memory": oom,
+            "sleeps": asleep,
+            "restarts": reboot,
+        }
+        for n, (salt, act) in enumerate(ways.items()):
+            for turn in range(1 if salt in ("sleeps", "restarts", "guardhang") else 3):
+                name, seconds = f"{salt}{turn}", 30 + 3 * n + turn
+                taken()
+                chat.succeed(f"rm -f /tmp/{name}.code; install -o agent /dev/null /tmp/{name}; su - agent -c 'cd /tmp; setsid sh -c \"nix build -f ${choice} --argstr salt {name} --argstr seconds {seconds} --no-link -L 2>/tmp/{name}; echo \\$? > /tmp/{name}.code\" >/dev/null 2>&1 &'")
+                tablet.wait_until_succeeds(f"pgrep -f '[b]usybox sleep {seconds}$'", timeout=60)
+                time.sleep(1)
+                act()
+                code, text = ended(name, 240)
+                time.sleep(2)
+                bad, there = tablet.execute(f"p=$(ls -d /nix/store/*-choice-{name} 2>/dev/null) && cat $p")
+                valid = tablet.succeed(f"${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"select count(*) from ValidPaths where path like '%-choice-{name}'\"").strip()
+                other = server.execute(f"cat /nix/store/*-choice-{name}")[1].strip()
+                print(f"CASE cut off by {name}: code {code}; on the tablet: {there.strip() if bad == 0 else 'nothing'}, valid {valid}; on the server: {other or 'nothing'}; {text.strip()[-150:]!r}")
+                assert "NO" not in there and valid == "0", text
+                assert code == "0" and other == "yes", text
+
     with subtest("two connections at once: still one build, whatever the client asks for"):
         for n in (1, 2):
             chat.succeed(f"su - agent -c 'setsid nix build --store ssh-ng://agents-build@tablet --eval-store auto --max-jobs 5 -f ${jobs} --argstr salt twice{n} --argstr seconds 12 --no-link >/tmp/twice{n} 2>&1 &'")
@@ -434,11 +494,18 @@ pkgs.testers.runNixOSTest {
         assert most == 1, most
         tablet.wait_until_succeeds("ls -d /nix/store/*-result-twice1 /nix/store/*-result-twice2", timeout=60)
 
-    with subtest("a build that fails keeps its code and is not tried elsewhere"):
-        chat.succeed("cat > /tmp/bad.nix <<'E'\nderivation { name = \"bad\"; system = builtins.currentSystem; builder = \"/bin/sh\"; args = [ \"-c\" \"exit 3\" ]; }\nE")
-        code, out = chat.execute("su - agent -c 'nix build -f /tmp/bad.nix --no-link' 2>&1")
-        print("CASE bad:", code, out)
-        assert code == 1 and "on tablet" in out and "on server" not in out, out
+    with subtest("a failure on the tablet: one try on a fixed builder, whose code counts; a wrong hash is final"):
+        def bad(name, body):
+            chat.succeed(f"cat > /tmp/{name}.nix <<'E'\nderivation {{ name = \"{name}\"; system = builtins.currentSystem; builder = \"/bin/sh\"; {body} }}\nE")
+            code, out = chat.execute(f"su - agent -c 'nix build -f /tmp/{name}.nix --no-link -L' 2>&1")
+            print(f"CASE {name}:", code, out)
+            return code, out
+        code, out = bad("exit3", 'args = [ "-c" "exit 3" ];')
+        assert code == 1 and out.count("nix build: on ") == 2 and "nix build: on server" in out, out
+        code, out = bad("lies", 'args = [ "-c" "echo error: hash mismatch in fixed-output derivation; exit 3" ];')
+        assert code == 1 and "nix build: on server" in out, out
+        code, out = bad("hash", 'args = [ "-c" "echo x > $out" ]; outputHash = "0000000000000000000000000000000000000000000000000000"; outputHashAlgo = "sha256"; outputHashMode = "flat";')
+        assert code != 0 and "nix build: on server" not in out, out
 
     with subtest("nobody there: the agents' daemon ends itself, and starts again when it is needed"):
         tablet.wait_until_fails("systemctl is-active nix-agents.service", timeout=90)
