@@ -211,6 +211,24 @@ pkgs.testers.runNixOSTest {
         assert code == 0 and "nix build: on two" in err and "tool-silent.drv'..." in err, err
         one.succeed("for f in iptables ip6tables; do ${pkgs.iptables}/bin/$f -D INPUT -p tcp --dport 5000 -j DROP; done")
 
+    with subtest("memory runs out during a build: it says so, and changes neither result nor code"):
+        says(machine("one"), machine("two", on=False))
+        def oom(seconds):
+            one.wait_until_succeeds(f"pgrep -f '[s]leep {seconds}$'", timeout=60)
+            one.succeed(f"P=$(pgrep -f '[s]leep {seconds}$' | tail -1); echo 1000 > /proc/$P/oom_score_adj; echo f > /proc/sysrq-trigger")
+        chat.succeed("su - agent -c 'setsid sh -c \"cd /tmp; nix build -f ${jobs} --argstr salt oom --argstr seconds 25 --print-out-paths > oom.out 2> oom.err; echo \\$? > oom.code\" > /dev/null 2>&1 &'")
+        oom(25)
+        chat.wait_until_succeeds("test -s /tmp/oom.code", timeout=60)
+        said = chat.succeed("cat /tmp/oom.err")
+        print("CASE memory:", said)
+        # The job's shell goes on after its `sleep`, as many a build script does.
+        assert chat.succeed("cat /tmp/oom.code").strip() == "0" and chat.succeed("cat $(cat /tmp/oom.out)").strip() == "result"
+        assert "WARNING: memory ran out on one, and the kernel ended /nix/store/xjl7 while result-oom was built" in said, said
+        # What the kernel calls it: the first 15 letters of its name, here of a path.
+        # The next one has nothing to do with it.
+        code, out, err = build("afteroom")
+        assert code == 0 and "WARNING" not in err, err
+
     with subtest("a builder that falls asleep during the build: the next one"):
         says(machine("one", speed=9000), machine("two", used=80))
         chat.succeed("su - agent -c 'setsid sh -c \"nix build -f ${jobs} --argstr salt asleep --argstr seconds 14 --no-link 2>/tmp/asleep; echo \\$? >/tmp/asleep.code\" >/dev/null 2>&1 &'")
