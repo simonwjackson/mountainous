@@ -11,7 +11,7 @@ GB = 10**9
 
 
 class Room(unittest.TestCase):
-    def run_with(self, size, data, meta_used, meta_total, copies=2, reserve=521928704):
+    def run_with(self, size, data, meta_used, meta_total, copies=2, reserve=521928704, balance=None):
         with tempfile.TemporaryDirectory() as root:
             fs = Path(root) / "b377d4db-0edc-4685-baab-ef3a975bc655"
             for kind, used, total, disk in (
@@ -21,13 +21,50 @@ class Room(unittest.TestCase):
             ):
                 folder = fs / "allocation" / kind
                 folder.mkdir(parents=True)
-                for name, value in (("bytes_used", used), ("total_bytes", total), ("disk_total", disk)):
+                for name, value in (
+                    ("bytes_used", used), ("total_bytes", total), ("disk_total", disk), ("chunk_size", 2**30),
+                ):
                     (folder / name).write_text(f"{value}\n")
             (fs / "allocation" / "global_rsv_size").write_text(f"{reserve}\n")
             (fs / "devices" / "sda2").mkdir(parents=True)
             (fs / "devices" / "sda2" / "size").write_text(f"{size // 512}\n")
             (Path(root) / "features").mkdir()
-            return subprocess.run([sys.executable, SCRIPT, root], capture_output=True, text=True)
+            if balance is None:
+                return subprocess.run([sys.executable, SCRIPT, root], capture_output=True, text=True)
+            # A stand-in for `btrfs`. It gets the file that says how much the data chunks take.
+            (Path(root) / "bin").mkdir()
+            tool = Path(root) / "bin" / "btrfs"
+            tool.write_text(f"#!{sys.executable}\nimport sys\nf = {str(fs / 'allocation/data/disk_total')!r}\n{balance}\n")
+            tool.chmod(0o755)
+            (Path(root) / "mounts").write_text("30 1 0:28 /@ / rw,noatime shared:1 - btrfs /dev/sda2 rw\n")
+            (Path(root) / "state").mkdir()
+            words = [sys.executable, SCRIPT, "--repair", "--state", f"{root}/state", "--mountinfo", f"{root}/mounts", root]
+            run = lambda: subprocess.run(words, capture_output=True, text=True, env={"PATH": f"{root}/bin"})
+            self.again = None
+            first = run()
+            self.again = run()
+            return first
+
+    # Yakushi at 3:00 AM on 2026-12-27.
+    YAKUSHI = dict(size=120256987136, data=109501743104, meta_used=5013422080, meta_total=5368709120, reserve=320536576)
+
+    def test_yakushi_is_repaired_until_there_is_room_for_a_chunk_and_a_tenth(self):
+        result = self.run_with(**self.YAKUSHI, balance="open(f, 'r+').write(str(int(open(f).read()) - 10**9)); print('Done')")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("Done"), 4, result.stdout)
+
+    def test_a_repair_that_does_not_help_fails_loudly_and_is_not_tried_again_within_the_hour(self):
+        result = self.run_with(**self.YAKUSHI, balance="print('Done, had to relocate 0 out of 109 chunks')")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("relocate 0"), 4, result.stdout)
+        self.assertIn("almost out of room", result.stdout)
+        self.assertEqual(self.again.returncode, 1)
+        self.assertNotIn("repair begins", self.again.stdout)
+
+    def test_a_balance_that_fails_ends_the_repair(self):
+        result = self.run_with(**self.YAKUSHI, balance="sys.exit('ERROR: error during balancing: No space left on device')")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.count("No space left"), 1, result.stdout)
 
     def test_fuji_on_2026_12_26_is_fine(self):
         result = self.run_with(213672525824, 187904819200, 7095713792, 8569487360)

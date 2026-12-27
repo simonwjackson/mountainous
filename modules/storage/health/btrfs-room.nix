@@ -1,5 +1,34 @@
 # Every machine with a btrfs looks once an hour whether its metadata still has
-# room (btrfs-room.py). It fails when not, and Beszel reports the failed unit.
+# room, and makes some when not (btrfs-room.py). When that does not help it
+# fails, and Beszel reports the failed unit (mountainous.beszel.alarm).
+let
+  service = pkgs: {
+    systemd.services.btrfs-room = {
+      description = "Room for the metadata of btrfs";
+      path = [ pkgs.btrfs-progs ];
+      serviceConfig = {
+        Type = "oneshot";
+        StateDirectory = "btrfs-room";
+        ExecStart = "${pkgs.python3}/bin/python3 ${./btrfs-room.py} --repair --state /var/lib/btrfs-room";
+        # A balance is root's. Nothing else is needed, and what runs beside it goes first.
+        CapabilityBoundingSet = [ "CAP_SYS_ADMIN" ];
+        NoNewPrivileges = true;
+        PrivateNetwork = true;
+        CPUSchedulingPolicy = "idle";
+        IOSchedulingClass = "idle";
+      };
+    };
+    systemd.timers.btrfs-room = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "hourly";
+        # Not every machine at once, and each always at its own minute.
+        RandomizedDelaySec = "5min";
+        FixedRandomDelay = true;
+      };
+    };
+  };
+in
 {
   nixos.modules.base =
     {
@@ -8,30 +37,20 @@
       pkgs,
       ...
     }:
-    lib.mkIf (lib.any (fs: fs.fsType == "btrfs") (lib.attrValues config.fileSystems)) {
-      systemd.services.btrfs-room = {
-        description = "Room for the metadata of btrfs";
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${pkgs.python3}/bin/python3 ${./btrfs-room.py}";
-          DynamicUser = true;
-        };
-      };
-      systemd.timers.btrfs-room = {
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          OnCalendar = "hourly";
-          RandomizedDelaySec = "5min";
-        };
-      };
-    };
+    lib.mkIf (lib.any (fs: fs.fsType == "btrfs") (lib.attrValues config.fileSystems)) (service pkgs);
 
   perSystem =
-    { pkgs, ... }:
+    { pkgs, lib, ... }:
     {
       checks.btrfs-room = pkgs.runCommand "btrfs-room" { nativeBuildInputs = [ pkgs.python3 ]; } ''
         python3 ${./_tests/test_btrfs_room.py} ${./btrfs-room.py}
         touch $out
       '';
+      checks.btrfs-room-vm = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        import ./_tests/btrfs-room-vm.nix {
+          inherit pkgs;
+          service = service pkgs;
+        }
+      );
     };
 }
