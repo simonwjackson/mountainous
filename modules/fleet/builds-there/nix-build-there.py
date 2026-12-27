@@ -189,7 +189,8 @@ class There:
         try:
             said = json.loads(self.read(self.launcher, "place", "status", "--json", timeout=10).stdout)
         except (OSError, ValueError, subprocess.TimeoutExpired):
-            return able, {}
+            # Nobody says who is there: not those that are often away.
+            return [n for n in able if not self.builders[n].get("roams")], {}
         machines = {m["machine"]: m for m in said if m["machine"] in able}
         return [n for n in able if n in machines and takes(machines[n])], machines
 
@@ -205,14 +206,14 @@ class There:
 
     def choose(self, drvs, shown, full):
         names, machines = self.candidates(drvs, shown)
+        emulating = [n for n in names if self.systems & set(self.builders[n].get("emulates", {}))]
         if len(names) < 2 or not machines:
-            return names
+            return sorted(names, key=lambda n: n in emulating)
         needed = [d for value in shown.values() for d in map(full, (value.get("inputs") or {}).get("drvs", {}))]
         inputs = self.outputs(*self.show(needed[:200])) if needed else []
         with ThreadPoolExecutor(len(names)) as pool:
             share = dict(zip(names, pool.map(lambda n: self.share(n, inputs), names)))
         self.answered = [n for n in names if share[n] is not None]
-        emulating = [n for n in self.answered if self.systems & set(self.builders[n].get("emulates", {}))]
         return order({n: machines[n] for n in self.answered}, share, emulating)
 
     def build(self, name, drvs, words, jobs):
@@ -225,9 +226,10 @@ class There:
         if sent.returncode:
             print(f"nix build: {name} does not take the plan: {sent.stderr.strip()[-300:]}", file=sys.stderr)
             return AWAY
-        # No builders: what comes to this one is built by it. What another one has built, it fetches from there.
+        # No builders: what comes to this one is built by it. What another one has built, it fetches from there, and
+        # builds it itself when that one stops answering.
         others = " ".join(self.builders[n]["results"] for n in self.answered if n != name)
-        config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nextra-substituters = {others}"
+        config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nfallback = true\nextra-substituters = {others}"
         command = ["env", "NIX_CONFIG=" + config, "nix", "build", *(d + "^*" for d in drvs), "--no-link", *words]
         print(f"nix build: on {name}", file=sys.stderr, flush=True)
         # Its input stays open as long as this process lives.

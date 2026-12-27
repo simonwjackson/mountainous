@@ -65,6 +65,33 @@ class Slots(unittest.TestCase):
                 file.close()
 
 
+class NoLauncher(unittest.TestCase):
+    def test_native_ones_first_and_nobody_who_roams(self):
+        front = there.There({"nix": "nix", "launcher": "/no/launcher", "builders": [
+            {"name": "aka", "systems": ["x86_64-linux", "aarch64-linux"], "emulates": {"aarch64-linux": 2}, "features": []},
+            {"name": "pocket", "systems": ["aarch64-linux"], "features": [], "roams": True},
+            {"name": "server", "systems": ["aarch64-linux", "x86_64-linux"], "features": []},
+        ]})
+
+        class Plan:
+            stdout = ""
+
+        def read(*args, **_):
+            if args[0] == "/no/launcher":
+                raise OSError
+            return Plan
+
+        front.read = read
+        real, there.needs = there.needs, lambda paths: (systems, set())
+        try:
+            systems = {"aarch64-linux"}
+            self.assertEqual(front.choose([], {}, str), ["server", "aka"])
+            systems = {"x86_64-linux"}
+            self.assertEqual(front.choose([], {}, str), ["aka", "server"])
+        finally:
+            there.needs = real
+
+
 class Words(unittest.TestCase):
     def test_what_the_agents_write(self):
         split = there.split

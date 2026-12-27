@@ -68,7 +68,7 @@ in
             ]
             ++ lib.optional (b.system == "x86_64-linux") "i686-linux"
             ++ lib.attrNames b.emulates;
-            inherit (b) features maxJobs;
+            inherit (b) features maxJobs roams;
             emulates = lib.mapAttrs (_: e: e.maxJobs) b.emulates;
             results = b.resultsUrl;
           }) (lib.filterAttrs (_: b: b.managed && b.resultsKey != null) fleet.builders)

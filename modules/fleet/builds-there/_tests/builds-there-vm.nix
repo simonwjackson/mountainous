@@ -200,6 +200,16 @@ pkgs.testers.runNixOSTest {
         code, out, err = build("strange")
         assert "the plain command goes on" in err and "Traceback" not in err, err
 
+    with subtest("another builder's store does not answer: this one builds it itself"):
+        one.succeed("nix-build --no-out-link ${jobs} --argstr salt z --argstr tools silent")
+        says(machine("one", used=95), machine("two"))
+        one.succeed("for f in iptables ip6tables; do ${pkgs.iptables}/bin/$f -I INPUT -p tcp --dport 5000 -j DROP; done")
+        began = time.time()
+        code, out, err = build("silent", "--argstr tools silent --no-link")
+        print(f"MEASURED a store that does not answer: code {code}, {time.time() - began:.0f} s")
+        assert code == 0 and "nix build: on two" in err and "tool-silent.drv'..." in err, err
+        one.succeed("for f in iptables ip6tables; do ${pkgs.iptables}/bin/$f -D INPUT -p tcp --dport 5000 -j DROP; done")
+
     with subtest("a builder that falls asleep during the build: the next one"):
         says(machine("one", speed=9000), machine("two", used=80))
         chat.succeed("su - agent -c 'setsid sh -c \"nix build -f ${jobs} --argstr salt asleep --argstr seconds 14 --no-link 2>/tmp/asleep; echo \\$? >/tmp/asleep.code\" >/dev/null 2>&1 &'")
