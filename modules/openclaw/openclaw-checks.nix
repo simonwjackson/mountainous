@@ -546,7 +546,11 @@
           ${pkgs.python3}/bin/python3 ${./_lib/openclaw-app-access-only.py} check ${gateway.package}/lib/openclaw
           touch $out
         '';
+        # The updater builds this one before it signs or installs a release, by the name it has on Unzen: so the lock on the
+        # stored data has to be in here, not in a check of its own.
         openclaw-config = pkgs.runCommand "openclaw-config" { } ''
+          ${pkgs.python3}/bin/python3 ${./_tests/test_openclaw_stored_data.py} ${./_lib/openclaw-stored-data.py} ${./_lib/openclaw-stored-data.json}
+          ${pkgs.python3}/bin/python3 ${./_lib/openclaw-stored-data.py} ${gateway.package}/lib/openclaw ${./_lib/openclaw-stored-data.json}
           grep -F "/nix/var/nix/profiles/apps/openclaw/bin/openclaw gateway" ${gateway.execStart}
           export HOME=$TMPDIR
           export OPENCLAW_STATE_DIR=$TMPDIR/state
