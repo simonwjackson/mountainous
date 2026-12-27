@@ -132,3 +132,17 @@ build` typed there for something that an agent's frozen build makes waits for it
 - Options that the front does not know go to the plain command, and then the
   inputs come to Fuji as before: `--rebuild`, `--keep-failed`, `--show-trace`,
   `--option`, `--store`, `--max-jobs`, `--dry-run`.
+
+## Resting: a builder that roams
+
+Simon, 2026-12-27: "Yes, but later." Nothing of it is switched on. A review of eee7b5d7 found, in a virtual machine:
+
+- **A wrong part can still be used (must be fixed).** Its result is not signed, but Nix has it as valid. When the owner's own
+  `nix` waits for the same part, it holds it, and the next build of the agents uses it and gets a signature.
+- **A pause for heat can make a wrong result (must be fixed).** Clocks go on while a build stands still: after a pause of 40 s
+  a `timeout 30` inside a build had run out, its shell wrote "NO", and that was signed.
+- A full disk does the same as a full memory: the tool fails, its shell writes the wrong answer, and it is signed.
+- Whoever has the key can add a signature of his own to any path there. The front asks for some signature, not for the
+  device's own, and the sweep leaves such a path alone.
+
+What held: kills for memory around the end of a tool (16 tries), power lost after a signed result, and a sweep with 120,000 links.
