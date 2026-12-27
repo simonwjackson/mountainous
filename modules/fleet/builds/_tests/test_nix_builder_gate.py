@@ -152,8 +152,49 @@ printf '{{"by_hand": %s, "text": null, "frozen": false}}' $v > "{self.root}/swit
         self.hand(True)
         self.power(False)
         self.assertEqual(self.status()["reason"], "choice-on")
-        (self.root / "switch.json").write_text("half a fi")
+        (self.root / "switch.json").unlink()
         self.assertEqual(self.status()["reason"], "battery")
+
+    def test_a_switch_that_cannot_be_read_is_off(self):
+        good = {"by_hand": None, "frozen": False}
+        for text in ("", "half a fi", "[]", "null", "{}", '{"by_hand": 1, "frozen": false}', '{"by_hand": "on", "frozen": false}',
+                     '{"by_hand": true, "frozen": "no"}', '{"by_hand": null, "frozen": 0}'):
+            (self.root / "switch.json").write_text(text)
+            state = self.status()
+            self.assertEqual((state["accepting"], state["reason"]), (False, "choice-off"), text)
+            self.gate("serve", expect=1)
+        (self.root / "switch.json").write_bytes(b"\xff\xfe")
+        self.assertFalse(self.status()["accepting"])
+        (self.root / "switch.json").unlink()
+        (self.root / "switch.json").mkdir()
+        self.assertFalse(self.status()["accepting"], "there, and no file")
+        (self.root / "switch.json").rmdir()
+        self.assertEqual(self.status()["reason"], "home", "none there: nobody switched")
+        (self.root / "switch.json").write_text(json.dumps(good))
+        self.assertEqual(self.status()["reason"], "home")
+
+    def test_a_builder_that_always_accepts_can_be_switched_off(self):
+        self.launcher()
+        self.rule(mode="always")
+        self.assertEqual(self.status()["reason"], "always")
+        self.gate("set", "off")
+        self.assertEqual(self.status()["reason"], "choice-off")
+        self.gate("serve", expect=1)
+        self.gate("set", "on")
+        self.assertEqual((self.status()["accepting"], self.status()["reason"]), (True, "always"))
+        self.gate("set", "default")
+        self.assertEqual(self.status()["reason"], "always")
+
+    def test_a_launcher_that_says_yes_and_does_nothing_is_a_failure(self):
+        self.condition("exit 0")
+        self.hand(None)
+        self.assertIn("still says automatic", self.gate("set", "off", expect=1).stderr)
+        self.hand(True)
+        self.assertIn("still says on", self.gate("set", "default", expect=1).stderr)
+        # And nothing of the gate's own time is lost by it.
+        self.old_choice("off")
+        self.assertEqual(self.status()["choice"], "off")
+        self.assertTrue((self.root / "state" / "choice.json").exists())
 
     def test_the_two_switches_become_one(self):
         # The gate's, the launcher's, and what both together are.

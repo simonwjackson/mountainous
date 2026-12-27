@@ -123,7 +123,8 @@ assert.equal(g.latched, undefined);
 // ---- one click
 assert.equal(g.clickAction(ready(states.home), ""), "off");
 assert.equal(g.clickAction(ready(states.away), ""), "on");
-assert.equal(g.clickAction(ready(states.choiceOff), ""), "on");
+// Not "on": that would hold away from home and on the battery, until somebody thinks of it.
+assert.equal(g.clickAction(ready(states.choiceOff), ""), "default");
 assert.equal(g.clickAction(ready(states.choiceOn), ""), "off");
 assert.equal(g.clickAction(g.failure("x"), ""), "panel");
 assert.equal(g.clickAction(g.loading(), ""), "panel");
