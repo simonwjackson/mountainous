@@ -1,5 +1,23 @@
 # Per-person OpenClaw on Yari — 2026-11-11 Denver
 
+## A start takes up old unfinished work
+
+When a gateway starts, OpenClaw goes on with every message that was never answered, however old it is, with all its tools. It
+cannot be switched off (`docs/gateway/restart-recovery.md` of the release). On 2026-12-27 a restart answered a message of Dec 11 and
+wrote it into that day's food diary. An archived chat is left alone. A start also runs the units that write the declared jobs, and
+those switch on every job that is on in this repository, also one that OpenClaw had switched off after ten failures.
+
+Before **every** start of a gateway (a switch of Yari, a deploy of the app profile, and the weekly updater, which restarts both), look
+for what waits. For each agent database, by name and date only:
+
+```sh
+sqlite3 "file:/var/lib/nixos-containers/<container>/var/lib/openclaw/agents/<agent>/agent/openclaw-agent.sqlite?mode=ro" \
+  "select session_key, datetime(updated_at/1000,'unixepoch') from session_nodes where json_extract(entry_json,'$.archivedAt') is null
+   and (json_extract(entry_json,'$.restartRecoveryDeliveryRunId') is not null or json_extract(entry_json,'$.pendingFinalDelivery') is not null)"
+```
+
+Anything listed: ask its owner first; archiving the chat keeps it from being taken up.
+
 ## Current state and the continuity decision
 
 **Laure stays in place.** Her address remains
