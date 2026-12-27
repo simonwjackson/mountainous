@@ -3,6 +3,11 @@
 # first, and dev shells stay for a week. store-room.py says how;
 # docs/decisions/store-room.md says why.
 let
+  # Whoever walks the store leaves every name it saw in the kernel's memory, booked to its unit, and what the unit leaves behind
+  # stays when it has ended. Without a bound nix-gc held 5.6 GB on Zao and store-room 1.8 GB on Fuji (2026-12-27); a machine full
+  # of names stalls when something wants memory. Within 1 GB a walk over Zao's 4.5 million names took 224 s, about as long as
+  # without. No MemoryMax: it could end a clean-up in the middle.
+  names.serviceConfig.MemoryHigh = "1G";
   storeRoom =
     {
       config,
@@ -36,7 +41,7 @@ let
         nix.settings.min-free = 8 * gib;
         nix.settings.max-free = 12 * gib;
 
-        systemd.services.store-room = {
+        systemd.services.store-room = lib.recursiveUpdate names {
           description = "Take old garbage out of the Nix store when the disk runs short";
           path = [ config.nix.package ];
           serviceConfig = {
@@ -71,6 +76,8 @@ let
 in
 {
   nixos.modules.store-room = storeRoom;
+  # Its timer is on or off elsewhere (server.nix); the bound holds wherever it runs.
+  nixos.modules.base.systemd.services.nix-gc = names;
 
   perSystem =
     { pkgs, lib, ... }:
