@@ -22,12 +22,14 @@ this does not understand: the plain `nix build`.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -150,6 +152,28 @@ def slots(name, builder, systems):
     return name, builder["maxJobs"]
 
 
+# In Nix's words. "due to signal" is not among them: so ends a build that is stopped.
+FAILED = re.compile(rb"builder failed with exit code|hash mismatch in fixed-output|timed out after")
+SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"]
+
+
+def dies_with_us():
+    """In a child, before it becomes another program: it ends when this process does, for whatever reason."""
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+
+
+def passed_on(child):
+    """Hands on what a build says. Its exit code, and whether the build itself failed: a machine that is carried away, gets
+    too hot or shuts its gate ends one too, and then another machine takes it."""
+    failed, last = False, b""
+    while text := child.stderr.read1(65536):
+        sys.stderr.buffer.write(text)
+        sys.stderr.buffer.flush()
+        failed = failed or FAILED.search(last + text) is not None
+        last = text[-100:]
+    return child.wait(), failed
+
+
 class There:
     def __init__(self, config):
         self.nix = config["nix"]
@@ -163,7 +187,21 @@ class There:
 
     def ssh(self, name, *words):
         target = self.builders[name]["ssh"]
-        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", target, shlex.join(words)]
+        return ["ssh", *SSH_OPTIONS, target, shlex.join(words)]
+
+    def store(self, name):
+        return f"ssh-ng://{self.builders[name]['ssh']}"
+
+    def environment(self, config=""):
+        return {**os.environ, "NIX_SSHOPTS": " ".join(SSH_OPTIONS), **({"NIX_CONFIG": config} if config else {})}
+
+    def lets_in(self, name):
+        """Whether a builder that roams takes builds now. Its door answers to Nix alone, and asks its gate each time."""
+        try:
+            answer = self.read(self.nix, "store", "info", "--store", self.store(name), env=self.environment(), timeout=15)
+        except subprocess.TimeoutExpired:
+            return False
+        return answer.returncode == 0
 
     def show(self, drvs):
         text = self.read(self.nix, "derivation", "show", *drvs).stdout
@@ -196,6 +234,8 @@ class There:
 
     def share(self, name, inputs):
         """How much of the inputs the builder has; None: it does not answer."""
+        if self.builders[name].get("roams"):
+            return 0 if self.lets_in(name) else None
         try:
             answer = self.read(*self.ssh(name, "nix-store", "--check-validity", "--print-invalid", *inputs), timeout=10)
         except subprocess.TimeoutExpired:
@@ -217,12 +257,7 @@ class There:
         return order({n: machines[n] for n in self.answered}, share, emulating)
 
     def build(self, name, drvs, words, jobs):
-        target = self.builders[name]["ssh"]
-        sent = subprocess.run(
-            [self.nix, "copy", "--derivation", "--to", f"ssh-ng://{target}", *drvs],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            env={**os.environ, "NIX_SSHOPTS": "-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=10 -o ServerAliveCountMax=3"},
-        )
+        sent = self.read(self.nix, "copy", "--derivation", "--to", self.store(name), *drvs, env=self.environment())
         if sent.returncode:
             print(f"nix build: {name} does not take the plan: {sent.stderr.strip()[-300:]}", file=sys.stderr)
             return AWAY
@@ -231,8 +266,19 @@ class There:
         # with 5 s, as ssh has here, 31 s.
         others = " ".join(self.builders[n]["results"] for n in self.answered if n != name)
         config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nfallback = true\nconnect-timeout = 5\nextra-substituters = {others}"
-        command = ["env", "NIX_CONFIG=" + config, "nix", "build", *(d + "^*" for d in drvs), "--no-link", *words]
+        plan = [*(d + "^*" for d in drvs), "--no-link", *words]
+        command = ["env", "NIX_CONFIG=" + config, "nix", "build", *plan]
         print(f"nix build: on {name}", file=sys.stderr, flush=True)
+        if self.builders[name].get("roams"):
+            # Its door takes no command, only Nix's protocol. So Nix runs here, and builds in that store. Nix sends no
+            # options along: the limits and the other stores are the door's.
+            there = [self.nix, "build", "--store", self.store(name), "--eval-store", "auto", *plan]
+            child = subprocess.Popen(there, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, env=self.environment(), preexec_fn=dies_with_us)
+            code, failed = passed_on(child)
+            if code and not failed:
+                print(f"nix build: {name} did not end it", file=sys.stderr, flush=True)
+                return AWAY
+            return code
         # Its input stays open as long as this process lives.
         return subprocess.Popen(self.ssh(name, "sh", "-c", FOLLOW, "sh", *command), stdin=subprocess.PIPE).wait()
 

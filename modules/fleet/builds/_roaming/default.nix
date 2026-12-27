@@ -1,0 +1,151 @@
+# A builder that roams: a phone or a tablet that builds when it lies at home on
+# its charger. The fleet's Nix is never offered it; only the agents' `nix build`
+# goes there (modules/fleet/builds-there), through a door of its own:
+#
+#   agents-build         a user without rights, whose key may run door.sh
+#                        and nothing else. Never the owner's account: Nix trusts it.
+#   nix-agents.service   a second Nix daemon for that user, with its own socket,
+#                        group and limits. The owner's `nix` is not involved.
+#   nix-agents-guard     holds the builds in that group while the battery is too
+#                        hot. The daemon does not run without it.
+#
+# docs/decisions/builds-there.md
+{ fleet }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  me = fleet.builders.${config.networking.hostName} or null;
+  inherit (config.mountainous.federation) gate;
+  user = "agents-build";
+  owner = me.sshUser;
+  home = config.users.users.${owner}.home;
+  launcher = "${home}/.local/bin/forgerie-launch";
+  gateProgram = "${gate}/bin/nix-builder-gate";
+  nix = config.nix.package;
+  cgroup = "/sys/fs/cgroup/system.slice/nix-agents.service";
+  runuser = "${pkgs.util-linux}/bin/runuser";
+  script =
+    name: vars: file:
+    pkgs.writeShellScript name (
+      lib.concatStrings (lib.mapAttrsToList (n: v: "${n}=${lib.escapeShellArg (toString v)}\n") vars)
+      + builtins.readFile file
+    );
+  # sudo looks for a command with the rights of who asks, and that user does not
+  # see into the owner's home folder.
+  asked = pkgs.writeShellScript "roaming-launcher" ''
+    case "$*" in
+    "watch --json") exec ${launcher} watch --json ;;
+    "place there seen") exec ${launcher} place there seen --project "" --flake "" --folder "" ;;
+    esac
+    exit 1
+  '';
+  door = script "roaming-door" {
+    PATH = "/run/wrappers/bin:${lib.makeBinPath [ pkgs.gnugrep pkgs.coreutils ]}";
+    inherit owner;
+    launcher = asked;
+    gate = gateProgram;
+    python = "${pkgs.python3}/bin/python3";
+    relay = "${../nix-daemon-relay.py}";
+    nix = "${nix}/bin/nix";
+    # What another builder has built, it fetches from there (build-results.nix);
+    # when that one is silent, it builds the part itself.
+    options = ''
+      max-jobs = ${toString me.maxJobs}
+      builders =
+      fallback = true
+      connect-timeout = 5
+      extra-substituters = ${toString (config.nix.settings.trusted-substituters or [ ])}
+    '';
+  } ./door.sh;
+  part = script "roaming-part" {
+    PATH = lib.makeBinPath [ pkgs.gnugrep pkgs.coreutils pkgs.util-linux ];
+    inherit owner home launcher;
+    gate = gateProgram;
+  } ./part.sh;
+  guard = "${pkgs.python3}/bin/python3 ${./guard.py} ${cgroup}";
+in
+{
+  config = lib.mkIf (me != null && me.managed && me.roams) {
+    users.users.${user} = {
+      isSystemUser = true;
+      group = user;
+      # sshd runs the door through it.
+      shell = "${pkgs.bash}/bin/bash";
+      openssh.authorizedKeys.keys = map (key: ''restrict,command="${door}" ${key}'') fleet.agentKeys;
+    };
+    users.groups.${user} = { };
+    security.sudo.extraRules = [
+      {
+        users = [ user ];
+        runAs = owner;
+        commands =
+          map
+            (command: {
+              inherit command;
+              options = [ "NOPASSWD" ];
+            })
+            [
+              "${gateProgram} status --json"
+              "${asked} watch --json"
+              "${asked} place there seen"
+            ];
+      }
+    ];
+
+    systemd.sockets.nix-agents = {
+      description = "The agents' Nix daemon";
+      wantedBy = [ "sockets.target" ];
+      listenStreams = [ "/run/nix-agents/socket" ];
+      socketConfig = {
+        SocketUser = user;
+        SocketMode = "0600";
+      };
+    };
+    systemd.services.nix-agents = {
+      description = "The agents' Nix daemon";
+      requires = [ "nix-agents.socket" ];
+      bindsTo = [ "nix-agents-guard.service" ];
+      after = [
+        "nix-agents-guard.service"
+        "nix-agents.socket"
+      ];
+      path = [ nix ];
+      environment.NIX_CONFIG = ''
+        extra-experimental-features = cgroups
+        use-cgroups = true
+        builders =
+        max-jobs = ${toString me.maxJobs}
+        allowed-users = ${user}
+        trusted-users = root
+        pre-build-hook = ${part}
+      '';
+      serviceConfig = {
+        ExecStart = "${nix}/bin/nix-daemon --daemon";
+        Delegate = true;
+        # Its builds end with it.
+        KillMode = "control-group";
+        TimeoutStopSec = 3;
+        MemoryHigh = me.memoryHigh;
+        MemoryMax = me.memoryMax;
+        CPUSchedulingPolicy = "idle";
+        IOSchedulingClass = "idle";
+        LimitNOFILE = 1048576;
+        TasksMax = 1048576;
+      };
+    };
+    systemd.services.nix-agents-guard = {
+      description = "Hold the agents' builds while the battery is too hot";
+      serviceConfig = {
+        Type = "notify";
+        ExecStart = "${guard} ${runuser} -u ${owner} -- ${pkgs.coreutils}/bin/env HOME=${home} ${launcher} condition running --json";
+        ExecStopPost = "${guard} --thaw";
+        # A look takes ten seconds at most, and there are five between two.
+        WatchdogSec = 25;
+      };
+    };
+  };
+}

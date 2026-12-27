@@ -215,6 +215,22 @@ def write_atomic(path, value):
     os.replace(temporary, path)
 
 
+# On a machine that roams the agents' builds have a daemon of their own (_roaming), and a group each.
+AGENTS = Path(os.environ.get("NIX_BUILDER_GATE_AGENTS", "/sys/fs/cgroup/system.slice/nix-agents.service"))
+
+
+def agents_builds():
+    """The agents' builds that run on a machine that roams."""
+    found = []
+    for build in AGENTS.glob("nix-build-*"):
+        try:
+            if "populated 1" in (build / "cgroup.events").read_text():
+                found.append(build)
+        except OSError:
+            pass
+    return found
+
+
 def sessions():
     """PIDs of the remote build sessions that are still running."""
     folder = RUN_DIR / "sessions"
@@ -294,7 +310,7 @@ def refresh(cfg):
         "location": location,
         "power": "ac" if mains else "battery",
         "choice": choice,
-        "running": len(sessions()),
+        "running": len(sessions()) + len(agents_builds()),
     }
     if words:
         state["words"] = words
@@ -374,6 +390,9 @@ def main(argv):
         print(json.dumps(state))
         return 0
     if command == "stop":
+        if cfg.get("roams"):
+            # The guard sees it and ends the agents' daemon with its builds.
+            (RUN_DIR / "stop").touch()
         for pid in sessions():
             try:
                 os.kill(pid, signal.SIGTERM)

@@ -107,6 +107,7 @@ let
       clientKeys = lib.attrValues (lib.filterAttrs (n: _: n != name) fleet.hostKeys) ++ [ zaoLegacyKey ];
     in
     {
+      imports = [ (import ./_roaming { inherit fleet; }) ];
       options.mountainous.federation = {
         client = lib.mkOption {
           type = lib.types.bool;
@@ -163,13 +164,17 @@ let
           boot.binfmt.preferStaticEmulators = true;
         })
         (lib.mkIf serving {
-          users.users.${me.sshUser}.openssh.authorizedKeys.keys = map (
-            key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}''
-          ) clientKeys;
+          users.users = lib.optionalAttrs (!me.roams) {
+            ${me.sshUser}.openssh.authorizedKeys.keys = map (
+              key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}''
+            ) clientKeys;
+          };
 
-          nix.settings.max-jobs = me.maxJobs;
+          # A device that roams has its own door (_roaming); a
+          # `nix build` typed on it goes elsewhere.
+          nix.settings.max-jobs = lib.mkIf (!me.roams) me.maxJobs;
           nix.settings.cores = lib.min 4 me.cpus;
-          mountainous.memoryGuard.nixDaemon = {
+          mountainous.memoryGuard.nixDaemon = lib.mkIf (!me.roams) {
             memoryHigh = me.memoryHigh;
             memoryMax = me.memoryMax;
           };
@@ -183,16 +188,20 @@ let
           environment.systemPackages = [ gate ];
           environment.etc."nix-builder-gate.json".text = builtins.toJSON {
             mode = me.gate;
-            inherit (me) rule compare;
+            inherit (me) rule compare roams;
             homeMacs = fleet.homeMacs;
           };
           # The same wish for the common rule (forgerie-rs, docs/condition.md),
           # which today only writes down where it differs from the gate and
           # from the launcher.
-          environment.etc."condition.toml".source = (pkgs.formats.toml { }).generate "condition.toml" {
-            wishes = lib.optional (me.gate == "home") "home";
-            home = fleet.homeMacs;
-          };
+          environment.etc."condition.toml".source = (pkgs.formats.toml { }).generate "condition.toml" (
+            {
+              inherit (me) wishes;
+              home = fleet.homeMacs;
+            }
+            # When the system then shows none, its driver is gone, and that is a no.
+            // lib.optionalAttrs me.hasBattery { has_battery = true; }
+          );
           systemd.tmpfiles.rules = [
             "d /var/lib/nix-builder-gate 0755 ${me.sshUser} users -"
             "d /run/nix-builder-gate 0755 ${me.sshUser} users -"
@@ -307,6 +316,22 @@ let
           default = "own";
           description = "Who decides: the gate's own rules, or the common one that the launcher obeys too (forgerie-rs, docs/condition.md). The way back is this line.";
         };
+        wishes = mkOption {
+          type = types.listOf (
+            types.enum [
+              "dark-or-docked"
+              "home"
+            ]
+          );
+          default = lib.optional (config.gate == "home") "home";
+          defaultText = lib.literalExpression ''lib.optional (gate == "home") "home"'';
+          description = "What must be so before something new starts, by the common rule (forgerie-rs, docs/condition.md).";
+        };
+        hasBattery = mkOption {
+          type = types.bool;
+          default = false;
+          description = "It has a battery. When none is to be seen, nothing starts: its driver is gone.";
+        };
         compare = mkOption {
           type = types.bool;
           default = true;
@@ -346,6 +371,11 @@ in
       default = { };
       description = "Each machine's ed25519 SSH host key: its identity as a build client.";
     };
+    agentKeys = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "SSH keys of the chat server's agents. A builder that roams lets them in through its narrow door only (_roaming).";
+    };
     homeMacs = mkOption {
       type = types.listOf types.str;
       default = [ ];
@@ -382,6 +412,8 @@ in
     };
 
     nixos.modules.base = federation fleet;
+    # For tests that bring a fleet of their own.
+    flake.lib.buildFederation = federation;
     # On flash storage we can send work, but never build locally. Unlike
     # no-builds, this does not opt the host out of the federation.
     nixos.modules.remote-builds.nix.settings.max-jobs = 0;
@@ -436,6 +468,7 @@ in
             ''
               python3 ${./_tests/test_nix_builder_gate.py} ${gateScripts}/nix-builder-gate.py
               python3 ${./_tests/test_nix_daemon_relay.py} ${gateScripts}/nix-daemon-relay.py
+              python3 ${./_tests/test_roaming_guard.py} ${./_roaming/guard.py}
               touch $out
             '';
       };

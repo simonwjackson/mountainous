@@ -44,6 +44,50 @@ memory cap, so they need no place in that line. The Queue page does not show the
 trusted, and the front names the one that just built. A builder that sleeps would
 otherwise cost every `nix` command a wait.
 
+## Asama and Daisen
+
+Both are declared as builders for ARM (`roams`, rule `condition`), and neither
+builds: the front takes a machine only when its launcher has the role `build`,
+and the condition says no while nobody states a limit for the battery's heat.
+Both come after a long, watched build on the dock with a battery below 45
+degrees, and Simon's word: on 2026-12-14 he ended builds on the phone.
+
+They then build with a dark screen or on a dock, at home, on a charger. Nix
+itself never sees them, so no command waits for a device in a pocket. Their
+own `max-jobs` stays 0: a `nix build` typed on them goes elsewhere.
+
+**A door of its own** (`modules/fleet/builds/_roaming/`). The agents' key lets
+them in as `agents-build`, a user without rights, and opens two things: Nix's
+protocol behind the gate, and the launcher's status. The gate and the launcher
+are asked as Simon, through sudo, by exactly these two commands. His own account
+never gets the key: Nix trusts it.
+
+**A Nix daemon of its own**, `nix-agents.service`, on its own socket. With Nix's
+`use-cgroups` (experimental) each build is a group in it. That is what makes the
+heat pause possible. Tried in the VM with Nix 2.34.8:
+
+| Frozen | What else stands still |
+|---|---|
+| the group of `nix-daemon.service` | every `nix` command of the machine, Simon's too |
+| only `nix-build-uid-N` of the agents' daemon | nothing: his commands took 0.1 to 0.4 s |
+
+**While the battery is too hot** the builds stand still, until the common rule
+says "go on" (`guard.py`): 0.7 s after the heat was there, and 299 s long. No
+answer freezes too, and after 5 minutes ends the builds. The daemon does not run
+without the guard. Before each part the gate is asked again (`pre-build-hook`),
+so an unplugged device ends its part, and another machine builds the rest.
+
+**A machine that is carried away is no failure.** The front hands a build on
+unless Nix says that the builder itself failed.
+
+Tests: `checks.nix-builder-gate`, and with a launcher from forgerie-rs
+(`packaging/launch/static.sh`)
+`legacyPackages.x86_64-linux.tablet-builder-vm`.
+
+Costs: a build that stands still can lose its connections, and a `timeout` in it
+counts the pause. What Simon builds on the device himself is not held. A `nix
+build` typed there for something that an agent's frozen build makes waits for it.
+
 ## Costs
 
 - A build takes about 2 s longer to start (4.2 s against 1.9 s for a trivial one).

@@ -1,8 +1,29 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
   # Its build-client identity, so it can send work to the builders
   # (docs/decisions/asama-heat.md: the phone itself does not build).
   fleet.hostKeys.asama = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm";
+
+  # Offered to the agents' `nix build` only (modules/fleet/builds-there), and
+  # only once its launcher has the role "build". That waits for a long build on
+  # the dock with a battery below 45 degrees (forgerie-rs, docs/condition.md).
+  fleet.builders.asama = {
+    system = "aarch64-linux";
+    cpus = 8;
+    maxJobs = 1;
+    roams = true;
+    gate = "home";
+    rule = "condition";
+    hasBattery = true;
+    wishes = [
+      "dark-or-docked"
+      "home"
+    ];
+    memoryHigh = "40%";
+    memoryMax = "50%";
+    resultsKey = "asama-results-1:pmIGafYVEheMDxqQS8wx13ZA8WAmH15eW8wTaWOqmbU=";
+    hostKey = config.fleet.hostKeys.asama;
+  };
 
   # simon's own key on the phone (modules/fleet/access/user-keys.nix), so the Forgerie app
   # runs `waypipe ssh simon@unzen` and the same for aka. The private half is

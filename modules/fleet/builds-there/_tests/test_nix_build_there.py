@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -63,6 +64,19 @@ class Slots(unittest.TestCase):
             self.assertEqual([len(h) for h in x86], [2, 1, 0], "ARM builds take none of the others' slots")
             for file in sum(held + x86, []):
                 file.close()
+
+
+class PassedOn(unittest.TestCase):
+    def test_a_machine_that_is_gone_is_no_failure(self):
+        def run(words, code=1):
+            child = subprocess.Popen(["sh", "-c", f"printf '%s' '{words}' >&2; exit {code}"], stderr=subprocess.PIPE)
+            return there.passed_on(child)
+
+        self.assertEqual(run("       Reason: builder failed with exit code 3."), (1, True))
+        self.assertEqual(run("error: hash mismatch in fixed-output derivation"), (1, True))
+        self.assertEqual(run("       Reason: builder failed due to signal 9 (Killed)."), (1, False))
+        self.assertEqual(run("error: Nix daemon disconnected unexpectedly (maybe it crashed?)"), (1, False))
+        self.assertEqual(run("", 0), (0, False))
 
 
 class NoLauncher(unittest.TestCase):
