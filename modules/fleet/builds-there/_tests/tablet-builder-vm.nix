@@ -118,10 +118,7 @@ let
           substituters = lib.mkForce [ ];
           trusted-users = [ "@wheel" ];
           # As build-results.nix has it.
-          trusted-substituters = [
-            "http://tablet:5097"
-            "http://server:5097"
-          ];
+          trusted-substituters = [ "http://server:5097" ];
           trusted-public-keys = map (name: lib.fileContents "${signing name}/public") [
             "tablet"
             "server"
@@ -190,10 +187,9 @@ pkgs.testers.runNixOSTest {
     users.users.simon.openssh.authorizedKeys.keys = [ keys.snakeOilPublicKey ];
   };
   nodes.tablet = {
-    imports = [
-      common
-      (serves "tablet")
-    ];
+    imports = [ common ];
+    # It serves no store: its daemon signs what it has judged.
+    mountainous.federation.resultsKeyFile = "${signing "tablet"}/secret";
     boot.kernelModules = [ "test_power" ];
     virtualisation.memorySize = lib.mkForce 1536;
     # Shorter than in life, where they are 5 minutes and 2.
@@ -446,6 +442,13 @@ pkgs.testers.runNixOSTest {
     def oom():
         tablet.succeed("P=$(pgrep -f '[b]usybox sleep [0-9]' | tail -1); echo 1000 > /proc/$P/oom_score_adj; echo f > /proc/sysrq-trigger")
 
+    def unjudged():
+        """The memory is full, and all of the daemon goes while the hook has the wrong result before it."""
+        tablet.succeed("""systemd-run --unit=catch --collect ${pkgs.runtimeShell} -c '
+          until ${pkgs.procps}/bin/pgrep -f "[r]oaming-judge" > /dev/null; do :; done
+          echo 1 > /sys/fs/cgroup/system.slice/nix-agents.service/cgroup.kill; echo caught > /tmp/caught'""")
+        oom()
+
     def asleep():
         tablet.send_monitor_command("stop"); time.sleep(50); tablet.send_monitor_command("cont"); time.sleep(5)
 
@@ -464,6 +467,7 @@ pkgs.testers.runNixOSTest {
             "update": lambda: tablet.succeed("systemctl restart nix-agents.service"),
             "daemonkill": lambda: tablet.succeed("systemctl kill -s KILL --kill-whom=main nix-agents.service"),
             "memory": oom,
+            "unjudged": unjudged,
             "sleeps": asleep,
             "restarts": reboot,
         }
@@ -477,12 +481,57 @@ pkgs.testers.runNixOSTest {
                 act()
                 code, text = ended(name, 240)
                 time.sleep(2)
+                if salt == "unjudged":
+                    count = f"${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"select count(*) from ValidPaths where path like '%-choice-{name}'\""
+                    print(f"CASE {name}: {tablet.execute('cat /tmp/caught; rm -f /tmp/caught')[1].strip() or 'missed'}, valid {tablet.succeed(count).strip()}")
+                    tablet.execute("systemctl stop catch")
+                # The guard looks every two seconds, and the daemon's end clears up.
+                tablet.wait_until_succeeds(f"test -z \"$(ls /var/lib/nix-agents/*-choice-{name}.drv 2>/dev/null)\"", timeout=60)
                 bad, there = tablet.execute(f"p=$(ls -d /nix/store/*-choice-{name} 2>/dev/null) && cat $p")
                 valid = tablet.succeed(f"${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"select count(*) from ValidPaths where path like '%-choice-{name}'\"").strip()
                 other = server.execute(f"cat /nix/store/*-choice-{name}")[1].strip()
                 print(f"CASE cut off by {name}: code {code}; on the tablet: {there.strip() if bad == 0 else 'nothing'}, valid {valid}; on the server: {other or 'nothing'}; {text.strip()[-150:]!r}")
+                # What the hook refuses leaves its files, for those who have them open.
                 assert "NO" not in there and valid == "0", text
                 assert code == "0" and other == "yes", text
+
+    count = lambda name: tablet.succeed(f"${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"select count(*) from ValidPaths where path like '%-choice-{name}'\"").strip()
+
+    def ask_for(name, seconds, more=""):
+        taken()
+        chat.succeed(f"rm -f /tmp/{name}.code; install -o agent /dev/null /tmp/{name}; su - agent -c 'cd /tmp; setsid sh -c \"nix build -f ${choice} --argstr salt {name} --argstr seconds {seconds} --no-link {more} 2>/tmp/{name}; echo \\$? > /tmp/{name}.code\" >/dev/null 2>&1 &'")
+
+    with subtest("the asker leaves in the moment of a wrong result: the tablet clears up by itself, and nobody was offered it"):
+        for turn in range(6):
+            name, seconds = f"left{turn}", 70 + turn
+            ask_for(name, seconds)
+            tablet.wait_until_succeeds(f"pgrep -f '[b]usybox sleep {seconds}$'", timeout=60)
+            oom()
+            time.sleep(0.02 * turn)
+            chat.execute("pkill -KILL -u agent")
+            time.sleep(0.5)
+            signed = tablet.execute(f"nix path-info --sigs /nix/store/*-choice-{name} 2>/dev/null | grep -c tablet-1")[1].strip()
+            print(f"CASE asker left {turn}: right after valid {count(name)}, signed {signed}")
+            assert signed == "0"
+            wait(lambda: count(name) == "0", 60)
+            assert tablet.execute(f"ls /nix/store/*-choice-{name}")[0] != 0
+
+    with subtest("what is valid there and not signed is not believed, whoever made it; what is signed is"):
+        tablet.succeed("nix build -f ${choice} --argstr salt foreign --argstr seconds 1 --max-jobs 1 --no-link")
+        assert count("foreign") == "1"
+        ask_for("foreign", 1)
+        code, text = ended("foreign", 120)
+        print("CASE foreign:", code, text)
+        assert code == "0" and "does not vouch" in text and "on server" in text, text
+        ask_for("good", 2, "--print-out-paths")
+        code, text = ended("good", 120)
+        assert code == "0" and "on server" not in text, text
+        assert chat.succeed("cat /nix/store/*-choice-good").strip() == "yes"
+        assert "tablet-1" in chat.succeed("nix path-info --sigs /nix/store/*-choice-good")
+        # The owner's own is left alone, and a good one stays.
+        tablet.succeed("systemctl stop nix-agents.service")
+        assert (count("foreign"), count("good")) == ("1", "1")
+        assert tablet.succeed("ls /var/lib/nix-agents | wc -l").strip() == "0"
 
     with subtest("two connections at once: still one build, whatever the client asks for"):
         for n in (1, 2):

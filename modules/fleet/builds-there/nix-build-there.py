@@ -17,6 +17,10 @@ the command asks for one:
      else on a builder anyway.
   4. fetch the result from the builder's signed store
 
+A device that roams signs only what it has judged itself, since its memory is
+small and the kernel may have ended a part of the build. What it calls done and
+has not signed does not count, and a builder that stays where it is builds it.
+
 A builder that is off or full: the next one. No builder at all, or a command
 this does not understand: the plain `nix build`.
 """
@@ -155,11 +159,11 @@ def slots(name, builder, systems):
 
 
 # What no other machine would do better, in Nix's own words. Its lines begin so; those of a build have "name> " or "       > "
-# before them. A builder that failed is not among them: on a small device the kernel may have ended its compiler for memory, or
-# the disk was full.
+# before them. A builder that failed is not among them, nor an output that is missing: on a small device the kernel may have
+# ended its compiler for memory, or the disk was full.
 FINAL = re.compile(
     rb"^(?:error: |       (?=[A-Za-z]))[^>\n]*"
-    rb"(?:hash mismatch in fixed-output|is not allowed to refer to|bytes of log output|failed to produce output)",
+    rb"(?:hash mismatch in fixed-output|is not allowed to refer to|bytes of log output)",
     re.M,
 )
 COLOURS = re.compile(rb"\x1b\[[0-9;]*m")
@@ -211,6 +215,16 @@ class There:
         except subprocess.TimeoutExpired:
             return False
         return answer.returncode == 0
+
+    def signed(self, name, outputs):
+        """Whether a builder that roams vouches for these results. No answer is a no."""
+        words = [self.nix, "path-info", "--json", "--store", self.store(name), *outputs]
+        try:
+            said = json.loads(self.read(*words, env=self.environment(), timeout=60).stdout)
+            found = said if isinstance(said, list) else said.values()
+            return len(found) == len(set(outputs)) and all(p and (p.get("signatures") or p.get("ca")) for p in found)
+        except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+            return False
 
     def show(self, drvs):
         text = self.read(self.nix, "derivation", "show", *drvs).stdout
@@ -273,7 +287,7 @@ class There:
         # No builders: what comes to this one is built by it. What another one has built, it fetches from there, and
         # builds it itself when that one stops answering. Nix tries five times: with its own 15 s each that took 81 s,
         # with 5 s, as ssh has here, 31 s.
-        others = " ".join(self.builders[n]["results"] for n in self.answered if n != name)
+        others = " ".join(self.builders[n]["results"] for n in self.answered if n != name and not self.builders[n].get("roams"))
         config = f"builders =\nmax-jobs = {jobs}\nextra-experimental-features = nix-command\nfallback = true\nconnect-timeout = 5\nextra-substituters = {others}"
         plan = [*(d + "^*" for d in drvs), "--no-link", *words]
         command = ["env", "NIX_CONFIG=" + config, "nix", "build", *plan]
@@ -349,6 +363,18 @@ def main():
         code = there.build(name, drvs, build, len(held))
         for slot in held:
             slot.close()
+        roams = there.builders[name].get("roams")
+        if roams and code == 0 and outputs:
+            why = None
+            if not there.signed(name, outputs):
+                why = f"{name} does not vouch for its result"
+            elif taken:
+                fetched = there.read(there.nix, "copy", "--from", there.store(name), *outputs, env=there.environment())
+                if fetched.returncode:
+                    why = f"{name}'s result was not taken: {fetched.stderr.strip()[-300:]}"
+            if why:
+                print(f"nix build: {why}", file=sys.stderr, flush=True)
+                code = LET_ANOTHER
         if code == LET_ANOTHER:
             code = AWAY
             names = [n for n in names if n == name or not there.builders[n].get("roams")]
@@ -359,12 +385,14 @@ def main():
             continue
         if code or not taken:
             sys.exit(code)
-        results = there.builders[name]["results"]
-        from_there = ["--extra-substituters", results]
-        fresh = ["--narinfo-cache-negative-ttl", "0", "--narinfo-cache-positive-ttl", "0"]
-        fetched = there.read(there.nix, "copy", "--from", results, *fresh, *outputs)
-        if fetched.returncode:
-            print(f"nix build: {name}'s result was not taken: {fetched.stderr.strip()[-300:]}", file=sys.stderr, flush=True)
+        from_there = []
+        if not roams:
+            results = there.builders[name]["results"]
+            from_there = ["--extra-substituters", results]
+            fresh = ["--narinfo-cache-negative-ttl", "0", "--narinfo-cache-positive-ttl", "0"]
+            fetched = there.read(there.nix, "copy", "--from", results, *fresh, *outputs)
+            if fetched.returncode:
+                print(f"nix build: {name}'s result was not taken: {fetched.stderr.strip()[-300:]}", file=sys.stderr, flush=True)
         again = there.read(there.nix, "path-info", "--derivation", *plan).stdout.split()
         if again != drvs:
             print("nix build: files changed during the build; this is the result of those at its start", file=sys.stderr, flush=True)

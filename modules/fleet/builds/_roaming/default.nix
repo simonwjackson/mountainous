@@ -26,7 +26,7 @@ let
   launcher = "${home}/.local/bin/forgerie-launch";
   gateProgram = "${gate}/bin/nix-builder-gate";
   nix = config.nix.package;
-  whole = import ../_whole { inherit pkgs nix; };
+  notes = "/var/lib/nix-agents";
   # The daemon's max-jobs holds for one connection only, and a client may ask for
   # more. A build needs a build user, so as many of its own are the real limit.
   builders = map (n: "${user}-${toString n}") (lib.range 1 me.maxJobs);
@@ -75,15 +75,47 @@ let
       pkgs.gnugrep
       pkgs.coreutils
       pkgs.util-linux
+      nix
     ];
-    before = whole.before;
-    inherit owner home launcher;
+    inherit
+      owner
+      home
+      launcher
+      notes
+      ;
     gate = gateProgram;
   } ./part.sh;
+  judge = script "roaming-judge" {
+    PATH = lib.makeBinPath [
+      pkgs.gawk
+      pkgs.coreutils
+      nix
+    ];
+    key = config.mountainous.federation.resultsKeyFile;
+    inherit cgroup notes;
+  } ./judge.sh;
+  sweep = script "roaming-sweep" {
+    PATH = lib.makeBinPath [
+      pkgs.coreutils
+      nix
+    ];
+    inherit notes;
+  } ./sweep.sh;
   guard = "${pkgs.python3}/bin/python3 ${./guard.py} ${cgroup}";
 in
 {
+  options.mountainous.federation.resultsKeyFile = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = "On a builder that roams: the secret key that signs what the agents built there.";
+  };
   config = lib.mkIf (me != null && me.managed && me.roams) {
+    assertions = [
+      {
+        assertion = config.mountainous.federation.resultsKeyFile != null;
+        message = "A builder that roams needs a key for its results (resultsKey, scripts/nix-results-key).";
+      }
+    ];
     users.users =
       lib.genAttrs builders (_: {
         isSystemUser = true;
@@ -148,10 +180,12 @@ in
         allowed-users = ${user}
         trusted-users = root
         pre-build-hook = ${part}
-        post-build-hook = ${whole.after}
+        post-build-hook = ${judge}
       '';
       serviceConfig = {
+        ExecStartPre = "${sweep}";
         ExecStart = "${nix}/bin/nix-daemon --daemon";
+        ExecStopPost = "${sweep}";
         Delegate = true;
         # Its builds end with it.
         KillMode = "control-group";
@@ -168,6 +202,15 @@ in
         IOSchedulingClass = "idle";
         LimitNOFILE = 1048576;
         TasksMax = 1048576;
+      };
+    };
+    # After a loss of power: nobody else comes by before the next build.
+    systemd.services.nix-agents-sweep = {
+      description = "Delete what a cut-off build of the agents left";
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${sweep}";
       };
     };
     systemd.services.nix-agents-guard = {

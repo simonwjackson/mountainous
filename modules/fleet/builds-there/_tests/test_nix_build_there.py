@@ -78,7 +78,6 @@ class PassedOn(unittest.TestCase):
             "error: hash mismatch in fixed-output derivation '/nix/store/a.drv':\n  specified: x",
             "error: Cannot build '/nix/store/a.drv'.\n       Reason: x\n\x1b[31;1merror:\x1b[0m output '/nix/store/a' is not allowed to refer to the following paths:",
             "error: a killed after writing more than 100 bytes of log output",
-            "error: builder for '/nix/store/a.drv' failed to produce output path for output 'out' at /b",
         ):
             self.assertEqual(self.run_(words), (1, True), words)
 
@@ -89,6 +88,7 @@ class PassedOn(unittest.TestCase):
             "error: Nix daemon disconnected unexpectedly (maybe it crashed?)",
             "error: a timed out after 60 seconds",
             "error: writing to file: No space left on device",
+            "error: builder for '/nix/store/a.drv' failed to produce output path for output 'out' at /b",
         ):
             self.assertEqual(self.run_(words), (1, False), words)
 

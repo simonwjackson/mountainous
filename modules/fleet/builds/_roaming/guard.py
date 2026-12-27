@@ -22,6 +22,9 @@ It asks only while a build is there. The daemon needs this program (BindsTo): wh
 it is gone or hangs, the daemon and its builds end. With nobody connected for
 IDLE seconds it ends itself, and the daemon with it; the socket stays and starts
 both again. ExecStopPost thaws what is left.
+
+When the kernel has ended a process of a build for memory, it ends itself too:
+that daemon signs nothing any more (judge.sh), so its builds are for nothing.
 """
 
 import json
@@ -84,6 +87,16 @@ def processes(folder):
         except OSError:
             pass
     return count
+
+
+def killed(cgroup):
+    """How many processes the kernel ended there for memory, since this daemon began."""
+    try:
+        lines = (cgroup / "memory.events").read_text().splitlines()
+        return next(int(line.split()[1]) for line in lines if line.startswith("oom_kill "))
+    except (OSError, StopIteration):
+        # No daemon yet, or no more.
+        return 0
 
 
 def builds(cgroup):
@@ -170,6 +183,9 @@ def main():
         if STOP.exists():
             STOP.unlink(missing_ok=True)
             print("somebody stops the builds", flush=True)
+            return None
+        if killed(cgroup):
+            print("the memory was full: this daemon and its builds end", flush=True)
             return None
         # The daemon itself is one process; each connection is another.
         if processes(cgroup) > 1:

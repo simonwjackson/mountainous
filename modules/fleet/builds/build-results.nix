@@ -10,6 +10,9 @@
 #
 # scripts/nix-results-key <host> makes both.
 #
+# A builder that roams serves no store: that would sign whatever is in it, also what a full memory has spoilt. There the
+# agents' own daemon signs each result that it has judged (_roaming/judge.sh), and who sent the build fetches it over ssh.
+#
 # Trust: who has root or is in `trusted-users` on a builder can put any path into its store, and a machine that takes it
 # runs it. That was so before: a build that a builder returns is not checked either.
 { config, lib, ... }:
@@ -44,16 +47,23 @@ in
     let
       name = config.networking.hostName;
       others = lib.filterAttrs (n: _: n != name) serving;
+      stores = lib.filterAttrs (_: b: !b.roams) others;
+      me = serving.${name} or null;
     in
     lib.mkMerge [
       (lib.mkIf (config.mountainous.federation.client && others != { }) {
         nix.settings = {
-          trusted-substituters = lib.mapAttrsToList (_: b: b.resultsUrl) others;
+          trusted-substituters = lib.mapAttrsToList (_: b: b.resultsUrl) stores;
           extra-trusted-public-keys = lib.mapAttrsToList (_: b: b.resultsKey) others;
         };
       })
-      (lib.mkIf (serving ? ${name}) {
+      (lib.mkIf (me != null) {
         sops.secrets.nix-results-key.sopsFile = ../../../secrets/hosts/${name}.yaml;
+      })
+      (lib.mkIf (me != null && me.roams) {
+        mountainous.federation.resultsKeyFile = config.sops.secrets.nix-results-key.path;
+      })
+      (lib.mkIf (me != null && !me.roams) {
         services.harmonia.cache = {
           enable = true;
           signKeyPaths = [ config.sops.secrets.nix-results-key.path ];

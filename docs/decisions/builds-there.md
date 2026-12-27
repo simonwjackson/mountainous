@@ -81,16 +81,24 @@ so an unplugged device ends its part, and another machine builds the rest.
 its sandbox and does not hear SIGTERM. Its tool dies of it, and `if tool; then yes;
 else NO` goes on and makes the wrong thing with exit code 0. So the agents' daemon
 goes first, by the kernel and all at once, and its builds after it: nobody is left
-who could take a result. The same happens when memory runs out, since the kernel
-ends one process. There a hook refuses the result (`_whole/`). In the VM 18 builds
-were cut off in eight ways: stopped by hand, guard killed, guard stuck, daemon
-updated, daemon killed, memory full, device asleep, device restarted. None left a
-result.
+who could take a result.
+
+**Only what the device has signed counts.** When memory runs out, the kernel ends
+one process of a build, and Nix has the wrong result as valid before any hook
+runs. So a hook signs each result, and only while the kernel has ended none in
+this daemon's group (`judge.sh`). After the first one the daemon signs nothing any
+more and ends. What it left unsigned is deleted, after it, before the next one and
+at boot (`sweep.sh`). Who sent the build takes only what is signed, over ssh; the
+device serves no store. So it does not matter who leaves or dies when.
+
+Known: a SIGTERM by hand to the whole unit (`systemctl kill`) reaches the tools of
+a build while its shell and the daemon live, and the kernel counts none of that.
+Nothing here sends one. `systemctl stop` and `restart` do it in the right order.
 
 **A failure on such a device is no verdict.** Its memory or disk may be the
 reason, so one fixed builder tries once, and its exit code counts. Only what is
 the same everywhere is final at once: a wrong hash, a forbidden reference, a log
-that is too long, a missing output.
+that is too long.
 
 **Never more builds than `maxJobs`, over all connections.** Nix's `max-jobs` holds
 for one connection, and a client may ask for more. So the agents' daemon has
