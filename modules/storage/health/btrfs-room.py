@@ -15,8 +15,8 @@ reports a failed unit where the machine has that alarm (modules/monitoring/besze
 
 --repair: when the disk has no room for two more chunks of metadata, half-empty
 data chunks are put together, the emptiest first and two at a time, until there
-is room for three and that same tenth, or five minutes are over. That took 30
-seconds on Yakushi. At most one repair an hour. It moves data and deletes none.
+is room for three and that same tenth, or five minutes are over. The steps took
+30 seconds on Yakushi; there is a rest after each. At most one repair an hour. It moves data and deletes none.
 It cannot help where the data itself fills the disk.
 
 The launcher (forgerie-rs, crates/launch/src/disk.rs) reckons `left` in the same
@@ -35,6 +35,8 @@ import time
 GB = 1e9
 HOUR = 3600
 LIMIT = 300
+# Between two steps, for whoever else needs the disk: its scheduler may know no priorities (Fuji's has none).
+REST = float(os.environ.get("BTRFS_ROOM_REST", 15))
 # How full a chunk may be, in percent, that is moved: each step moves more data for the same room.
 STEPS = (5, 10, 20, 30)
 
@@ -121,6 +123,8 @@ def repair(fs, where, target):
                 return
             if room.unused <= before.unused:
                 break
+            if room.unused < goal:
+                time.sleep(REST)
 
 
 def main():

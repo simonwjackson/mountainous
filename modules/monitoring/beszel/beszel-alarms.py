@@ -45,17 +45,22 @@ def main():
             break
         time.sleep(3)
 
+    refused = []
     there = {(a["user"], a["system"]) for a in all_of("alerts") if a["name"] == NAME}
     for user in (u["id"] for u in all_of("users") if u.get("role") != "readonly"):
         for host in args.hosts:
             if host in systems and (user, systems[host]) not in there:
                 body = {"user": user, "system": systems[host], "name": NAME, "value": 0, "min": 0}
                 status, _ = hub.call("POST", "/api/collections/alerts/records", body, auth=auth)
-                if status != 200:
-                    raise SystemExit(f"{host}: the alarm was not taken: HTTP {status}")
-                print(f"{host}: alarm for failed services added")
-    if missing:
-        raise SystemExit(f"the hub does not know {', '.join(missing)}")
+                if status == 200:
+                    print(f"{host}: alarm for failed services added")
+                else:
+                    refused.append(f"{host} (HTTP {status})")
+    # One that fails must not keep the others from theirs. Then it fails, for the alarm.
+    wrong = [f"the hub does not know {', '.join(missing)}"] if missing else []
+    wrong += [f"the alarm was not taken: {', '.join(refused)}"] if refused else []
+    if wrong:
+        raise SystemExit("; ".join(wrong))
     print(f"{len(args.hosts)} hosts have the alarm for failed services")
 
 

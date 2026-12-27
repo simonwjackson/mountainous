@@ -39,7 +39,7 @@ class Room(unittest.TestCase):
             (Path(root) / "mounts").write_text("30 1 0:28 /@ / rw,noatime shared:1 - btrfs /dev/sda2 rw\n")
             (Path(root) / "state").mkdir()
             words = [sys.executable, SCRIPT, "--repair", "--state", f"{root}/state", "--mountinfo", f"{root}/mounts", root]
-            run = lambda: subprocess.run(words, capture_output=True, text=True, env={"PATH": f"{root}/bin"})
+            run = lambda: subprocess.run(words, capture_output=True, text=True, env={"PATH": f"{root}/bin", "BTRFS_ROOM_REST": "0.1"})
             self.again = None
             first = run()
             self.again = run()
