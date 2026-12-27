@@ -41,6 +41,12 @@ let
     nix build --no-link --print-out-paths -L -f ${job} --argstr name through --argstr seconds 20 >/tmp/build.out 2>/tmp/build.err
     echo $? >/tmp/build.code
   '';
+  # <MB> <path>...: what a stand-in for btrfs says is in use; each path that is there takes 100.
+  count = pkgs.writeShellScript "count" ''
+    used=$1; shift
+    for p; do [ -e "$p" ] && used=$((used + 100)); done
+    echo $((used * 1048576)) > /tmp/sys/x/allocation/metadata/bytes_used
+  '';
   common = {
     nix.settings = {
       experimental-features = [ "nix-command" ];
@@ -57,6 +63,7 @@ let
       # The clean-up would take the test's own files too.
       shell
       job
+      count
       pkgs.sqlite
       pkgs.python3
       "${../store-room.py}"
@@ -227,6 +234,59 @@ pkgs.testers.runNixOSTest {
         chat.succeed(f"test -e {rooted}")
         # The tool makes its shell again on the next use.
         tool("older", 0, "true")
+
+    def source(name, days, lock=None, readme="x"):
+        """What `nix develop` leaves: a folder called `source`. The file count is what btrfs feels."""
+        chat.succeed(f"rm -rf /tmp/s; mkdir -p /tmp/s/source; echo {name} > /tmp/s/source/name")
+        if lock:
+            chat.succeed(f"echo '{lock}' > /tmp/s/source/flake.lock")
+        path = chat.succeed("nix-store --add /tmp/s/source").strip()
+        sql(path, days)
+        return path
+
+    there = lambda paths: [chat.execute(f"test -e {p}")[0] == 0 for p in paths]
+    clean = "${python} ${../store-room.py}"
+
+    with subtest("copies of a project's folder: those older than a day go, an input of a flake stays, and what is held"):
+        given = source("input", 9)
+        sri = chat.succeed(f"nix hash convert --hash-algo sha256 --from base16 --to sri $(${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"select substr(hash, 8) from ValidPaths where path = '{given}'\") 2>/dev/null || nix path-info --json {given} | grep -o 'sha256-[^\"]*'").strip().splitlines()[-1]
+        lock = json.dumps({"nodes": {"root": {}, "nixpkgs": {"locked": {"narHash": sri}}}})
+        copies = [source(f"copy{n}", 5 - n, lock) for n in range(3)]
+        held = source("held", 9)
+        chat.succeed(f"nix-store --realise {held} --add-root /root/held")
+        fresh = source("fresh", 0, lock)
+        other = add("notacopy")
+        sql(other, 50)
+        out = chat.succeed(f"{clean} --copies 60 --dry-run")
+        assert "3 source copies" in out and there(copies) == [True] * 3, out
+        out = chat.succeed(f"{clean} --copies 60")
+        print("CASE copies:", out)
+        assert there(copies) == [False] * 3 and "3 deleted" in out, out
+        assert there([given, held, fresh, other]) == [True] * 4
+
+    with subtest("metadata of btrfs is short, bytes are not: a repair first, then copies, then the oldest, young copies before the rest"):
+        old_copy, young_copy = source("oldcopy", 3, lock), fresh
+        old_other, young_other = other, add("youngother")
+        # 1 GiB can be given out, a tenth of it is always fine. Each path that is there takes some.
+        chat.succeed("mkdir -p /tmp/sys/x/allocation/metadata /tmp/sys/x/devices/vda; echo 0 > /tmp/sys/x/allocation/global_rsv_size; echo 2097152 > /tmp/sys/x/devices/vda/size; cd /tmp/sys/x/allocation/metadata; echo 1073741824 | tee total_bytes disk_total chunk_size")
+        four = f"{old_copy} {old_other} {young_copy} {young_other}"
+        meta = lambda base, repair="true": chat.succeed(f"${count} {base} {four}; rm -f /tmp/record.json; {clean} --state /tmp/record.json --btrfs-room ${../../../storage/health/btrfs-room.py} --sys /tmp/sys --fs x --repair '{repair}' --disk 'echo 419430400 300000000; ${count} {base} {four}'")
+        four_there = lambda: there([old_copy, old_other, young_copy, young_other])
+        out = meta(350)
+        assert four_there() == [True] * 4, out
+        # The repair is enough: nothing goes.
+        out = meta(500, "echo 3000000000 > /tmp/sys/x/allocation/metadata/total_bytes")
+        print("CASE repaired:", out)
+        assert four_there() == [True] * 4 and "asked for a repair" in out, out
+        chat.succeed("echo 1073741824 > /tmp/sys/x/allocation/metadata/total_bytes")
+        # Each time 855 of 1024 are used. 171 have to be left, and 256 as long as old garbage gives them: one path is enough.
+        steps = []
+        for base in (455, 555, 655):
+            out = meta(base)
+            steps.append(four_there())
+            print("CASE metadata", base, steps[-1], out)
+        assert steps == [[False, True, True, True], [False, False, True, True], [False, False, False, True]], steps
+        assert there([held, rooted]) == [True] * 2
 
     with subtest("the service runs as it is installed"):
         print(chat.succeed("cat /var/lib/store-room/record.json; systemctl list-timers store-room.timer --no-pager; journalctl -u store-room --no-pager | tail -4"))
