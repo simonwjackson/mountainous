@@ -17,7 +17,6 @@
   lib,
   stdenv,
   fetchurl,
-  callPackage,
   autoPatchelfHook,
   patchelfUnstable,
   wrapGAppsHook3,
@@ -47,9 +46,10 @@
   denialAppsSource,
   gpuiSource,
   phonewaveSource,
+  cross,
 }:
 let
-  program = callPackage ./vector5-program.nix {
+  program = cross.call ./vector5-program.nix {
     inherit denialAppsSource gpuiSource phonewaveSource;
   };
   arch = stdenv.hostPlatform.parsed.cpu.name;

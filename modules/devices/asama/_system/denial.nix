@@ -23,7 +23,7 @@ let
   virtualOutput = config.mountainous.nx809j.tabletMonitor.virtualOutput;
   # Denial, Markup and the other apps that every Denial device has.
   inherit (config.mountainous.denialDevice) denial markup;
-  photoSearch = pkgs.callPackage ../../denial/_session/denial/photo-search.nix {
+  photoSearch = (import ../../denial/_session/denial/cross.nix { inherit pkgs inputs; }).call ../../denial/_session/denial/photo-search.nix {
     inherit markup;
     photoModels = config.hardware.nx809j.npu.npud.photoModels.package;
     # Markup's source: the foreground lease and the watcher are one.

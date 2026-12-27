@@ -40,6 +40,7 @@ let
   gpui = import ./gpui.nix inputs;
 in
 pkgs.callPackage ./package.nix {
+  cross = import ./cross.nix { inherit pkgs inputs; };
   denialSource = if fromSource then inputs.denial-source else null;
   # The shell and Settings from source as well (shell.nix, settings.nix).
   pluginManagerArchive = inputs.denial-arch-plugin-manager;

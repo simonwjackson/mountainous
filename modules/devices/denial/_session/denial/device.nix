@@ -25,6 +25,8 @@ let
   acceptance = import ./acceptance.nix inputs.acceptance;
   # Which GPUI each app is built with.
   gpui = import ./gpui.nix inputs;
+  # The big Rust programs are compiled on x86_64.
+  cross = import ./cross.nix { inherit pkgs inputs; };
   denial = import ./from-inputs.nix {
     inherit pkgs inputs;
     keyringApps = inputs.denial-keyring-apps;
@@ -42,7 +44,7 @@ let
   # without a restart. Its .desktop and icon reach the launcher through
   # /run/current-system/sw/share. Two fingers pan and pinch in it.
   markup = acceptance.apps inputs.denial-apps-source (
-    pkgs.callPackage ./markup.nix {
+    cross.call ./markup.nix {
       denialAppsSource = inputs.denial-apps-source;
       gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
@@ -53,7 +55,7 @@ let
   # /run/current-system/sw/share/polkit-1. Window facts come from
   # deniald's windows.get (upstream since 0.7.5, #449).
   tasks = acceptance.apps inputs.denial-apps-source (
-    pkgs.callPackage ./tasks.nix {
+    cross.call ./tasks.nix {
       denialAppsSource = inputs.denial-apps-source;
       gpuiSource = gpui.apps.source;
       phonewaveSource = inputs.nx809j-phonewave;
@@ -82,7 +84,7 @@ let
   };
   # Clip, the screen recording editor (clip.nix).
   clip = acceptance.apps inputs.denial-apps-source (
-    pkgs.callPackage ./clip.nix {
+    cross.call ./clip.nix {
       inherit ffmpeg;
       denialAppsSource = inputs.denial-apps-source;
       gpuiSource = gpui.apps.source;
@@ -93,6 +95,7 @@ let
   # not become the default browser: with no choice of the user's, links go to
   # the first entry by name, which is Chromium's. checks.vector5 tests that.
   vector5 = pkgs.callPackage ./vector5.nix {
+    inherit cross;
     denialAppsSource = inputs.denial-apps-source;
     gpuiSource = gpui.apps.source;
     phonewaveSource = inputs.nx809j-phonewave;

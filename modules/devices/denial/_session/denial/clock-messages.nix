@@ -10,16 +10,17 @@
 let
   acceptance = import ./acceptance.nix inputs.acceptance;
   apps = inputs.asama-clock-messages-apps;
+  cross = import ./cross.nix { inherit pkgs inputs; };
   build =
     file:
     acceptance.apps apps (
-      pkgs.callPackage file {
+      cross.call file {
         denialAppsSource = apps;
         gpuiSource = (import ./gpui.nix inputs).apps.source;
         phonewaveSource = inputs.nx809j-phonewave;
       }
     );
-  clock = pkgs.callPackage ./clock-checked.nix { clock = build ./clock.nix; };
+  clock = cross.callPackage ./clock-checked.nix { clock = build ./clock.nix; };
   sleep = config.hardware.nx809j.sleep;
 in
 {

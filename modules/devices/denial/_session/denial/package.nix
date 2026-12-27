@@ -25,6 +25,7 @@
 {
   lib,
   callPackage,
+  cross,
   denialSource ? null,
   # For the shell: the denial-plugin-manager archive (it carries the plugin
   # build kit), the denial-plugins commit dart_shell/pubspec.lock names, and
@@ -82,21 +83,21 @@ let
     if denialSource == null then
       null
     else
-      callPackage ./compositor.nix { inherit denialSource version; };
+      cross.call ./compositor.nix { inherit denialSource version; };
   shell =
     if denialSource == null then
       null
     else
-      callPackage ./shell.nix {
+      cross.callPackage ./shell.nix {
         inherit denialSource taskbarSource localPlugins;
-        toolchain = callPackage ./shell-toolchain.nix {
+        toolchain = cross.shellToolchain (callPackage ./shell-toolchain.nix {
           inherit
             pluginManagerArchive
             dartSdk
             version
             releaseRevision
             ;
-        };
+        });
       };
   endsWithConnection = import ./gpui-connection-end.nix;
   settingsSource = if keyringApps != null then keyringApps else denialAppsSource;
@@ -118,14 +119,14 @@ let
         )
       );
   portal =
-    if denialSource == null then null else callPackage ./portal.nix { inherit denialSource version; };
+    if denialSource == null then null else cross.call ./portal.nix { inherit denialSource version; };
   polkitAgent =
     if polkitSource == null then
       null
     else
       endsWithConnection (
         themeApps polkitSource (
-          callPackage ./polkit.nix {
+          cross.call ./polkit.nix {
             denialAppsSource = polkitSource;
             inherit gpuiSource;
           }

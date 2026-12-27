@@ -1,6 +1,8 @@
 # Reuse Markup's complete workspace, including its Phonewave sibling. The
 # foreground reader and background watcher must agree on the NPU lease.
 {
+  lib,
+  stdenv,
   rustPlatform,
   pkg-config,
   sqlite,
@@ -26,7 +28,7 @@ rustPlatform.buildRustPackage {
   cargoBuildFlags = [ "-p" "denial-photo-search" ];
   cargoTestFlags = [ "-p" "denial-photo-search" ];
   # Run the service's real BPE fixture instead of skipping it.
-  PHOTO_TEST_TOKENIZER = "${photoModels}/share/denial-photo-search";
+  PHOTO_TEST_TOKENIZER = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) "${photoModels}/share/denial-photo-search";
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ sqlite ];
   postInstall = ''

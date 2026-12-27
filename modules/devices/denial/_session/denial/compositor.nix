@@ -1,4 +1,6 @@
 {
+  lib,
+  stdenv,
   callPackage,
   denialSource,
   version,
@@ -44,7 +46,10 @@
     dontUseCargoParallelTests = true;
     postInstall = ''
       test -x "$out/bin/deniald"
+      # Cross-compiled, it cannot run here; package.nix makes the same check.
+      ${lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
       "$out/bin/deniald" --version | grep -F "deniald ${version} (build ${version}; Flutter Engine ABI "
+      ''}
     '';
     meta = old.meta // {
       platforms = [
