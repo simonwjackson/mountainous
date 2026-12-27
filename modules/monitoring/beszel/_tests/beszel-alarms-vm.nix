@@ -8,6 +8,19 @@ let
     db, method, path, body = sys.argv[1:]
     print(json.dumps(Hub("http://127.0.0.1:8090").call(method, path, json.loads(body), auth=superuser_token(Path(db)))))
   '';
+  between = pkgs.writeText "between.py" ''
+    import http.server, sys, urllib.request
+    class Between(http.server.BaseHTTPRequestHandler):
+        def go(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if self.command == "POST" and sys.argv[1].encode() in body:
+                self.send_response(400); self.end_headers(); return
+            asked = urllib.request.Request("http://127.0.0.1:8090" + self.path, method=self.command, data=body or None, headers={k: v for k, v in self.headers.items() if k in ("Authorization", "Content-Type")})
+            with urllib.request.urlopen(asked) as said:
+                text = said.read(); self.send_response(said.status); self.end_headers(); self.wfile.write(text)
+        do_GET = do_POST = go
+    http.server.HTTPServer(("127.0.0.1", 8099), Between).serve_forever()
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "beszel-alarms";
@@ -57,6 +70,21 @@ pkgs.testers.runNixOSTest {
         assert alarms() == wanted and out.count("added") == 1, alarms()
         out = hub.succeed(f"{run} aka fuji")
         assert alarms() == wanted and "added" not in out, out
+
+    with subtest("one alarm that the hub refuses: the others are set, and it fails at the end"):
+        before = alarms()
+        # A stand-in between: it refuses what is for aka.
+        ids["yakushi"] = api("POST", "/api/collections/systems/records", {"name": "yakushi", "host": "yakushi", "port": "45876", "users": [owner], "status": "pending"})["id"]
+        for a in api("GET", "/api/collections/alerts/records")["items"]:
+            if a["name"] == "SystemdFailed" and a["system"] == ids["aka"]:
+                api("DELETE", f"/api/collections/alerts/records/{a['id']}")
+        hub.succeed(f"systemd-run --unit=between ${pkgs.python3}/bin/python3 ${between} {ids['aka']}")
+        hub.wait_for_open_port(8099)
+        code, out = hub.execute(f"{run.replace('8090', '8099')} aka fuji yakushi 2>&1")
+        print("CASE refused:", code, out)
+        assert code != 0 and "not taken: aka (HTTP 400)" in out and "yakushi: alarm" in out, out
+        hub.succeed(f"{run} aka fuji yakushi")
+        assert len(alarms()) == len(before) + 1
 
     with subtest("a host that the hub does not know is said, the others are done"):
         code, out = hub.execute(f"{run} phone nobody 2>&1")

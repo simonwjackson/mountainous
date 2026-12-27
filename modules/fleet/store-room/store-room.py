@@ -40,7 +40,8 @@ flake: on 2026-12-27 they were 8.6 of the 10.4 million files in Yakushi's store.
 They are called `source`, as the inputs of a flake are. An input has its hash in
 some flake.lock, a copy has not. When room is short, those older than a day go
 before all other garbage, and the younger ones before all other young garbage.
-With --copies those older than a day go without need too, for so many seconds.
+With --copies those older than a day go without need too, for so many seconds; no
+machine does that yet.
 
 When that is not enough for `low`, dev shells lose their roots, the oldest first
 and one at a time: ours, and those that other tools made (`nix develop

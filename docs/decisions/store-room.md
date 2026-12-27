@@ -49,9 +49,9 @@ is called `source` too, but some `flake.lock` in the store names its hash. When
 room is short, copies older than a day go before all other old garbage, and
 younger ones before all other young garbage (most of Yakushi's were younger).
 
-Without need, `source-copies` takes those older than a day, for five minutes every
-hour, on every machine that builds or serves. Aka had 3,304 of them and will
-need about half a day (estimate, at the speed seen on Yakushi).
+Without need they stay: that a flake's input is told from a copy by a lock that
+goes with the copies, and what each deletion costs in a large store, is not
+settled yet.
 
 **Metadata has marks of its own**, made as those for bytes: the floor is what the
 watch (`modules/storage/health/btrfs-room.py`) calls fine, `low` and `high` add
@@ -83,8 +83,9 @@ nothing.
   minutes and are fetched again.
 - A burst of more than `low` minus the floor between two looks can still reach
   the snapshots.
-- Putting chunks together moves data while builds run, and it cannot help where
-  the data itself fills the disk.
+- Putting chunks together moves data while builds run, with a rest of 15 seconds
+  between two steps, and it cannot help where the data itself fills the disk. On a
+  disk with the scheduler `none`, as Fuji has, idle priority does nothing.
 - A copy whose project has no `flake.lock` in the store beside it cannot be told
   from an input that no lock names. Such an input is fetched again.
 - An alarm for failed services that was taken away by hand in Beszel's page comes
