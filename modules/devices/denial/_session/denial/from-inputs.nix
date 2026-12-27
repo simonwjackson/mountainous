@@ -24,10 +24,9 @@
   # picks the exit node. The panel needs ShellQuickTileDetail, the fork's
   # local/quick-tile-detail, so it needs fromSource.
   tailscale ? false,
-  # The shell takes the AI quota tile and its Settings page (asama), as soon
-  # as denial-source has the plugin (the fork's local/quota-plugin). The
-  # 0.7.12 integration left it out for a merge conflict, so until then there
-  # is no tile.
+  # The shell takes the AI quota tile and its Settings page (asama): the
+  # plugin plugins/denial_quota of denial-source (the fork's
+  # local/quota-plugin).
   quotaTile ? false,
 }:
 assert fanMode -> fromSource;
@@ -60,7 +59,7 @@ pkgs.callPackage ./package.nix {
   ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode
   ++ pkgs.lib.optional tailscale inputs.simon-denial-plugins.lib.localPlugins.tailscale
   ++ pkgs.lib.optional fromSource acceptance.plugin
-  ++ pkgs.lib.optional (quotaTile && builtins.pathExists "${inputs.denial-source}/plugins/denial_quota") {
+  ++ pkgs.lib.optional quotaTile {
     name = "denial_quota";
     src = inputs.denial-source + "/plugins/denial_quota";
     provides = [
