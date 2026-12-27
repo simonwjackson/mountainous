@@ -131,12 +131,21 @@ burst started the fan. The port to Perpetua:
 
 ## The watched build on the dock
 
-`scripts/dock-heat/run.sh <device> <minutes> <folder on it> <curve.csv> -- <command>` starts a long build on asama or daisen
-and brings the curve of its battery. The device ends the build by itself (`device.sh`): at 45 degrees, when the heat cannot be
-read, does not move while another sensor rises by 5 degrees, or falls faster than a battery can, without outside power, without
-the other side for a minute, and when its watcher is gone or hangs. Nothing is installed; a restart of the device ends all of it.
-In a VM with sensors made of files (`checks.dock-heat-vm`, 2026-12-26) the build was gone within 7 s of a wrong or too hot
-reading, 16 s after the network was gone, and 15 s after the watcher was frozen. Begin with a cool device: asama had 40
-  degrees on 2026-12-26 from normal use.
+`scripts/dock-heat/run.sh <device> <minutes@degrees>[,...] <folder on it> <curve.csv> -- <command>` starts a long build on asama
+or daisen and brings the curve of its battery. The device ends the build by itself (`device.sh`, which lists every reason).
+Nothing is installed; a restart of the device ends all of it.
+
+- **Two sensors.** The battery's own, and the case (asama, with a limit of its own, `DOCK_CASE`) or the coolest zone of the chip
+  (daisen, which has nothing nearer). When the second one is 5 degrees warmer than at the start for 5 minutes and the battery
+  has moved by less than one, the battery's sensor is stuck and the build ends. The zones of the power chips always say 37.
+- **Stages.** `5@30,15@38,60@45`: a short load with a low limit first. The next stage begins only when the battery's sensor has
+  moved by a degree under it.
+- **The load cannot leave.** It has no way to a user's systemd, to D-Bus or to Nix's daemon and gets no new rights, and the
+  watcher measures that the processors' work is in its group. `load.sh` compiles on the device itself, since a `nix build`
+  goes to another machine; it is made ready before (`load.sh prepare`).
+
+In a VM with sensors made of files (`checks.dock-heat-vm`, 2026-12-27) the build was gone within 5 s of a wrong or too hot
+reading, 11 s after the network or the asker was gone (limit there 15 s, in life 60), and 15 s after the watcher was frozen.
+`load.sh` and the devices themselves are untried. Begin with a cool and charged device.
 
 It needs Simon's word: decision 3 still holds.
