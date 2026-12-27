@@ -171,34 +171,23 @@ ssh -F /dev/null root@asama "nix-env -p /nix/var/nix/profiles/system --set $top 
 Use `boot` and a reboot with the USB cable in when the kernel or initrd
 changes. The USB lifeline (RNDIS) answers at 172.16.42.1.
 
-### The first switch to Denial 0.7.12
+### The switch to Denial 0.7.12, and the way back
 
-Its dmail moves the texts into `/var/lib/dmail/store`, where the dmail of an
-older system does not look. So this one switch is by hand, in this order, as
-root on asama over Wi-Fi. **From `hold` to `release` the phone can make no call,
+Done on 2026-12-27, with one hold of 27 s. Its dmail moved the texts into
+`/var/lib/dmail/store`, where the dmail of an older system does not look. **So
+never deploy a system with Denial 0.7.10 to asama, and never pick one in the
+boot menu, without the way back below:** it would show no texts, and new ones
+would go into a second store.
+
+The order was: a snapshot on Aka, `dmail-state hold`, `dmail-state backup`, the
+profile, `switch-to-configuration switch` in a unit of its own (`systemd-run
+--wait --collect -E PATH="$PATH"`), proof, `dmail-state release`, a restart of
+Denial, a snapshot. **From `hold` to `release` the phone can make no call,
 emergency calls included**, and has no texts and no mobile data. A restart of
 the phone ends the hold.
 
-Before: the whole system is built and copied, and `dmail-state.sh` and
-`texts-restore.sh` (`modules/storage/backup/`) lie in one folder on asama; the
-system of today does not have them. `$top` is the new system.
-
-1. A fresh snapshot on Aka. Its time must be now:
-   `rm -f /var/lib/texts-backup/good; systemctl start --no-block restic-backups-texts; sleep 120; restic-texts snapshots --latest 1`
-2. `./dmail-state.sh hold`. Go on only when it says "held".
-3. `./dmail-state.sh backup /var/lib/dmail-before-0712`, and a copy of simon's
-   `~/.local/share/contacts` and `~/.local/state/denial`.
-4. `nix-env -p /nix/var/nix/profiles/system --set $top; systemd-run --wait --collect --unit system-switch -E PATH="$PATH" $top/bin/switch-to-configuration switch`
-   Never a test switch, or a script that goes back by itself.
-5. `readlink -f /run/current-system` and `systemctl show dmail -p ExecStart`
-   must both name the new system's. If not, do not release: try step 4 again,
-   or set the old system as the profile, switch and release. Before the first
-   release nothing has moved.
-6. `./dmail-state.sh release`. It must say "released: dmail runs" and
-   "texts are in: /var/lib/dmail/store".
-7. A snapshot again, as in step 1. Then restart Denial, which closes all apps.
-8. Look for old texts and pictures, the call log, drafts, pins, unread marks,
-   favourites. A call vibrates without a tone, and an alarm rings.
+For the proof read `systemctl show dmail -p ExecStart`, not the unit file: on
+asama a drop-in (`dmail.service.d/overrides.conf`) sets the program.
 
 Back to an older system after the release, also from the boot menu, only this
 way: `dmail-state hold; dmail-state back /var/lib/dmail-before-back`, then the
