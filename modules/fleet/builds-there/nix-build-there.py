@@ -68,7 +68,7 @@ code=$?
 kill "$watch" 2>/dev/null
 if [ "$(killed)" -gt "$before" ] 2>/dev/null; then
   what=$(journalctl -k -q -o cat --since "@$since" 2>/dev/null | sed -n 's/.*oom-kill:.*nix-daemon.*,task=\([^,]*\),.*/\1/p' | sort -u | paste -sd, -)
-  echo "nix build: WARNING: memory ran out on $(uname -n), and the kernel ended ${what:-a process} while $0 was built. The result may be wrong even if the build ended well: compare it with nix build --rebuild" >&2
+  echo "nix build: WARNING: memory ran out on $(uname -n), and the kernel ended ${what:-a process} while $0 was built, in this build or one beside it. The result may be wrong even if the build ended well: compare it with nix build --rebuild" >&2
 fi
 exit "$code"
 """

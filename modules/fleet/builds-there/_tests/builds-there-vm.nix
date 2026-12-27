@@ -223,7 +223,7 @@ pkgs.testers.runNixOSTest {
         print("CASE memory:", said)
         # The job's shell goes on after its `sleep`, as many a build script does.
         assert chat.succeed("cat /tmp/oom.code").strip() == "0" and chat.succeed("cat $(cat /tmp/oom.out)").strip() == "result"
-        assert "WARNING: memory ran out on one, and the kernel ended /nix/store/xjl7 while result-oom was built" in said, said
+        assert "WARNING: memory ran out on one, and the kernel ended /nix/store/xjl7 while result-oom was built, in this build or one beside it" in said, said
         # What the kernel calls it: the first 15 letters of its name, here of a path.
         # The next one has nothing to do with it.
         code, out, err = build("afteroom")
