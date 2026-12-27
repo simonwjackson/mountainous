@@ -148,7 +148,10 @@ in
           identity = person.identity;
           workspace = person.workspacePath;
           agentDir = "/var/lib/openclaw/agents/${person.agentId}/agent";
-          heartbeat.every = "30m";
+          # Off for both (Simon, 2026-12-27). Without this line 2026.11.3 falls back to 30 minutes; "0m" also marks the job in the
+          # stored data as disabled, and 2026.12 keeps it so when it makes an ordinary job of it. 2026.12 refuses this setting:
+          # take it out in the same switch that brings that version.
+          heartbeat.every = "0m";
         }
         // lib.optionalAttrs (person ? agentTools) { tools = person.agentTools; };
       }

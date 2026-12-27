@@ -118,7 +118,7 @@
           assert gateway.config.agents.ownership == "explicit";
           assert gateway.config.agents.defaults.systemAgent.agentId == "main";
           assert gateway.config.agents.entries.main.workspace == gateway.config.agents.defaults.workspace;
-          assert gateway.config.agents.entries.main.heartbeat.every == "30m";
+          assert gateway.config.agents.entries.main.heartbeat.every == "0m";
           assert (gateway.config.mcp.sessionIdleTtlMs or null) == 600000;
           assert gateway.config.mcp.apps.enabled;
           # The tailnet node is flakey; the container and its state stay claw-simon.
