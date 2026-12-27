@@ -69,6 +69,7 @@ class Gate(unittest.TestCase):
             NIX_BUILDER_GATE_PROC=str(self.root / "proc"),
             NIX_BUILDER_GATE_DAEMON="true",
             NIX_BUILDER_GATE_CONDITION=str(self.root / "condition"),
+            NIX_BUILDER_GATE_SWITCH=str(self.root / "switch.json"),
         )
         # The pipes end only when nobody has them open any more: what the gate leaves running must not.
         result = subprocess.run(
@@ -110,40 +111,109 @@ class Gate(unittest.TestCase):
         (self.root / "arp-after-ping").write_text(f"192.168.1.1 lladdr {HOME} REACHABLE\n")
         self.assertEqual(self.status()["location"], "home")
 
-    def test_choice_off_at_home_lasts_until_another_network(self):
+    def launcher(self, answers=True):
+        """The launcher's part that the gate uses: `accept`, which writes the switch down."""
+        self.condition(
+            f"""[ "$1" = accept ] || exit 0
+{"" if answers else "exit 69"}
+case $2 in on) v=true;; off) v=false;; auto) v=null;; esac
+echo "$*" >> "{self.root}/accepts"
+printf '{{"by_hand": %s, "text": null, "frozen": false}}' $v > "{self.root}/switch.json" """
+        )
+
+    def hand(self, value, frozen=False):
+        (self.root / "switch.json").write_text(json.dumps({"by_hand": value, "frozen": frozen}))
+
+    def old_choice(self, value):
+        (self.root / "state").mkdir(exist_ok=True)
+        (self.root / "state" / "choice.json").write_text(json.dumps({"choice": value, "mac": HOME}))
+
+    def test_set_asks_the_launcher_and_its_switch_stays_at_another_router(self):
+        self.launcher()
         self.gate("set", "off")
         self.assertEqual(self.status()["reason"], "choice-off")
-        # Losing the network does not clear it.
-        self.network(None)
-        self.assertEqual(self.status()["reason"], "choice-off")
-        self.network(HOME)
-        self.assertEqual(self.status()["reason"], "choice-off")
-        # A different router clears it; back home the default applies again.
         self.network(CAFE)
-        self.assertEqual(self.status()["reason"], "away")
-        self.network(HOME)
-        self.assertEqual(self.status()["reason"], "home")
-
-    def test_choice_on_away_lasts_until_another_network(self):
-        self.network(CAFE)
+        self.assertEqual(self.status()["reason"], "choice-off")
         self.gate("set", "on")
         state = self.status()
         self.assertEqual((state["accepting"], state["reason"], state["location"]), (True, "choice-on", "away"))
-        self.network("aa:bb:cc:dd:ee:77")
-        self.assertEqual(self.status()["reason"], "away")
-
-    def test_choice_on_beats_battery_and_power_changes_keep_it(self):
         self.power(False)
-        self.gate("set", "on")
         self.assertTrue(self.status()["accepting"])
-        self.power(True)
-        self.assertEqual(self.status()["reason"], "choice-on")
-
-    def test_set_default_clears_the_choice(self):
-        self.gate("set", "off")
         self.gate("set", "default")
+        self.assertEqual((self.status()["reason"], self.status()["choice"]), ("away", None))
+        words = (self.root / "accepts").read_text().splitlines()
+        self.assertEqual([w.split(" --why")[0] for w in words], ["accept off", "accept on", "accept auto"])
+
+    def test_what_is_set_at_the_launcher_counts_here(self):
+        self.hand(False)
+        self.assertEqual(self.status()["reason"], "choice-off")
+        self.hand(True, frozen=True)
+        self.assertEqual(self.status()["reason"], "choice-off")
+        self.hand(True)
+        self.power(False)
+        self.assertEqual(self.status()["reason"], "choice-on")
+        (self.root / "switch.json").write_text("half a fi")
+        self.assertEqual(self.status()["reason"], "battery")
+
+    def test_the_two_switches_become_one(self):
+        # The gate's, the launcher's, and what both together are.
+        cases = [
+            ("on", None, None), ("on", True, "on"), ("on", False, "off"),
+            ("off", None, "off"), ("off", True, "off"), ("off", False, "off"),
+        ]
+        for old, hand, want in cases:
+            # While the launcher does not answer: the same, and nothing is lost.
+            self.launcher(answers=False)
+            self.old_choice(old)
+            self.hand(hand)
+            self.assertEqual(self.status()["choice"], want, (old, hand))
+            self.assertTrue((self.root / "state" / "choice.json").exists())
+            self.launcher()
+            self.assertEqual(self.status()["choice"], want, (old, hand))
+            self.assertFalse((self.root / "state" / "choice.json").exists())
+            self.assertEqual(json.loads((self.root / "state" / "choice.json.before").read_text())["choice"], old)
+            self.assertEqual(self.status()["choice"], want, (old, hand))
+
+    def test_a_session_never_waits_for_the_carry_over(self):
+        self.old_choice("off")
+        self.condition("sleep 30")
+        began = time.monotonic()
+        self.gate("serve", expect=1)
+        self.assertLess(time.monotonic() - began, 5)
+
+    def test_set_without_a_launcher_changes_nothing_and_says_so(self):
+        self.assertIn("does not answer", self.gate("set", "off", expect=1).stderr)
+        self.assertEqual(self.status()["reason"], "home")
+
+    def rule(self, **more):
+        (self.root / "config.json").write_text(json.dumps({"mode": "home", "homeMacs": [HOME], **more}))
+
+    def test_the_setting_says_which_rule_decides(self):
+        said = {"version": 1, "yes": False, "reason": "battery-hot", "words": "its battery has 46 °C"}
+        self.condition(f"echo '{json.dumps(said)}'; exit 1")
+        self.assertEqual(self.status()["reason"], "home")
+        self.rule(rule="condition")
         state = self.status()
-        self.assertEqual((state["reason"], state["choice"]), ("home", None))
+        self.assertEqual((state["accepting"], state["reason"], state["words"]), (False, "condition", said["words"]))
+        self.gate("serve", expect=1)
+        for script in ("exit 0", "echo '{}'", "kill -9 $$", "echo '{\"version\": 2, \"yes\": true, \"reason\": \"fine\", \"words\": \"\"}'"):
+            self.condition(script)
+            self.assertFalse(self.status()["accepting"], script)
+        (self.root / "condition").unlink()
+        self.assertFalse(self.status()["accepting"], "a missing program is a no")
+        said.update(yes=True, reason="fine")
+        self.condition(f"echo '{json.dumps(said)}'")
+        self.power(False)
+        self.assertTrue(self.status()["accepting"], "the gate's own rule does not count")
+        self.rule(rule="own")
+        self.assertFalse(self.status()["accepting"], "the way back")
+
+    def test_nothing_is_compared_when_the_setting_says_so(self):
+        self.condition(f'echo "$*" > "{self.root}/told"')
+        self.rule(compare=False)
+        self.gate("serve")
+        time.sleep(0.5)
+        self.assertFalse((self.root / "told").exists())
 
     def test_serve_refuses_and_records_no_session(self):
         self.network(CAFE)
@@ -156,9 +226,11 @@ class Gate(unittest.TestCase):
         self.assertEqual(len(list((self.root / "run" / "sessions").glob("*"))), 1)
 
     def condition(self, script):
-        path = self.root / "condition"
+        # A new file in its place: what the gate left running may still have the old one open.
+        path = self.root / "condition.new"
         path.write_text(f"#!/bin/sh\n{script}\n")
         path.chmod(0o755)
+        path.replace(self.root / "condition")
 
     def told(self):
         """What the gate told `condition`, once it has."""
@@ -178,7 +250,7 @@ class Gate(unittest.TestCase):
         self.power(False)
         self.gate("serve", expect=1)
         self.assertEqual(self.told(), "condition compare nix-gate no --why battery")
-        self.gate("set", "on")
+        self.hand(True)
         self.gate("status")
         self.gate("serve")
         self.assertEqual(self.told(), "condition compare nix-gate yes --why choice-on --by-hand on")
@@ -202,6 +274,13 @@ class Gate(unittest.TestCase):
             took, output = times(script)
             self.assertEqual(output, without, script)
             self.assertLess(took, 5, script)
+
+    def test_a_condition_that_hangs_is_ended(self):
+        """The review: 40 sessions left 40 waiting processes. The alarm is 20 s; here only that it is set."""
+        self.condition(f'grep -E "^SigIgn|^SigBlk" /proc/$$/status > /dev/null; exec python3 -c "import signal; '
+                       f'open(\'{self.root}/told\', \'w\').write(str(signal.alarm(0)) + chr(10))"')
+        self.gate("serve")
+        self.assertTrue(10 <= int(self.told()) <= 20)
 
     def test_running_counts_only_live_daemon_sessions(self):
         sessions = self.root / "run" / "sessions"
