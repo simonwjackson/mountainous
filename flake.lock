@@ -3206,14 +3206,14 @@
     "openclaw-node-arm64": {
       "flake": false,
       "locked": {
-        "lastModified": 1792520796,
-        "narHash": "sha256-4WzcY61NKaXzp4XO4BJeVfna0+OtTFGmrTN3h6U+e9E=",
+        "lastModified": 1796775156,
+        "narHash": "sha256-TlkzmB7Or+u2HmVFP3mFEwtDGbHmQL/XI2D2d8+E9T8=",
         "type": "tarball",
-        "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.xz"
+        "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.xz"
+        "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz"
       }
     },
     "opensky": {

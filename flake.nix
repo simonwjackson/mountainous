@@ -209,7 +209,7 @@
       flake = false;
     };
     openclaw-node-arm64 = {
-      url = "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.xz";
+      url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz";
       flake = false;
     };
 

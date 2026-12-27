@@ -409,7 +409,7 @@ console, outside this repository. Never relax it to make registration work.
 
 OpenClaw 2026.11.3 uses nix-openclaw's locked npm package, patches and Nix-mode
 wrapper. nix-openclaw has no aarch64-linux flake package, so
-`modules/openclaw/_lib/openclaw-package.nix` supplies the pinned Node 24.22.1 ARM runtime.
+`modules/openclaw/_lib/openclaw-package.nix` supplies the pinned Node 24.24.0 ARM runtime.
 All external release files are flake inputs. The official MCP React clock demo
 2.0.4 is a pinned, self-contained release, tested offline over stdio. No runtime
 npm installation is needed. No marketplace skills, messaging channels or elevated tools are configured.

@@ -8,7 +8,7 @@ let
     else
       pkgs.stdenvNoCC.mkDerivation {
         pname = "nodejs-openclaw";
-        version = "24.22.1";
+        version = "24.24.0";
         src = inputs.openclaw-node-arm64;
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
         buildInputs = [ pkgs.stdenv.cc.cc.lib ];
@@ -22,7 +22,7 @@ let
         '';
         doInstallCheck = true;
         installCheckPhase = ''
-          test "$($out/bin/node --version)" = v24.22.1
+          test "$($out/bin/node --version)" = v24.24.0
           $out/bin/npm --version
         '';
         passthru = {
