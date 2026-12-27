@@ -57,8 +57,10 @@ need about half a day (estimate, at the speed seen on Yakushi).
 watch (`modules/storage/health/btrfs-room.py`) calls fine, `low` and `high` add
 the most that came in an hour and in a day. When it is short, the watch first
 puts half-empty data chunks together, which deletes nothing. It does so by itself
-too, at most once an hour, when the disk has no room for one more chunk of
-metadata. It fails only when that did not help, and Beszel then tells Simon:
+too, at most once an hour, when the disk has no room for two more chunks of
+metadata, looks every ten minutes, and stops with room for three. The launcher
+takes no builds below 0.5 GiB of that room and opens again above 1; with
+chunks of 1 GiB a repair is due from 2 down and ends above 3. It fails only when that did not help, and Beszel then tells Simon:
 `mountainous.beszel.alarm` is on for all that build or serve.
 
 **Shells are the last thing before the snapshots.** When all garbage is gone and

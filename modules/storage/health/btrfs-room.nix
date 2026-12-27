@@ -1,4 +1,4 @@
-# Every machine with a btrfs looks once an hour whether its metadata still has
+# Every machine with a btrfs looks every ten minutes whether its metadata still has
 # room, and makes some when not (btrfs-room.py). When that does not help it
 # fails, and Beszel reports the failed unit (mountainous.beszel.alarm).
 let
@@ -21,7 +21,8 @@ let
     systemd.timers.btrfs-room = {
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnCalendar = "hourly";
+        # A burst took 0.8 GB within an hour. A look takes a twentieth of a second.
+        OnCalendar = "*:0/10";
         # Not every machine at once, and each always at its own minute.
         RandomizedDelaySec = "5min";
         FixedRandomDelay = true;
