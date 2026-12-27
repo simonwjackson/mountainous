@@ -24,8 +24,62 @@ let
     callPackage = callPackage;
   };
   callPackage = lib.callPackageWith (pkgs // tools);
+  # PKGS' libraries as finished store paths, without the aarch64 derivations behind them.
+  # The fleet's `nix build` takes a plan that holds one for emulation, and gives it two
+  # places on one machine. The paths must be in the store that evaluates this.
+  finished =
+    drv:
+    let
+      plain =
+        name:
+        let
+          path = builtins.unsafeDiscardStringContext drv.${name}.outPath;
+        in
+        {
+          type = "derivation";
+          inherit (drv) name outputs;
+          outputName = name;
+          outputSpecified = true;
+          outPath = builtins.appendContext path { ${path}.path = true; };
+        };
+      all = lib.genAttrs drv.outputs plain;
+    in
+    all // plain drv.outputName // all // { outputSpecified = false; };
+  libraries = lib.genAttrs [
+    "coreutils"
+    "dbus"
+    "ddcutil"
+    "ffmpeg"
+    "fontconfig"
+    "freetype"
+    "glib"
+    "libgbm"
+    "libglvnd"
+    "libinput"
+    "libpulseaudio"
+    "libxkbcommon"
+    "pam"
+    "polkit"
+    "seatd"
+    "sqlite"
+    "systemd"
+    "vulkan-loader"
+    "wayland"
+    "wl-clipboard"
+  ] (name: finished pkgs.${name});
+  bash = finished pkgs.bash;
+  glibc = finished pkgs.glibc;
+  callFinished = lib.callPackageWith (
+    pkgs
+    // tools
+    // libraries
+    // {
+      callPackage = callFinished;
+      makeWrapper = build.makeWrapper.overrideAttrs { shell = "${bash}/bin/bash"; };
+    }
+  );
   crossGcc = lib.getLib cross.stdenv.cc.cc;
-  nativeGcc = lib.getLib pkgs.stdenv.cc.cc;
+  nativeGcc = (finished pkgs.stdenv.cc.cc).lib;
   nativeRuntime =
     drv:
     drv.overrideAttrs (old: {
@@ -37,19 +91,21 @@ let
         find $out -type f -print0 | while IFS= read -r -d "" f; do
           isELF "$f" || continue
           if patchelf --print-interpreter "$f" >/dev/null 2>&1; then
-            patchelf --set-interpreter ${pkgs.stdenv.cc.bintools.dynamicLinker} "$f"
+            patchelf --set-interpreter ${glibc}/lib/ld-linux-aarch64.so.1 "$f"
           fi
           rpath=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
           patchelf --set-rpath "$(sed -E \
-            -e 's,${cross.stdenv.cc.libc}/lib,${pkgs.glibc}/lib,g' \
+            -e 's,${cross.stdenv.cc.libc}/lib,${glibc}/lib,g' \
             -e 's,${crossGcc}/(aarch64-unknown-linux-gnu/)?lib,${nativeGcc}/lib,g' <<<"$rpath")" "$f"
         done
       '';
     });
 in
 {
-  inherit callPackage nativeRuntime;
-  call = file: args: nativeRuntime (callPackage file args);
+  inherit callPackage;
+  # What must be in the store first.
+  finished = lib.attrValues libraries ++ [ bash glibc nativeGcc ];
+  call = file: args: nativeRuntime (callFinished file args);
   # shell-toolchain.nix's kit with an x86_64 Dart, of the version and revision its
   # Flutter tool is compiled for. The kit's three own programs are arm64 only: gen_snapshot
   # writes the code of the machine it is built for. They run under qemu.
