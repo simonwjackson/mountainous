@@ -81,6 +81,7 @@ let
   crossGcc = lib.getLib cross.stdenv.cc.cc;
   nativeGcc = (finished pkgs.stdenv.cc.cc).lib;
   nativeRuntime =
+    { glibc, nativeGcc }:
     drv:
     drv.overrideAttrs (old: {
       disallowedReferences = [
@@ -105,7 +106,14 @@ in
   inherit callPackage;
   # What must be in the store first.
   finished = lib.attrValues libraries ++ [ bash glibc nativeGcc ];
-  call = file: args: nativeRuntime (callFinished file args);
+  call = file: args: nativeRuntime { inherit glibc nativeGcc; } (callFinished file args);
+  # The same with the libraries' derivations. Clock was built this way first.
+  callWithPlans =
+    file: args:
+    nativeRuntime {
+      inherit (pkgs) glibc;
+      nativeGcc = lib.getLib pkgs.stdenv.cc.cc;
+    } (callPackage file args);
   # shell-toolchain.nix's kit with an x86_64 Dart, of the version and revision its
   # Flutter tool is compiled for. The kit's three own programs are arm64 only: gen_snapshot
   # writes the code of the machine it is built for. They run under qemu.
