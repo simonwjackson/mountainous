@@ -176,6 +176,42 @@ pkgs.testers.runNixOSTest {
         chat.succeed("pkill -KILL -f nix-build-there.py")
         two.wait_until_fails("pgrep -f '^[^ ]*sleep 300$'")
 
+    with subtest("the builder's own gate is shut: the next one"):
+        gate = "/home/simon/.nix-profile/bin/nix-builder-gate"
+        two.succeed(f"mkdir -p $(dirname {gate}); printf '#!/bin/sh\\necho \\047{{\"accepting\": false}}\\047\\n' > {gate}; chmod +x {gate}; chown -R simon /home/simon/.nix-profile")
+        assert '"accepting": false' in two.succeed("su - simon -c 'nix-builder-gate status --json'")
+        says(machine("two", speed=9000), machine("one", used=60))
+        code, out, err = build("gate")
+        assert code == 0 and "takes no builds now" in err and where("result-gate") == ["one"], err
+        two.succeed("rm -r /home/simon/.nix-profile")
+
+    with subtest("a file that changes during the build: the result of the start, and it says so"):
+        says(machine("two"))
+        chat.succeed("cp ${jobs} /home/agent/edit.nix; chown agent /home/agent/edit.nix; chmod u+w /home/agent/edit.nix")
+        chat.succeed("(setsid sh -c 'sleep 6; sed -i s/result-/other-/ /home/agent/edit.nix' >/dev/null 2>&1 &)")
+        code, out = chat.execute("su - agent -c 'nix build -f /home/agent/edit.nix --argstr salt edit --argstr seconds 12 --no-link --print-out-paths' 2>/tmp/err")
+        err = chat.succeed("cat /tmp/err")
+        print(code, out, err)
+        chat.succeed("grep -q other- /home/agent/edit.nix")
+        assert code == 0 and out.strip().endswith("-result-edit") and "files changed during the build" in err, err
+
+    with subtest("an answer that it cannot read: the plain command, without a traceback"):
+        chat.succeed("echo '[{\"machine\": \"two\", \"roles\": [\"build\"]}]' > /run/status.json")
+        code, out, err = build("strange")
+        assert "the plain command goes on" in err and "Traceback" not in err, err
+
+    with subtest("a builder that falls asleep during the build: the next one"):
+        says(machine("one", speed=9000), machine("two", used=80))
+        chat.succeed("su - agent -c 'setsid sh -c \"nix build -f ${jobs} --argstr salt asleep --argstr seconds 14 --no-link 2>/tmp/asleep; echo \\$? >/tmp/asleep.code\" >/dev/null 2>&1 &'")
+        one.wait_until_succeeds("pgrep -f '^[^ ]*sleep 14$'")
+        one.send_monitor_command("stop")
+        began = time.time()
+        chat.wait_until_succeeds("test -s /tmp/asleep.code", timeout=120)
+        print(f"MEASURED a builder fell asleep, until the build was done on the other: {time.time() - began:.0f} s")
+        assert chat.succeed("cat /tmp/asleep.code").strip() == "0", chat.succeed("cat /tmp/asleep")
+        two.succeed("ls -d /nix/store/*-result-asleep")
+        one.send_monitor_command("cont")
+
     with subtest("one that is off: the next one, though its launcher was there a moment ago"):
         one.crash()
         says(machine("one", speed=9000), machine("two", used=80))

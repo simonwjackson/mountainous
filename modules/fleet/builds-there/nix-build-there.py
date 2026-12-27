@@ -46,6 +46,10 @@ IDLE_PCT = 50
 AWAY = 255
 # On the builder. When this end goes, for whatever reason, the build ends too.
 FOLLOW = """
+if command -v nix-builder-gate >/dev/null && ! nix-builder-gate status --json | grep -q '"accepting": *true'; then
+  echo "nix build: this builder takes no builds now" >&2
+  exit 255
+fi
 exec 3<&0
 "$@" </dev/null &
 build=$!
@@ -81,6 +85,22 @@ def split(args):
                 return None
             plan.append(word)
     return plan, build, taken
+
+
+def split_result(args):
+    """The words that say what becomes of the result."""
+    words, out = iter(args), []
+    for word in words:
+        for known in (PLAN, BUILD, RESULT):
+            if word in known:
+                group = [word, *(next(words) for _ in range(known[word]))]
+                if known is RESULT:
+                    out.extend(group)
+                break
+        else:
+            if word == "--no-link":
+                out.append(word)
+    return out
 
 
 def order(machines, share):
@@ -133,7 +153,7 @@ class There:
 
     def ssh(self, name, *words):
         target = self.builders[name]["ssh"]
-        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", target, shlex.join(words)]
+        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", target, shlex.join(words)]
 
     def show(self, drvs):
         text = self.read(self.nix, "derivation", "show", *drvs).stdout
@@ -188,7 +208,7 @@ class There:
         sent = subprocess.run(
             [self.nix, "copy", "--derivation", "--to", f"ssh-ng://{target}", *drvs],
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            env={**os.environ, "NIX_SSHOPTS": "-o BatchMode=yes -o ConnectTimeout=5"},
+            env={**os.environ, "NIX_SSHOPTS": "-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=10 -o ServerAliveCountMax=3"},
         )
         if sent.returncode:
             print(f"nix build: {name} does not take the plan: {sent.stderr.strip()[-300:]}", file=sys.stderr)
@@ -238,7 +258,8 @@ def main():
         plain()
     shown, full = there.show(drvs)
     outputs = there.outputs(shown, full)
-    if outputs and all(map(os.path.exists, outputs)):
+    # A file there is not enough: a result that was refused leaves one.
+    if outputs and not there.read("nix-store", "--check-validity", *outputs).returncode:
         plain()
     names = there.choose(drvs, shown, full)
     said = False
@@ -259,12 +280,33 @@ def main():
             slot.close()
         if code == AWAY:
             names.remove(name)
+            # The next one must not ask it for results either.
+            there.answered = [n for n in there.answered if n != name]
             continue
         if code or not taken:
             sys.exit(code)
-        plain("--extra-substituters", there.builders[name]["results"])
+        results = there.builders[name]["results"]
+        from_there = ["--extra-substituters", results]
+        fresh = ["--narinfo-cache-negative-ttl", "0", "--narinfo-cache-positive-ttl", "0"]
+        fetched = there.read(there.nix, "copy", "--from", results, *fresh, *outputs)
+        if fetched.returncode:
+            print(f"nix build: {name}'s result was not taken: {fetched.stderr.strip()[-300:]}", file=sys.stderr, flush=True)
+        again = there.read(there.nix, "path-info", "--derivation", *plan).stdout.split()
+        if again != drvs:
+            print("nix build: files changed during the build; this is the result of those at its start", file=sys.stderr, flush=True)
+            how = [w for w in split_result(args)]
+            os.execv(there.nix, [there.nix, "build", *(d + "^*" for d in drvs), *how, *from_there])
+        plain(*from_there)
     plain()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except Exception as error:
+        print(f"nix build: the front failed ({type(error).__name__}: {error}); the plain command goes on", file=sys.stderr, flush=True)
+        with open(sys.argv[1]) as file:
+            nix = json.load(file)["nix"]
+        os.execv(nix, [nix, "build", *sys.argv[2:]])
