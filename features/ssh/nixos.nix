@@ -11,7 +11,9 @@ in {
       ./home.nix
     ];
 
-    programs.ssh.extraConfig = mkDefault ''
+    # Before every Host block, or it counts for that host alone. No default:
+    # any other module that adds a line would push it out.
+    programs.ssh.extraConfig = lib.mkBefore ''
       IgnoreUnknown WarnWeakCrypto
       WarnWeakCrypto no
     '';

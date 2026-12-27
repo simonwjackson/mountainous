@@ -19,12 +19,13 @@ in {
       }
     ];
 
-    # A second entry for one machine needs a name of its own.
+    # A second entry for one machine needs a name of its own. Nix files the
+    # machine's key under that name, so SSH has to look for it there.
     programs.ssh.extraConfig = lib.concatMapStrings (name:
       lib.optionalString (registry.${name} ? host) ''
         Host ${name}
           HostName ${registry.${name}.host}
-          HostKeyAlias ${registry.${name}.host}
+          HostKeyAlias ${name}
       '')
     cfg.use;
 
