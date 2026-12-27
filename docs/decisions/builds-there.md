@@ -51,6 +51,9 @@ otherwise cost every `nix` command a wait.
   are not seen, as before.
 - Fuji trusts the builders' signatures. It took their results unsigned before.
 - `nix-build`, `nix run` and `nix shell` still build the old way.
+- When another builder's store stops answering, a builder builds the part itself
+  (`fallback`), after about 80 s. That covers cache.nixos.org too: with that one
+  down, a builder may compile a large package for hours.
 - Evaluation still brings sources to Fuji.
 - Options that the front does not know go to the plain command, and then the
   inputs come to Fuji as before: `--rebuild`, `--keep-failed`, `--show-trace`,
