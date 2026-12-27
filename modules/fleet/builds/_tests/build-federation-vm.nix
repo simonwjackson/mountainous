@@ -34,6 +34,7 @@ let
     memoryMax = "70%";
     managed = true;
     emulates = { };
+    roams = false;
   };
   fleet = {
     builders = {
