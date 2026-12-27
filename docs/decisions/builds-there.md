@@ -20,6 +20,9 @@ The agents' `nix` on Fuji is a front (`nix-front.sh`). `nix build` goes to
 2. **Which builder:** one with room now (less than half of its processor used,
    nobody in its launcher's line) before one that is busy; then the one that has
    most of the direct inputs; then the faster one. The launcher says what is free.
+   A native builder always comes before one that only emulates the system. A
+   builder that is often away (`roams`) is offered here and not to Nix itself,
+   which would wait for it in every build.
    A builder that does not take builds, or lacks a system or feature, is left out.
 3. The build runs there over ssh, with no other builders. Never more jobs at once
    than `maxJobs` of that builder, over all agents; ARM builds, which aka

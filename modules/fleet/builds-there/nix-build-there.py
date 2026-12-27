@@ -103,8 +103,9 @@ def split_result(args):
     return out
 
 
-def order(machines, share):
-    """The builders' names, the best first. `machines`: name -> what its launcher says; `share`: of the inputs there."""
+def order(machines, share, emulating=()):
+    """The builders' names, the best first. `machines`: name -> what its launcher says; `share`: of the inputs there;
+    `emulating`: those that would only emulate this plan. Emulation is many times slower, so any native one comes first."""
 
     def key(name):
         machine = machines[name]
@@ -113,8 +114,8 @@ def order(machines, share):
         used = 100 if used is None else used
         speed = (machine.get("speed") or {}).get("all") or machine["cpu"]["threads"]
         if used < IDLE_PCT and not waiting:
-            return 0, 0, 0, -round(share.get(name, 0), 1), -speed
-        return 1, waiting, used // 10, -round(share.get(name, 0), 1), -speed
+            return name in emulating, 0, 0, 0, -round(share.get(name, 0), 1), -speed
+        return name in emulating, 1, waiting, used // 10, -round(share.get(name, 0), 1), -speed
 
     return sorted(machines, key=key)
 
@@ -211,7 +212,8 @@ class There:
         with ThreadPoolExecutor(len(names)) as pool:
             share = dict(zip(names, pool.map(lambda n: self.share(n, inputs), names)))
         self.answered = [n for n in names if share[n] is not None]
-        return order({n: machines[n] for n in self.answered}, share)
+        emulating = [n for n in self.answered if self.systems & set(self.builders[n].get("emulates", {}))]
+        return order({n: machines[n] for n in self.answered}, share, emulating)
 
     def build(self, name, drvs, words, jobs):
         target = self.builders[name]["ssh"]

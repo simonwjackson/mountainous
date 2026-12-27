@@ -34,6 +34,11 @@ class Choice(unittest.TestCase):
         busy = {"aka": machine(99, 4, 6457), "myoko": machine(97, 1, 5932)}
         self.assertEqual(there.order(busy, {})[0], "myoko")
 
+    def test_a_busy_native_one_before_an_idle_one_that_emulates(self):
+        arm = {"aka": machine(5, 0, 6457, 12), "tablet": machine(80, 1, 3000, 8)}
+        self.assertEqual(there.order(arm, {"aka": 1.0, "tablet": 0.0}, ["aka"]), ["tablet", "aka"])
+        self.assertEqual(there.order(arm, {"aka": 1.0, "tablet": 0.0})[0], "aka", "x86 work goes by room as before")
+
     def test_unknown_numbers(self):
         self.assertEqual(there.order({"a": machine(None), "b": machine(60)}, {})[0], "b")
 

@@ -62,6 +62,8 @@ let
       me = fleet.builders.${name} or null;
       serving = me != null && me.managed;
       others = lib.filterAttrs (n: _: n != name) fleet.builders;
+      # Nix itself would wait for a builder that is away, in every build.
+      asked = lib.filterAttrs (_: b: !b.roams) others;
       # What a client is offered: one machine per builder and, for each system
       # a builder emulates, a second one behind an alias of its own. Nix keeps
       # its job slots and speedFactor per host name, so emulated builds never
@@ -86,7 +88,7 @@ let
             features = lib.subtractLists [ "kvm" "nixos-test" ] b.features;
           }
         ) b.emulates
-      ) others;
+      ) asked;
       hostKeyPath =
         (lib.findFirst (k: k.type == "ed25519") {
           path = "/etc/ssh/ssh_host_ed25519_key";
@@ -282,6 +284,11 @@ let
         memoryMax = mkOption {
           type = types.str;
           default = "70%";
+        };
+        roams = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Often away or asleep. Only what asks its launcher first sends it builds (builds-there), not Nix itself.";
         };
         managed = mkOption {
           type = types.bool;
