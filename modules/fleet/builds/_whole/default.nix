@@ -1,25 +1,17 @@
-# A Nix build counts whole or not at all. The two hooks for a Nix daemon:
-#   (import ./_whole { inherit pkgs nix; }).before / .after
-{ pkgs, nix }:
+# A Nix build counts whole or not at all (whole.py). For a Nix daemon:
+#   (import ./_whole { inherit pkgs; }).before / .after / .sweep <its group>
+{ pkgs }:
 let
-  script =
-    name: file:
-    pkgs.writeShellScript name (
-      ''
-        PATH=${
-          pkgs.lib.makeBinPath [
-            pkgs.coreutils
-            pkgs.gawk
-            pkgs.util-linux
-            nix
-          ]
-        }
-      ''
-      + builtins.readFile ./count.sh
-      + builtins.readFile file
-    );
+  run =
+    name: words:
+    pkgs.writeShellScript "whole-build-${name}" ''
+      PATH=${
+        pkgs.lib.makeBinPath [ pkgs.systemd ]
+      } exec ${pkgs.python3}/bin/python3 -I ${./whole.py} ${words}
+    '';
 in
 {
-  before = script "whole-build-before" ./before.sh;
-  after = script "whole-build-after" ./after.sh;
+  before = run "before" ''before "$1"'';
+  after = run "after" "after";
+  sweep = group: "${pkgs.coreutils}/bin/env WHOLE_GROUP=${group} ${run "sweep" "sweep"}";
 }
