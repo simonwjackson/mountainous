@@ -126,6 +126,11 @@ echo "ok: a damaged clone inside a work copy is named and ends with 1"
 mv "$work/bin/restic-work" "$work/bin/real-work"; printf '#!%s\n[ "$1" != unlock ] || { echo "Fatal: no unlock today" >&2; exit 1; }\nexec real-work "$@"\n' "$BASH" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"
 n=$(restic -r "$WR" snapshots --json | jq length); wrun; [ "$rc" = 1 ]; grep -q "STALE LOCKS could not be looked for.*the copy goes on" "$work/err"; if grep -q "NOTHING WAS COPIED" "$work/err"; then exit 1; fi; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]
 mv "$work/bin/real-work" "$work/bin/restic-work"; echo "ok: when unlock fails the copy is made all the same, and the run ends with 1"
+# The last commit cannot be read: its object is gone, or the branch's file is damaged. A new and empty repository is no fault.
+git init -q "$W/chat/headless"; git -C "$W/chat/headless" commit -q --allow-empty -m x; h=$(git -C "$W/chat/headless" rev-parse HEAD); echo work >"$W/chat/headless/new"; git init -q "$W/chat/fresh"; echo first >"$W/chat/fresh/file"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; got | grep -qx "$W/chat/fresh/file"
+rm -f "$W/chat/headless/.git/objects/${h:0:2}/${h:2}"; wrun; [ "$rc" = 1 ]; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"
+: >"$W/chat/headless/.git/$(git -C "$W/chat/headless" symbolic-ref HEAD)"; wrun; [ "$rc" = 1 ]; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"; if grep -q "chat/fresh" "$work/err"; then exit 1; fi; rm -rf "$W/chat/headless" "$W/chat/fresh"
+echo "ok: a repository whose last commit cannot be read is named, a new and empty one is not"
 # A repository that git cannot read (8d35: it was skipped with code 0).
 printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -qE "NOT COPIED, (git cannot read it|its .git is damaged): $W/chat/clean: .+" "$work/err"; got | grep -q "chat/beside.md"
 echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"

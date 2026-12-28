@@ -56,6 +56,14 @@ while IFS= read -r -d '' one; do
     # `diff` names from the top of the repository, and that is this folder.
     add "$one" <"$list.one"
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; bad=1; fi
+  # A last commit that cannot be read: git then takes every file for new, or stops. A new repository has none yet, and that is no fault:
+  # its branch is named in HEAD, and no file and no packed ref says where it stands.
+  if ! $AS "${G[@]}" -C "$one" cat-file -e 'HEAD^{commit}' 2>/dev/null; then
+    ref=$($AS "${G[@]}" -C "$one" symbolic-ref -q HEAD) || ref=
+    if [ -z "$ref" ] || [ -e "$(cd "$one" && $AS "${G[@]}" rev-parse --path-format=absolute --git-path "$ref")" ] || $AS "${G[@]}" -C "$one" show-ref --verify -q "$ref"; then
+      echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1
+    fi
+  fi
 done < <(find "$WORK" -name .git -print0 -prune)
 rm -f "$list.one"
 # What lies in no repository: files beside the work copies, folders without git, and the worktrees from above. There no git says what is
