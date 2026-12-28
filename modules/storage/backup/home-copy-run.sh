@@ -1,4 +1,7 @@
 # One night of home-copy (home-copy.nix): copy the newest snapshot, then read a hundredth of the store back.
+# INNER: folders below /home, one a line, that are subvolumes of their own; no snapshot of /home holds them. Each gets a snapshot for the
+# time of the copy, laid at its place over the newest one of /home (in a mount namespace of this unit). Ends with 5 when one is not there
+# or empty: a copy without the chats must not look like a good night.
 # Wants restic-home, SNAPSHOTS, STATE (a folder that outlives a restart of the machine) and NAME (this host).
 # Ends with 3 when some files could not be read: the version is there, but not whole. Ends with 4 when the version is there and reading
 # back found something wrong. A second try from the same snapshot would only add another version of that night. So systemd does not try
@@ -12,7 +15,28 @@ restic-home cat config >/dev/null || {
 }
 restic-home unlock
 # `.`: the same paths each day, so only what changed is read again.
-cd "$newest"
+tree=$newest
+if [ -n "${INNER:-}" ]; then
+  tree=${TREE:-/run/home-copy/tree} for=$SNAPSHOTS/.for-the-copy
+  drop() { # The snapshots of this copy, and what a copy that was killed has left. Never anything else.
+    cd /
+    while read -r one; do ! mountpoint -q "$tree/${one#/home/}" || umount "$tree/${one#/home/}"; done < <(sort -r <<<"$INNER")
+    ! mountpoint -q "$tree" || umount "$tree"
+    for one in "$for"/*; do [ ! -d "$one" ] || btrfs subvolume delete "$one"; done
+  }
+  trap drop EXIT
+  mkdir -p "$tree" "$for"; chmod 0700 "$for"; drop
+  mount --bind "$newest" "$tree"
+  # An outer one before those inside it: sorted.
+  n=0
+  while read -r one; do
+    n=$((n + 1))
+    { [ -d "$tree/${one#/home/}" ] && btrfs subvolume snapshot -r "$one" "$for/$n" && mount --bind "$for/$n" "$tree/${one#/home/}"; } ||
+      { echo "NOT COPIED: $one is not at its place, so nothing was copied" >&2; exit 5; }
+    [ -n "$(ls -A "$tree/${one#/home/}")" ] || { echo "NOT COPIED: $one is empty, so nothing was copied" >&2; exit 5; }
+  done < <(sort <<<"$INNER")
+fi
+cd "$tree"
 whole=0
 restic-home backup . --host "$NAME" --group-by host --ignore-inode --exclude-caches --tag home --quiet || whole=$?
 [ "$whole" = 0 ] || [ "$whole" = 3 ] || exit "$whole"

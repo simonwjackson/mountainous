@@ -9,7 +9,9 @@
 #
 # It reads the newest snapshot, so all files are of one moment. What is a
 # subvolume of its own inside /home (caches, node_modules, target) is not in a
-# snapshot and so not in the copy.
+# snapshot and so not in the copy, except what `inner` names: file systems that
+# are mounted below /home. Each of those has to stand in `inner` or in
+# `leftOut`; else the build fails, so that none is forgotten without a word.
 #
 # `store` is the one name to change for another machine; that one needs the
 # home-copy-store layer.
@@ -105,7 +107,25 @@ in
         description = "Host that keeps the copy; it needs the home-copy-store layer.";
       };
 
+      options.mountainous.features.home-copy.inner = lib.mkOption {
+        type = lib.types.listOf (lib.types.strMatching "/home/.+[^/]");
+        default = [ ];
+        description = "Subvolumes mounted below /home that belong in the copy.";
+      };
+      options.mountainous.features.home-copy.leftOut = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Subvolumes mounted below /home that are no loss, such as caches.";
+      };
+
       config = {
+        assertions =
+          map
+            (one: {
+              assertion = lib.elem one (cfg.inner ++ cfg.leftOut);
+              message = "home-copy: ${one} is a file system of its own, and no snapshot of /home holds it: name it in inner or in leftOut";
+            })
+            (lib.filter (lib.hasPrefix "/home/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems)));
         sops.secrets.home-copy-password = {
           sopsFile = ../../../secrets/hosts/${config.networking.hostName}.yaml;
           mode = "0400";
@@ -123,8 +143,11 @@ in
             restic
             pkgs.coreutils
             pkgs.findutils
+            pkgs.btrfs-progs
+            pkgs.util-linux
           ];
           environment = {
+            INNER = lib.concatStringsSep "\n" cfg.inner;
             SNAPSHOTS = snapshots;
             # Not /var/lib: that is in memory here, and the count would begin anew after every restart.
             STATE = "/permafrost/state/home-copy";
@@ -134,6 +157,8 @@ in
           serviceConfig = {
             Type = "oneshot";
             Nice = 19;
+            # The tree of the copy is this unit's own; nobody else sees it, and it goes with the unit.
+            PrivateMounts = true;
             CPUWeight = 5;
             IOSchedulingClass = "idle";
             MemoryHigh = "2G";
@@ -141,7 +166,7 @@ in
             Restart = "on-failure";
             RestartSec = "20min";
             # Not whole, or not sound: the version is written, and a second one of the same night is in the way of thinning.
-            RestartPreventExitStatus = "3 4";
+            RestartPreventExitStatus = "3 4 5";
           };
           unitConfig = {
             StartLimitBurst = 4;

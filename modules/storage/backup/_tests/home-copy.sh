@@ -25,6 +25,27 @@ echo "$mine" >"$STATE/part"; rc=0; bash -eu "$RUN" >/dev/null 2>"$work/err" || r
 echo no >"$SNAPSHOTS/home.1/d/closed"; chmod 0 "$SNAPSHOTS/home.1/d/closed"; rc=0; bash -eu "$RUN" >/dev/null 2>"$work/err" || rc=$?; [ "$rc" = 4 ]; grep -q "NOT WHOLE" "$work/err"; rm -f "$SNAPSHOTS/home.1/d/closed"
 echo $((mine + 1)) >"$STATE/part"; bash -eu "$RUN"; [ "$(cat "$STATE/part")" = $(((mine + 1) % 100 + 1)) ]; cat "$work/pack" >"$pack"
 echo "ok: a damaged pack is found in its part, and that part is read again the next night"
+# Subvolumes inside /home. Stand-ins: a snapshot and a bind mount are copies here, and a mark says what is mounted.
+mkdir "$work/fake"
+printf '#!%s\n[ "$2" != delete ] || { rm -rf "$3"; echo "$3" >>%s/deleted; exit; }\ncp -a "$4" "$5"\n' "$BASH" "$work" >"$work/fake/btrfs"
+printf '#!%s\nmkdir -p "$3"; cp -a "$2/." "$3/"; echo "$3" >>%s/mounted\n' "$BASH" "$work" >"$work/fake/mount"
+printf '#!%s\ngrep -qxF "$2" %s/mounted\n' "$BASH" "$work" >"$work/fake/mountpoint"
+printf '#!%s\ngrep -vxF "$1" %s/mounted >%s/m2 || true; mv %s/m2 %s/mounted; find "$1" -mindepth 1 -delete\n' "$BASH" "$work" "$work" "$work" "$work" >"$work/fake/umount"
+chmod +x "$work"/fake/*; : >"$work/mounted"
+inner() { rc=0; PATH=$work/fake:$PATH TREE=$work/tree INNER=$1 bash -eu "$RUN" >/dev/null 2>"$work/err" || rc=$?; }
+# INNER names /home/...; the fake btrfs would need root there, so the names are cut for it by a link.
+if [ -w /home ] || mkdir -p /home 2>/dev/null; then
+  mkdir -p /home/u/chats/work "$SNAPSHOTS/home.1/u/chats"; echo talk >/home/u/chats/one; echo mine >/home/u/chats/work/uncommitted
+  inner $'/home/u/chats'; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }
+  restic -r "$REPO" ls latest | grep -qx /u/chats/one; restic -r "$REPO" ls latest | grep -qx /u/chats/work/uncommitted; restic -r "$REPO" ls latest | grep -qx /d/1
+  [ -z "$(ls -A "$SNAPSHOTS/.for-the-copy")" ]; [ ! -s "$work/mounted" ]; [ -e /home/u/chats/one ]; [ -d "$SNAPSHOTS/home.1/d" ]
+  echo "ok: a subvolume inside /home is in the copy at its place, and its snapshot is gone after it"
+  before=$(restic -r "$REPO" snapshots --json | jq length)
+  inner $'/home/u/chats\n/home/u/missing'; [ "$rc" = 5 ]; grep -q "missing is not at its place" "$work/err"
+  mkdir -p /home/u/empty "$SNAPSHOTS/home.1/u/empty"; inner $'/home/u/empty'; [ "$rc" = 5 ]; grep -q "is empty" "$work/err"
+  [ "$(restic -r "$REPO" snapshots --json | jq length)" = "$before" ]; [ -z "$(ls -A "$SNAPSHOTS/.for-the-copy")" ]; [ -e /home/u/chats/one ]
+  echo "ok: one that is missing or empty ends with 5, and no version is written"
+else echo "SKIPPED: /home cannot be written here"; [ -z "${NEED_HOME:-}" ]; fi
 # Thinning, in a store of its own with made-up dates.
 export REPO=$work/thin OWNER=$(id -un); restic -r "$REPO" init -q
 one() { restic -r "$REPO" backup -q --tag "${2:-home}" --host host --time "$1" "$SNAPSHOTS/home.1/d/1"; }
