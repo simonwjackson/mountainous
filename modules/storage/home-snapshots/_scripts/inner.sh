@@ -5,9 +5,10 @@
 # Room is two things. What snapshots eat, and what deleting them gives back, is METADATA: free in its chunks, and half of what is in no
 # chunk (it is written twice). Below MIN_METADATA the oldest of the NAMES go, down to 4 of each; after three it reckons whether all that
 # may go would be enough at the pace so far, and stops when not, so that no history is lost for nothing; never /home's own (prune.sh has those). When it does not help, no new one is made and this ends with 1: an alarm.
-# After such an end DIR/.no-room is there, and no later run deletes anything, not even what has had its time: else each run would take
-# three more, until the history is gone (8d35, 2026-12-28). It goes when the room is good again, or when a person removes it: then this
-# tries once more.
+# Before the first of these deletions DIR/.no-room is written and on the disk, and a run that made enough room takes it away. So after an
+# end without room, and also after a power loss in the middle, it is there, and then no later run deletes anything, not even what has had
+# its time: else each run would take three more, until the history is gone (8d35, 2026-12-28). It goes when the room is good again, or
+# when a person removes it: then this tries once more. When it cannot be written, nothing is deleted.
 # What is in no chunk does not grow when snapshots go (tried by 8d35 on 2026-12-28: 132 of 144 deleted, nothing gained). So below
 # MIN_UNASSIGNED nothing is deleted; it only ends with 1. Chunks come back by a balance, and none is started here: on fuji one broke off
 # on 2026-12-27 and left the disk read-only.
@@ -35,7 +36,7 @@ now_room=$(room) || exit 1
 mark=$dir/.no-room
 if [ -e "$mark" ]; then
   if [ "${now_room% *}" -lt "$want" ]; then
-    echo "NO ROOM since $(cat "$mark"): ${now_room% *} bytes for metadata, less than $want. Nothing is deleted and no snapshot is made; look, then remove $mark" >&2
+    echo "NO ROOM since $(cat "$mark"): ${now_room% *} bytes for metadata, less than $want. Nothing is deleted, and NO NEW SNAPSHOTS are made meanwhile: chats and code have only the nightly copy (home-copy). Look at the room, then remove $mark" >&2
     exit 1
   fi
   echo "room for metadata again; there was none since $(cat "$mark")"
@@ -67,11 +68,17 @@ while now_room=$(room) || exit 1; meta=${now_room% *}; [ "$meta" -lt "$want" ]; 
     rest=$((rest + ${#these[@]} - keep))
     t=$(at "${these[0]}"); [ -n "$old" ] && [ "$t" -ge "$oldest" ] || { old=${these[0]}; oldest=$t; }
   done
-  [ -n "$old" ] && { [ "$gone" -lt 3 ] || [ $((meta + (meta - begin) / gone * rest)) -ge "$want" ]; } || { echo "NO ROOM: $meta bytes for metadata, less than $want, and deleting snapshots does not help. No new snapshot is made, and from now on none is deleted" >&2; date -u -d "@$now" "+%F %H:%M UTC" >"$mark"; exit 1; }
+  [ -n "$old" ] && { [ "$gone" -lt 3 ] || [ $((meta + (meta - begin) / gone * rest)) -ge "$want" ]; } || { echo "NO ROOM: $meta bytes for metadata, less than $want, and deleting snapshots does not help. From now on none is deleted, and NO NEW SNAPSHOTS are made meanwhile: chats and code have only the nightly copy (home-copy). Look at the room, then remove $mark" >&2; [ -e "$mark" ] || date -u -d "@$now" "+%F %H:%M UTC" >"$mark"; exit 1; }
+  if [ "$gone" = 0 ]; then
+    { date -u -d "@$now" "+%F %H:%M UTC" >"$mark" && sync "$mark" && sync "$dir"; } ||
+      { echo "NO ROOM: $meta bytes for metadata, and $mark cannot be written. So nothing is deleted, and NO NEW SNAPSHOTS are made: chats and code have only the nightly copy (home-copy)" >&2; exit 1; }
+  fi
   drop "$old" "only $meta bytes of room for metadata"
   btrfs subvolume sync "$dir"
   gone=$((gone + 1))
 done
+
+[ "$gone" = 0 ] || rm -f "$mark"
 
 # 3. New ones, where the last is old enough. A minute less, since the timer does not hit the second.
 bad=0
