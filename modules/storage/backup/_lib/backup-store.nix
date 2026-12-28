@@ -15,9 +15,11 @@ let
   # The directory of an account on the store. The repository is `repo` in it,
   # which is `/repo` for the sender.
   homeOf = account: "/var/lib/${account}";
+  # What an append-only account answers with, and nothing else.
+  serveOf = pkgs: account: "${lib.getExe pkgs.rclone} serve restic --stdio --append-only ${homeOf account}/repo";
 in
 {
-  inherit homeOf;
+  inherit homeOf serveOf;
 
   # restic's option for the way from the sender to its account on `store`.
   sftp =
@@ -114,7 +116,7 @@ in
     }:
     let
       home = homeOf account;
-      serve = "${lib.getExe pkgs.rclone} serve restic --stdio --append-only ${home}/repo";
+      serve = serveOf pkgs account;
       host = config.networking.hostName;
       secrets = config.sops.secrets;
       fresh = pkgs.writeShellApplication {

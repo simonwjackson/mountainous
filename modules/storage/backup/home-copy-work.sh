@@ -11,12 +11,18 @@ WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
 files=0 bad=0
+# What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
+restic-work unlock || { echo "NO STORE, or no way to it: nothing was copied. It is made once, by hand; see docs/operations/home-copy.md" >&2; exit 1; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   local f size
   while IFS= read -r -d '' f; do
     f=$1/$f
     if [ -L "$f" ]; then :; elif [ -f "$f" ]; then
-      size=$(stat -c %s -- "$f")
+      # Somebody works here: what is gone since the look a moment ago is no loss. Any other refusal is.
+      size=$(stat -c %s -- "$f") || {
+        if [ ! -e "$f" ]; then echo "gone before the copy: $f"; else echo "NOT COPIED, cannot be looked at: $f" >&2; bad=1; fi
+        continue
+      }
       [ "$size" -le "$LIMIT" ] || { echo "ONLY AT NIGHT, $size bytes: $f"; continue; }
     elif [ ! -e "$f" ] || [ -d "$f" ]; then continue # deleted, or a repository inside this one, which has its own turn
     else echo "SKIPPED, no file: $f"; continue; fi
@@ -28,8 +34,16 @@ G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-optional-locks)
 # Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them, and also below
 # target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
 repos=0
+lost=()
 while IFS= read -r -d '' one; do
-  one=${one%/.git}; repos=$((repos + 1))
+  one=${one%/.git}
+  # A worktree whose repository is gone (9 of 600 on fuji, 8d35): git can say nothing about it, now or ever, and its files are still
+  # somebody's. So it is copied like a folder without git, below. Only this one case: a repository that is there and broken is an alarm.
+  if [ -f "$one/.git" ] && IFS= read -r at <"$one/.git" && [ "${at#gitdir: }" != "$at" ]; then
+    at=${at#gitdir: }; case $at in /*) ;; *) at=$one/$at ;; esac
+    if [ ! -e "$at" ]; then echo "ITS REPOSITORY IS GONE, copied like a folder without git: $one"; lost+=("$one"); continue; fi
+  fi
+  repos=$((repos + 1))
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
   if { $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
     # `diff` names from the top of the repository, and that is this folder.
@@ -37,12 +51,18 @@ while IFS= read -r -d '' one; do
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; bad=1; fi
 done < <(find "$WORK" -name .git -print0 -prune)
 rm -f "$list.one"
-# What lies in no repository: files beside the work copies, and folders without git. There no git says what is made again; the names do.
-: >"$list.rest"
-while IFS= read -r -d '' f; do
-  case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
-done < <(find "$WORK" -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0')
-add "$WORK" <"$list.rest"; rm -f "$list.rest"
+# What lies in no repository: files beside the work copies, folders without git, and the worktrees from above. There no git says what is
+# made again; the names do, and a folder that says it is a cache.
+plain() { # FOLDER
+  local f
+  : >"$list.rest"
+  while IFS= read -r -d '' f; do
+    case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
+  done < <(find "$1" -mindepth 1 -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" -o -exec test -f '{}/CACHEDIR.TAG' ';' \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0')
+  add "$WORK" <"$list.rest"; rm -f "$list.rest"
+}
+plain "$WORK"
+for one in "${lost[@]}"; do plain "$one"; done
 echo "$files files in no commit, $repos repositories"
 rc=0
 restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
@@ -52,6 +72,8 @@ cat "$err" >&2
 if [ "$rc" = 3 ]; then
   gone=0 other=0
   while IFS= read -r line; do
+    # rclone on the other side says at every run that it has no configuration. Its NOTICE is no complaint; its ERROR is one.
+    if [[ $line =~ ^(rclone:\ )?[0-9]{4}/[0-9]{2}/[0-9]{2}\ [0-9:]{8}\ NOTICE:\  ]]; then continue; fi
     case $line in
     '' | 'Warning: at least one source file could not be read') continue ;;
     *' does not exist, skipping') f=${line%' does not exist, skipping'} ;;

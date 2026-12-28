@@ -86,7 +86,7 @@ echo "ok: changed, new and only staged files are copied, also below target/ and 
 rm "$W/chat/tree/stored" "$W/chat/plain/note"; wrun; first=$(restic -r "$WR" snapshots --json | jq -r 'min_by(.time).id'); restic -r "$WR" dump "$first" "$W/chat/plain/note" | grep -qx note
 echo "ok: a file that was deleted meanwhile is still in the version before"
 # Something vanishes between the list and the copy: that is work going on. The stand-in deletes it and then calls the real restic.
-echo soon >"$W/chat/plain/soon"; mv "$work/bin/restic-work" "$work/bin/real-work"; wrap() { printf '#!%s\n%s\nexec real-work "$@"\n' "$BASH" "$1" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; }
+echo soon >"$W/chat/plain/soon"; mv "$work/bin/restic-work" "$work/bin/real-work"; wrap() { printf '#!%s\n[ "$1" != unlock ] || exec real-work "$@"\n%s\nexec real-work "$@"\n' "$BASH" "$1" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; }
 wrap "rm -f '$W/chat/plain/soon'"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone during the copy: $W/chat/plain/soon" "$work/out"
 echo "ok: a listed file that vanished during the copy is named and no alarm"
 # A file that is there and cannot be read is an alarm, alone and beside one that vanished.
@@ -95,9 +95,29 @@ echo soon >"$W/chat/plain/soon"; wrap "rm -f '$W/chat/plain/soon'"; wrun; [ "$rc
 # The words for one that vanishes while it is read; and the same words about a file that is still there, or that nobody listed.
 say3() { wrap "echo 'error: open $1: no such file or directory' >&2; echo 'Warning: at least one source file could not be read' >&2; exit 3"; }
 echo soon >"$W/chat/plain/soon"; say3 "$W/chat/plain/soon"; wrun; [ "$rc" = 3 ]; say3 "$W/chat/plain/never"; wrun; [ "$rc" = 3 ]
-printf '#!%s\nrm -f "%s"; echo "error: lstat %s: no such file or directory" >&2; echo "Warning: at least one source file could not be read" >&2; exit 3\n' "$BASH" "$W/chat/plain/soon" "$W/chat/plain/soon" >"$work/bin/restic-work"; wrun; [ "$rc" = 0 ]
+vanish() { wrap "rm -f '$W/chat/plain/soon'; $1 echo 'error: lstat $W/chat/plain/soon: no such file or directory' >&2; echo 'Warning: at least one source file could not be read' >&2; exit 3"; }
+vanish ""; wrun; [ "$rc" = 0 ]
+# rclone's word about its configuration comes with every run (8d35); with one that vanished it is still good, rclone's ERROR is not.
+N='2026/12/28 11:52:09 NOTICE: Config file "/var/lib/x/.rclone.conf" not found - using defaults'
+echo soon >"$W/chat/plain/soon"; vanish "echo 'rclone: $N' >&2;"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }
+echo soon >"$W/chat/plain/soon"; vanish "echo '$N' >&2;"; wrun; [ "$rc" = 0 ]
+for e in 'rclone: 2026/12/28 11:52:09 ERROR : data/ab: Post request put error: no space left on device' 'rclone: 2026/12/28 11:52:09 ERROR : a NOTICE: in the text' 'NOTICE: nobody knows who says this'; do echo soon >"$W/chat/plain/soon"; vanish "echo '$e' >&2;"; wrun; [ "$rc" = 3 ]; done
+wrap "echo 'rclone: $N' >&2; exit 3"; wrun; [ "$rc" = 3 ]
 wrap 'exit 3'; wrun; [ "$rc" = 3 ]; wrap 'exit 1'; wrun; [ "$rc" = 1 ]; mv "$work/bin/real-work" "$work/bin/restic-work"
 echo "ok: every other complaint of restic stays an alarm, and so does a 3 without a word"
+# Gone between the look and the size: no alarm. Not to be looked at for another reason: an alarm, and the others are copied.
+real=$(command -v stat); echo soon >"$W/chat/plain/soon"; printf '#!%s\ncase "$*" in *plain/soon) [ ! -e %s/deny ] || { echo no >&2; exit 1; }; rm -f "%s" ;; esac\nexec %s "$@"\n' "$BASH" "$work" "$W/chat/plain/soon" "$real" >"$work/bin/stat"; chmod +x "$work/bin/stat"
+wrun; [ "$rc" = 0 ]; grep -qx "gone before the copy: $W/chat/plain/soon" "$work/out"
+echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, cannot be looked at: $W/chat/plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/stat" "$work/deny" "$W/chat/plain/soon"; hash -r
+echo "ok: a file that is gone before the copy is no alarm, one that cannot be looked at is"
+# A worktree whose repository is gone (8d35: 9 on fuji failed every run): like a folder without git, with the same limits.
+git init -q "$work/main"; git -C "$work/main" commit -q --allow-empty -m x; git -C "$work/main" worktree add -q "$W/chat/orphan" -b orphan; mv "$work/main" "$work/main-gone"
+echo mine >"$W/chat/orphan/own"; mkdir -p "$W/chat/orphan/target" "$W/chat/orphan/c" "$W/chat/orphan/node_modules"; echo no >"$W/chat/orphan/target/out"; echo no >"$W/chat/orphan/node_modules/m"; echo no >"$W/chat/orphan/c/cached"; echo "Signature: 8a477f597d28d172789f06886806bc55" >"$W/chat/orphan/c/CACHEDIR.TAG"; head -c 3000 /dev/urandom >"$W/chat/orphan/big"
+git init -q "$W/chat/orphan/inner"; echo in >"$W/chat/orphan/inner/new"
+wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "ITS REPOSITORY IS GONE, copied like a folder without git: $W/chat/orphan" "$work/out"; got >"$work/got"
+for f in own inner/new; do [ "$(grep -cxF "$W/chat/orphan/$f" "$work/got")" = 1 ]; done; if grep -qE "orphan/(target/out|c/cached|node_modules/m|big)" "$work/got"; then exit 1; fi
+for f in target c node_modules; do grep -qx "LEFT OUT, made again: $W/chat/orphan/$f" "$work/out"; done; grep -q "ONLY AT NIGHT.*orphan/big" "$work/out"
+echo "ok: a worktree whose repository is gone is copied without git, named, and no alarm"
 # A repository that git cannot read (8d35: it was skipped with code 0).
 printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, git cannot read it: $W/chat/clean: " "$work/err"; got | grep -q "chat/beside.md"
 echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"

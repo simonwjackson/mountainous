@@ -57,6 +57,13 @@ in
           pkgs.runCommand "home-copy" { } "touch $out"
         else
           throw "home-copy:\n  ${lib.concatStringsSep "\n  " problems}";
+      # The 15-minute copy over the real way: ssh, the key's fixed command, rclone's append-only server.
+      checks.home-copy-ssh = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        import ./_tests/home-copy-ssh.nix {
+          inherit lib pkgs;
+          backups = backups lib;
+        }
+      );
       # Both scripts against a real restic store.
       checks.home-copy-scripts =
         pkgs.runCommand "home-copy-scripts"
