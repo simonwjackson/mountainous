@@ -1,0 +1,249 @@
+kind	name	from	verdict	reason
+service	beszel-agent	NixOS: services/monitoring/beszel-agent.nix, monitoring/beszel/beszel.nix	keep	reports failed units, room and load; the alarms hang on it
+service	bootvine	nix/nixos-module.nix	go	draws the start on a screen; Oracle's console is only opened in an emergency, and then text is better
+service	bootvine-shutdown	nix/nixos-module.nix	go	draws the start on a screen; Oracle's console is only opened in an emergency, and then text is better
+service	btrfs-room	storage/health/btrfs-room.nix	change	keep the look and the alarm; no balance by itself
+service	container-getty@	NixOS: services/ttys/getty.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	dbus	NixOS: services/system/dbus.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	dbus-broker	NixOS: services/system/dbus.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	dhcpcd	NixOS: services/networking/dhcpcd.nix	keep	the address in Oracle's network
+service	firewall	NixOS: services/networking/firewall-iptables.nix	keep	closes everything but Tailscale
+service	generate-shutdown-ramfs	NixOS: system/boot/systemd/shutdown.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	getty@	NixOS: services/ttys/getty.nix	keep	login on Oracle's console, the way in when Tailscale is gone
+service	hjem-activate@	NixOS: base.nix	look	lays out settings files in simon's home; go when the list for this host is empty
+service	hjem-cleanup	NixOS: base.nix	look	lays out settings files in simon's home; go when the list for this host is empty
+service	hjem-prepare	NixOS: base.nix	look	lays out settings files in simon's home; go when the list for this host is empty
+service	hjem-reload@	NixOS: base.nix	look	lays out settings files in simon's home; go when the list for this host is empty
+service	hjem-update-state@	NixOS: base.nix	look	lays out settings files in simon's home; go when the list for this host is empty
+service	home-copy	storage/backup/home-copy.nix	change	becomes `areas`
+service	home-copy-work	storage/backup/home-copy.nix	change	becomes `areas`
+service	home-snapshots	storage/home-snapshots/home-snapshots.nix	change	becomes `areas`
+service	home-snapshots-folders	storage/home-snapshots/home-snapshots.nix	change	becomes `areas`
+service	home-snapshots-inner	storage/home-snapshots/home-snapshots.nix	change	becomes `areas`
+service	home-snapshots-outside	storage/home-snapshots/home-snapshots.nix	change	becomes `areas`
+service	kmod-static-nodes	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	lastlog2-import	NixOS: security/pam.nix	go	moves an old list of logins; it fails at each start here
+service	linger-users	NixOS: config/users-groups.nix	keep	Forgerie and the agents' commands run under it in stage 1
+service	logrotate	NixOS: services/logging/logrotate.nix	go	logs are in the journal, which limits itself
+service	logrotate-checkconf	NixOS: services/logging/logrotate.nix	go	logs are in the journal, which limits itself
+service	modprobe@	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	network-local-commands	NixOS: tasks/network-interfaces-scripted.nix, NixOS: tasks/network-interfaces.nix	keep	the address in Oracle's network
+service	nix-daemon	NixOS: services/system/nix-daemon.nix, fleet/memory-guard.nix	keep	takes in finished systems and tools; builds go elsewhere
+service	nix-gc	NixOS: services/misc/nix-gc.nix, fleet/store-room/store-room.nix	keep	store-room starts it when room gets short
+service	nix-optimise	NixOS: services/misc/nix-optimise.nix	go	no timer starts it; the store joins equal files as they arrive
+service	nscd	NixOS: services/system/nscd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	persist-permafrost-etc-machine\x2did	nixos.nix	keep	the machine's identity survives a start
+service	prepare-kexec	NixOS: system/boot/kexec.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	reload-systemd-vconsole-setup	NixOS: config/console.nix	keep	login on Oracle's console, the way in when Tailscale is gone
+service	resolvconf	NixOS: config/resolvconf.nix	keep	the address in Oracle's network
+service	serial-getty@	NixOS: services/ttys/getty.nix	keep	login on Oracle's console, the way in when Tailscale is gone
+service	sshd	NixOS: services/networking/ssh/sshd.nix, fleet/memory-guard.nix	keep	the way in for Simon and for the copies
+service	sshd-keygen	NixOS: services/networking/ssh/sshd.nix	keep	the way in for Simon and for the copies
+service	sshd-vsock@	NixOS: system/boot/systemd.nix	go	a second way to sshd from Oracle's host machine; nobody uses it
+service	sshd@	NixOS: services/networking/ssh/sshd.nix	keep	the way in for Simon and for the copies
+service	store-room	fleet/store-room/store-room.nix	keep	cleans the Nix store when room gets short
+service	suid-sgid-wrappers	NixOS: security/wrappers/default.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-backlight@	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-boot-random-seed	NixOS: system/boot/loader/efi.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-fsck@	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-hostnamed	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-importd	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-journal-flush	NixOS: system/boot/systemd/journald.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-journald	NixOS: system/boot/systemd/journald.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-journald@	NixOS: system/boot/systemd/journald.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-localed	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-logind	NixOS: system/boot/systemd/logind.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-machine-id-commit	nixos.nix	keep	the machine's identity survives a start
+service	systemd-makefs@	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-mkswap@	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-modules-load	NixOS: system/boot/kernel.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-nspawn@	NixOS: system/boot/systemd/nspawn.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-oomd	NixOS: system/boot/systemd/oomd.nix	keep	ends what eats the memory before the machine stops
+service	systemd-pstore	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-random-seed	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-remount-fs	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-sysctl	NixOS: config/sysctl.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-timedated	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-timesyncd	NixOS: system/boot/timesyncd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-tmpfiles-resetup	NixOS: system/boot/systemd/tmpfiles.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-udevd	NixOS: services/hardware/udev.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-update-utmp	NixOS: system/boot/systemd.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-user-sessions	NixOS: system/boot/systemd/user.nix	keep	part of systemd or NixOS; costs nothing while it is not started
+service	systemd-zram-setup@	NixOS: services/system/zram-generator.nix	keep	ends what eats the memory before the machine stops
+service	tailscale-join	fleet/network/tailscale.nix	keep	the only network that reaches this machine
+service	tailscale-ssh-off	fleet/network/tailscale.nix	keep	the only network that reaches this machine
+service	tailscale-wait-online	fleet/network/tailscale.nix	keep	the only network that reaches this machine
+service	tailscaled	NixOS: services/networking/tailscale.nix, fleet/install/permafrost.nix, fleet/memory-guard.nix	keep	the only network that reaches this machine
+service	tmp-on-disk	fleet/chat-server.nix	change	keep, as an area of its own
+service	user-runtime-dir@	NixOS: system/boot/systemd/logind.nix	keep	Forgerie and the agents' commands run under it in stage 1
+service	user@	NixOS: system/boot/systemd/user.nix, fleet/user-manager.nix	keep	Forgerie and the agents' commands run under it in stage 1
+timer	btrfs-room	storage/health/btrfs-room.nix	change	see its service
+timer	fstrim	NixOS: services/misc/fstrim.nix	go	btrfs gives freed room back by itself (discard=async)
+timer	home-copy	storage/backup/home-copy.nix	change	see its service
+timer	home-copy-work	storage/backup/home-copy.nix	change	see its service
+timer	home-snapshots	storage/home-snapshots/home-snapshots.nix	change	see its service
+timer	home-snapshots-inner	storage/home-snapshots/home-snapshots.nix	change	see its service
+timer	home-snapshots-outside	storage/home-snapshots/home-snapshots.nix	change	see its service
+timer	logrotate	NixOS: system/boot/systemd.nix	go	see its service
+timer	store-room	fleet/store-room/store-room.nix	keep	see its service
+socket	nix-daemon		keep	see its service
+socket	sshd-vsock		go	see its service
+socket	systemd-journald-audit		keep	part of systemd or NixOS; costs nothing while it is not started
+user service	dbus		keep	part of systemd or NixOS; costs nothing while it is not started
+user service	dbus-broker		keep	part of systemd or NixOS; costs nothing while it is not started
+user service	nixos-activation		keep	part of systemd or NixOS; costs nothing while it is not started
+user service	systemd-tmpfiles-setup		keep	part of systemd or NixOS; costs nothing while it is not started
+account	app-deploy	fleet/updates/app-profiles.nix	go	brings the `pi` program for simon; the agents use the one inside Forgerie
+account	beszel-agent	NixOS: services/monitoring/beszel-agent.nix	keep	system account of NixOS; no login
+account	dhcpcd	NixOS: services/networking/dhcpcd.nix	keep	system account of NixOS; no login
+account	messagebus	NixOS: services/system/dbus.nix	keep	system account of NixOS; no login
+account	nobody	NixOS: config/users-groups.nix	keep	system account of NixOS; no login
+account	nscd	NixOS: services/system/nscd.nix	keep	system account of NixOS; no login
+account	root	NixOS: config/users-groups.nix, fleet/access/users.nix	change	keep; accepts only Simon's key and named commands
+account	simon	common/top-level.nix, fleet/access/github.nix, fleet/access/user-keys.nix, fleet/access/users.nix	keep	the only admin; his home stays until whomever's scripts are changed
+account	simonwjackson	fleet/builds-there/builds-there.nix, fleet/chat-server.nix	change	becomes `agents`, uid 1001, home /var/lib/agents
+account	sshd	NixOS: services/networking/ssh/sshd.nix	keep	system account of NixOS; no login
+account	systemd-coredump	NixOS: system/boot/systemd/coredump.nix	keep	system account of NixOS; no login
+account	systemd-network	NixOS: system/boot/systemd.nix	keep	system account of NixOS; no login
+account	systemd-oom	NixOS: system/boot/systemd/oomd.nix	keep	system account of NixOS; no login
+account	systemd-resolve	NixOS: system/boot/systemd.nix	keep	system account of NixOS; no login
+account	systemd-timesync	NixOS: system/boot/timesyncd.nix	keep	system account of NixOS; no login
+account	nixbld1 to nixbld30		keep	Nix needs them for the few small steps of a switch
+secret	beszel-token	monitoring/beszel/beszel.nix	keep	the alarms
+secret	github-token	fleet/access/github.nix	keep	the agents' sign-in to GitHub
+secret	home-copy-password	storage/backup/home-copy.nix	change	keep for the nightly copy; the 5-minute copy needs none here
+secret	notify-agent-token	monitoring/notifications/notifications.nix	go	readable by simon only, and nobody works as simon here
+secret	notify-button-token	monitoring/notifications/notifications.nix	go	readable by simon only, and nobody works as simon here
+secret	oci-config	fleet/access/secrets.nix	go	Oracle's keys, for a figure on the desktop's bar; whoever has them can act on fuji at Oracle
+secret	oci-key-fuji	fleet/access/secrets.nix	go	Oracle's keys, for a figure on the desktop's bar; whoever has them can act on fuji at Oracle
+secret	oci-key-yari	fleet/access/secrets.nix	go	Oracle's keys, for a figure on the desktop's bar; whoever has them can act on fuji at Oracle
+secret	pi-ai-gateway-api-key	pi/pi.nix	go	readable by simon only; Forgerie has logins of its own
+secret	pi-cliproxyapi-api-key	pi/pi.nix	go	readable by simon only; Forgerie has logins of its own
+secret	pi-decide-api-key	pi/pi.nix	go	readable by simon only; Forgerie has logins of its own
+secret	tailscale-oauth-id	fleet/access/secrets.nix	keep	a new disk joins the network by itself
+secret	tailscale-oauth-secret	fleet/access/secrets.nix	keep	a new disk joins the network by itself
+secret	user-password	fleet/access/secrets.nix	keep	simon's login on the console
+secret file entry	syncthing-cert	secrets/hosts/fuji.yaml	go	fuji runs no Syncthing
+secret file entry	syncthing-key	secrets/hosts/fuji.yaml	go	fuji runs no Syncthing
+secret file entry	nix-signing-key	secrets/hosts/fuji.yaml	go	fuji signs nothing; no module reads it
+package	bootvine	nix/nixos-module.nix	go	see its service
+package	notify-sync	monitoring/notifications/notifications.nix	go	its token is readable by simon only
+package	rsync-guard	storage/rsync-guard/rsync-guard.nix	change	must also know the new places
+package	restic-home	storage/backup/home-copy.nix	change	becomes `areas`
+package	restic-work	storage/backup/home-copy.nix	change	becomes `areas`
+package	btrbk	storage/home-snapshots/home-snapshots.nix	change	becomes `areas`
+package	home-restore	storage/home-snapshots/home-snapshots.nix	change	becomes `areas`
+package	bun	fleet/chat-server.nix	keep	the agents' tools
+package	chromium	fleet/chat-server.nix	look	the agents' browser tests may need it; 1.35 GB, the biggest package
+package	direnv	fleet/chat-server.nix	keep	the agents' tools
+package	fd	fleet/chat-server.nix	keep	the agents' tools
+package	file	fleet/chat-server.nix	keep	the agents' tools
+package	gitleaks	fleet/chat-server.nix	keep	the agents' tools
+package	lsof	fleet/chat-server.nix	keep	the agents' tools
+package	nodejs	fleet/chat-server.nix	keep	the agents' tools
+package	python3	fleet/chat-server.nix	keep	the agents' tools
+package	ripgrep	fleet/chat-server.nix	keep	the agents' tools
+package	sqlite	fleet/chat-server.nix	keep	the agents' tools
+package	tree	fleet/chat-server.nix	keep	the agents' tools
+package	unzip	fleet/chat-server.nix	keep	the agents' tools
+package	htop	fleet/server.nix	keep	for Simon, when he looks in
+package	tmux	fleet/server.nix	keep	for Simon, when he looks in
+package	curl	NixOS: config/system-path.nix, fleet/server.nix	keep	the agents' tools
+package	git	NixOS: programs/git.nix, fleet/server.nix	keep	the agents' tools
+package	jq	fleet/server.nix	keep	the agents' tools
+package	gh-2.101.0	fleet/access/github.nix	keep	the agents' tools
+package	nixos-version	NixOS: installer/tools/tools.nix	keep	says which commit runs
+package	nixos-rebuild-ng	NixOS: installer/tools/tools.nix	go	systems are built and sent from elsewhere
+package	nixos-option	NixOS: installer/tools/tools.nix	go	systems are built and sent from elsewhere
+package	nixos-install	NixOS: installer/tools/tools.nix	go	systems are built and sent from elsewhere
+package	nixos-generate-config	NixOS: installer/tools/tools.nix	go	systems are built and sent from elsewhere
+package	nixos-enter	NixOS: installer/tools/tools.nix	go	systems are built and sent from elsewhere
+package	nixos-build-vms	NixOS: installer/tools/tools.nix	go	systems are built and sent from elsewhere
+package	lvm2	NixOS: tasks/lvm.nix	go	no such disks
+package	dosfstools	NixOS: tasks/filesystems.nix	keep	belongs to a kept service or disk
+package	mtools	NixOS: tasks/filesystems.nix	keep	belongs to a kept service or disk
+package	btrfs-progs	NixOS: tasks/filesystems.nix	keep	belongs to a kept service or disk
+package	bcache-tools	NixOS: tasks/bcache.nix	go	no such disks
+package	systemd	NixOS: system/boot/systemd.nix	keep	a basic tool of NixOS; small
+package	kmod	NixOS: system/boot/modprobe.nix	keep	a basic tool of NixOS; small
+package	kexec-tools	NixOS: system/boot/kexec.nix	keep	belongs to a kept service or disk
+package	dbus	NixOS: services/system/dbus.nix	keep	a basic tool of NixOS; small
+package	dbus-broker	NixOS: services/system/dbus.nix	keep	a basic tool of NixOS; small
+package	tailscale	NixOS: services/networking/tailscale.nix	keep	belongs to a kept service or disk
+package	iptables	NixOS: services/networking/firewall.nix	keep	belongs to a kept service or disk
+package	nixos-firewall-tool	NixOS: services/networking/firewall-iptables.nix	keep	belongs to a kept service or disk
+package	dhcpcd	NixOS: services/networking/dhcpcd.nix	keep	belongs to a kept service or disk
+package	sudo	NixOS: security/sudo.nix	keep	a basic tool of NixOS; small
+package	linux-pam	NixOS: security/pam.nix	keep	a basic tool of NixOS; small
+package	bash-interactive	NixOS: config/system-path.nix, NixOS: config/users-groups.nix, NixOS: programs/shadow.nix	keep	a basic tool of NixOS; small
+package	ld-library-path	NixOS: programs/nix-ld.nix	keep	npm's programs do not start without it
+package	nano	NixOS: programs/nano.nix	go	not needed
+package	less	NixOS: config/system-path.nix, NixOS: programs/less.nix	keep	the agents read manuals
+package	man-db	NixOS: misc/man-db.nix	keep	the agents read manuals
+package	texinfo-interactive	NixOS: misc/documentation.nix	go	manuals for people
+package	nixos-configuration-reference-manpage	NixOS: misc/documentation.nix	go	manuals for people
+package	nixos-manual-html	NixOS: misc/documentation.nix	go	manuals for people
+package	nixos-help	NixOS: misc/documentation.nix	go	manuals for people
+package	sound-theme-freedesktop	NixOS: config/xdg/sounds.nix	go	no sound
+package	shared-mime-info	NixOS: config/xdg/mime.nix	look	goes with chromium
+package	hicolor-icon-theme	NixOS: config/xdg/icons.nix	look	goes with chromium
+package	shadow	NixOS: config/system-path.nix, NixOS: config/users-groups.nix	keep	a basic tool of NixOS; small
+package	bind	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	hostname-debian	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	iproute2	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	iputils	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	openssh	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	acl	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	attr	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	bzip2	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	coreutils-full	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	cpio	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	diffutils	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	findutils	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	gawk	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	glibc	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	gnugrep	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	patch	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	gnused	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	gnutar	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	gzip	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	xz	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	libcap	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	ncurses	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	libressl	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	mkpasswd	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	procps	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	time	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	util-linux	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	which	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	zstd	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	perl	NixOS: config/system-path.nix	keep	git uses it anyway
+package	rsync	NixOS: config/system-path.nix	keep	a basic tool of NixOS; small
+package	strace	NixOS: config/system-path.nix	go	not needed
+package	openresolv	NixOS: config/resolvconf.nix	keep	a basic tool of NixOS; small
+package	nix	NixOS: config/nix.nix	keep	a basic tool of NixOS; small
+package	nix-info	NixOS: config/nix.nix	go	manuals for people
+package	nix-bash-completions	NixOS: config/nix.nix	go	manuals for people
+package	glibc-locales	NixOS: config/i18n.nix	keep	a basic tool of NixOS; small
+package	fontconfig	NixOS: config/fonts/fontconfig.nix	look	goes with chromium
+package	kbd	NixOS: config/console.nix	keep	a basic tool of NixOS; small
+firmware	linux-firmware		go	for real hardware; a virtual machine has none
+firmware	ipw2200-firmware		go	for real hardware; a virtual machine has none
+firmware	rtl8192su-firmware		go	for real hardware; a virtual machine has none
+firmware	rt5677-firmware		go	for real hardware; a virtual machine has none
+firmware	rtl8761b-firmware		go	for real hardware; a virtual machine has none
+firmware	zd1211-firmware		go	for real hardware; a virtual machine has none
+firmware	alsa-firmware		go	for real hardware; a virtual machine has none
+firmware	sof-firmware		go	for real hardware; a virtual machine has none
+firmware	libreelec-dvb-firmware		go	for real hardware; a virtual machine has none
+firmware	raspberrypi-wireless-firmware		go	for real hardware; a virtual machine has none
+firmware	wireless-regdb		go	for real hardware; a virtual machine has none
+kernel module	atkbd		keep	part of systemd or NixOS; costs nothing while it is not started
+kernel module	loop		keep	part of systemd or NixOS; costs nothing while it is not started
+kernel module	tcp_bbr		keep	measured: 14 instead of 0.5 MiB/s to the house
+port	22/tcp on tailscale0	fleet/base.nix	keep	ssh
+port	1024 to 65535/tcp on tailscale0	fleet/chat-server.nix	keep	Forgerie and the agents' test servers; every machine in the tailnet reaches them
+port	41641/udp	NixOS: tailscale	keep	Tailscale direct
+setting	tailscale routingFeatures = both	fleet/server.nix	go	fuji offers no routes and is no exit node; with it both forwarding switches of the kernel go
+setting	44 drivers in the first stage	fleet/base.nix	look	small; NixOS adds most of them
+setting	source of nixpkgs in the registry	NixOS	look	215 MB; agents' `nix shell` uses it
