@@ -118,8 +118,9 @@ settle() {
 
 failed() { systemctl list-units --state=failed --all --plain --no-legend --full | awk '$2 != "not-found" { print $1 }' | sort -u; }
 newly_failed() { failed | comm -13 $R/failed -; }
-# Asked of others, not of tailscaled: that one says "online" for minutes after the network is gone.
-reached() { timeout 6 tailscale ping --c 1 --timeout 4s "$1" >/dev/null 2>&1; }
+# Asked of others, by the kernel's own way: tailscaled says "online" for minutes after the network is gone, and its own ping
+# goes past a firewall that lets nothing in. That others reach THIS machine it cannot see; the caller does.
+reached() { timeout 6 ping -c 1 -W 4 "$1" >/dev/null 2>&1; }
 neighbours() { # those that answer now, the caller first
   local at
   for at in ${CALLER:-} $(timeout 10 tailscale status 2>/dev/null | awk 'NR > 1 && $1 ~ /^100\./ && !/offline/ { print $1 }' | head -n 5); do
@@ -210,6 +211,7 @@ begin() {
   failed >$R/failed
   for u; do ! is_active "$u" >/dev/null || echo "$u"; done >$R/units
   neighbours >$R/neighbours
+  [ -s $R/neighbours ] || echo "no neighbour in the tailnet answers: after going back, the machine cannot tell by itself whether its network works"
   mkdir -p $ROOTS; ln -sfn "$new" "$ROOTS/${new##*/}"; ln -sfn "$old" "$ROOTS/${old##*/}"
   for f in "$ROOTS"/*; do case ${f##*/} in "${new##*/}" | "${old##*/}") ;; *) rm "$f" ;; esac; done # the links, not the systems
   record trying "not confirmed yet"
