@@ -1,0 +1,53 @@
+# `fleet switch`: a change of a machine that undoes itself
+
+Step 2 of the `fleet` role. For every NixOS machine but fuji (it has `forgerie-update`) and zao. It signs in as root over the tailnet, as today's switches do; whose key that may be is a later step.
+
+```sh
+nix run .#fleet -- switch yakushi COMMIT --prepare   # builds, brings, compares; changes nothing
+nix run .#fleet -- switch yakushi COMMIT             # the switch
+nix run .#fleet -- status yakushi                    # the last one, and what the next start takes
+nix run .#fleet -- back yakushi                      # back now, while it is not confirmed
+nix run .#fleet -- switch yakushi --system /nix/store/…-nixos-system-yakushi-…   # to one that is there already
+```
+
+From a checkout without a build: `python3 modules/fleet/switch/fleet.py …`. Give `--repo`, or set `MOUNTAINOUS`, when the commit is in another checkout. Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
+
+## How it goes
+
+1. The system is built on a builder from the commit. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs.
+2. The machine writes down what it has: `/var/lib/fleet-switch/record`, and a line in `log` beside it.
+3. The machine arms a timer of its own, 10 minutes, and a watchdog.
+4. Only then does it run the new system, **without entering it**: neither the boot loader nor the system profile knows it (`switch-to-configuration test`).
+5. The caller looks from outside, by the machine's address in the tailnet, every time with a new ssh connection. Well is: the right system runs, no unit failed that had not failed before, the units and answers of `mountainous.switch` are there, and no service starts again and again; all that for 60 s without a break.
+6. The caller confirms. The machine enters the system for its next start, reads that back, and takes the timer away.
+
+Not well for 90 s, or no confirmation in 10 minutes: the machine goes back. It needs no caller and no network for that.
+
+| What happens | What brings the system before back |
+| --- | --- |
+| The caller dies, the network breaks, ssh breaks | the timer on the machine |
+| The switch hangs | it is ended at two thirds of the time |
+| The machine restarts, loses power, panics (restarts after 10 s) | the start itself: the boot loader knows only the system before |
+| systemd hangs | the watchdog, after 2 minutes; then the start itself |
+| Going back is not enough: a unit does not come up, or no neighbour in the tailnet answers that answered before | the machine restarts itself, unless `mountainous.switch.mayRestart` is false |
+| The kernel itself hangs | a hardware watchdog. **Without one, somebody has to press the button**; then the start itself. The command says so when it begins |
+| Somebody installs a third system meanwhile | nothing: it is left alone, and reported |
+
+What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`) and `mountainous.switch.units`. The module of a service adds its own. A machine that names nothing is only asked for ssh, the tailnet and failed units.
+
+## What it cannot undo
+
+- **What a new version did to its data.** The way back changes programs and settings only. A service that rewrites its database at the first start needs a copy before the switch; this command makes none.
+- **A disk layout, a boot loader, firmware.** It refuses a system with another kernel, initrd, kernel parameters, or table of disks: only a start can try those, and this command does not try starts. `--untried-start` takes such a system all the same. Then the first start is not covered.
+- **The first start of any system.** It has run, but it has not started the machine. If it does not come up, choose the one before in the boot menu.
+- **What happened meanwhile:** mail that was sent, builds that a restart cut, files that a service wrote.
+
+It deletes nothing: no system, no generation, no snapshot, no data. A system that was not confirmed is in no list of generations; it is held in the store until the next switch, and may go with the garbage after that.
+
+## Why not something ready made
+
+`deploy-rs` (which app profiles use) goes back when the caller does not confirm, but from a process that ends with a restart, after it has already entered the new system for the next start; and on its way back it deletes the generation. `nixos-rebuild` has no way back by itself, so only its parts are used here: `switch-to-configuration`, and `systemd-run` for the timer.
+
+## Its test
+
+`nix build .#checks.x86_64-linux.fleet-switch-vm`: two machines in a tailnet of their own, a real boot loader, and every row of the table above.
