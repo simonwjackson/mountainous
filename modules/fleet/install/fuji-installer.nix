@@ -15,10 +15,6 @@ let
   };
   key = config.mountainous.sshKey;
   disk = "/dev/disk/by-partlabel/disk-main-root";
-  layout = import ../../../disks/fuji.nix {
-    device = "/@DISK@";
-    rootSize = "4G";
-  };
   system = import "${src}/nixos/lib/eval-config.nix" {
     system = "aarch64-linux";
     modules = [
@@ -32,34 +28,9 @@ let
           ...
         }:
         let
-          subvolumes = pkgs.writeText "subvolumes" (
-            lib.concatMapStrings (s: "${s}\n") (
-              # An outer one before those inside it.
-              lib.sort (a: b: lib.last (lib.splitString " " a) < lib.last (lib.splitString " " b)) (
-                lib.mapAttrsToList (
-                  n: v: "${lib.removePrefix "/" n} ${v.mountpoint}"
-                ) layout.disko.devices.disk.main.content.partitions.root.content.subvolumes
-              )
-            )
-          );
-          wipe = pkgs.writeShellApplication {
-            name = "fuji-wipe";
-            runtimeInputs = [
-              pkgs.coreutils
-              pkgs.diffutils
-              pkgs.gnugrep
-              pkgs.gnused
-              pkgs.util-linux
-              pkgs.btrfs-progs
-              pkgs.systemd
-              pkgs.procps
-            ];
-            runtimeEnv = {
-              SUBVOLUMES = subvolumes;
-              FORMAT = (import "${inputs.disko}/lib" { inherit lib; }).formatScript layout pkgs;
-            };
-            excludeShellChecks = [ "SC2015" ];
-            text = builtins.readFile ./_lib/fuji-wipe.sh;
+          wipe = import ./_lib/fuji-wipe.nix {
+            inherit lib pkgs;
+            inherit (inputs) disko;
           };
         in
         {
@@ -162,8 +133,23 @@ in
   flake.nixosConfigurations.fuji-installer = system;
   # What goes to /boot/fuji-installer, and the entry for it: kernel, initrd, cmdline, entry.conf, sums.
   perSystem =
-    { system, pkgs, ... }:
     {
+      system,
+      pkgs,
+      lib,
+      ...
+    }:
+    {
+      # The wipe on a throw-away disk that says it is a turning one, as Oracle's does.
+      checks = lib.optionalAttrs (system == "x86_64-linux") {
+        fuji-wipe = import ./_tests/fuji-wipe.nix {
+          inherit pkgs;
+          wipe = import ./_lib/fuji-wipe.nix {
+            inherit lib pkgs;
+            inherit (inputs) disko;
+          };
+        };
+      };
       packages = pkgs.lib.optionalAttrs (system == "aarch64-linux") {
         fuji-installer = pkgs.runCommand "fuji-installer" { } ''
           mkdir $out; cp ${built.kernel}/Image $out/kernel; cp ${built.netbootRamdisk}/initrd $out/initrd

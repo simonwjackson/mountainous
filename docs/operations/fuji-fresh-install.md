@@ -27,7 +27,7 @@ Every step is given over ssh from another machine (zao, as `simonwjackson`, `ssh
 | 6 | `fuji-wipe format /dev/disk/by-id/scsi-360dcd7caf93c46798175207d39b51cf7 "wipe fuji, Simon said yes"` | under 1 min | It can be given again. **If fuji dies before step 7 is through, nothing on the disk boots:** then only Oracle's own tools help (a new boot volume, or this one attached to another instance) |
 | 7 | At once: `fuji-wipe boot`. The installer is the default of the new `/boot` | 10 s | Again. After it a crash comes back into the installer |
 | 8 | `fuji-wipe mount`, then who fuji is: host key, machine-id, user numbers, Tailscale, from `rest/permafrost-rest`, `rest/permafrost-var-lib-nixos.tar` and `tailscale/tailscale.tar` | 1 min | Again. Before this a crash means: only the console, no Tailscale. After it the installer is at its own address again |
-| 9 | The system into `/mnt`: from aka `nix copy --substitute-on-destination --to 'ssh-ng://root@fuji?remote-store=/mnt' <system>` | 2 to 5 min (4.7 GB; the public cache gives 70 MB/s, *measured*) | Again; it goes on where it was |
+| 9 | The system into `/mnt`: from aka `nix copy --no-check-sigs --substitute-on-destination --to 'ssh-ng://root@fuji?remote-store=/mnt' <system>` | 2 to 5 min (4.7 GB; the public cache gives 70 MB/s, *measured*) | Again; it goes on where it was |
 | 10 | `nixos-install --root /mnt --system <system> --no-root-passwd --no-channel-copy`. The installer's entry stays in the menu | 1 min | Again; or choose the installer in the menu |
 | 11 | `umount -R /mnt`, `reboot`: the new fuji | 1 to 2 min | Menu: "fuji installer (in RAM)", then from step 8 |
 | 12 | Look: kernel, `ssd` on every btrfs mount, 15 GB without a partition, no failed unit, secrets there | 2 min | The installer |
@@ -43,3 +43,5 @@ fuji is away from step 3 to 11: about 15 to 25 minutes. Nobody waits for it: For
 - The btrfs of the installer and of the new system are both 6.18.71. No step starts a balance.
 - The 1 GB of `/boot` holds the installer (481 MB) and the generations. When all is well for a week: `rm -r /boot/fuji-installer /boot/loader/entries/fuji-installer.conf`.
 - Never `fuji-wipe format` a second time after step 14.
+- The nightly copy refuses a subvolume that is empty (code 5). So it fails until the work copies are back (step 14).
+- Log in to the old fuji only as root, and never restart it into another entry than the one of step 2.
