@@ -12,7 +12,8 @@ WORK=$PWD
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
 files=0 bad=0
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
-restic-work unlock || { echo "NO STORE, or no way to it: nothing was copied. It is made once, by hand; see docs/operations/home-copy.md" >&2; exit 1; }
+# When that fails the copy is still tried: a lock of another run does not keep a backup from working.
+restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   local f size
   while IFS= read -r -d '' f; do
@@ -90,5 +91,9 @@ if [ "$rc" = 3 ]; then
   done <"$err"
   [ "$gone" = 0 ] || [ "$other" = 1 ] || rc=0
 fi
-[ "$rc" = 0 ] || { echo "NOT WHOLE: restic ended with $rc, see above" >&2; exit "$rc"; }
+case $rc in
+0) ;;
+3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;
+*) echo "NOTHING WAS COPIED: restic ended with $rc, see above. A store is made once, by hand: docs/operations/home-copy.md" >&2; exit "$rc" ;;
+esac
 exit "$bad"

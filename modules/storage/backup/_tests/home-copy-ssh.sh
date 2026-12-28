@@ -6,7 +6,7 @@ mkdir -p "$HOMEOF/.ssh" /root/.ssh; echo "restrict,command=\"$SERVE\" $(cat /roo
 echo "store $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" >/root/.ssh/known_hosts
 W=/home/u/w; mkdir -p $W/chat/tree; cd $W/chat/tree; git init -q; echo one >a; echo soon >soon; chown -R u: /home/u; cd /
 run() { rc=0; WORK=$W NAME=host LIMIT=100000 AS="setpriv --reuid=u --regid=users --clear-groups" STAMP=/run/stamp bash -eu "$SCRIPT" >/root/out 2>/root/err || rc=$?; }
-run; [ "$rc" = 1 ]; grep -q "NO STORE" /root/err; echo "ok: without a store it says so, and makes none"
+run; [ "$rc" != 0 ]; grep -q "NOTHING WAS COPIED" /root/err; [ ! -e "$HOMEOF/repo/config" ]; echo "ok: without a store it says so, and makes none"
 restic-work init -q
 run; [ "$rc" = 0 ] || { cat /root/err; exit 1; }
 grep -E "NOTICE" /root/err | head -n 1; grep -qE "^(rclone: )?[0-9/]+ [0-9:]+ NOTICE: Config file" /root/err

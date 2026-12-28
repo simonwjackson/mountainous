@@ -122,6 +122,10 @@ echo "ok: a worktree whose repository is gone is copied without git, named, and 
 mkdir -p "$W/chat/tree/build/dmg"; git init -q "$W/chat/tree/build/dmg"; echo mine >"$W/chat/tree/build/dmg/own"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/tree/build/dmg/own"
 rm "$W/chat/tree/build/dmg/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "its .git is damaged: $W/chat/tree/build/dmg: git answers for $W/chat/tree$" "$work/err"; got | grep -q "chat/beside.md"; rm -rf "$W/chat/tree/build/dmg"
 echo "ok: a damaged clone inside a work copy is named and ends with 1"
+# unlock fails, the copy does not: it is made, and the run ends with 1 and says what was wrong.
+mv "$work/bin/restic-work" "$work/bin/real-work"; printf '#!%s\n[ "$1" != unlock ] || { echo "Fatal: no unlock today" >&2; exit 1; }\nexec real-work "$@"\n' "$BASH" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"
+n=$(restic -r "$WR" snapshots --json | jq length); wrun; [ "$rc" = 1 ]; grep -q "STALE LOCKS could not be looked for.*the copy goes on" "$work/err"; if grep -q "NOTHING WAS COPIED" "$work/err"; then exit 1; fi; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]
+mv "$work/bin/real-work" "$work/bin/restic-work"; echo "ok: when unlock fails the copy is made all the same, and the run ends with 1"
 # A repository that git cannot read (8d35: it was skipped with code 0).
 printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -qE "NOT COPIED, (git cannot read it|its .git is damaged): $W/chat/clean: .+" "$work/err"; got | grep -q "chat/beside.md"
 echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"
