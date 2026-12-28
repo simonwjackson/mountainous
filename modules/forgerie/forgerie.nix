@@ -182,6 +182,16 @@ in
         programs.nix-ld.enable = true;
 
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
+          # A finished worker's folder that rests goes to unzen, and comes back by one command. Never by itself: `send` asks for Simon's yes.
+          (pkgs.writeShellApplication {
+            name = "forgerie-away";
+            runtimeInputs = [
+              pkgs.git
+              pkgs.openssh
+              pkgs.python3
+            ];
+            text = ''exec python3 ${./away.py} "$@"'';
+          })
           pkgs.bun
           pkgs.chromium
           pkgs.direnv
