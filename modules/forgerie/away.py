@@ -54,8 +54,9 @@ def rule(only=None):
             try: e,left=walk(top)
             except SystemExit as x: rows.append([name,st,'cannot go: '+str(x)[5:].replace(top+'/',''),0,0,0,0]); continue
             n=sum(not stat.S_ISDIR(s.st_mode) for _,s in e); b=sum(s.st_size for _,s in e if stat.S_ISREG(s.st_mode)); last=max(used(top,e,now),sec(since),sec(closed)); idle=(now-last)/86400
+            t=lent(top)
             v=('stopped worker' if st=='stopped' else 'not finished' if st not in('done','failed') else 'waits to land' if land=='ready' else 'a worker of the chat works' if m[1] in busy or chat in busy
-               else 'the chat worked lately' if now-max(act.get(m[1],0),act.get(chat,0))<D else 'the folder was used lately' if idle<DAYS else 'goes')
+               else 'the chat worked lately' if now-max(act.get(m[1],0),act.get(chat,0))<D else 'the folder was used lately' if idle<DAYS else 'shares git objects with another folder' if t else 'goes')
         rows.append([name,st,v,round(b/1e6,2),n,round(idle,1),round((now-act.get(m[1],0))/86400,1)])
     return sorted(rows,key=lambda r:(r[2]!='goes',-r[3]))
 def awake(name):
@@ -70,12 +71,17 @@ def alone(name):
         yield
 LENT=None
 def lent(top):
-    """A repository elsewhere that borrows objects of one in here (git clone --shared). Looked for once in a run."""
+    """A repository elsewhere borrows objects of one in here (git clone --shared), or one in here those of another worker's folder: then neither
+    is whole without the other, and both stay. Borrowing from a project is fine: that one stays here and has copies of its own."""
     global LENT
     if LENT is None:
         o=subprocess.run(['find',W,*[c for c in [os.environ.get('AWAY_CODE','/var/lib/agents/code')] if os.path.isdir(c)],'-name','node_modules','-prune','-o','-path','*/objects/info/alternates','-type','f','-print0'],capture_output=True).stdout.split(b'\0')
         LENT=[(os.fsdecode(f),os.path.realpath(os.path.join(os.path.dirname(os.path.dirname(os.fsdecode(f))),l.strip()))) for f in o if f for l in open(f,errors='surrogateescape') if l.strip() and l[0]!='#']
-    t=os.path.realpath(top)+'/'; return next((f for f,to in LENT if (to+'/').startswith(t) and not (os.path.realpath(f)+'/').startswith(t)),None)
+    t=os.path.realpath(top)+'/'; w=os.path.realpath(W)+'/'
+    for f,to in LENT:
+        a=(os.path.realpath(f)+'/').startswith(t); b=(to+'/').startswith(t)
+        if b and not a: return f'a repository elsewhere borrows its git objects: {f}'
+        if a and not b and to.startswith(w): return f'it borrows git objects of another folder: {to}'
 def open_in(top):
     for p in os.listdir('/proc'):
         if p.isdigit():
@@ -126,7 +132,8 @@ def send(name):
     top=f'{W}/{name}'; r=rule(name)
     if not r or r[0][2]!='goes': die(f'{name} does not fall under the rule: {r[0][2] if r else "no worker has it"}')
     p=open_in(top); p and die(f'process {p} works in {name}')
-    f=lent(top); f and die(f'{name}: a repository elsewhere borrows its objects: {f}')
+    global LENT
+    LENT=None; f=lent(top); f and die(f'{name}: {f}')
     e,left=walk(top); before=mark(e); m=manifest(top,e); extra={}; locks=[]
     names={p for p,_ in e}; bare=[d for d,s in e if stat.S_ISDIR(s.st_mode) and os.path.basename(d)!='.git' and {d+'/HEAD',d+'/objects',d+'/worktrees'}<=names and '/.git/' not in d]
     for d in bare:
