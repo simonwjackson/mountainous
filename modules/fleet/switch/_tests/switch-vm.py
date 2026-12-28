@@ -1,0 +1,213 @@
+# The cases; switch-vm.nix gives `old`, `new` and `quick`.
+def case(name, start):
+    print(f"CASE ok: {name} ({time.monotonic() - start:.0f} s)")
+
+
+def there():
+    return target.succeed("readlink -f /run/current-system").strip()
+
+
+def starts():
+    """What the boot loader is told, and the profile."""
+    entry = target.succeed("awk '$1 == \"default\" { print $2 }' /boot/loader/loader.conf").strip()
+    loader = re.search(r"init=(\S+)/init", target.succeed(f"cat /boot/loader/entries/{entry}"))[1]
+    profile = target.succeed("readlink -f /nix/var/nix/profiles/system").strip()
+    assert loader == profile, (loader, profile)
+    return loader
+
+
+def reached():
+    hub.wait_until_succeeds("ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=5 -o HostKeyAlias=target root@$(tailscale ip -4 target) true", timeout=120)
+
+
+def nothing_left():
+    target.succeed("! systemctl is-active fleet-switch-back.timer")
+    target.succeed("cat /proc/sys/kernel/panic | grep -x 0; [ ! -e /run/fleet-switch/watchdog ]")
+    target.succeed("busctl get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec | grep -x 't 0'")
+
+
+def restarted():
+    """The machine restarts by itself: the shell of the test is a new one then."""
+    target.connected = False
+    target.wait_for_unit("multi-user.target")
+
+
+def switch(name, wanted, minutes="2", more="", restarts=False):
+    began = time.monotonic()
+    code, out = hub.execute(f"fleet switch target --system {new.get(name, name)} --minutes {minutes} {quick} {more} 2>&1", timeout=1000)
+    print(out)
+    assert code == wanted, f"{name}: {code}, wanted {wanted}"
+    if restarts:
+        restarted()
+    return out, began
+
+
+def went_back(name, words, **more):
+    out, began = switch(name, 1, **more)
+    assert re.search(words, out), f"{name}: no '{words}'"
+    assert there() == old and starts() == old
+    target.succeed("systemctl is-active web.service sshd.service tailscaled.service")
+    nothing_left()
+    reached()
+    case(f"{name}: it goes back", began)
+
+
+def begin(name, more=""):
+    """In the background, until the machine runs it."""
+    hub.succeed(f"fleet switch target --system {new[name]} {quick} {more} >/tmp/out 2>&1 & echo $! >/tmp/pid")
+    target.wait_until_succeeds(f"[ $(readlink -f /run/current-system) = {new[name]} ] && [ -s /run/fleet-switch/code ]", timeout=100)
+
+
+def booted_since(boot):
+    return target.succeed("cat /proc/sys/kernel/random/boot_id").strip() != boot
+
+
+hub.start()
+target.start(allow_reboot=True)
+hub.wait_for_unit("headscale")
+hub.wait_for_open_port(443)
+hub.succeed("headscale users create test")
+key = hub.succeed("headscale preauthkeys -u 1 create --reusable").strip().splitlines()[-1]
+for machine in (hub, target):
+    machine.wait_for_unit("tailscaled")
+    machine.succeed(f"timeout 60 tailscale up --login-server https://hub --auth-key {key}")
+hub.succeed("install -d -m 700 /root/.ssh; install -m 600 KEYFILE /root/.ssh/id_ed25519")
+target.wait_for_unit("multi-user.target")
+host = target.succeed("cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub").strip()
+hub.succeed(f"echo 'target {host}' >/root/.ssh/known_hosts")
+target.wait_until_succeeds("systemctl --user -M ann@ is-active hers.service", timeout=60)
+reached()
+assert there() == old and starts() == old
+generations = lambda: target.succeed("ls -d /nix/var/nix/profiles/system-*-link").split()
+
+with subtest("what is refused, and changes nothing"):
+    out, began = switch("other-start", 2)
+    assert "what only a start of the machine can try: kernel-params" in out
+    out, _ = switch("/nix/store/00000000000000000000000000000000-nixos-system-target-1", 2)
+    code, out = hub.execute("fleet switch fuji abc 2>&1")
+    assert code == 2 and "forgerie-update" in out
+    assert there() == old and starts() == old
+    case("another kernel's start, a system that is not there, fuji: refused", began)
+
+with subtest("not well: it goes back"):
+    went_back("no-ssh", "not reached over the tailnet by ssh")
+    went_back("no-tailnet", "not reached over the tailnet by ssh")
+    went_back("web-fails", "web.service failed")
+    went_back("web-loops", "web.service (started again|is activating)|does not answer")
+    went_back("web-silent", "http:8080/ does not answer")
+    went_back("start-hangs", "the switch itself ended with 124")
+    went_back("no-entry", "could not be entered for the next start")
+
+with subtest("the caller is killed in the middle"):
+    began = time.monotonic()
+    begin("good", "--minutes 1")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.wait_until_succeeds("grep -x state=back /var/lib/fleet-switch/record", timeout=120)
+    assert there() == old and starts() == old
+    nothing_left()
+    assert "not confirmed within 60 s" in hub.succeed("fleet status target")
+    case("the caller is killed: it goes back when the time is up", began)
+
+with subtest("the power goes in the middle"):
+    began = time.monotonic()
+    begin("good", "--minutes 4")
+    target.crash()
+    target.start(allow_reboot=True)
+    target.wait_for_unit("multi-user.target")
+    assert there() == old and starts() == old
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=300)
+    out = hub.succeed("cat /tmp/out")
+    print(out)
+    assert "the machine restarted before the switch was confirmed" in out
+    nothing_left()
+    case("the power goes in the middle: it starts with the system before", began)
+
+with subtest("the power goes between the profile and the boot loader"):
+    began = time.monotonic()
+    begin("good", "--minutes 4")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.succeed(f"sed -i s/^state=.*/state=confirming/ /var/lib/fleet-switch/record; nix-env -p /nix/var/nix/profiles/system --set {new['good']}; sync")
+    target.crash()
+    target.start(allow_reboot=True)
+    target.wait_for_unit("multi-user.target")
+    reached()
+    assert "state: back" in hub.succeed("fleet status target")
+    assert there() == old and starts() == old
+    case("the power goes in the confirmation: the system before, and its profile", began)
+
+with subtest("two at once"):
+    began = time.monotonic()
+    begin("good", "--minutes 3 --calm 25")
+    out, _ = switch("good2", 2)
+    assert "another switch is under way" in out
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
+    assert "GOOD" in hub.succeed("cat /tmp/out") and there() == starts() == new["good"]
+    out, _ = switch(old, 0)
+    assert there() == starts() == old
+    hub.succeed(f"for s in {new['good']} {new['good2']}; do (fleet switch target --system $s --minutes 2 {quick} >/tmp/out.$(basename $s) 2>&1; echo $? >>/tmp/codes) & done; wait", timeout=300)
+    codes = sorted(hub.succeed("cat /tmp/codes").split())
+    print(hub.succeed("tail -n 5 /tmp/out.*"))
+    assert codes == ["0", "2"], codes
+    assert there() == starts() and there() in (new["good"], new["good2"])
+    switch(old, 0)
+    case("two at once: one is refused", began)
+
+with subtest("somebody installs another system meanwhile: it is left"):
+    began = time.monotonic()
+    begin("good", "--minutes 3 --calm 60")
+    target.execute(f"{new['good2']}/bin/switch-to-configuration test")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
+    out = hub.succeed("cat /tmp/out")
+    print(out)
+    assert "somebody installed another system meanwhile" in out and there() == new["good2"] and starts() == old
+    nothing_left()
+    out, _ = switch("good", 2)
+    assert "there would be no sure way back" in out
+    target.succeed(f"{old}/bin/switch-to-configuration test || [ $? = 4 ]")
+    case("another system meanwhile: it is left alone, and the next switch is refused", began)
+
+with subtest("the system before does not get well: the machine restarts"):
+    out, began = switch("network-stays-broken", 1, restarts=True)
+    assert there() == old and starts() == old
+    assert "The machine restarts" in target.succeed("cat /var/lib/fleet-switch/log")
+    reached()
+    case("the network stays broken after going back: the machine restarts", began)
+
+with subtest("a machine that never restarts by itself"):
+    out, began = switch("never-restarts", 3)
+    target.succeed("grep -x state=alarm /var/lib/fleet-switch/record")
+    assert there() == old and starts() == old
+    target.crash()
+    target.start(allow_reboot=True)
+    target.wait_for_unit("multi-user.target")
+    reached()
+    case("the same where a restart is not allowed: an alarm, and no restart", began)
+
+for name in ("panics", "kernel-hangs", "systemd-hangs"):
+    with subtest(name):
+        if name == "systemd-hangs":  # and no watchdog in the hardware
+            target.succeed("rmmod i6300esb; [ ! -e /dev/watchdog0 ]")
+        boot = target.succeed("cat /proc/sys/kernel/random/boot_id").strip()
+        out, began = switch(name, 1, minutes="4", restarts=True)
+        assert booted_since(boot) and there() == old and starts() == old
+        reached()
+        case(f"{name}: the machine restarts with the system before", began)
+
+with subtest("a good one, and back to the one before"):
+    before = generations()
+    out, began = switch("good", 0)
+    assert "GOOD" in out and there() == starts() == new["good"]
+    nothing_left()
+    target.shutdown()
+    target.start(allow_reboot=True)
+    target.wait_for_unit("multi-user.target")
+    assert there() == new["good"]
+    reached()
+    switch("good", 0)
+    switch(old, 0)
+    assert there() == starts() == old
+    assert set(before) <= set(generations())
+    target.succeed(*[f"[ -e {path} ]" for path in new.values()])
+    case("a good one stays, also after a restart; nothing was deleted", began)
+
+print(target.succeed("cat /var/lib/fleet-switch/log"))
