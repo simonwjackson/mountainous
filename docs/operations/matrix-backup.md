@@ -39,12 +39,10 @@ into a scratch directory on Aka, compares every table's row count, the media
 files and the signing key with what the backup recorded, and deletes the scratch
 copy. It does not touch Yari and starts no Synapse and no bridge.
 
-From a checkout on Zao:
+From a checkout on a machine that may log in to Unzen, and to Aka as root (Myoko, Fuji):
 
 ```sh
-nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
-  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/keys/secrets-key) \
-    sops -d --extract "[\"matrix-backup-password\"]" secrets/hosts/yari.yaml' |
+./scripts/secret-value secrets/hosts/yari.yaml matrix-backup-password |
   ssh -F /dev/null root@aka \
     runuser -u matrix-backup -- matrix-restore-drill /var/lib/matrix-backup/repo
 ```

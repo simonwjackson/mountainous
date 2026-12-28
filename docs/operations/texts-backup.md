@@ -54,12 +54,10 @@ scratch copy. It prints counts, and no number, name or text. The password comes
 from sops by the agents' key, so this also proves that the backup opens without
 the phone.
 
-From a checkout on Zao:
+From a checkout on a machine that may log in to Unzen, and to Aka as root (Myoko, Fuji):
 
 ```sh
-nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
-  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/keys/secrets-key) \
-    sops -d --extract "[\"texts-backup-password\"]" secrets/hosts/asama.yaml' |
+./scripts/secret-value secrets/hosts/asama.yaml texts-backup-password |
   ssh -F /dev/null root@aka \
     runuser -u texts-backup -- texts-restore-drill /var/lib/texts-backup/repo
 ```
