@@ -65,4 +65,4 @@ A new Forgerie version then means: new commit in mountainous, build, switch, res
 
 ## Left for stage 2
 
-Small chats, first of all: a finished worker's folder does not stay here. The `fleet` role and its keys, with a new key for the secrets (fuji.md, section 2); an account for agents; the runner split in two; Forgerie as a system service; the rest of the inventory (firmware, bootvine, Oracle's keys, manuals); a second copy on unzen; the rebuild test with a clock; zao to main-candidate.
+Small chats, first of all: a finished worker's folder does not stay here. The [`fleet` role](fleet-role.md) and its keys, with a new key for the secrets (fuji.md, section 2); an account for agents; the runner split in two; Forgerie as a system service; the rest of the inventory (firmware, bootvine, Oracle's keys, manuals); a second copy on unzen; the rebuild test with a clock; zao to main-candidate.
