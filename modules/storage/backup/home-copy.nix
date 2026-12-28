@@ -299,7 +299,10 @@ in
       cfg = config.mountainous.features.home-copy-store;
       work =
         (self.nixosConfigurations.${cfg.client}.config.mountainous.features.home-copy.work.folder or null)
-        != null;
+        != null
+        || lib.any (a: a.uncommitted) (
+          lib.attrValues (self.nixosConfigurations.${cfg.client}.config.mountainous.areas or { })
+        );
     in
     {
       options.mountainous.features.home-copy-store.client = lib.mkOption {

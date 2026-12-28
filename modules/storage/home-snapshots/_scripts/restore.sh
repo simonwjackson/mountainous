@@ -5,20 +5,21 @@
 # What is at PATH now stays: the old one then comes back as PATH.from-TIME.
 # The bytes are shared with the snapshot, so it takes seconds and no room.
 dir=${SNAPSHOTS:-/permafrost/snapshots}
-usage() { echo "usage: home-restore /home/USER/PATH [TIME]" >&2; exit 2; }
+usage() { echo "usage: home-restore PATH [TIME], PATH in a home or in an area with snapshots" >&2; exit 2; }
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
 path=$(realpath -ms -- "$1")
-case $path in /home/*/*) ;; *) usage ;; esac
 # A subvolume mounted below /home has snapshots of its own. SNAPSHOTS_OF: lines "NAME PATH"; the longest that fits counts.
 name=home base=/home
 while read -r n p; do
   [ -n "$n" ] || continue
   # The folder of the subvolume itself too: in /home's snapshots it is empty, and an empty folder is no restore.
-  case $path/ in "$p"/*) [ "${#p}" -le "${#base}" ] || { name=$n; base=$p; } ;; esac
+  case $path/ in "$p"/*) [ "$name" != home ] && [ "${#p}" -le "${#base}" ] || { name=$n; base=$p; } ;; esac
 done <<<"${SNAPSHOTS_OF:-}"
+# In no such subvolume: then it has to be something in a home.
+[ "$name" != home ] || case $path in /home/*/*) ;; *) usage ;; esac
 rel=${path#"$base"}; rel=${rel#/}; rel=${rel:-.}
 # What is mounted below the path is a file system of its own and is in no snapshot of this one.
-below=$(findmnt -rn -o TARGET | grep -F "$path/" | grep "^/home/" || true)
+below=$(findmnt -rn -o TARGET | grep -F "$path/" || true)
 
 # While this lives no snapshot is deleted (home-snapshots.nix). The kernel
 # drops the lock with the process, however that one ends.

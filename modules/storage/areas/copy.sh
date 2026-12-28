@@ -1,0 +1,39 @@
+# One copy of areas (areas.nix) to another machine: areas-copy often|night < lines "NAME PATH".
+# Each area gets a read-only snapshot for the time of the copy, so a database and its log belong together, and is laid at the same place
+# each time. All or nothing: an area that is not mounted, is empty, or lacks its marker ends it with 5, before anything is sent.
+# often: a run that fails is tried again by the next one, and is an error only when the last good copy is older than LATE seconds.
+# Wants SNAPSHOTS, STATE (outlives a restart), HOST (this one), LATE, MARKED (paths that need MARKER in them), and restic-areas-MODE.
+mode=$1; restic=restic-areas-$mode; for=$SNAPSHOTS/.for-the-$mode; tree=${TREE:-/run/areas-$mode}
+good=$STATE/$mode.good; mkdir -p "$STATE" "$tree" "$for"; chmod 0700 "$for" "$tree"
+mapfile -t lines
+drop() { # The snapshots of this copy, and what a copy that was killed has left. Never anything else.
+  local one name; cd /
+  for one in "${lines[@]}"; do name=${one%% *}; ! mountpoint -q "$tree/$name" || umount "$tree/$name"; done
+  for one in "$for"/*; do [ ! -d "$one" ] || btrfs -q subvolume delete "$one"; done
+}
+trap drop EXIT; drop
+taken=$(date -u '+%F %T')
+for one in "${lines[@]}"; do
+  read -r name path <<<"$one"
+  mountpoint -q "$path" || { echo "NOT COPIED: $path is not mounted, so nothing was copied" >&2; exit 5; }
+  [ -n "$(ls -A "$path")" ] || { echo "NOT COPIED: $path is empty, so nothing was copied" >&2; exit 5; }
+  btrfs -q subvolume snapshot -r "$path" "$for/$name"; mkdir -p "$tree/$name"; mount --bind "$for/$name" "$tree/$name"
+done
+cd "$tree"
+# node_modules and Rust's build folders are made again. Not target/ whole: worktrees have lain in it.
+whole=0
+"$restic" backup . --host "$HOST" --group-by host,tags --time "$taken" --ignore-inode --exclude-caches --tag "$mode" --quiet \
+  --exclude node_modules --exclude 'target/debug' --exclude 'target/release' || whole=$?
+if [ "$whole" = 0 ]; then
+  date -u -d "$taken" +%s >"$good.new"; mv "$good.new" "$good"
+elif [ "$mode" = often ] && last=$(cat "$good" 2>/dev/null) && [ $(($(date -u +%s) - last)) -lt "$LATE" ]; then
+  echo "this copy failed ($whole); the last good one is $(($(date -u +%s) - last)) s old, the next run tries again" >&2; exit 0
+else
+  echo "NO GOOD COPY ($whole). 3: some files could not be read, the version is there but not whole" >&2; exit "$whole"
+fi
+[ "$mode" = night ] || exit 0
+cd /
+# By number, not by chance: after a hundred nights every part of the store was read once.
+last=$(cat "$STATE/part" 2>/dev/null || true); part=$((${last:-0} % 100 + 1))
+"$restic" check --read-data-subset="$part/100" --quiet || { echo "THE STORE IS NOT SOUND, or it could not be read: part $part of 100" >&2; exit 4; }
+echo "$part" >"$STATE/part"

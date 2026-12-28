@@ -106,7 +106,9 @@ in
       clientKey,
       # The unit on the sender that makes the backup.
       unit,
-      hours,
+      hours ? null,
+      # Instead of hours. The look then comes often, so it speaks at once and after that once an hour.
+      minutes ? null,
       onCalendar,
       notify,
       appendOnly ? false,
@@ -130,10 +132,16 @@ in
         ];
         text = ''
           # restic adds one file here per snapshot and never rewrites it.
-          if [ -n "$(find ${home}/repo/snapshots -type f -mmin -${toString (hours * 60)} -print -quit)" ]; then
+          if [ -n "$(find ${home}/repo/snapshots -type f -mmin -${
+            toString (if minutes != null then minutes else hours * 60)
+          } -print -quit)" ]; then
+            rm -f "$STATE_DIRECTORY/said"
             exit 0
           fi
           last=$(find ${home}/repo/snapshots -type f -printf '%TY-%Tm-%Td %TH:%TM UTC\n' | sort | tail -n 1 || true)
+          # Not at each look again. A look that has nothing to say still fails, so the unit shows it.
+          [ -z "$(find "$STATE_DIRECTORY/said" -mmin -55 2>/dev/null)" ] || exit 1
+          touch "$STATE_DIRECTORY/said"
           notify send --name ${account}-${host} \
             --summary "No new ${title} backup from ${client}" \
             --body "The newest backup on ${host} is from ''${last:-never}. On ${client}: journalctl -u ${unit}."
@@ -181,6 +189,7 @@ in
           ExecStart = lib.getExe fresh;
           User = account;
           Group = account;
+          StateDirectory = "${account}-fresh";
           LoadCredential = [
             "token:${secrets.notify-agent-token.path}"
             "button:${secrets.notify-button-token.path}"
