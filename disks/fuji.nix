@@ -1,9 +1,8 @@
 # fuji's disk after its fresh install. Like disks/permafrost.nix, with three things that its btrfs of December 2026 taught:
 #
 # - 15 GB at the end stay without a partition. When btrfs runs out of room again, that part can be added at once, without a balance.
-# - The chats, the code, the work copies and the caches are subvolumes of their own. A snapshot of @home does not go into them, so
-#   snapshots of @chats and @code stay small, and @work and @cache have none. 150 snapshots over all of it had filled the metadata.
-#   What no snapshot holds is in the copies: `inner`, `leftOut` and `work` of home-copy (modules/hosts/fuji.nix).
+# - The chats, the agents' home, the code, the work copies and the caches are subvolumes of their own, so each has its own snapshots and
+#   copies, or none (mountainous.areas in modules/hosts/fuji.nix). 150 snapshots over all of it had held 30 GB, most of it for work copies.
 # - "ssd" by hand: Oracle's volume says that it is a turning disk (rotational=1) although it lies on NVMe, so btrfs would not take its
 #   way for SSDs by itself. Not ssd_spread.
 { device, rootSize }:
@@ -16,7 +15,8 @@ let
       "ssd"
     ];
   };
-  home = "/home/simonwjackson";
+  home = "/var/lib/agents";
+  chats = "/var/lib/forgerie";
 in
 {
   disko.devices = {
@@ -55,8 +55,9 @@ in
                 "/@permafrost" = sub "/permafrost";
                 "/@tailscale" = sub "/var/lib/tailscale";
                 "/@home" = sub "/home";
-                "/@chats" = sub "${home}/.local/share/forgerie-rs";
-                "/@work" = sub "${home}/.local/share/forgerie-rs/workspaces";
+                "/@chats" = sub chats;
+                "/@work" = sub "${chats}/workspaces";
+                "/@agents" = sub home;
                 "/@code" = sub "${home}/code";
                 "/@cache" = sub "${home}/.cache";
               };

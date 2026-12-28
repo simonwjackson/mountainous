@@ -21,11 +21,11 @@ s=$(date +%s); fuji-wipe format $D "$Y"; echo "ok: formatted in $(($(date +%s) -
 mount -o ro /dev/disk/by-partlabel/disk-main-ESP /b; diff -r /run/keep /b/fuji-installer -x good -x disk; grep -q "^default fuji-installer.conf$" /b/loader/loader.conf; grep -q "^options init=.*console=ttyAMA0$" /b/loader/entries/fuji-installer.conf
 umount /b; echo "ok: the installer is the default of the new /boot, the same files"
 [ "$(blkid -s LABEL -o value ${D}1)" != OLD ]; mount -o subvolid=5 ${D}2 /old; [ ! -e /old/file ]; umount /old; echo "ok: nothing of the old btrfs and the old /boot is left"
-fuji-wipe mount >/dev/null; [ "$(findmnt -rn -t btrfs -o TARGET | grep -c ^/mnt)" = 8 ]
+fuji-wipe mount >/dev/null; [ "$(findmnt -rn -t btrfs -o TARGET | grep -c ^/mnt)" = 9 ]
 # Btrfs has to say ssd on each, although the disk says that it turns.
-[ "$(cat /sys/block/vdb/queue/rotational)" = 1 ]; [ "$(grep -E " /mnt[^ ]* btrfs " /proc/mounts | grep -cE "[ ,]ssd,")" = 8 ]; if grep -q ssd_spread /proc/mounts; then exit 1; fi
-for v in nix permafrost var/lib/tailscale home home/simonwjackson/.local/share/forgerie-rs home/simonwjackson/.local/share/forgerie-rs/workspaces home/simonwjackson/code home/simonwjackson/.cache; do [ "$(stat -c %i "/mnt/$v")" = 256 ] || { echo "no subvolume: $v"; exit 1; }; done
-echo "ok: eight subvolumes at their places, ssd on each of a turning disk"
+[ "$(cat /sys/block/vdb/queue/rotational)" = 1 ]; [ "$(grep -E " /mnt[^ ]* btrfs " /proc/mounts | grep -cE "[ ,]ssd,")" = 9 ]; if grep -q ssd_spread /proc/mounts; then exit 1; fi
+for v in nix permafrost var/lib/tailscale home var/lib/forgerie var/lib/forgerie/workspaces var/lib/agents var/lib/agents/code var/lib/agents/.cache; do [ "$(stat -c %i "/mnt/$v")" = 256 ] || { echo "no subvolume: $v"; exit 1; }; done
+echo "ok: nine subvolumes at their places, ssd on each of a turning disk"
 end=$(sgdisk -p $D | awk '$1 == 2 { print $3 }'); all=$(blockdev --getsz $D); free=$(((all - end) / 2048)); [ "$free" -ge 15300 ] && [ "$free" -le 15400 ] || { echo "$free MiB free"; exit 1; }
 echo "ok: $free MiB at the end without a partition"
 no "is mounted" fuji-wipe format $D "$Y"; echo new >/mnt/home/file; [ "$(cat /mnt/home/file)" = new ]; umount -R /mnt
