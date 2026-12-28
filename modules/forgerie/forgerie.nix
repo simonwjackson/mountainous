@@ -20,6 +20,17 @@ let
   flake = config;
 in
 {
+  perSystem =
+    { pkgs, lib, ... }:
+    {
+      checks.forgerie-update = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        import ./_tests/update-vm.nix {
+          inherit lib pkgs;
+          forgerie = flake.nixos.modules.forgerie;
+        }
+      );
+    };
+
   nixos.modules.forgerie =
     {
       config,
@@ -34,6 +45,16 @@ in
       data = "/var/lib/forgerie";
       old = "/home/simonwjackson";
       path = "/run/wrappers/bin:%h/.nix-profile/bin:%h/.local/state/nix/profile/bin:/etc/profiles/per-user/%u/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin";
+      update = pkgs.writeShellApplication {
+        name = "forgerie-update";
+        runtimeInputs = [
+          pkgs.git
+          pkgs.nix
+          pkgs.openssh
+          pkgs.python3
+        ];
+        text = ''exec python3 ${./update.py} "$@"'';
+      };
     in
     {
       options.mountainous.forgerie = {
@@ -126,6 +147,29 @@ in
           };
         };
 
+        # An update that a restart of the machine cut, or a kill: checks the new version, and goes back if needed (update.py, `finish`). The
+        # work itself is in the unit forgerie-update, which no switch knows and so none stops. While an update runs it does nothing.
+        systemd.services.forgerie-update-finish = lib.mkIf (cfg.package != null) {
+          description = "Finish an update of Forgerie that was cut";
+          wantedBy = [ "multi-user.target" ];
+          after = [
+            "tailscaled.service"
+            "user@${toString config.users.users.${user}.uid}.service"
+          ];
+          unitConfig = {
+            ConditionPathExists = "/permafrost/state/forgerie-update.json";
+            RequiresMountsFor = [
+              "/permafrost"
+              data
+            ];
+          };
+          restartIfChanged = false;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe update} finish";
+          };
+        };
+
         # /tmp on the disk: agents fill it with builds and pictures, and as a
         # tmpfs it took 5 of 23 GB of memory (2026-12-26). It is outside /home,
         # so no snapshot has it, and it is emptied at boot.
@@ -186,16 +230,7 @@ in
 
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
           # A new version of Forgerie, with one restart and a way back for the program, never for the chats (update.py).
-          (pkgs.writeShellApplication {
-            name = "forgerie-update";
-            runtimeInputs = [
-              pkgs.git
-              pkgs.nix
-              pkgs.openssh
-              pkgs.python3
-            ];
-            text = ''exec python3 ${./update.py} "$@"'';
-          })
+          update
           # A finished worker's folder that rests goes to unzen, and comes back by one command. Never by itself: `send` asks for Simon's yes.
           (pkgs.writeShellApplication {
             name = "forgerie-away";
