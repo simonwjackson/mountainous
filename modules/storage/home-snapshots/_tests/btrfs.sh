@@ -22,6 +22,8 @@ echo "ok: little in no chunk deletes nothing"
 # More room for metadata wanted than the disk has: it tries, sees that it does not help, and stops with most of them left.
 before=$(ls "$SNAPSHOTS" | wc -l); rc=0; run $((start + 25 * 900)) $((100 * G)) 1 >"$WORK/out" 2>"$WORK/err" || rc=$?
 gone=$((before - $(ls "$SNAPSHOTS" | wc -l))); [ "$rc" = 1 ]; grep -q "NO ROOM" "$WORK/err"; [ -d "$SNAPSHOTS/home.20261227T2300" ]
+left=$(ls "$SNAPSHOTS"); for i in 26 27 28; do rc=0; run $((start + i * 900)) $((100 * G)) 1 >"$WORK/out" 2>"$WORK/err" || rc=$?; [ "$rc" = 1 ]; [ "$(ls "$SNAPSHOTS")" = "$left" ]; done
+run $((start + 29 * 900)) 1 1 >"$WORK/out"; grep -q "room for metadata again" "$WORK/out"; [ ! -e "$SNAPSHOTS/.no-room" ]; [ -d "$SNAPSHOTS/chats.$(date -u -d "@$((start + 29 * 900))" +%Y%m%dT%H%M)" ]
 echo "ok: $gone deleted for metadata, /home's stays, $(ls "$SNAPSHOTS" | grep -c chats) of the chats left"
 # The room that its first look finds has to be what the kernel says.
 read -r a b < <(btrfs filesystem usage -b "$SNAPSHOTS" | awk '/Device unallocated:/{u=$3} /^Metadata,DUP/{gsub(/[^0-9 ]/," "); print $1-$2, u}'); [ "$a" -gt 0 ] && [ "$b" = "$(usage)" ]

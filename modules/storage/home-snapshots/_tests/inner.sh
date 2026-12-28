@@ -41,6 +41,17 @@ echo "ok: little in no chunk is only an alarm, and no snapshot goes for it"
 echo $((40 * G)) >"$work/chunkless"; echo $((3 * G)) >"$work/room"; before=$(ls "$S" | wc -l); rc=0; run $((last + 7200)) >"$work/out" 2>"$work/err" || rc=$?
 [ "$rc" = 1 ]; grep -q "NO ROOM" "$work/err"; [ "$(grep -c "room for metadata" "$work/out")" = 3 ]; [ "$(count home)" = 6 ]; [ ! -e "$S/chats.$(date -u -d "@$((last + 7200))" +%Y%m%dT%H%M)" ]
 echo "ok: when deleting does not help it stops after three and is an alarm"
+# And it stays so: sixteen more runs, four hours, delete nothing, also not what has had its time; each one is an alarm (8d35: 48 became 4).
+before=$(ls "$S"); for i in $(seq 1 16); do rc=0; run $((last + 7200 + i * 900)) >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; grep -q "NO ROOM since" "$work/err"; done
+rc=0; run $((last + 30 * 86400)) >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; [ "$(ls "$S")" = "$before" ]; if grep -q deleting "$work/out"; then exit 1; fi
+echo "ok: run after run without room deletes nothing more, and the alarm stays"
+# A person has looked and takes the mark away: one more try, three at most, and the mark is there again.
+rm "$S/.no-room"; rc=0; run $((last + 7200 + 17 * 900)) >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; [ "$(grep -c "room for metadata" "$work/out")" = 3 ]; [ -e "$S/.no-room" ]; [ "$(ls "$S" | grep -c ^home)" = 6 ]
+echo "ok: without the mark it tries once more, and no more than that"
+# The room comes back: the mark goes, and all is as before.
+echo $((100 * G)) >"$work/room"; run $((last + 7200 + 18 * 900)) >"$work/out" 2>"$work/err"; grep -q "room for metadata again" "$work/out"; [ ! -e "$S/.no-room" ]; [ -d "$S/chats.$(date -u -d "@$((last + 7200 + 18 * 900))" +%Y%m%dT%H%M)" ]
+run $((last + 7200 + 19 * 900)) >/dev/null; [ -d "$S/chats.$(date -u -d "@$((last + 7200 + 19 * 900))" +%Y%m%dT%H%M)" ]
+echo "ok: when the room is good again the snapshots go on by themselves"
 # No answer, half an answer, words instead of numbers: nothing happens, and the end is 1.
 before=$(ls "$S" | wc -l); for a in "" "    Device unallocated: 5" "$(printf '    Device unallocated: x\n    Global reserve: 5\nMetadata,DUP: Size:9, Used:1 (1%%)')"; do
   printf '%s' "$a" >"$work/mute"; rc=0; run $((last + 90000)) >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; grep -q "NO ANSWER" "$work/err"; [ "$(ls "$S" | wc -l)" = "$before" ]
