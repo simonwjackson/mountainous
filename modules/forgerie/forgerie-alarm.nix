@@ -16,6 +16,12 @@
 # then Beszel reports that. When this machine is off, this alarm is silent. To see each look: journalctl -u forgerie-alarm.
 { self, ... }:
 let
+  # Both in one folder: watch.py imports alarm.py.
+  watch = builtins.path {
+    path = ./.;
+    name = "forgerie-watch";
+    filter = path: _: builtins.elem (baseNameOf path) [ "alarm.py" "watch.py" ];
+  };
   layer =
     {
       config,
@@ -111,6 +117,14 @@ let
     };
 in
 {
+  # The watch over one update, for a machine that has `pi` and may log in to fuji: the same questions, asked from another place (watch.py).
+  # The alarm on aka cannot do it: it has no key for fuji and no `pi`, and is to have neither.
+  nixos.modules.forgerie-watch =
+    { pkgs, ... }:
+    {
+      environment.systemPackages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.forgerie-watch ];
+    };
+
   nixos.modules.forgerie-alarm =
     {
       config,
@@ -135,6 +149,14 @@ in
   perSystem =
     { pkgs, lib, ... }:
     {
+      packages.forgerie-watch = pkgs.writeShellApplication {
+        name = "forgerie-watch";
+        runtimeInputs = [ pkgs.openssh ];
+        text = ''exec ${pkgs.python3}/bin/python3 -B ${watch}/watch.py "$@"'';
+      };
+      checks.forgerie-watch = pkgs.runCommand "forgerie-watch" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+        python3 -B ${./_tests}/test_watch.py ${watch}/watch.py && touch $out
+      '';
       # The rules, minute by minute, with a made-up clock.
       checks.forgerie-alarm = pkgs.runCommand "forgerie-alarm" { nativeBuildInputs = [ pkgs.python3 ]; } ''
         python3 ${./_tests/test_alarm.py} ${./alarm.py} && touch $out

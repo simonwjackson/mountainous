@@ -45,6 +45,8 @@ in
       # Flatpak with Flathub (modules/desktop/apps/flatpak.nix). The forgerie-rs app comes
       # from its own user remote, so it updates without a NixOS deploy.
       "flatpak"
+      # `forgerie-watch`: watches an update of Forgerie on Fuji from outside, and calls `pi` only when something has to be done.
+      "forgerie-watch"
     ];
 
     module =

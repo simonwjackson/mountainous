@@ -26,6 +26,7 @@ import sys
 import time
 
 FRESH = {"since": 0, "last": 0, "bad": 0, "blind": 0, "good": 0, "told": False}
+AFTER, SLOW = 5, 12  # minutes; forgerie-alarm.nix says why
 STEP = 90  # seconds: two looks further apart than this left a gap that nobody watched
 
 
@@ -158,8 +159,8 @@ def main() -> int:
     parser.add_argument("--state", required=True, type=Path)
     parser.add_argument("--notify", required=True, help="the notify program")
     parser.add_argument("--name", required=True, help="this machine")
-    parser.add_argument("--after", type=int, default=5, help="minutes off or gone until it is told")
-    parser.add_argument("--slow", type=int, default=12, help="minutes silent until it is told")
+    parser.add_argument("--after", type=int, default=AFTER, help="minutes off or gone until it is told")
+    parser.add_argument("--slow", type=int, default=SLOW, help="minutes silent until it is told")
     parser.add_argument("--connect", type=float, default=6, help="seconds for a connection")
     parser.add_argument("--patience", type=float, default=20, help="seconds for an answer")
     parser.add_argument("--pause", type=float, default=4, help="seconds between two tries of one look")
