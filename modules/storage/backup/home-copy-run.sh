@@ -36,7 +36,7 @@ if [ -n "${INNER:-}" ]; then
     [ -n "$(ls -A "$tree/${one#/home/}")" ] || { echo "NOT COPIED: $one is empty, so nothing was copied" >&2; exit 5; }
   done < <(sort <<<"$INNER")
 fi
-cd "$tree"
+cd "$tree" || exit 1
 whole=0
 restic-home backup . --host "$NAME" --group-by host --ignore-inode --exclude-caches --tag home --quiet || whole=$?
 [ "$whole" = 0 ] || [ "$whole" = 3 ] || exit "$whole"

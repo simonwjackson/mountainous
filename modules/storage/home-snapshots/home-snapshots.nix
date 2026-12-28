@@ -14,6 +14,10 @@
 # the caches and build folders, and `builds` the places where node_modules and
 # target folders become subvolumes by themselves (outside.sh).
 #
+# A subvolume that is mounted below /home (`inner`: chats, code) is in no snapshot of
+# /home; it gets its own, with its own rhythm (inner.sh). That script also keeps room:
+# it deletes the oldest of all, and fails before the disk is full. It never balances.
+#
 # This is no backup: it is the same disk. modules/storage/backup/home-copy.nix is one.
 { config, self, ... }:
 let
@@ -45,6 +49,9 @@ in
         pkgs.runCommand "home-snapshots" { } ''
           echo ${lib.escapeShellArg (lib.concatStringsSep " " (lib.mapAttrsToList check named))} > $out
         '';
+      checks.home-snapshots-inner = pkgs.runCommand "home-snapshots-inner" { INNER = ./_scripts/inner.sh; } ''
+        bash ${./_tests/inner.sh} && touch $out
+      '';
     };
 
   nixos.modules.home-snapshots =
@@ -73,6 +80,8 @@ in
         };
       prune = script "prune" ./_scripts/prune.sh [ pkgs.gawk ];
       restore = script "restore" ./_scripts/restore.sh [ pkgs.util-linux ];
+      inner = script "inner" ./_scripts/inner.sh [ pkgs.gawk ];
+      line = name: one: "${name} ${one.path} ${toString one.every} ${toString one.all} ${toString one.hourly}";
       outside = script "outside" ./_scripts/outside.sh [ pkgs.git ];
       settings = pkgs.writeText "btrbk-home.conf" ''
         timestamp_format      long
@@ -105,6 +114,40 @@ in
           default = { };
           description = "Per account: folders in its home that become subvolumes, so no snapshot has them.";
         };
+        minUnassignedGiB = mkOption {
+          type = types.ints.positive;
+          default = 15;
+          description = "With less of the disk in no chunk than this, the oldest snapshots go; when that does not help, home-snapshots-inner fails.";
+        };
+        inner = mkOption {
+          default = { };
+          description = "Subvolumes mounted below /home that get snapshots of their own, by the name of these.";
+          type = types.attrsOf (
+            types.submodule {
+              options = {
+                path = mkOption {
+                  type = types.strMatching "/home/[^ ]+[^/ ]";
+                  description = "Where it is mounted.";
+                };
+                every = mkOption {
+                  type = types.ints.positive;
+                  default = 15;
+                  description = "Minutes between two snapshots, in steps of 15.";
+                };
+                all = mkOption {
+                  type = types.ints.positive;
+                  default = 3;
+                  description = "Hours for which every one stays.";
+                };
+                hourly = mkOption {
+                  type = types.ints.positive;
+                  default = 48;
+                  description = "Hours for which the first of each hour stays.";
+                };
+              };
+            }
+          );
+        };
         builds = mkOption {
           type = types.attrsOf (types.listOf types.str);
           default = { };
@@ -115,7 +158,10 @@ in
       config = {
         environment.systemPackages = [
           pkgs.btrbk
-          (pkgs.writeShellScriptBin "home-restore" ''exec ${lib.getExe restore} "$@"'')
+          (pkgs.writeShellScriptBin "home-restore" ''
+            export SNAPSHOTS_OF=${lib.escapeShellArg (lib.concatStringsSep "\n" (lib.mapAttrsToList (n: o: "${n} ${o.path}") cfg.inner))}
+            exec ${lib.getExe restore} "$@"
+          '')
         ];
 
         # For the bad day: whoever logs in sees how to get something back.
@@ -175,6 +221,32 @@ in
             OnCalendar = "*:00/15";
             AccuracySec = "1s";
           };
+        };
+
+        systemd.services.home-snapshots-inner = lib.mkIf (cfg.inner != { }) {
+          description = "Snapshot the subvolumes below /home, and keep room on the disk";
+          unitConfig.RequiresMountsFor = [ "/permafrost" ] ++ lib.mapAttrsToList (_: o: o.path) cfg.inner;
+          path = [ pkgs.util-linux ];
+          script = ''
+            # A restore that runs holds the lock, and then nothing is deleted; the next look is in 15 minutes.
+            exec 9>/run/lock/home-restore.lock
+            flock --exclusive --nonblock 9 || { echo "a restore runs: not now"; exit 0; }
+            ${lib.getExe inner} ${dir} ${toString (cfg.minUnassignedGiB * gib)} <<'LINES'
+            ${lib.concatStringsSep "\n" (lib.mapAttrsToList line cfg.inner)}
+            LINES
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            Nice = 10;
+            IOSchedulingClass = "best-effort";
+            IOSchedulingPriority = 6;
+            TimeoutStartSec = "10min";
+          };
+        };
+        systemd.timers.home-snapshots-inner = lib.mkIf (cfg.inner != { }) {
+          wantedBy = [ "timers.target" ];
+          # Not together with /home's.
+          timerConfig.OnCalendar = "*:05/15";
         };
 
         # Before the first snapshot, and before anything fills the folders.
