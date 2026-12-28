@@ -1,0 +1,75 @@
+# checks.vault-backup: dump, send, restore and compare a small vault with the
+# scripts the hosts run.
+set -euo pipefail
+
+root=$(mktemp -d)
+export HOME=$root SNAPSHOT_FOLDER=$root/dump
+data=$root/live dump=$root/dump about=$root/about
+mkdir -p "$data/attachments/login-1" "$data/icon_cache" "$root/identity" "$about" "$dump"
+echo picture >"$data/attachments/login-1/file-1"
+echo key >"$data/rsa_key.pem"
+echo icon >"$data/icon_cache/example.com.png"
+echo node >"$root/identity/tailscaled.state"
+echo 1.0 >"$about/vaultwarden-version"
+sqlite3 "$data/db.sqlite3" >/dev/null <<'SQL'
+pragma journal_mode = wal;
+create table users (uuid text);
+create table ciphers (uuid text, data text);
+create table attachments (id text, cipher_uuid text);
+insert into users values ('user-1');
+insert into ciphers values ('login-1', 'secret');
+insert into attachments values ('file-1', 'login-1');
+SQL
+fail() {
+  echo "vault-backup: $*" >&2
+  exit 1
+}
+
+# The far end, as the store's sshd starts it.
+printf '#!%s\nexec rclone serve restic --stdio --append-only %s/repo\n' "$(command -v bash)" "$root" >"$root/far"
+chmod +x "$root/far"
+echo "a test password" >"$root/password"
+sender() { restic -r rclone: -o rclone.program="$root/far" -o rclone.timeout=5m --password-file "$root/password" --no-cache --quiet "$@"; }
+restore() { vault-restore "$root/repo" "$1" <"$root/password" >"$root/out" 2>&1; }
+backup() { sender backup "$dump"; }
+
+# Somebody keeps the database open and writes, as the server does.
+(
+  while [ ! -e "$root/stop" ]; do
+    sqlite3 "$data/db.sqlite3" ".timeout 5000" "insert into ciphers values (hex(randomblob(8)), 'x')"
+    sleep 0.02
+  done
+) &
+vault-dump "$dump" "$data" "$root/identity" "$about"
+touch "$root/stop"
+wait
+[ ! -e "$dump/data/icon_cache" ] || fail "the backup holds the icon cache"
+[ -e "$dump/tailnet-identity/tailscaled.state" ] || fail "the backup lacks the tailnet identity"
+
+sender init
+backup
+restore "$root/good" || { cat "$root/out"; fail "a good backup did not restore"; }
+cat "$root/out"
+cmp "$data/attachments/login-1/file-1" "$root/good/data/attachments/login-1/file-1"
+[ -e "$root/good/data/rsa_key.pem" ] || fail "the restore lacks the key that signs logins"
+
+# The sender cannot take a backup away.
+if sender forget latest 2>/dev/null; then fail "the vault's host can delete a backup"; fi
+[ "$(find "$root/repo/snapshots" -type f | wc -l)" = 1 ] || fail "a backup is gone"
+
+# A row that the backup lost.
+sqlite3 "$dump/data/db.sqlite3" "delete from ciphers where uuid = 'login-1'"
+backup
+if restore "$root/row"; then fail "the restore missed a lost row"; fi
+grep -q "not as the backup recorded" "$root/out" || fail "the restore failed for another reason"
+
+# An attachment without its file, which the manifest agrees with.
+vault-dump "$dump" "$data" "$root/identity" "$about"
+rm "$dump/data/attachments/login-1/file-1"
+vault-manifest "$dump/data" >"$dump/manifest.tsv"
+backup
+if restore "$root/file"; then fail "the restore missed a lost attachment"; fi
+grep -q "no file for the attachment login-1/file-1" "$root/out" || fail "the restore failed for another reason"
+
+# With the wrong password there is nothing.
+if vault-restore "$root/repo" "$root/wrong" <<<"another password" >/dev/null 2>&1; then fail "any password opens it"; fi

@@ -2311,6 +2311,23 @@
         "type": "github"
       }
     },
+    "nixpkgs-vaultwarden": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798271609,
+        "narHash": "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "08188e72276848880a783b2a36619fe3766f3173",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-x86_64-darwin": {
       "locked": {
         "lastModified": 1789155820,
@@ -3812,6 +3829,7 @@
         "nixpkgs-media": "nixpkgs-media",
         "nixpkgs-rakku": "nixpkgs-rakku",
         "nixpkgs-sunshine": "nixpkgs-sunshine",
+        "nixpkgs-vaultwarden": "nixpkgs-vaultwarden",
         "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
         "nx809j-phonewave": "nx809j-phonewave_2",

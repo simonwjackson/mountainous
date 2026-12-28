@@ -1,0 +1,304 @@
+# Backups of the password vault (vault.nix), away from home.
+#
+# Every three hours the vault's host sends one encrypted restic snapshot to an
+# Oracle server, so that the passwords survive the loss of the whole home:
+#   - data/: a folder that Vaultwarden starts from as it is. The database in it
+#     comes from SQLite's online backup, never from a copy of the live file;
+#     beside it are the attachments, the Sends and the key that signs logins
+#   - tailnet-identity/: so that a rebuilt host is still https://vault.<tailnet>
+#   - the version of Vaultwarden, its settings, and docs/operations/vault.md
+# The server does not stop for it (vault-dump.sh).
+#
+# The vault's host, root included, can add a snapshot and never change or
+# delete one (../storage/backup/_lib/backup-store.nix, `appendOnly`). So
+# nothing thins the old ones out by itself: that needs the password on the
+# store, and the store does not have it. The vault is small; the runbook has
+# the command for once a year.
+#
+# Whoever is root on the store can still delete the copy, but not read it.
+#
+# The store is Yari and not Fuji: AI agents run on both, but on Yari only in
+# containers, while Fuji's have an account on the machine itself.
+#
+# The password is in secrets/hosts/<vault's host>.yaml, vault-backup-password,
+# and in Simon's recovery kit. The restore needs that, the copy, and any
+# computer: no sops, no master key, no machine at home.
+#
+# Three alerts to the phone:
+#   - a backup failed three times: Beszel, "Failed services on <host>"
+#   - the store has no snapshot of the last 7 hours, two runs: it says so
+#     itself, twice a day
+#   - the vault does not answer: vault-watch.nix
+#
+# checks.vault-backup dumps, sends, restores and compares a small vault with
+# the same scripts. Restore: docs/operations/vault.md.
+{
+  config,
+  inputs,
+  self,
+  ...
+}:
+let
+  fleet = config.fleet;
+  hosts = config.nixos.hosts;
+  backups = lib: import ../storage/backup/_lib/backup-store.nix { inherit lib; };
+  # The account on the store.
+  account = "vault-backup";
+  hostKeyAlias = "vault-backup-store";
+  # Where the vault's host puts a snapshot together. The runbook names it.
+  staging = "/var/lib/vault-backup-dump";
+  identity = "/var/lib/tsnet-proxy-vault/tailnet";
+  runbook = ../../docs/operations/vault.md;
+
+  scripts =
+    pkgs:
+    let
+      script =
+        name: file: runtimeInputs:
+        pkgs.writeShellApplication {
+          inherit name;
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.findutils
+            pkgs.sqlite
+          ]
+          ++ runtimeInputs;
+          text = builtins.readFile file;
+        };
+      manifest = script "vault-manifest" ./vault-manifest.sh [ ];
+    in
+    {
+      inherit manifest;
+      dump = script "vault-dump" ./vault-dump.sh [ manifest ];
+      restore = script "vault-restore" ./vault-restore.sh [
+        manifest
+        pkgs.diffutils
+        pkgs.restic
+      ];
+      serve =
+        let
+          vaultwarden =
+            (import inputs.nixpkgs-vaultwarden { system = pkgs.stdenv.hostPlatform.system; }).vaultwarden;
+        in
+        pkgs.writeShellApplication {
+          name = "vault-serve";
+          runtimeInputs = [ vaultwarden ];
+          runtimeEnv.WEB_VAULT_FOLDER = "${vaultwarden.webvault}/share/vaultwarden/vault";
+          text = builtins.readFile ./vault-serve.sh;
+        };
+    };
+in
+{
+  perSystem =
+    { pkgs, lib, ... }:
+    let
+      tools = scripts pkgs;
+      problems = lib.concatLists (
+        lib.mapAttrsToList (
+          host: system:
+          let
+            c = system.config;
+            backup = c.services.restic.backups.vault;
+            unit = c.systemd.services.restic-backups-vault;
+            name = c.mountainous.features.vault-backup.store;
+            store = self.nixosConfigurations.${name}.config;
+            persisted = lib.concatMap (root: map (d: d.directory) root.directories) (
+              lib.attrValues (store.environment.persistence or { })
+            );
+            want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
+          in
+          lib.optionals c.services.vaultwarden.enable (
+            want (backup.timerConfig != null) "nothing starts the backup"
+            ++ want (backup.paths == [ staging ]) "the backup is not the dump"
+            ++ want (backup.pruneOpts == [ ]) "the vault's host deletes old backups"
+            ++ want (lib.hasInfix staging runbookText) "the runbook does not name the folder in a snapshot"
+            ++ want (c.fileSystems."/".fsType != "tmpfs") "the dump is staged in memory"
+            ++ want (
+              (unit.serviceConfig.TimeoutStartSec or "infinity") != "infinity"
+            ) "a hung backup never fails, so nobody hears of it"
+            ++ want (lib.elem "oracle-vm" hosts.${name}.layers) "the backup stays at home, on ${name}"
+            ++ want (
+              lib.elem "/var/lib/${account}" persisted || store.fileSystems."/".fsType != "tmpfs"
+            ) "${name} loses the backups at a restart"
+            ++ (backups lib).problems {
+              inherit account host store;
+              appendOnly = true;
+              senderKey = fleet.hostKeys.${host};
+            }
+          )
+        ) self.nixosConfigurations
+      );
+      runbookText = builtins.readFile runbook;
+    in
+    {
+      packages.vault-restore = tools.restore;
+      packages.vault-serve = tools.serve;
+
+      # The wiring above, then the real scripts on a small vault: dump, send
+      # through the append-only server, restore, compare. The sender must not
+      # be able to delete, and a lost row or a lost file must fail the restore.
+      checks.vault-backup =
+        if problems != [ ] then
+          throw "vault-backup:\n  ${lib.concatStringsSep "\n  " problems}"
+        else
+          pkgs.runCommand "vault-backup"
+            {
+              nativeBuildInputs = [
+                tools.dump
+                tools.manifest
+                tools.restore
+                pkgs.rclone
+                pkgs.restic
+                pkgs.sqlite
+              ];
+            }
+            ''
+              bash ${./_tests/vault-backup.sh}
+              touch $out
+            '';
+    };
+
+  # Every vault is backed up; there is no switch to forget.
+  nixos.modules.vault =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      cfg = config.mountainous.features.vault-backup;
+      vaultwarden = config.services.vaultwarden;
+      way = lib.escapeShellArg (
+        (backups lib).appendOnly {
+          inherit account hostKeyAlias;
+          inherit (cfg) store;
+          hostKey = (lib.findFirst (k: k.type == "ed25519") null config.services.openssh.hostKeys).path;
+        }
+      );
+      # What the runbook wants to know of the server that made a snapshot.
+      about = pkgs.runCommand "vault-about" { } ''
+        mkdir $out
+        echo ${vaultwarden.package.version} >$out/vaultwarden-version
+        cp ${lib.head config.systemd.services.vaultwarden.serviceConfig.EnvironmentFile} $out/vaultwarden.env
+        cp ${runbook} $out/RESTORE.md
+      '';
+    in
+    {
+      options.mountainous.features.vault-backup.store = lib.mkOption {
+        type = lib.types.str;
+        default = "yari";
+        description = "Host away from home that keeps the backups; it needs the vault-store layer.";
+      };
+
+      config = {
+        sops.secrets.vault-backup-password = {
+          sopsFile = ../../secrets/hosts/${config.networking.hostName}.yaml;
+          mode = "0400";
+        };
+        programs.ssh.knownHosts.${hostKeyAlias}.publicKey = fleet.hostKeys.${cfg.store};
+        systemd.tmpfiles.rules = [ "d ${staging} 0700 root root -" ];
+
+        # Also makes `restic-vault`, restic with this repository and password.
+        services.restic.backups.vault = {
+          repository = "rclone:";
+          extraOptions = [ way ];
+          passwordFile = config.sops.secrets.vault-backup-password.path;
+          initialize = true;
+          paths = [ staging ];
+          backupPrepareCommand = ''
+            #!${pkgs.runtimeShell}
+            set -eu
+            ${lib.getExe pkgs.restic} -o ${way} unlock || true
+            ${lib.getExe (scripts pkgs).dump} ${staging} /var/lib/vaultwarden ${identity} ${about}
+          '';
+          backupCleanupCommand = ''
+            #!${pkgs.runtimeShell}
+            ${pkgs.findutils}/bin/find ${staging} -mindepth 1 -delete
+          '';
+          # Read back and verify a part of the stored data on every run.
+          runCheck = true;
+          checkOpts = [ "--read-data-subset=5%" ];
+          timerConfig = {
+            OnCalendar = "00/3:35:00";
+            RandomizedDelaySec = "5min";
+            Persistent = true;
+          };
+        };
+        # Upstream's timer waits for a reboot after the deploy that adds it.
+        systemd.timers.restic-backups-vault.unitConfig.X-OnlyManualStart = lib.mkForce false;
+
+        systemd.services.restic-backups-vault = {
+          after = [
+            "tailscaled.service"
+            "vaultwarden.service"
+          ];
+          # Three tries, so a store that restarts is not an alert.
+          unitConfig = {
+            StartLimitBurst = 3;
+            StartLimitIntervalSec = "2h";
+          };
+          serviceConfig = {
+            Restart = "on-failure";
+            RestartMode = "direct";
+            RestartSec = "10min";
+            TimeoutStartSec = "20min";
+            Nice = 10;
+          };
+        };
+      };
+    };
+
+  # The machine that keeps the backups. It sees only encrypted data.
+  nixos.modules.vault-store =
+    {
+      config,
+      lib,
+      options,
+      pkgs,
+      ...
+    }@args:
+    let
+      cfg = config.mountainous.features.vault-store;
+      tools = scripts pkgs;
+    in
+    {
+      options.mountainous.features.vault-store.client = lib.mkOption {
+        type = lib.types.str;
+        default = "unzen";
+        description = "The vault's host, which may store backups here.";
+      };
+
+      config = lib.mkMerge [
+        ((backups lib).store {
+          inherit account;
+          inherit (cfg) client;
+          appendOnly = true;
+          title = "vault";
+          clientKey = fleet.hostKeys.${cfg.client};
+          unit = "restic-backups-vault";
+          # Two runs and a bit.
+          hours = 7;
+          # Morning and evening in Denver.
+          onCalendar = "03,15:30";
+          notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
+        } args)
+        {
+          # A restore on this machine needs no download.
+          environment.systemPackages = [
+            pkgs.restic
+            tools.restore
+            tools.serve
+          ];
+          # For somebody who has only this disk and the kit.
+          systemd.tmpfiles.rules = [ "L+ /var/lib/${account}/RESTORE.md - - - - ${runbook}" ];
+        }
+        (lib.optionalAttrs (options.environment ? persistence) {
+          environment.persistence."${
+            if config.mountainous ? permafrost then "/permafrost" else "/tundra/permafrost"
+          }".directories =
+            [ "/var/lib/${account}" ];
+        })
+      ];
+    };
+}

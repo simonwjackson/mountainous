@@ -22,6 +22,8 @@
       "tailnet-names"
       "valhalla"
       "traccar"
+      # The household's passwords (modules/vault).
+      "vault"
       # A Pyxis core with peer federation on (modules/service-apps/pyxis.nix).
       "pyxis"
       "pyxis-sonos"

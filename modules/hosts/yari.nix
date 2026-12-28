@@ -42,6 +42,8 @@ in
       "matrix-instagram"
       # Link previews for Whomever, behind the Matrix name.
       "whomever-proxy"
+      # The encrypted copy of the password vault on Unzen, and its watch.
+      "vault-store"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the

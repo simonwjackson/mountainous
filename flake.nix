@@ -462,6 +462,15 @@
       flake = false;
     };
 
+    # The password server and its web vault follow their newest release apart
+    # from the system pin: Bitwarden's apps update by themselves, and a new app
+    # can need a new server. `nix flake update nixpkgs-vaultwarden` moves only
+    # this. See modules/vault/vault.nix and docs/operations/vault.md.
+    nixpkgs-vaultwarden = {
+      url = "github:NixOS/nixpkgs/nixos-unstable";
+      flake = false;
+    };
+
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
