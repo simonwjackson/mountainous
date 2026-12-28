@@ -69,18 +69,35 @@ for g in tree clean; do git -C "$W/chat/$g" init -q; echo stored >"$W/chat/$g/st
 cd "$W/chat/tree"; echo changed >stored; echo new >"sub/new file"; printf x >$'sub/odd\nname'; mkdir build; echo no >build/out; head -c 3000 /dev/urandom >huge; ln -s stored link
 echo staged >only-staged; git add only-staged; echo gone >staged-and-deleted; git add staged-and-deleted; rm staged-and-deleted
 # Inside it: a worktree in an ignored folder, and a clone of its own, each with work in it.
-git worktree add -q .worktrees/deep -b deep; echo deep >.worktrees/deep/note; git init -q sub/clone; echo inner >sub/clone/inner; mkfifo sub/pipe; cd /
+git worktree add -q .worktrees/deep -b deep; echo deep >.worktrees/deep/note; git init -q sub/clone; echo inner >sub/clone/inner; mkfifo sub/pipe
+# Below target/, which git ignores: a worktree with a changed, a new and a staged file, as 8d35 found them; and a clone below node_modules/.
+echo 'target/' >>.gitignore; git commit -qm two -- .gitignore; git worktree add -q target/wt -b wt; echo wt >target/wt/stored; echo wt >target/wt/fresh; echo wt >target/wt/in-index; git -C target/wt add in-index; echo no >target/out
+git init -q "$W/chat/plain/node_modules/own"; echo deep >"$W/chat/plain/node_modules/own/work"; cd /
 echo note >"$W/chat/plain/note"; echo no >"$W/chat/plain/node_modules/x"; echo beside >"$W/chat/beside.md"; echo top >"$W/top.md"
 # A repository that names a program: git must not start it.
 printf '#!%s\ntouch %s/started\n' "$BASH" "$work" >"$work/evil"; chmod +x "$work/evil"; git -C "$W/chat/tree" config core.fsmonitor "$work/evil"
 wrun() { rc=0; WORK=$W LIMIT=2000 AS=env STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
 got() { restic -r "$WR" ls latest | grep "^$W/" || true; }
 wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -q "ONLY AT NIGHT.*huge" "$work/out"; [ ! -e "$work/started" ]; got >"$work/got"
-for f in chat/tree/stored "chat/tree/sub/new file" chat/tree/link chat/tree/only-staged chat/tree/.worktrees/deep/note chat/tree/sub/clone/inner chat/plain/note chat/beside.md top.md; do grep -qxF "$W/$f" "$work/got" || { echo "missing: $f"; exit 1; }; done
-if grep -qE "build/out|node_modules|huge|clean/|tree/.gitignore|staged-and-deleted|/\.git/" "$work/got"; then echo "too much:"; cat "$work/got"; exit 1; fi
-echo "ok: changed, new and only staged files are copied, also of a worktree and a clone inside a work copy, and what lies beside them"
+for f in chat/tree/stored "chat/tree/sub/new file" chat/tree/link chat/tree/only-staged chat/tree/.worktrees/deep/note chat/tree/sub/clone/inner chat/tree/target/wt/stored chat/tree/target/wt/fresh chat/tree/target/wt/in-index chat/plain/node_modules/own/work chat/plain/note chat/beside.md top.md; do grep -qxF "$W/$f" "$work/got" || { echo "missing: $f"; exit 1; }; done
+if grep -qE "build/out|node_modules/x|target/out|huge|clean/|tree/.gitignore|staged-and-deleted|/\.git/" "$work/got"; then echo "too much:"; cat "$work/got"; exit 1; fi
+grep -qx "LEFT OUT, made again: $W/chat/plain/node_modules" "$work/out"
+echo "ok: changed, new and only staged files are copied, also below target/ and node_modules/, also of a worktree and a clone inside a work copy, and what lies beside them"
 rm "$W/chat/tree/stored" "$W/chat/plain/note"; wrun; first=$(restic -r "$WR" snapshots --json | jq -r 'min_by(.time).id'); restic -r "$WR" dump "$first" "$W/chat/plain/note" | grep -qx note
 echo "ok: a file that was deleted meanwhile is still in the version before"
+# Something vanishes between the list and the copy: that is work going on. The stand-in deletes it and then calls the real restic.
+echo soon >"$W/chat/plain/soon"; mv "$work/bin/restic-work" "$work/bin/real-work"; wrap() { printf '#!%s\n%s\nexec real-work "$@"\n' "$BASH" "$1" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; }
+wrap "rm -f '$W/chat/plain/soon'"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone during the copy: $W/chat/plain/soon" "$work/out"
+echo "ok: a listed file that vanished during the copy is named and no alarm"
+# A file that is there and cannot be read is an alarm, alone and beside one that vanished.
+echo closed >"$W/chat/plain/closed"; chmod 0 "$W/chat/plain/closed"; wrap :; wrun; [ "$rc" = 3 ]; grep -q "NOT WHOLE" "$work/err"
+echo soon >"$W/chat/plain/soon"; wrap "rm -f '$W/chat/plain/soon'"; wrun; [ "$rc" = 3 ]; rm -f "$W/chat/plain/closed"
+# The words for one that vanishes while it is read; and the same words about a file that is still there, or that nobody listed.
+say3() { wrap "echo 'error: open $1: no such file or directory' >&2; echo 'Warning: at least one source file could not be read' >&2; exit 3"; }
+echo soon >"$W/chat/plain/soon"; say3 "$W/chat/plain/soon"; wrun; [ "$rc" = 3 ]; say3 "$W/chat/plain/never"; wrun; [ "$rc" = 3 ]
+printf '#!%s\nrm -f "%s"; echo "error: lstat %s: no such file or directory" >&2; echo "Warning: at least one source file could not be read" >&2; exit 3\n' "$BASH" "$W/chat/plain/soon" "$W/chat/plain/soon" >"$work/bin/restic-work"; wrun; [ "$rc" = 0 ]
+wrap 'exit 3'; wrun; [ "$rc" = 3 ]; wrap 'exit 1'; wrun; [ "$rc" = 1 ]; mv "$work/bin/real-work" "$work/bin/restic-work"
+echo "ok: every other complaint of restic stays an alarm, and so does a 3 without a word"
 # A repository that git cannot read (8d35: it was skipped with code 0).
 printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, git cannot read it: $W/chat/clean: " "$work/err"; got | grep -q "chat/beside.md"
 echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"

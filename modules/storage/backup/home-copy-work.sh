@@ -3,7 +3,7 @@
 # The nightly copy has the same files, but only once a day, and they are in no snapshot. Wants restic-work, WORK (the folder with CHAT/COPY
 # below it), NAME (this host), LIMIT (bytes: a bigger file waits for the night), AS (runs a command as the owner) and STAMP (a folder).
 # Git lists as the owner, never as root: a repository can name programs that git then starts.
-# Everything that is skipped is named. Ends with 1 when a repository could not be read: the version is there, without it.
+# What is skipped is named, except what git ignores: that is in the nightly copy only. Ends with 1 when a repository could not be read: the version is there, without it.
 set -o pipefail
 list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err"' EXIT
 cd "$WORK" || exit 1
@@ -23,9 +23,10 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
     printf '%s\0' "$f" >>"$list"; files=$((files + 1))
   done
 }
-made=(-name node_modules -o -name target -o -name .venv -o -name .direnv -o -name .git)
+made=(-name node_modules -o -name target -o -name .venv -o -name .direnv)
 G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-optional-locks)
-# Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them.
+# Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them, and also below
+# target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
 repos=0
 while IFS= read -r -d '' one; do
   one=${one%/.git}; repos=$((repos + 1))
@@ -34,12 +35,32 @@ while IFS= read -r -d '' one; do
     # `diff` names from the top of the repository, and that is this folder.
     add "$one" <"$list.one"
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; bad=1; fi
-done < <(find "$WORK" \( -name node_modules -o -name target -o -name .venv -o -name .direnv \) -prune -o -name .git -print0 -prune)
+done < <(find "$WORK" -name .git -print0 -prune)
 rm -f "$list.one"
-# What lies in no repository: files beside the work copies, and folders without git.
-while IFS= read -r -d '' f; do printf '%s\0' "${f#"$WORK"/}"; done \
-  < <(find "$WORK" -type d \( "${made[@]}" -o -exec test -e '{}/.git' ';' \) -prune -o \( -type f -o -type l \) -print0) >"$list.rest"
+# What lies in no repository: files beside the work copies, and folders without git. There no git says what is made again; the names do.
+: >"$list.rest"
+while IFS= read -r -d '' f; do
+  case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
+done < <(find "$WORK" -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0')
 add "$WORK" <"$list.rest"; rm -f "$list.rest"
 echo "$files files in no commit, $repos repositories"
-restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet
+rc=0
+restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
+cat "$err" >&2
+# 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list that is
+# gone by now: somebody works there. Any other one, or none at all, is an alarm.
+if [ "$rc" = 3 ]; then
+  gone=0 other=0
+  while IFS= read -r line; do
+    case $line in
+    '' | 'Warning: at least one source file could not be read') continue ;;
+    *' does not exist, skipping') f=${line%' does not exist, skipping'} ;;
+    'error: '*': no such file or directory') f=${line#'error: '}; f=${f#* }; f=${f%': no such file or directory'} ;;
+    *) other=1; continue ;;
+    esac
+    if [ ! -e "$f" ] && [ ! -L "$f" ] && grep -qzxF -e "$f" "$list"; then gone=$((gone + 1)); echo "gone during the copy: $f"; else other=1; fi
+  done <"$err"
+  [ "$gone" = 0 ] || [ "$other" = 1 ] || rc=0
+fi
+[ "$rc" = 0 ] || { echo "NOT WHOLE: restic ended with $rc, see above" >&2; exit "$rc"; }
 exit "$bad"
