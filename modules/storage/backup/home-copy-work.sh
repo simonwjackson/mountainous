@@ -5,7 +5,7 @@
 # Git lists as the owner, never as root: a repository can name programs that git then starts.
 # What is skipped is named, except what git ignores: that is in the nightly copy only. Ends with 1 when a repository could not be read: the version is there, without it.
 set -o pipefail
-list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err"' EXIT
+list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
@@ -14,10 +14,16 @@ files=0 bad=0 deleted=0
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
+# find ends with 1 when single files are gone or cannot be read; those are told apart below. More than that: it was killed or never ran.
+whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; bad=1; }; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
-  local f kind size line
-  while IFS=' ' read -r -d '' kind size f; do
+  local f kind size line code=0
+  (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost") >"$list.seen" || code=$?
+  whole "$code" "$1"
+  # Cut by hand: read would take the spaces at the ends of a name away, and restic would then call it gone.
+  while IFS= read -r -d '' line; do
+    kind=${line%% *}; line=${line#* }; size=${line%% *}; f=${line#* }
     case $kind in
     f) [ "$size" -le "$LIMIT" ] || { echo "ONLY AT NIGHT, $size bytes: $1/$f"; continue; } ;;
     l) ;;
@@ -25,10 +31,10 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
     *) echo "SKIPPED, no file: $1/$f"; continue ;;
     esac
     printf '%s\0' "$1/$f" >>"$list"; files=$((files + 1))
-  done < <(cd "$1" && LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost")
+  done <"$list.seen"
   # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
   while IFS= read -r line; do
-    case $line in *': No such file or directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
+    case $line in *': No such file or directory' | *': Not a directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
   done <"$list.lost"
   rm -f "$list.lost"
 }
@@ -41,8 +47,10 @@ G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.trustctime=fa
 # A hidden folder beside the chats' (.aside, what a move put aside) is nobody's work copy: only at night.
 # Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them, and also below
 # target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
-repos=0
+repos=0 code=0
 lost=()
+find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune >"$list.git" || code=$?
+whole "$code" "$WORK"
 while IFS= read -r -d '' one; do
   one=${one%/.git}
   # A worktree whose repository is gone (9 of 600 on fuji, 8d35): git can say nothing about it, now or ever, and its files are still
@@ -71,16 +79,18 @@ while IFS= read -r -d '' one; do
       echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1
     fi
   fi
-done < <(find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune)
+done <"$list.git"
 rm -f "$list.one"
 # What lies in no repository: files beside the work copies, folders without git, and the worktrees from above. There no git says what is
 # made again; the names do, and a folder that says it is a cache.
 plain() { # FOLDER
-  local f
+  local f code=0
   : >"$list.rest"
+  find "$1" -mindepth 1 -type d -path "$WORK/.*" -printf 'h%p\0' -prune -o -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" -o -exec test -f '{}/CACHEDIR.TAG' ';' \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0' >"$list.all" || code=$?
+  whole "$code" "$1"
   while IFS= read -r -d '' f; do
     case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; h*) echo "ONLY AT NIGHT, no chat's folder: ${f#h}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
-  done < <(find "$1" -mindepth 1 -type d -path "$WORK/.*" -printf 'h%p\0' -prune -o -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" -o -exec test -f '{}/CACHEDIR.TAG' ';' \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0')
+  done <"$list.all"
   add "$WORK" <"$list.rest"; rm -f "$list.rest"
 }
 plain "$WORK"

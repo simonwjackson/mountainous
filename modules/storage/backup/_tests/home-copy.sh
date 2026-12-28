@@ -66,7 +66,7 @@ echo "ok: a night builds on the night before"
 WR=$work/workrepo; printf '#!%s\nexec restic -r %s "$@"\n' "$BASH" "$WR" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; restic -r "$WR" init -q
 W=$work/w; mkdir -p "$W/chat/tree/sub" "$W/chat/plain/node_modules" "$W/chat/clean"; export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 for g in tree clean; do git -C "$W/chat/$g" init -q; echo stored >"$W/chat/$g/stored"; printf 'build/\n.worktrees/\n' >"$W/chat/$g/.gitignore"; git -C "$W/chat/$g" add -A; git -C "$W/chat/$g" commit -qm one; done
-cd "$W/chat/tree"; echo changed >stored; echo new >"sub/new file"; printf x >$'sub/odd\nname'; mkdir build; echo no >build/out; head -c 3000 /dev/urandom >huge; ln -s stored link
+cd "$W/chat/tree"; echo changed >stored; echo new >"sub/new file"; printf x >$'sub/odd\nname'; echo space >'sub/end '; echo space >"$W/chat/plain/ both "; mkdir build; echo no >build/out; head -c 3000 /dev/urandom >huge; ln -s stored link
 echo staged >only-staged; git add only-staged; echo gone >staged-and-deleted; git add staged-and-deleted; rm staged-and-deleted
 # Inside it: a worktree in an ignored folder, and a clone of its own, each with work in it.
 git worktree add -q .worktrees/deep -b deep; echo deep >.worktrees/deep/note; git init -q sub/clone; echo inner >sub/clone/inner; mkfifo sub/pipe
@@ -79,7 +79,7 @@ printf '#!%s\ntouch %s/started\n' "$BASH" "$work" >"$work/evil"; chmod +x "$work
 wrun() { rc=0; WORK=$W LIMIT=2000 AS=env STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
 got() { restic -r "$WR" ls latest | grep "^$W/" || true; }
 wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -q "ONLY AT NIGHT.*huge" "$work/out"; [ ! -e "$work/started" ]; got >"$work/got"
-for f in chat/tree/stored "chat/tree/sub/new file" chat/tree/link chat/tree/only-staged chat/tree/.worktrees/deep/note chat/tree/sub/clone/inner chat/tree/target/wt/stored chat/tree/target/wt/fresh chat/tree/target/wt/in-index chat/plain/node_modules/own/work chat/plain/note chat/beside.md top.md; do grep -qxF "$W/$f" "$work/got" || { echo "missing: $f"; exit 1; }; done
+for f in chat/tree/stored "chat/tree/sub/end " "chat/plain/ both " "chat/tree/sub/new file" chat/tree/link chat/tree/only-staged chat/tree/.worktrees/deep/note chat/tree/sub/clone/inner chat/tree/target/wt/stored chat/tree/target/wt/fresh chat/tree/target/wt/in-index chat/plain/node_modules/own/work chat/plain/note chat/beside.md top.md; do grep -qxF "$W/$f" "$work/got" || { echo "missing: $f"; exit 1; }; done
 if grep -qE "build/out|node_modules/x|target/out|huge|clean/|tree/.gitignore|staged-and-deleted|/\.git/" "$work/got"; then echo "too much:"; cat "$work/got"; exit 1; fi
 grep -qx "LEFT OUT, made again: $W/chat/plain/node_modules" "$work/out"
 echo "ok: changed, new and only staged files are copied, also below target/ and node_modules/, also of a worktree and a clone inside a work copy, and what lies beside them"
@@ -117,6 +117,10 @@ chmod +x "$work/bin/find"; hash -r
 wrun; [ "$rc" = 0 ]; grep -q "gone before the copy, in .*plain/soon" "$work/out"
 echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, cannot be looked at, in .*plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/find" "$work/deny" "$W/chat/plain/soon"; hash -r
 mkdir -p "$W/.aside/x"; git init -q "$W/.aside/x/r"; echo broken >"$W/.aside/x/r/.git/HEAD"; echo a >"$W/.aside/x/f"; wrun; [ "$rc" = 0 ]; ! got | grep -q aside; grep -q "ONLY AT NIGHT, no chat's folder: $W/.aside" "$work/out"; rm -rf "$W/.aside"
+printf '#!%s\ncase "$PWD $*" in "%s "*-files0-from*) kill -9 $$ ;; esac\nexec %s "$@"\n' "$BASH" "$W" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
+wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 137: $W" "$work/err"
+printf '#!%s\ncase "$*" in *"-name .git -print0"*) exit 127 ;; esac\nexec %s "$@"\n' "$BASH" "$real" >"$work/bin/find"; wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 127: $W" "$work/err"; rm "$work/bin/find"; hash -r
+echo "ok: a find that was killed or did not start is an alarm, never a good run with less in it"
 echo "ok: what a move put aside is no work copy"
 echo "ok: a file that is gone before the copy is no alarm, one that cannot be looked at is"
 # A worktree whose repository is gone (8d35: 9 on fuji failed every run): like a folder without git, with the same limits.
