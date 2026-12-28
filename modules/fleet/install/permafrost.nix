@@ -48,6 +48,12 @@ let
           '';
         };
 
+        layout = mkOption {
+          type = types.path;
+          default = ../../../disks/permafrost.nix;
+          description = "The disk's layout: a function of `device` and `rootSize` to disko's devices, with the same subvolumes at least.";
+        };
+
         rootSize = mkOption {
           type = types.str;
           default = "4G";
@@ -60,7 +66,7 @@ let
       };
 
       config = lib.mkMerge [
-        (import ../../../disks/permafrost.nix { inherit (cfg) device rootSize; })
+        { disko.devices = (import cfg.layout { inherit (cfg) device rootSize; }).disko.devices; }
 
         {
           fileSystems."/permafrost".neededForBoot = true;
