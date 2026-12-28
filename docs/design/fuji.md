@@ -55,6 +55,19 @@ zao's account of the agents signs in with Simon's own RSA key. Root accepts it o
 
 **The honest limit:** `switch-to` is root in another dress, because whoever may write to `main-candidate` decides what the machine becomes. It gives a record, a way back and one narrow door. Real protection comes only if Simon, or a key that agents do not hold, signs the commit.
 
+### The key that opens the secrets gets changed
+
+Simon's `id_ed25519` on zao opens every file in `secrets/`. Every agent on zao can read it, and it lies in older copies: in `/home/simon` of the old fuji since October, so in the nightly copies of Dec 26 and 27 on aka (encrypted) and in the archive `fuji-rescue-20261227/rest/home-simon.tar.zst` on unzen and aka (not encrypted, root only). On Dec 28 it came to the new fuji with the settings, was taken away the same day, and is in none of its snapshots or copies. Those old copies are the only full ones of the old fuji and stay untouched. **Only a new key ends it.** A firm step of the `fleet` role, in this order:
+
+1. A new key, made where no agent can read it. One copy locked with a passphrase that only Simon has, as `~/keys/zao-master-key.age` on unzen is now. He opens that copy once, before anything else changes.
+2. `.sops.yaml` names both keys, and every file is encrypted for both (`sops updatekeys`). Each machine's own key stays as it is, so no machine notices.
+3. Proof: with the new key alone every file opens. A machine switches and has all its secrets.
+4. The old key leaves `.sops.yaml`; every file again. Until this step the way back is to do nothing; after it, the commit before it.
+5. **What the old key could read counts as read:** git keeps the old files, and the old key opens those for ever. So the secrets themselves change too, the strongest first: Tailscale's sign-in, GitHub, Oracle's keys, the passwords of the copies.
+6. Where the old key signs in by ssh, it goes from `authorized_keys`.
+
+Not covered: whoever copied a secret before step 5 has it until that one is changed. The passwords of the copies need care: restic takes a new one beside the old, and the old one goes only when a restore with the new one has opened.
+
 ### Proposal
 
 1. The new fuji gets a key of its own. **Simon's key never lies on it.** That is part of stage 1 and breaks nothing that exists.
