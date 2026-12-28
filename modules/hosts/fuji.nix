@@ -46,6 +46,10 @@ in
           owner = "forgerie";
           snapshots = { };
           copy = "often";
+          needs = [
+            ".chat-store"
+            "server.sqlite"
+          ];
         };
         work = {
           path = "/var/lib/forgerie/workspaces";

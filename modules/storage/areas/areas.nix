@@ -38,6 +38,7 @@ let
       night = pick (a: a.copy != null);
       work = pick (a: a.uncommitted);
       lines = lib.mapAttrsToList (n: a: "${n} ${a.path}");
+      needing = lib.mapAttrsToList (n: a: lib.concatStringsSep " " ([ n a.path ] ++ a.needs));
       restic =
         name: account:
         pkgs.writeShellApplication {
@@ -100,7 +101,7 @@ let
             };
             script = ''
               ${lib.getExe (script "areas-copy" ./copy.sh [ tools.${mode} ])} ${mode} <<'LINES'
-              ${lib.concatStringsSep "\n" (lines which)}
+              ${lib.concatStringsSep "\n" (needing which)}
               LINES
             '';
             serviceConfig = {
@@ -165,6 +166,12 @@ let
                   ]
                 );
                 default = null;
+              };
+              needs = mkOption {
+                type = types.listOf types.str;
+                default = [ ];
+                example = [ "server.sqlite" ];
+                description = "Files without which this is not the whole thing: then nothing is copied, and that is an error.";
               };
               uncommitted = mkOption {
                 type = types.bool;
