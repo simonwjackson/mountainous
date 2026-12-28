@@ -106,9 +106,18 @@ wrap "echo 'rclone: $N' >&2; exit 3"; wrun; [ "$rc" = 3 ]
 wrap 'exit 3'; wrun; [ "$rc" = 3 ]; wrap 'exit 1'; wrun; [ "$rc" = 1 ]; mv "$work/bin/real-work" "$work/bin/restic-work"
 echo "ok: every other complaint of restic stays an alarm, and so does a 3 without a word"
 # Gone between the look and the size: no alarm. Not to be looked at for another reason: an alarm, and the others are copied.
-real=$(command -v stat); echo soon >"$W/chat/plain/soon"; printf '#!%s\ncase "$*" in *plain/soon) [ ! -e %s/deny ] || { echo no >&2; exit 1; }; rm -f "%s" ;; esac\nexec %s "$@"\n' "$BASH" "$work" "$W/chat/plain/soon" "$real" >"$work/bin/stat"; chmod +x "$work/bin/stat"
-wrun; [ "$rc" = 0 ]; grep -qx "gone before the copy: $W/chat/plain/soon" "$work/out"
-echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, cannot be looked at: $W/chat/plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/stat" "$work/deny" "$W/chat/plain/soon"; hash -r
+real=$(command -v find); echo soon >"$W/chat/plain/soon"; cat >"$work/bin/find" <<STUB
+#!$BASH
+case "\$PWD \$*" in
+"$W "*-files0-from*) if [ -e "$work/deny" ]; then "$real" "\$@"; echo "find: '$W/chat/plain/soon': Permission denied" >&2; exit 1; fi; rm -f "$W/chat/plain/soon" ;;
+esac
+exec "$real" "\$@"
+STUB
+chmod +x "$work/bin/find"; hash -r
+wrun; [ "$rc" = 0 ]; grep -q "gone before the copy, in .*plain/soon" "$work/out"
+echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, cannot be looked at, in .*plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/find" "$work/deny" "$W/chat/plain/soon"; hash -r
+mkdir -p "$W/.aside/x"; git init -q "$W/.aside/x/r"; echo broken >"$W/.aside/x/r/.git/HEAD"; echo a >"$W/.aside/x/f"; wrun; [ "$rc" = 0 ]; ! got | grep -q aside; grep -q "ONLY AT NIGHT, no chat's folder: $W/.aside" "$work/out"; rm -rf "$W/.aside"
+echo "ok: what a move put aside is no work copy"
 echo "ok: a file that is gone before the copy is no alarm, one that cannot be looked at is"
 # A worktree whose repository is gone (8d35: 9 on fuji failed every run): like a folder without git, with the same limits.
 git init -q "$work/main"; git -C "$work/main" commit -q --allow-empty -m x; git -C "$work/main" worktree add -q "$W/chat/orphan" -b orphan; mv "$work/main" "$work/main-gone"

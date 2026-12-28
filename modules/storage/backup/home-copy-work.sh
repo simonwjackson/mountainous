@@ -15,27 +15,30 @@ files=0 bad=0
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
-  local f size
-  while IFS= read -r -d '' f; do
-    f=$1/$f
-    if [ -L "$f" ]; then :; elif [ -f "$f" ]; then
-      # Somebody works here: what is gone since the look a moment ago is no loss. Any other refusal is.
-      size=$(stat -c %s -- "$f") || {
-        if [ ! -e "$f" ]; then echo "gone before the copy: $f"; else echo "NOT COPIED, cannot be looked at: $f" >&2; bad=1; fi
-        continue
-      }
-      [ "$size" -le "$LIMIT" ] || { echo "ONLY AT NIGHT, $size bytes: $f"; continue; }
-    elif [ ! -e "$f" ] || [ -d "$f" ]; then continue # deleted, or a repository inside this one, which has its own turn
-    else echo "SKIPPED, no file: $f"; continue; fi
-    printf '%s\0' "$f" >>"$list"; files=$((files + 1))
-  done
+  # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
+  local f kind size line
+  while IFS=' ' read -r -d '' kind size f; do
+    case $kind in
+    f) [ "$size" -le "$LIMIT" ] || { echo "ONLY AT NIGHT, $size bytes: $1/$f"; continue; } ;;
+    l) ;;
+    d) continue ;; # a repository inside this one, which has its own turn
+    *) echo "SKIPPED, no file: $1/$f"; continue ;;
+    esac
+    printf '%s\0' "$1/$f" >>"$list"; files=$((files + 1))
+  done < <(cd "$1" && LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost")
+  # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
+  while IFS= read -r line; do
+    case $line in *': No such file or directory') echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
+  done <"$list.lost"
+  rm -f "$list.lost"
 }
 made=(-name node_modules -o -name target -o -name .venv -o -name .direnv)
 # trustctime and checkStat: git compares only time and size of a file with what it remembers. Else, after the work copies came from another
 # machine, every inode is new, and git reads each file of each repository whole, at every run, since nothing here may write its index
-# (2026-12-28 on fuji: not done after 14 minutes; tried: 400 of 400 files read, with these two none). The price: a file that changed within
-# the same second and kept its size is only in the nightly copy.
+# (2026-12-28 on fuji; tried: 400 of 400 files read, with these two none). The price: a file that kept its size and its time, to the
+# second, is only in the nightly copy, also when a tool sets an old or a fixed time.
 G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.trustctime=false -c core.checkStat=minimal --no-optional-locks)
+# A hidden folder beside the chats' (.aside, what a move put aside) is nobody's work copy: only at night.
 # Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them, and also below
 # target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
 repos=0
@@ -68,7 +71,7 @@ while IFS= read -r -d '' one; do
       echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1
     fi
   fi
-done < <(find "$WORK" -name .git -print0 -prune)
+done < <(find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune)
 rm -f "$list.one"
 # What lies in no repository: files beside the work copies, folders without git, and the worktrees from above. There no git says what is
 # made again; the names do, and a folder that says it is a cache.
@@ -76,8 +79,8 @@ plain() { # FOLDER
   local f
   : >"$list.rest"
   while IFS= read -r -d '' f; do
-    case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
-  done < <(find "$1" -mindepth 1 -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" -o -exec test -f '{}/CACHEDIR.TAG' ';' \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0')
+    case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; h*) echo "ONLY AT NIGHT, no chat's folder: ${f#h}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
+  done < <(find "$1" -mindepth 1 -type d -path "$WORK/.*" -printf 'h%p\0' -prune -o -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" -o -exec test -f '{}/CACHEDIR.TAG' ';' \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0')
   add "$WORK" <"$list.rest"; rm -f "$list.rest"
 }
 plain "$WORK"
