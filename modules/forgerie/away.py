@@ -23,13 +23,13 @@ PY='$(for p in /run/current-system/sw/bin/python3 /nix/store/*-python3-3.1[34]*/
 def walk(top):
     """Every file, link and folder that goes, and the folders left out."""
     out=[]; left=[]; q=[top]
-    def repo(d): return any('.git' in dirs+files for _,dirs,files in os.walk(d))
+    def repo(d): return any('.git' in dirs+files or 'HEAD' in files and 'objects' in dirs for _,dirs,files in os.walk(d)) or bool(git(os.path.dirname(d),'ls-files','-z','--',d).stdout)
     while q:
         d=q.pop(); s=os.lstat(d); out.append((d,s))
         for x in sorted(os.scandir(d),key=lambda x:x.name):
             s=x.stat(follow_symlinks=False)
             if stat.S_ISDIR(s.st_mode):
-                again=x.name=='node_modules' or x.name=='target' and (os.path.exists(x.path+'/CACHEDIR.TAG') or os.path.exists(x.path+'/.rustc_info.json'))
+                again=x.name=='node_modules' or x.name in('.fingerprint','build','deps','incremental') and os.path.isdir(d+'/.fingerprint') and '/target/' in d+'/'
                 if again and not repo(x.path): left.append(x.path); continue
                 q.append(x.path)
             elif stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode): out.append((x.path,s))
@@ -38,7 +38,7 @@ def walk(top):
 def mark(entries): return sorted((p,s.st_mode,s.st_size if not stat.S_ISDIR(s.st_mode) else 0,s.st_mtime_ns if not stat.S_ISDIR(s.st_mode) else 0,s.st_ctime_ns if not stat.S_ISDIR(s.st_mode) else 0,s.st_ino) for p,s in entries)
 def repos(entries): return [os.path.dirname(p) for p,s in entries if os.path.basename(p)=='.git']
 def used(top,entries,now): return max([0]+[min(s.st_mtime,now) for p,s in entries if not stat.S_ISDIR(s.st_mode) and not BOOK.search(p)])
-def rule():
+def rule(only=None):
     now=time.time(); sec=lambda v:(v or 0)/(1000 if (v or 0)>1e11 else 1); D=DAYS*86400
     c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); act={i:sec(a) for i,a in c.execute('select id,last_activity from sessions')}; rows=[]
     busy={s for s,in c.execute("select session_id from subagents where state in('working','waiting')")}
@@ -46,6 +46,7 @@ def rule():
         m=re.search(r'/workspaces/([^/]+)/([^/]+)/?$',ws)
         if not m: continue
         name=f'{m[1]}/{m[2]}'; top=f'{W}/{name}'
+        if only and name!=only: continue
         if os.path.islink(top) or not os.path.isdir(top): continue
         if os.path.exists(top+'/AGENTS.md') and 'forgerie-away back' in open(top+'/AGENTS.md',errors='replace').read(4000): v='away already'; n=0; b=0; idle=0
         else:
@@ -54,6 +55,9 @@ def rule():
                else 'the chat worked lately' if now-max(act.get(m[1],0),act.get(chat,0))<D else 'the folder was used lately' if idle<DAYS else 'goes')
         rows.append([name,st,v,round(b/1e6,2),n,round(idle,1),round((now-act.get(m[1],0))/86400,1)])
     return sorted(rows,key=lambda r:(r[2]!='goes',-r[3]))
+def awake(name):
+    c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); chat,i=name.split('/')
+    return bool(c.execute("select 1 from subagents where (session_id=? and state in('working','waiting')) or (workspace like ? and state not in('done','failed'))",(chat,'%/workspaces/'+name)).fetchone())
 def open_in(top):
     for p in os.listdir('/proc'):
         if p.isdigit():
@@ -72,7 +76,8 @@ def manifest(top,e):
 TAKE=r'''
 import sys,os,tarfile,json,hashlib
 d=sys.argv[1]; os.umask(0o077); n=d+'.new'
-if os.path.lexists(d) or os.path.lexists(n): sys.exit('it is there already: '+d)
+import shutil,time
+if os.path.lexists(n): shutil.rmtree(n)
 os.makedirs(n); t=tarfile.open(fileobj=sys.stdin.buffer,mode='r|',errors='surrogateescape'); t.extraction_filter=(lambda m,p:m); t.extractall(n)
 def check(top,m):
     have=set(); [have.add(os.path.relpath(os.path.join(r,x),top)) for r,ds,fs in os.walk(top) for x in ds+fs]; have.add('.')
@@ -84,7 +89,7 @@ def check(top,m):
     return bad
 os.sync(); m=json.load(open(n+'/manifest.json',errors='surrogateescape')); bad=check(n+'/files',m)
 if bad: sys.exit(f'DIFFERS: {len(bad)}, first {bad[0]!r}')
-os.rename(n,d); os.sync(); print('SAME',sum(x[0]!='d' for x in m),'files,',sum(x[3] for x in m),'bytes, manifest',hashlib.sha256(open(d+'/manifest.json','rb').read()).hexdigest())
+os.path.lexists(d) and os.rename(d,d+'.'+str(time.time_ns())); os.rename(n,d); os.sync(); print('SAME',sum(x[0]!='d' for x in m),'files,',sum(x[3] for x in m),'bytes, manifest',hashlib.sha256(open(d+'/manifest.json','rb').read()).hexdigest())
 '''
 def check(top,m):
     ns={}; src=TAKE[TAKE.index('def check'):TAKE.index('os.sync(); m=')]; exec('import os,hashlib\n'+src,ns); return ns['check'](top,m)
@@ -100,7 +105,7 @@ Left out, because they are made again: node_modules and Cargo's target folders. 
 def send(name):
     if os.environ.get('AWAY_YES')!='Simon said yes': die('without his yes nothing goes')
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
-    top=f'{W}/{name}'; r=[x for x in rule() if x[0]==name]
+    top=f'{W}/{name}'; r=rule(name)
     if not r or r[0][2]!='goes': die(f'{name} does not fall under the rule: {r[0][2] if r else "no worker has it"}')
     p=open_in(top); p and die(f'process {p} works in {name}')
     e,left=walk(top); before=mark(e); m=manifest(top,e); extra={}; locks=[]
@@ -109,9 +114,9 @@ def send(name):
             a=git(d,'rev-parse','--path-format=absolute','--git-dir').stdout.strip(); c=git(d,'rev-parse','--path-format=absolute','--git-common-dir').stdout.strip()
             if not a or not os.path.isdir(a): continue  # its repository is gone: files only
             if os.path.realpath(c).startswith(os.path.realpath(top)+'/'): continue  # of a clone in here: goes along whole
-            h=git(d,'rev-parse','-q','--verify','HEAD').stdout.strip(); locks.append((a,c,d,h))
-        elif git(d,'rev-list','--count','--all','HEAD','--not','--remotes').stdout.strip() not in('','0'):
-            b=git(d,'worktree','list','--porcelain').stdout; far=[l[9:] for l in b.splitlines() if l.startswith('worktree ') and not os.path.realpath(l[9:]).startswith(os.path.realpath(top)) and os.path.isdir(l[9:])]
+            h=git(d,'rev-parse','-q','--verify','HEAD').stdout.strip(); os.path.exists(a+'/gitdir') and locks.append((a,c,d,h))
+        else:
+            b=git(d,'worktree','list','--porcelain').stdout; far=[l[9:] for l in b.splitlines() if l.startswith('worktree ') and not (os.path.realpath(l[9:])+'/').startswith(os.path.realpath(top)+'/') and os.path.isdir(l[9:])]
             far and die(f'{name}: a worktree elsewhere hangs on its repository: {far[0]}')
     tmp=f'{DATA}/.away-{os.getpid()}'; os.makedirs(tmp,0o700)
     try:
@@ -137,10 +142,13 @@ def send(name):
         t.stdin.close(); said=t.stdout.read().decode().strip(); 
         if t.wait() or not said.startswith('SAME') or said.split()[-1]!=hashlib.sha256(json.dumps(m).encode()).hexdigest(): die(f'{name}: the copy there is not good: {said}')
         # Compared there. Here nothing may have changed meanwhile, and nobody may be in it.
-        if mark(walk(top)[0])!=before or open_in(top) or [x[2] for x in rule() if x[0]==name]!=['goes']: die(f'{name}: somebody used it meanwhile; it stays here, and the copy there is of before')
+        if mark(walk(top)[0])!=before or open_in(top) or [x[2] for x in rule(name)]!=['goes']: die(f'{name}: somebody used it meanwhile; it stays here, and the copy there is of before')
         for a,c,d,h in locks:
             if not os.path.exists(a+'/locked'): git(c,'worktree','lock','--reason',f'away on {HOST}: {ME} back {name}',d,check=True)
-        gone=f"{W}/{name.split('/')[0]}/.leaving-{name.split('/')[1]}"; os.rename(top,gone); os.mkdir(top,0o755); open(top+'/AGENTS.md','w').write(note(name)); os.sync()
+        gone=f"{W}/{name.split('/')[0]}/.leaving-{name.split('/')[1]}"; os.rename(top,gone)
+        rel=lambda M,t:[(os.path.relpath(x[0],t),*x[1:]) for x in M]
+        if sorted(rel(mark(walk(gone)[0]),gone))!=sorted(rel(before,top)) or open_in(gone) or awake(name): os.rename(gone,top); die(f'{name}: somebody used it at the last moment; it stays here')
+        os.mkdir(top,0o755); open(top+'/AGENTS.md','w').write(note(name)); os.sync()
         for r_,ds,_ in os.walk(gone): os.chmod(r_,0o700)
         shutil.rmtree(gone); print('AWAY',name,said,f'{len(extra)} bundles, {len(locks)} worktrees locked, {len(left)} left out',flush=True)
     finally: shutil.rmtree(tmp,ignore_errors=True)
@@ -159,7 +167,12 @@ def back(name):
         f=os.path.normpath(f'{new}/files/{q}')
         if k!='l': os.chmod(f,int(mode,8))
         os.utime(f,ns=(mt,mt),follow_symlinks=False)
-    os.path.isdir(top) and shutil.rmtree(top); os.rename(new+'/files',top); shutil.rmtree(new)
+    was=f"{W}/{name.split('/')[0]}/.was-{name.split('/')[1]}"
+    if os.path.isdir(top):
+        os.rename(top,was)
+        if os.listdir(was)!=['AGENTS.md'] or re.sub(r'\d{4}-\d\d-\d\d','',open(was+'/AGENTS.md').read())!=re.sub(r'\d{4}-\d\d-\d\d','',note(name)): os.rename(was,top); die(f'{top} has files of its own by now; nothing is fetched over them')
+        os.unlink(was+'/AGENTS.md'); os.rmdir(was)
+    os.rename(new+'/files',top); shutil.rmtree(new)
     for d,a,h in about['worktrees']:
         f=os.path.normpath(f'{top}/{d}'); c=git(f,'rev-parse','--path-format=absolute','--git-common-dir').stdout.strip()
         lock=a+'/locked'
