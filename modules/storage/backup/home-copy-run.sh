@@ -9,9 +9,6 @@
 # Ends with 3 when some files could not be read: the version is there, but not whole. Ends with 4 when the version is there and reading
 # back found something wrong. A second try from the same snapshot would only add another version of that night. So systemd does not try
 # again (RestartPreventExitStatus), the unit stays failed, and the alarm for failed services says so.
-# The copy of the uncommitted work (home-copy-work.sh) waits while this runs, and this one for it: `check` wants the store alone.
-exec 9>"${LOCK:-/run/lock/home-copy.lock}"
-flock --exclusive --wait 1800 9 || { echo "the copy of the uncommitted work does not end" >&2; exit 1; }
 newest=$(find "$SNAPSHOTS" -mindepth 1 -maxdepth 1 -name 'home.*' | sort | tail -n 1)
 [ -n "$newest" ] || { echo "no snapshot to copy" >&2; exit 1; }
 # Never `init` here: when the store is lost, a new empty one would look like a good night, and all old versions were gone unseen.
@@ -44,15 +41,17 @@ if [ -n "${INNER:-}" ]; then
 fi
 cd "$tree" || exit 1
 # Btrfs gives such a folder the inode 2; nothing else in a snapshot has it.
+# --exclude-caches leaves out a folder with a CACHEDIR.TAG, without a word: each is named here, so that one can look.
 missed=0 known=0
 while IFS= read -r -d '' one; do
-  one=${one#./}
+  case $one in cache\ *) one=${one#cache ./}; echo "left out, it says that it is a cache: /home/$one"; continue ;; esac
+  one=${one#sub ./}
   if grep -qxF -e "$one" -e "${one##*/}" <<<"${MADE_AGAIN:-}"; then known=$((known + 1)); continue; fi
   missed=$((missed + 1)); echo "NOT IN THE COPY: /home/$one is a subvolume of its own" >&2
-done < <(find . -type d -inum "${SKIPPED_INODE:-2}" -print0)
+done < <(find . -type d -inum "${SKIPPED_INODE:-2}" -printf 'sub %p\0' -o -type f -name CACHEDIR.TAG -printf 'cache %h\0')
 [ "$known" = 0 ] || echo "$known subvolumes are left out; they are made again"
 whole=0
-restic-home backup . --host "$NAME" --group-by host --ignore-inode --exclude-caches --tag home --quiet || whole=$?
+restic-home backup . --host "$NAME" --group-by host,tags --ignore-inode --exclude-caches --tag home --quiet || whole=$?
 [ "$whole" = 0 ] || [ "$whole" = 3 ] || exit "$whole"
 cd /
 # By number, not by chance: after a hundred nights every part was read once. A night that failed reads the same part again.

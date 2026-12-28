@@ -75,3 +75,16 @@ them alone: their programs (`rg`, `fd`, `bun`, `node`, `python3`, `chromium`) ar
 `~/.local/share/forgerie/agent` with its own `node_modules`, is in the snapshots. Only three packages of the profile lie below
 `code`: `pi-youtube-transcript`, `ebay-seller` and `pi-mobbin`. Run `npm ci` in each, or `packaging/fuji/config.sh` of
 forgerie-rs on Zao, which brings the whole profile again.
+
+## Uncommitted work, every 15 minutes
+
+`mountainous.features.home-copy.work.folder` turns it on: what is in no commit in the work copies goes into a store of its own, `/var/lib/home-copy-work/repo` on the machine that keeps the nightly copy, with the same password. aka says so when none came for 3 hours; the nightly copy keeps its own alarm.
+
+- Once, by hand, before the first run, as root on the host: `restic-work init`. The job itself never makes a store.
+- Look and take back: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back --include <path>`.
+- What was skipped stands in `journalctl -u home-copy-work`: files above the limit (they wait for the night) and repositories that git cannot read (then the unit fails).
+- Nothing thins it by itself: `home-copy-work-thin`, on aka as root, with the password on standard input. It shows first; `--really` does it. One version an hour stays for 2 days, one a day for 30.
+
+## What the nightly copy does not hold
+
+It names every folder that says it is a cache (`CACHEDIR.TAG`) and every subvolume inside /home that nothing mounts. A subvolume that is not known as made again (`madeAgain`) ends the night with 6: the version is there, without it.

@@ -1,6 +1,6 @@
 # The two scripts of home-copy against a real restic store. RUN, THIN: the scripts.
 set -eu
-work=$(mktemp -d); export HOME=$work RESTIC_PASSWORD=test REPO=$work/repo LOCK=$work/lock SNAPSHOTS=$work/snapshots STATE=$work/state NAME=host
+work=$(mktemp -d); export HOME=$work RESTIC_PASSWORD=test REPO=$work/repo SNAPSHOTS=$work/snapshots STATE=$work/state NAME=host
 mkdir -p "$SNAPSHOTS/home.1/d" "$work/bin" # STATE is made by the script
 printf '#!%s\nexec restic -r %s "$@"\n' "$BASH" "$REPO" >"$work/bin/restic-home"; chmod +x "$work/bin/restic-home"; export PATH=$work/bin:$PATH
 for i in $(seq 1 40); do head -c 300000 /dev/urandom >"$SNAPSHOTS/home.1/d/$i"; done
@@ -54,24 +54,45 @@ lost u/lost; [ "$rc" = 6 ]; grep -q "NOT IN THE COPY: /home/u/lost is" "$work/er
 for k in u/.npm u/p/node_modules; do lost "$k"; [ "$rc" = 0 ]; grep -q "1 subvolumes are left out" "$work/out"; [ ! -s "$work/err" ]; done
 mkdir -p "$SNAPSHOTS/home.1/v/.npm"; lost v/.npm; [ "$rc" = 6 ]
 echo "ok: a subvolume that is in no copy is named and ends the night with 6; one that is made again does not"
-# What is in no commit, every 15 minutes.
+# A folder that says it is a cache is left out, and named.
+mkdir -p "$SNAPSHOTS/home.1/u/made/up"; echo "Signature: 8a477f597d28d172789f06886806bc55" >"$SNAPSHOTS/home.1/u/made/CACHEDIR.TAG"; echo mine >"$SNAPSHOTS/home.1/u/made/up/own"
+bash -eu "$RUN" >"$work/out"; grep -q "left out, it says that it is a cache: /home/u/made$" "$work/out"; if restic -r "$REPO" ls --tag home latest | grep -q u/made/up/own; then exit 1; fi
+echo "ok: a folder marked as a cache is named"
+# The parent of a night is the night before, not a version with another tag (8d35: else every night reads all files again).
+night=$(restic -r "$REPO" snapshots --tag home --json | jq -r 'max_by(.time).id'); echo other >"$work/other"; restic -r "$REPO" backup -q --host host --tag work "$work/other"
+bash -eu "$RUN" >/dev/null; [ "$(restic -r "$REPO" snapshots --tag home --json | jq -r 'max_by(.time).parent')" = "$night" ]
+echo "ok: a night builds on the night before"
+# What is in no commit, every 15 minutes, in a store of its own.
+WR=$work/workrepo; printf '#!%s\nexec restic -r %s "$@"\n' "$BASH" "$WR" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; restic -r "$WR" init -q
 W=$work/w; mkdir -p "$W/chat/tree/sub" "$W/chat/plain/node_modules" "$W/chat/clean"; export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-for g in tree clean; do git -C "$W/chat/$g" init -q; echo stored >"$W/chat/$g/stored"; echo 'build/' >"$W/chat/$g/.gitignore"; git -C "$W/chat/$g" add -A; git -C "$W/chat/$g" commit -qm one; done
-cd "$W/chat/tree"; echo changed >stored; echo new >"sub/new file"; printf x >$'sub/odd\nname'; mkdir build; echo no >build/out; head -c 3000 /dev/urandom >huge; ln -s stored link; git add "sub/new file"; echo again >>"sub/new file"; cd /
-echo note >"$W/chat/plain/note"; echo no >"$W/chat/plain/node_modules/x"
+for g in tree clean; do git -C "$W/chat/$g" init -q; echo stored >"$W/chat/$g/stored"; printf 'build/\n.worktrees/\n' >"$W/chat/$g/.gitignore"; git -C "$W/chat/$g" add -A; git -C "$W/chat/$g" commit -qm one; done
+cd "$W/chat/tree"; echo changed >stored; echo new >"sub/new file"; printf x >$'sub/odd\nname'; mkdir build; echo no >build/out; head -c 3000 /dev/urandom >huge; ln -s stored link
+echo staged >only-staged; git add only-staged; echo gone >staged-and-deleted; git add staged-and-deleted; rm staged-and-deleted
+# Inside it: a worktree in an ignored folder, and a clone of its own, each with work in it.
+git worktree add -q .worktrees/deep -b deep; echo deep >.worktrees/deep/note; git init -q sub/clone; echo inner >sub/clone/inner; mkfifo sub/pipe; cd /
+echo note >"$W/chat/plain/note"; echo no >"$W/chat/plain/node_modules/x"; echo beside >"$W/chat/beside.md"; echo top >"$W/top.md"
 # A repository that names a program: git must not start it.
 printf '#!%s\ntouch %s/started\n' "$BASH" "$work" >"$work/evil"; chmod +x "$work/evil"; git -C "$W/chat/tree" config core.fsmonitor "$work/evil"
-wrun() { WORK=$W LIMIT=2000 AS=env bash -eu "$WORKRUN"; }
-wrun >"$work/out"; grep -q "only at night.*huge" "$work/out"; [ ! -e "$work/started" ]
-got=$(restic -r "$REPO" ls --tag work latest | grep "^$W/chat/" || true)
-for f in tree/stored "tree/sub/new file" tree/link plain/note; do grep -qxF "$W/chat/$f" <<<"$got" || { echo "missing: $f"; exit 1; }; done
-if grep -qE "build/out|node_modules|huge|clean/|tree/.gitignore" <<<"$got"; then echo "too much: $got"; exit 1; fi
-echo "ok: what is in no commit is copied; what is stored, ignored or too big is not, and git starts no program of the repository"
-restic -r "$REPO" dump --tag work latest "$W/chat/tree/sub/new file" | grep -qx again
-rm "$W/chat/tree/stored" "$W/chat/plain/note"; wrun >/dev/null; first=$(restic -r "$REPO" snapshots --tag work --json | jq -r 'min_by(.time).id'); restic -r "$REPO" dump "$first" "$W/chat/plain/note" | grep -qx note
+wrun() { rc=0; WORK=$W LIMIT=2000 AS=env STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
+got() { restic -r "$WR" ls latest | grep "^$W/" || true; }
+wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -q "ONLY AT NIGHT.*huge" "$work/out"; [ ! -e "$work/started" ]; got >"$work/got"
+for f in chat/tree/stored "chat/tree/sub/new file" chat/tree/link chat/tree/only-staged chat/tree/.worktrees/deep/note chat/tree/sub/clone/inner chat/plain/note chat/beside.md top.md; do grep -qxF "$W/$f" "$work/got" || { echo "missing: $f"; exit 1; }; done
+if grep -qE "build/out|node_modules|huge|clean/|tree/.gitignore|staged-and-deleted|/\.git/" "$work/got"; then echo "too much:"; cat "$work/got"; exit 1; fi
+echo "ok: changed, new and only staged files are copied, also of a worktree and a clone inside a work copy, and what lies beside them"
+rm "$W/chat/tree/stored" "$W/chat/plain/note"; wrun; first=$(restic -r "$WR" snapshots --json | jq -r 'min_by(.time).id'); restic -r "$WR" dump "$first" "$W/chat/plain/note" | grep -qx note
 echo "ok: a file that was deleted meanwhile is still in the version before"
-( flock 9; touch "$work/has"; sleep 3 ) 9>"$LOCK" & while [ ! -e "$work/has" ]; do sleep 0.1; done; wrun | grep -q "not now"; wait
-echo "ok: while the nightly copy runs it waits for the next time"
+# A repository that git cannot read (8d35: it was skipped with code 0).
+printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, git cannot read it: $W/chat/clean: " "$work/err"; got | grep -q "chat/beside.md"
+echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"
+# Nothing to copy at all: a version all the same, or the store would alarm. And no version of the night is touched.
+rm -rf "$W/chat"; rm "$W/top.md"; n=$(restic -r "$WR" snapshots --json | jq length); h=$(restic -r "$REPO" snapshots --json | jq length); wrun; [ "$rc" = 0 ]; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]; [ "$(restic -r "$REPO" snapshots --json | jq length)" = "$h" ]
+echo "ok: a version comes also when all is committed, and the nightly store is not touched"
+# Thinning of these: one an hour for 2 days, one a day for 30.
+export REPO=$work/thinwork OWNER=$(id -un); restic -r "$REPO" init -q
+for m in $(seq 15 15 600) $(seq 2880 360 7200); do restic -r "$REPO" backup -q --tag work --host host --time "$(date -d "-$m minutes" '+%F %T')" "$work/other"; done
+printf test | TAG=work KEEP="--keep-within-hourly 2d --keep-within-daily 30d" bash -eu "$THIN" --doubles-seen --really >/dev/null; n=$(restic -r "$REPO" snapshots --json | jq length); [ "$n" -ge 13 ] && [ "$n" -le 18 ] || { echo "$n left"; exit 1; }
+echo "ok: the 15-minute versions thin out to one an hour, then one a day ($n of 53 stay)"
+export REPO=$work/repo
 # Thinning, in a store of its own with made-up dates.
 export REPO=$work/thin OWNER=$(id -un); restic -r "$REPO" init -q
 one() { restic -r "$REPO" backup -q --tag "${2:-home}" --host host --time "$1" "$SNAPSHOTS/home.1/d/1"; }

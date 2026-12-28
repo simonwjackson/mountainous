@@ -25,6 +25,8 @@ let
   backups = lib: import ./_lib/backup-store.nix { inherit lib; };
   account = "home-copy";
   hostKeyAlias = "home-copy-store";
+  # The store of the 15-minute copies: an account and a repository of its own on the same machine.
+  workAccount = "home-copy-work";
   snapshots = "/permafrost/snapshots";
 in
 {
@@ -90,6 +92,24 @@ in
         hostKey = (lib.findFirst (k: k.type == "ed25519") null config.services.openssh.hostKeys).path;
       };
       # restic with this repository and password: `restic-home snapshots`.
+      workWay = (backups lib).appendOnly {
+        inherit hostKeyAlias;
+        account = workAccount;
+        inherit (cfg) store;
+        hostKey = (lib.findFirst (k: k.type == "ed25519") null config.services.openssh.hostKeys).path;
+      };
+      resticWork = pkgs.writeShellApplication {
+        name = "restic-work";
+        runtimeInputs = [
+          pkgs.openssh
+          pkgs.restic
+        ];
+        text = ''
+          export RESTIC_CACHE_DIR=/permafrost/cache/restic-work
+          exec restic -r rclone: -o ${lib.escapeShellArg workWay} \
+            --password-file ${password} "$@"
+        '';
+      };
       restic = pkgs.writeShellApplication {
         name = "restic-home";
         runtimeInputs = [
@@ -159,7 +179,7 @@ in
           mode = "0400";
         };
         programs.ssh.knownHosts.${hostKeyAlias}.publicKey = fleet.hostKeys.${cfg.store};
-        environment.systemPackages = [ restic ];
+        environment.systemPackages = [ restic ] ++ lib.optional (cfg.work.folder != null) resticWork;
         systemd.services.home-copy = {
           description = "Copy /home, encrypted, to ${cfg.store}";
           wants = [ "network-online.target" ];
@@ -181,7 +201,9 @@ in
               cfg.madeAgain
               ++ map (lib.removePrefix "/home/") cfg.leftOut
               ++ lib.concatLists (
-                lib.mapAttrsToList (user: map (path: "${user}/${path}")) config.mountainous.features.home-snapshots.outside
+                lib.mapAttrsToList (
+                  user: map (path: "${user}/${path}")
+                ) config.mountainous.features.home-snapshots.outside
               )
             );
             SNAPSHOTS = snapshots;
@@ -218,7 +240,7 @@ in
           ];
           unitConfig.RequiresMountsFor = [ cfg.work.folder ];
           path = [
-            restic
+            resticWork
             pkgs.coreutils
             pkgs.findutils
             pkgs.git
@@ -228,7 +250,10 @@ in
             WORK = cfg.work.folder;
             NAME = config.networking.hostName;
             LIMIT = toString (cfg.work.limitMiB * 1024 * 1024);
-            AS = "setpriv --reuid=${cfg.work.user} --regid=${config.users.users.${cfg.work.user}.group} --clear-groups";
+            STAMP = "/run/home-copy-work";
+            AS = "setpriv --reuid=${cfg.work.user} --regid=${
+              config.users.users.${cfg.work.user}.group
+            } --clear-groups";
           };
           script = builtins.readFile ./home-copy-work.sh;
           serviceConfig = {
@@ -265,6 +290,8 @@ in
     }@args:
     let
       cfg = config.mountainous.features.home-copy-store;
+      work =
+        self.nixosConfigurations.${cfg.client}.config.mountainous.features.home-copy.work.folder != null;
     in
     {
       options.mountainous.features.home-copy-store.client = lib.mkOption {
@@ -286,6 +313,39 @@ in
           onCalendar = "15:20";
           notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
         } args)
+        # An alarm of its own: 3 hours without a version. The nightly one keeps its 36 hours, and these versions do not count for it.
+        # Only when the client makes them: else it would alarm from the first hour.
+        (lib.mkIf work (
+          (backups lib).store {
+            account = workAccount;
+            inherit (cfg) client;
+            appendOnly = true;
+            title = "uncommitted work";
+            clientKey = fleet.hostKeys.${cfg.client};
+            unit = "home-copy-work";
+            hours = 3;
+            onCalendar = "*:40";
+            notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
+          } args
+        ))
+        (lib.mkIf work {
+          # Thins out the 15-minute versions: here and by hand too. All of 2 days one an hour, then one a day for 30 days; older work is in
+          # the nightly versions.
+          environment.systemPackages = [
+            (pkgs.writeShellApplication {
+              name = "home-copy-work-thin";
+              runtimeInputs = [
+                pkgs.coreutils
+                pkgs.jq
+                pkgs.restic
+              ];
+              text = ''
+                export REPO=/var/lib/${workAccount}/repo OWNER=${workAccount} TAG=work KEEP="--keep-within-hourly 2d --keep-within-daily 30d"
+                exec bash -eu ${./home-copy-thin.sh} --doubles-seen "$@"
+              '';
+            })
+          ];
+        })
         {
           # Thins out the old versions: only here, only by hand, and it looks first.
           environment.systemPackages = [

@@ -50,9 +50,11 @@ in
         pkgs.runCommand "home-snapshots" { } ''
           echo ${lib.escapeShellArg (lib.concatStringsSep " " (lib.mapAttrsToList check named))} > $out
         '';
-      checks.home-snapshots-inner = pkgs.runCommand "home-snapshots-inner" { INNER = ./_scripts/inner.sh; } ''
-        bash ${./_tests/inner.sh} && touch $out
-      '';
+      checks.home-snapshots-inner =
+        pkgs.runCommand "home-snapshots-inner" { INNER = ./_scripts/inner.sh; }
+          ''
+            bash ${./_tests/inner.sh} && touch $out
+          '';
       # The same two scripts on a real btrfs: what deleting gives back, and a restore of a whole subvolume.
       checks.home-snapshots-btrfs = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
         pkgs.testers.runNixOSTest {
@@ -99,7 +101,8 @@ in
       prune = script "prune" ./_scripts/prune.sh [ pkgs.gawk ];
       restore = script "restore" ./_scripts/restore.sh [ pkgs.util-linux ];
       inner = script "inner" ./_scripts/inner.sh [ pkgs.gawk ];
-      line = name: one: "${name} ${one.path} ${toString one.every} ${toString one.all} ${toString one.hourly}";
+      line =
+        name: one: "${name} ${one.path} ${toString one.every} ${toString one.all} ${toString one.hourly}";
       outside = script "outside" ./_scripts/outside.sh [ pkgs.git ];
       settings = pkgs.writeText "btrbk-home.conf" ''
         timestamp_format      long
@@ -182,7 +185,11 @@ in
         environment.systemPackages = [
           pkgs.btrbk
           (pkgs.writeShellScriptBin "home-restore" ''
-            export SNAPSHOTS_OF=${lib.escapeShellArg (lib.concatStringsSep "\n" (lib.mapAttrsToList (n: o: "${n} ${o.path}") cfg.inner))}
+            export SNAPSHOTS_OF=${
+              lib.escapeShellArg (
+                lib.concatStringsSep "\n" (lib.mapAttrsToList (n: o: "${n} ${o.path}") cfg.inner)
+              )
+            }
             exec ${lib.getExe restore} "$@"
           '')
         ];
@@ -254,7 +261,9 @@ in
             # A restore that runs holds the lock, and then nothing is deleted; the next look is in 15 minutes.
             exec 9>/run/lock/home-restore.lock
             flock --exclusive --nonblock 9 || { echo "a restore runs: not now"; exit 0; }
-            ${lib.getExe inner} ${dir} ${toString (cfg.minMetadataGiB * gib)} ${toString (cfg.minUnassignedGiB * gib)} <<'LINES'
+            ${lib.getExe inner} ${dir} ${toString (cfg.minMetadataGiB * gib)} ${
+              toString (cfg.minUnassignedGiB * gib)
+            } <<'LINES'
             ${lib.concatStringsSep "\n" (lib.mapAttrsToList line cfg.inner)}
             LINES
           '';
