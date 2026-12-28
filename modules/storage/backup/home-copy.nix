@@ -298,7 +298,8 @@ in
     let
       cfg = config.mountainous.features.home-copy-store;
       work =
-        self.nixosConfigurations.${cfg.client}.config.mountainous.features.home-copy.work.folder != null;
+        (self.nixosConfigurations.${cfg.client}.config.mountainous.features.home-copy.work.folder or null)
+        != null;
     in
     {
       options.mountainous.features.home-copy-store.client = lib.mkOption {

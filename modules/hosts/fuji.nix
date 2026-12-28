@@ -3,8 +3,6 @@
 # nothing since 2026-12-25 (Simon: "Fuji stops being a builder now"); until
 # then it was the fleet's main ARM builder. See docs/plans/fuji-permafrost.md.
 let
-  home = "/home/simonwjackson";
-  chats = "${home}/.local/share/forgerie-rs";
   # A kernel with both btrfs fixes for ARM (modules/storage/health/btrfs-room.py, MENDED). The flake's nixpkgs of Sep 23 has 6.18.53. This
   # goes when nixpkgs is updated past 6.18.68. Only the kernel comes from here, ready built from the public cache.
   kernels = builtins.fetchTree {
@@ -28,54 +26,18 @@ in
       "oracle-vm"
       "send-builds"
       "store-room"
-      # Forgerie's agents, in an account without root.
-      "chat-server"
-      "user-manager"
-      # What they delete by mistake comes back from these two.
-      "home-snapshots"
-      "home-copy"
-      "rsync-guard"
     ];
-    module = {
+    module = { lib, pkgs, ... }: {
       # The Oracle boot volume, by WWN.
       mountainous.permafrost.device = "/dev/disk/by-id/scsi-360dcd7caf93c46798175207d39b51cf7";
       mountainous.permafrost.layout = ../../disks/fuji.nix;
       boot.kernelPackages = (import kernels { system = "aarch64-linux"; }).linuxPackages_6_18;
 
-      # Subvolumes of their own (disks/fuji.nix): no snapshot of /home holds them, so each is named here.
-      mountainous.features.home-snapshots.inner = {
-        chats = {
-          path = chats;
-          every = 15;
-        };
-        code = {
-          path = "${home}/code";
-          every = 60;
-        };
-      };
-      mountainous.features.home-copy = {
-        inner = [
-          chats
-          "${chats}/workspaces"
-          "${home}/code"
-        ];
-        leftOut = [ "${home}/.cache" ];
-        # Turning this on needs an order, all within 3 hours: aka's switch, `restic-work init` on fuji, fuji's first run. See
-        # docs/operations/fuji-fresh-install.md.
-        work.folder = "${chats}/workspaces";
-      };
-      # A new subvolume is root's, and so is each folder that systemd makes on the way to its mount.
-      systemd.tmpfiles.rules = [
-        "d ${home} 0700 simonwjackson users -"
-      ]
-      ++ map (d: "d ${d} 0755 simonwjackson users -") [
-        "${home}/.local"
-        "${home}/.local/share"
-        chats
-        "${chats}/workspaces"
-        "${home}/code"
-        "${home}/.cache"
-      ];
+      # The bare system of the fresh install: no Forgerie, no account for agents, no snapshots and no copies yet. They come back with
+      # docs/design/fuji.md (branch design/fuji). The subvolumes for them are there, empty.
+      # No balance by itself: only the look, which still fails and so reports when the metadata has little room.
+      systemd.services.btrfs-room.serviceConfig.ExecStart =
+        lib.mkForce "${pkgs.python3}/bin/python3 ${../storage/health/btrfs-room.py} --state /var/lib/btrfs-room";
     };
   };
 }
