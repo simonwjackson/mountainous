@@ -4,7 +4,7 @@
 #        home-restore PATH TIME       back to PATH, TIME as the list shows it
 # What is at PATH now stays: the old one then comes back as PATH.from-TIME.
 # The bytes are shared with the snapshot, so it takes seconds and no room.
-dir=/permafrost/snapshots
+dir=${SNAPSHOTS:-/permafrost/snapshots}
 usage() { echo "usage: home-restore /home/USER/PATH [TIME]" >&2; exit 2; }
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
 path=$(realpath -ms -- "$1")
@@ -12,13 +12,17 @@ case $path in /home/*/*) ;; *) usage ;; esac
 # A subvolume mounted below /home has snapshots of its own. SNAPSHOTS_OF: lines "NAME PATH"; the longest that fits counts.
 name=home base=/home
 while read -r n p; do
-  case $path in "$p"/*) [ "${#p}" -le "${#base}" ] || { name=$n; base=$p; } ;; esac
+  [ -n "$n" ] || continue
+  # The folder of the subvolume itself too: in /home's snapshots it is empty, and an empty folder is no restore.
+  case $path/ in "$p"/*) [ "${#p}" -le "${#base}" ] || { name=$n; base=$p; } ;; esac
 done <<<"${SNAPSHOTS_OF:-}"
-rel=${path#"$base"/}
+rel=${path#"$base"}; rel=${rel#/}; rel=${rel:-.}
+# What is mounted below the path is a file system of its own and is in no snapshot of this one.
+below=$(findmnt -rn -o TARGET | grep -F "$path/" | grep "^/home/" || true)
 
 # While this lives no snapshot is deleted (home-snapshots.nix). The kernel
 # drops the lock with the process, however that one ends.
-exec 9>/run/lock/home-restore.lock
+exec 9>"${LOCK:-/run/lock/home-restore.lock}"
 flock --shared 9
 
 if [ "$#" = 1 ]; then
@@ -49,6 +53,7 @@ if [ -e "$path" ] || [ -L "$path" ]; then to=$path.from-$2; fi
 if [ -e "$to" ] || [ -L "$to" ]; then echo "home-restore: $to is there already" >&2; exit 1; fi
 # Whose it is: in /home the first folder says so, in a subvolume of its own its top.
 top=$dir/$name.$2; [ "$name" != home ] || top=$top/${rel%%/*}
+if [ -d "$from" ] && [ ! -L "$from" ] && [ -z "$(ls -A -- "$from")" ]; then echo "home-restore: $path was empty at $2; nothing is brought back" >&2; exit 1; fi
 owner=$(stat -c %u -- "$top")
 group=$(stat -c %g -- "$top")
 as=(setpriv "--reuid=$owner" "--regid=$group" --clear-groups)
@@ -56,7 +61,7 @@ as=(setpriv "--reuid=$owner" "--regid=$group" --clear-groups)
 # it to its place, so a link in his home cannot lead root astray.
 staging=$(mktemp -d /home/.home-restore.XXXXXX)
 trap 'rm -rf -- "$staging"' EXIT
-cp -a --reflink=always -- "$from" "$staging/it"
+if [ "$rel" = . ]; then cp -a --reflink=always -- "$from/." "$staging/it"; else cp -a --reflink=always -- "$from" "$staging/it"; fi
 chown "$owner:$group" "$staging"
 "${as[@]}" mkdir -p -- "$(dirname "$to")"
 # To move a folder its owner must be able to write in it; the mode comes back after.
@@ -68,4 +73,5 @@ fi
 "${as[@]}" mv -T -- "$staging/it" "$to"
 [ -z "$mode" ] || "${as[@]}" chmod "$mode" -- "$to"
 echo "$to is back as it was at $2 UTC"
+[ -z "$below" ] || { echo "NOT in it, since each is a file system of its own; bring it back by its own path:"; echo "$below"; }
 echo "node_modules, Rust's target folders and named caches are in no snapshot: they are empty, so install or build again."

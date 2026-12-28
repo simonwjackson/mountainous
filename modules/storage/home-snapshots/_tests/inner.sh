@@ -5,16 +5,20 @@ cat >"$work/bin/btrfs" <<X
 #!$BASH
 echo "\$*" >>$work/calls
 case "\$1 \$2" in
-"filesystem usage") n=\$(ls $S | wc -l); echo "  Device unallocated:  \$((\$(cat $work/room) - n * \$(cat $work/each)))" ;;
+"filesystem usage")
+  [ ! -e $work/mute ] || { cat $work/mute; exit 1; }
+  # One device, metadata twice. room: free for metadata with no snapshot; each: what one of them takes of it.
+  n=\$(ls $S | grep -vc '^home' || true); m=\$((\$(cat $work/room) - n * \$(cat $work/each)))
+  printf '    Device unallocated:\t\t%s\n    Global reserve:\t\t 536870912\t(used: 0)\nMetadata,DUP: Size:%s, Used:107374182400 (50.00%%)\n' "\$(cat $work/chunkless)" "\$((m + 536870912 + 107374182400 - \$(cat $work/chunkless) / 2))" ;;
 "subvolume delete") rm -r "\$4" ;;
 "subvolume snapshot") cp -a "\$4" "\$5" ;;
 "subvolume sync") ;;
 *) echo "unknown: \$*" >&2; exit 9 ;;
 esac
 X
-chmod +x "$work/bin/btrfs"; export PATH=$work/bin:$PATH; echo 1000 >"$work/room"; echo 0 >"$work/each"
+chmod +x "$work/bin/btrfs"; export PATH=$work/bin:$PATH; G=1073741824; echo $((100 * G)) >"$work/room"; echo 0 >"$work/each"; echo $((40 * G)) >"$work/chunkless"
 start=$(date -u -d '2026-12-28 00:00' +%s)
-run() { printf '%s\n' "chats $work/chats 15 3 48" "code $work/code 60 3 48" | NOW=$1 bash -eu "$INNER" "$S" "${2:-15}"; }
+run() { printf '%s\n' "chats $work/chats 15 3 48" "code $work/code 60 3 48" | NOW=$1 bash -eu "$INNER" "$S" $((4 * G)) $((15 * G)); }
 count() { find "$S" -maxdepth 1 -name "$1.*" | wc -l; }
 # Three days, a look every 15 minutes.
 for i in $(seq 0 287); do run $((start + i * 900)) >/dev/null; done
@@ -24,17 +28,26 @@ for i in $(seq 0 287); do run $((start + i * 900)) >/dev/null; done
 last=$((start + 287 * 900)); for h in 1 2; do [ -d "$S/chats.$(date -u -d "@$((last - h * 3600))" +%Y%m%dT%H%M)" ]; done
 [ -d "$S/chats.20261229T1200" ]; [ ! -e "$S/chats.20261229T1215" ]; [ ! -e "$S/chats.20261228T0000" ]
 echo "ok: chats every 15 minutes, then hourly for two days; code hourly"
-# Room gets short: the oldest go, /home's too, and only as many as needed.
+# Room for metadata gets short: the oldest of chats and code go, never /home's, and only as many as needed.
 for t in 20261227T0000 20261227T0015 20261230T2300 20261230T2315 20261230T2330 20261230T2345; do mkdir "$S/home.$t"; done
-all=$(ls "$S" | wc -l); echo 1 >"$work/each"; echo $((all + 10)) >"$work/room"; run $((last + 60)) >"$work/out"
-[ "$(ls "$S" | wc -l)" = $((all - 5)) ]; [ ! -e "$S/home.20261227T0000" ]; [ ! -e "$S/home.20261227T0015" ]; [ "$(count home)" = 4 ]
-echo "ok: when room is short the oldest of all go, and no more than needed"
-# It does not help: 4 of each stay, no new one, and the end is 1.
-echo 5 >"$work/room"; rc=0; run $((last + 7200)) >"$work/out" 2>"$work/err" || rc=$?
-[ "$rc" = 1 ]; grep -q "NO ROOM" "$work/err"; for n in home chats code; do [ "$(count $n)" = 4 ]; done; [ ! -e "$S/chats.$(date -u -d "@$((last + 7200))" +%Y%m%dT%H%M)" ]
-echo "ok: without room it stops, makes none and is an alarm; 4 of each stay"
+all=$(ls "$S" | grep -vc '^home'); echo $((G / 100)) >"$work/each"; echo $((4 * G + (all - 5) * (G / 100))) >"$work/room"; run $((last + 60)) >"$work/out"
+[ "$(ls "$S" | grep -vc '^home')" = $((all - 5)) ]; [ "$(count home)" = 6 ]; grep -q "room for metadata" "$work/out"
+echo "ok: when metadata has little room the oldest go, no more than needed, and /home's stay"
+# Little in no chunk: nothing is deleted for it, the new ones are made, and the end is 1.
+echo $((100 * G)) >"$work/room"; echo 0 >"$work/each"; echo $((14 * G)) >"$work/chunkless"; before=$(ls "$S" | wc -l); rc=0; run $((last + 960)) >"$work/out" 2>"$work/err" || rc=$?
+[ "$rc" = 1 ]; grep -q "LITTLE IN NO CHUNK" "$work/err"; if grep -q "room for metadata" "$work/out"; then exit 1; fi; [ "$(ls "$S" | wc -l)" -ge "$before" ]
+echo "ok: little in no chunk is only an alarm, and no snapshot goes for it"
+# Deleting does not help: after three it stops, makes none, and the end is 1.
+echo $((40 * G)) >"$work/chunkless"; echo $((3 * G)) >"$work/room"; before=$(ls "$S" | wc -l); rc=0; run $((last + 7200)) >"$work/out" 2>"$work/err" || rc=$?
+[ "$rc" = 1 ]; grep -q "NO ROOM" "$work/err"; [ "$(grep -c "room for metadata" "$work/out")" = 3 ]; [ "$(count home)" = 6 ]; [ ! -e "$S/chats.$(date -u -d "@$((last + 7200))" +%Y%m%dT%H%M)" ]
+echo "ok: when deleting does not help it stops after three and is an alarm"
+# No answer, half an answer, words instead of numbers: nothing happens, and the end is 1.
+before=$(ls "$S" | wc -l); for a in "" "    Device unallocated: 5" "$(printf '    Device unallocated: x\n    Global reserve: 5\nMetadata,DUP: Size:9, Used:1 (1%%)')"; do
+  printf '%s' "$a" >"$work/mute"; rc=0; run $((last + 90000)) >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; grep -q "NO ANSWER" "$work/err"; [ "$(ls "$S" | wc -l)" = "$before" ]
+done; rm "$work/mute"
+echo "ok: without an answer about the room nothing is deleted and none is made"
 # A clock that was wrong for a while, long without a run: the newest stay all the same.
-echo 1000 >"$work/room"; echo 0 >"$work/each"; run $((last + 90 * 86400)) >/dev/null; [ "$(count chats)" = 5 ]
+echo $((100 * G)) >"$work/room"; run $((last + 90 * 86400)) >/dev/null; [ "$(count chats)" = 5 ]
 echo "ok: after a long pause the newest 4 are still there, and a new one"
 # A subvolume that is missing is an alarm, and the others get theirs.
 mv "$work/chats" "$work/gone"; rc=0; run $((last + 91 * 86400)) >/dev/null 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; grep -q "NO SNAPSHOT of chats" "$work/err"; [ "$(count code)" = 5 ]

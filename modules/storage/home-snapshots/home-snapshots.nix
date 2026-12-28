@@ -15,8 +15,9 @@
 # target folders become subvolumes by themselves (outside.sh).
 #
 # A subvolume that is mounted below /home (`inner`: chats, code) is in no snapshot of
-# /home; it gets its own, with its own rhythm (inner.sh). That script also keeps room:
-# it deletes the oldest of all, and fails before the disk is full. It never balances.
+# /home; it gets its own, with its own rhythm (inner.sh). When metadata has little room
+# the oldest of those go, never /home's, and it fails when that does not help or when
+# little of the disk is in no chunk. It never balances.
 #
 # This is no backup: it is the same disk. modules/storage/backup/home-copy.nix is one.
 { config, self, ... }:
@@ -52,6 +53,23 @@ in
       checks.home-snapshots-inner = pkgs.runCommand "home-snapshots-inner" { INNER = ./_scripts/inner.sh; } ''
         bash ${./_tests/inner.sh} && touch $out
       '';
+      # The same two scripts on a real btrfs: what deleting gives back, and a restore of a whole subvolume.
+      checks.home-snapshots-btrfs = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        pkgs.testers.runNixOSTest {
+          name = "home-snapshots-btrfs";
+          nodes.machine = {
+            boot.supportedFilesystems = [ "btrfs" ];
+            virtualisation.diskSize = 6000;
+            environment.systemPackages = [
+              pkgs.btrfs-progs
+              pkgs.gawk
+            ];
+          };
+          testScript = ''
+            machine.succeed("INNER=${./_scripts/inner.sh} RESTORE=${./_scripts/restore.sh} WORK=/root/w bash ${./_tests/btrfs.sh} >&2")
+          '';
+        }
+      );
     };
 
   nixos.modules.home-snapshots =
@@ -117,7 +135,12 @@ in
         minUnassignedGiB = mkOption {
           type = types.ints.positive;
           default = 15;
-          description = "With less of the disk in no chunk than this, the oldest snapshots go; when that does not help, home-snapshots-inner fails.";
+          description = "With less of the disk in no chunk than this, home-snapshots-inner fails, which is an alarm. It deletes nothing for that: snapshots give no chunk back.";
+        };
+        minMetadataGiB = mkOption {
+          type = types.ints.positive;
+          default = 4;
+          description = "With less room for metadata than this, the oldest snapshots of `inner` go; when that does not help, home-snapshots-inner fails.";
         };
         inner = mkOption {
           default = { };
@@ -231,7 +254,7 @@ in
             # A restore that runs holds the lock, and then nothing is deleted; the next look is in 15 minutes.
             exec 9>/run/lock/home-restore.lock
             flock --exclusive --nonblock 9 || { echo "a restore runs: not now"; exit 0; }
-            ${lib.getExe inner} ${dir} ${toString (cfg.minUnassignedGiB * gib)} <<'LINES'
+            ${lib.getExe inner} ${dir} ${toString (cfg.minMetadataGiB * gib)} ${toString (cfg.minUnassignedGiB * gib)} <<'LINES'
             ${lib.concatStringsSep "\n" (lib.mapAttrsToList line cfg.inner)}
             LINES
           '';
