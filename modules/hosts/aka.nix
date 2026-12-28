@@ -50,6 +50,8 @@ in
       # And the daily copy of Fuji's /home, with the chats.
       "home-copy-store"
       "vault-pull"
+      # Tells Simon when Forgerie on Fuji is off.
+      "forgerie-alarm"
     ];
 
     module =
