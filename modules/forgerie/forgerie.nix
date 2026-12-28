@@ -120,6 +120,8 @@ in
             # An address of Tailscale cannot be bound before Tailscale is up.
             Restart = "always";
             RestartSec = 3;
+            # A shortage of memory that ends one command of an agent must not stop the server (default: stop).
+            OOMPolicy = "continue";
           };
         };
 
