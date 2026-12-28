@@ -16,7 +16,9 @@ let
   # which is `/repo` for the sender.
   homeOf = account: "/var/lib/${account}";
   # What an append-only account answers with, and nothing else.
-  serveOf = pkgs: account: "${lib.getExe pkgs.rclone} serve restic --stdio --append-only ${homeOf account}/repo";
+  serveOf =
+    pkgs: account:
+    "${lib.getExe pkgs.rclone} serve restic --stdio --append-only ${homeOf account}/repo";
 in
 {
   inherit homeOf serveOf;
@@ -156,12 +158,14 @@ in
         "d ${home} 0755 root root -"
         "d ${home}/repo 0700 ${account} ${account} -"
       ];
-      services.openssh.extraConfig = lib.mkIf (!appendOnly) (lib.mkAfter ''
-        Match User ${account}
-          ChrootDirectory ${home}
-          ForceCommand internal-sftp
-        Match all
-      '');
+      services.openssh.extraConfig = lib.mkIf (!appendOnly) (
+        lib.mkAfter ''
+          Match User ${account}
+            ChrootDirectory ${home}
+            ForceCommand internal-sftp
+          Match all
+        ''
+      );
 
       systemd.services."${account}-fresh" = {
         description = "Report when ${title} backups stop arriving";
