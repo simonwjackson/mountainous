@@ -53,6 +53,15 @@ in
       checks.home-snapshots-inner =
         pkgs.runCommand "home-snapshots-inner" { INNER = ./_scripts/inner.sh; }
           ''
+                # As a machine gets it: writeShellApplication refuses more than a shell does, and only a build shows that.
+            test -x ${
+              lib.getExe (
+                pkgs.writeShellApplication {
+                  name = "home-snapshots-inner";
+                  text = builtins.readFile ./_scripts/inner.sh;
+                }
+              )
+            }
             bash ${./_tests/inner.sh} && touch $out
           '';
       # The same two scripts on a real btrfs: what deleting gives back, and a restore of a whole subvolume.

@@ -60,6 +60,10 @@ for line in "${lines[@]}"; do
 done
 
 # 2. Room for metadata.
+helps() { # is there one to delete, and after three: would all that may go be enough at the pace so far?
+  [ -n "$old" ] || return 1
+  [ "$gone" -lt 3 ] || [ $((meta + (meta - begin) * rest / gone)) -ge "$want" ]
+}
 gone=0 begin=${now_room% *}
 while now_room=$(room) || exit 1; meta=${now_room% *}; [ "$meta" -lt "$want" ]; do
   old='' rest=0
@@ -68,7 +72,11 @@ while now_room=$(room) || exit 1; meta=${now_room% *}; [ "$meta" -lt "$want" ]; 
     rest=$((rest + ${#these[@]} - keep))
     t=$(at "${these[0]}"); [ -n "$old" ] && [ "$t" -ge "$oldest" ] || { old=${these[0]}; oldest=$t; }
   done
-  [ -n "$old" ] && { [ "$gone" -lt 3 ] || [ $((meta + (meta - begin) / gone * rest)) -ge "$want" ]; } || { echo "NO ROOM: $meta bytes for metadata, less than $want, and deleting snapshots does not help. From now on none is deleted, and NO NEW SNAPSHOTS are made meanwhile: chats and code have only the nightly copy (home-copy). Look at the room, then remove $mark" >&2; [ -e "$mark" ] || date -u -d "@$now" "+%F %H:%M UTC" >"$mark"; exit 1; }
+  if ! helps; then
+    echo "NO ROOM: $meta bytes for metadata, less than $want, and deleting snapshots does not help. From now on none is deleted, and NO NEW SNAPSHOTS are made meanwhile: chats and code have only the nightly copy (home-copy). Look at the room, then remove $mark" >&2
+    [ -e "$mark" ] || date -u -d "@$now" "+%F %H:%M UTC" >"$mark"
+    exit 1
+  fi
   if [ "$gone" = 0 ]; then
     { date -u -d "@$now" "+%F %H:%M UTC" >"$mark" && sync "$mark" && sync "$dir"; } ||
       { echo "NO ROOM: $meta bytes for metadata, and $mark cannot be written. So nothing is deleted, and NO NEW SNAPSHOTS are made: chats and code have only the nightly copy (home-copy)" >&2; exit 1; }
