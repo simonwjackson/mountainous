@@ -144,7 +144,7 @@ with subtest("two at once"):
     assert "GOOD" in hub.succeed("cat /tmp/out") and there() == starts() == new["good"]
     out, _ = switch(old, 0)
     assert there() == starts() == old
-    hub.succeed(f"for s in {new['good']} {new['good2']}; do (fleet switch target --system $s --minutes 2 {quick} >/tmp/out.$(basename $s) 2>&1; echo $? >>/tmp/codes) & done; wait", timeout=300)
+    hub.succeed(f"for s in {new['good']} {new['good2']}; do (fleet switch target --system $s --minutes 2 {quick} >/tmp/out.$(basename $s) 2>&1 && echo 0 >>/tmp/codes || echo $? >>/tmp/codes) & done; wait", timeout=300)
     codes = sorted(hub.succeed("cat /tmp/codes").split())
     print(hub.succeed("tail -n 5 /tmp/out.*"))
     assert codes == ["0", "2"], codes
