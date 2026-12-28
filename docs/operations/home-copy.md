@@ -48,9 +48,25 @@ nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
     'read -r RESTIC_PASSWORD; export RESTIC_PASSWORD; nix run nixpkgs#restic -- -r /var/lib/home-copy/repo --no-lock snapshots'
 ```
 
-To thin out old versions, which only works on Aka, replace `--no-lock snapshots` with
-`forget --group-by host --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune`, and
-afterwards run `chown -R home-copy:home-copy /var/lib/home-copy/repo` there.
+To thin out old versions, which only works on Aka, send the password the same way to `home-copy-thin` there: it keeps 14 days,
+8 weeks and 12 months. It only shows what would go, until `--really` is added. **Never use `restic forget` directly:** restic counts back
+from the newest version, so 14 versions with a wrong date in the future made all 30 good ones go in a test. The script stops at a
+date in the future, and at two versions on one day, where only the last would stay.
+
+### The store is made once, by hand
+
+The nightly job never makes one. When it finds none, or cannot reach it, it ends with an error and copies nothing: `home-copy.service`
+stays failed, and Beszel reports it. First find out where the old one went. Only for a new machine that keeps the copy, as root on Fuji:
+
+```sh
+restic-home init
+```
+
+### A night that is not whole
+
+When some files could not be read, the version is there without them, and `home-copy.service` on Fuji ends with 3 and stays failed:
+Beszel reports that. The names stand in its journal. It ends with 4 when the version was written and reading back found the store
+not sound. Neither is tried again the same night: that would only add a second version. Aka's own check sees only that a version came, not whether it is whole.
 
 ## The agents' tools, if they are lost
 

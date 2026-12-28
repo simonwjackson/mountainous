@@ -1,0 +1,50 @@
+# The two scripts of home-copy against a real restic store. RUN, THIN: the scripts.
+set -eu
+work=$(mktemp -d); export HOME=$work RESTIC_PASSWORD=test REPO=$work/repo SNAPSHOTS=$work/snapshots STATE=$work/state NAME=host
+mkdir -p "$SNAPSHOTS/home.1/d" "$work/bin" # STATE is made by the script
+printf '#!%s\nexec restic -r %s "$@"\n' "$BASH" "$REPO" >"$work/bin/restic-home"; chmod +x "$work/bin/restic-home"; export PATH=$work/bin:$PATH
+for i in $(seq 1 40); do head -c 300000 /dev/urandom >"$SNAPSHOTS/home.1/d/$i"; done
+# Without a store the night fails, and makes none.
+if bash -eu "$RUN" 2>"$work/err"; then exit 1; fi; grep -q "NO STORE" "$work/err"; [ ! -e "$REPO" ]; [ ! -e "$STATE/part" ]
+echo "ok: a lost store is an error, and no new one is made"
+restic -r "$REPO" init -q
+bash -eu "$RUN"; [ "$(cat "$STATE/part")" = 1 ]
+echo 99 >"$STATE/part"; bash -eu "$RUN"; [ "$(cat "$STATE/part")" = 100 ]; bash -eu "$RUN"; [ "$(cat "$STATE/part")" = 1 ]
+echo "ok: the parts go up by one, and after 100 comes 1"
+# A file that cannot be read: the version is there, the rest is in it, the part is read, and the end is 3.
+echo no >"$SNAPSHOTS/home.1/d/closed"; chmod 0 "$SNAPSHOTS/home.1/d/closed"
+if [ -r "$SNAPSHOTS/home.1/d/closed" ]; then echo "this test must not run as root"; exit 1; fi
+rc=0; bash -eu "$RUN" 2>"$work/err" || rc=$?; [ "$rc" = 3 ]; grep -q "NOT WHOLE" "$work/err"; [ "$(cat "$STATE/part")" = 2 ]; rm -f "$SNAPSHOTS/home.1/d/closed"
+echo "ok: a night that is not whole ends with 3"
+# A store that is damaged: the night fails, and the same part is read again.
+# The biggest one holds data; one with folders is read every night.
+pack=$(find "$REPO/data" -type f -printf '%s %p\n' | sort -n | tail -n 1 | cut -d' ' -f2); cp "$pack" "$work/pack"; chmod u+w "$pack"; printf x | dd of="$pack" bs=1 seek=100 conv=notrunc 2>/dev/null
+name=$(basename "$pack"); mine=$((16#${name:0:2} % 100))
+echo "$mine" >"$STATE/part"; rc=0; bash -eu "$RUN" >/dev/null 2>"$work/err" || rc=$?; [ "$rc" = 4 ]; grep -q "NOT SOUND" "$work/err"; [ "$(cat "$STATE/part")" = "$mine" ]
+# Both at once: neither hides the other.
+echo no >"$SNAPSHOTS/home.1/d/closed"; chmod 0 "$SNAPSHOTS/home.1/d/closed"; rc=0; bash -eu "$RUN" >/dev/null 2>"$work/err" || rc=$?; [ "$rc" = 4 ]; grep -q "NOT WHOLE" "$work/err"; rm -f "$SNAPSHOTS/home.1/d/closed"
+echo $((mine + 1)) >"$STATE/part"; bash -eu "$RUN"; [ "$(cat "$STATE/part")" = $(((mine + 1) % 100 + 1)) ]; cat "$work/pack" >"$pack"
+echo "ok: a damaged pack is found in its part, and that part is read again the next night"
+# Thinning, in a store of its own with made-up dates.
+export REPO=$work/thin OWNER=$(id -un); restic -r "$REPO" init -q
+one() { restic -r "$REPO" backup -q --tag "${2:-home}" --host host --time "$1" "$SNAPSHOTS/home.1/d/1"; }
+count() { restic -r "$REPO" snapshots --json | jq length; }
+thin() { printf test | bash -eu "$THIN" "$@"; } # as sops gives it: without a line break
+export KEEP="--keep-daily 3"
+for i in $(seq 1 6); do one "$(date -d "-$i days" '+%F 10:05:00')"; done
+# A test copy, later on the same day: it is no second version of that night, and nothing makes it stay instead.
+one "$(date -d '-1 days' '+%F 11:00:00')" test
+thin >"$work/dry"; [ "$(count)" = 7 ]; grep -q "Nothing was changed" "$work/dry"
+one "$(date -d '+20 days' '+%F 10:05:00')"; if thin --really --doubles-seen 2>"$work/err"; then exit 1; fi; grep -q "in the future" "$work/err"; [ "$(count)" = 8 ]
+restic -r "$REPO" forget -q "$(restic -r "$REPO" snapshots --json | jq -r 'max_by(.time).id')"
+one "$(date -d '-2 days' '+%F 12:00:00')"; if thin --really 2>"$work/err"; then exit 1; fi; grep -q "more than one version" "$work/err"; [ "$(count)" = 8 ]
+thin --really --doubles-seen >/dev/null; [ "$(count)" = 4 ]; [ "$(restic -r "$REPO" snapshots --tag home --json | jq length)" = 3 ]
+# It breaks off in the middle: what root wrote belongs to the account all the same.
+mkdir "$work/broken"; real=$(command -v restic)
+printf '#!%s\ncase " $* " in *" --prune "*) exit 1 ;; esac\nexec %s "$@"\n' "$BASH" "$real" >"$work/broken/restic"
+printf '#!%s\necho "$*" >>%s/chown\n' "$BASH" "$work" >"$work/broken/chown"; chmod +x "$work"/broken/*
+if PATH=$work/broken:$PATH thin --really --doubles-seen >/dev/null 2>&1; then exit 1; fi; [ "$(cat "$work/chown")" = "-R $OWNER: $REPO" ]
+if bash -eu "$THIN" </dev/null 2>"$work/err"; then exit 1; fi; grep -q "no password" "$work/err"
+echo "ok: a thinning that breaks off gives the files back to their owner, and without a password nothing starts"
+if thin --other 2>/dev/null; then exit 1; fi
+echo "ok: thinning stops at a future date and at two on one day, shows first, and then does it"

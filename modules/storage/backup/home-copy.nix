@@ -53,6 +53,20 @@ in
           pkgs.runCommand "home-copy" { } "touch $out"
         else
           throw "home-copy:\n  ${lib.concatStringsSep "\n  " problems}";
+      # Both scripts against a real restic store.
+      checks.home-copy-scripts =
+        pkgs.runCommand "home-copy-scripts"
+          {
+            nativeBuildInputs = [
+              pkgs.restic
+              pkgs.jq
+            ];
+            RUN = ./home-copy-run.sh;
+            THIN = ./home-copy-thin.sh;
+          }
+          ''
+            bash ${./_tests/home-copy.sh} && touch $out
+          '';
     };
 
   nixos.modules.home-copy =
@@ -110,18 +124,13 @@ in
             pkgs.coreutils
             pkgs.findutils
           ];
-          script = ''
-            newest=$(find ${snapshots} -mindepth 1 -maxdepth 1 -name 'home.*' | sort | tail -n 1)
-            [ -n "$newest" ] || { echo "no snapshot to copy" >&2; exit 1; }
-            restic-home cat config >/dev/null 2>&1 || restic-home init
-            restic-home unlock
-            # `.`: the same paths each day, so only what changed is read again.
-            cd "$newest"
-            restic-home backup . --host ${config.networking.hostName} --group-by host \
-              --ignore-inode --exclude-caches --tag home --quiet
-            cd /
-            restic-home check --read-data-subset=1% --quiet
-          '';
+          environment = {
+            SNAPSHOTS = snapshots;
+            # Not /var/lib: that is in memory here, and the count would begin anew after every restart.
+            STATE = "/permafrost/state/home-copy";
+            NAME = config.networking.hostName;
+          };
+          script = builtins.readFile ./home-copy-run.sh;
           serviceConfig = {
             Type = "oneshot";
             Nice = 19;
@@ -131,6 +140,8 @@ in
             TimeoutStartSec = "8h";
             Restart = "on-failure";
             RestartSec = "20min";
+            # Not whole, or not sound: the version is written, and a second one of the same night is in the way of thinning.
+            RestartPreventExitStatus = "3 4";
           };
           unitConfig = {
             StartLimitBurst = 4;
@@ -166,17 +177,37 @@ in
         description = "The host that may store its copy here.";
       };
 
-      config = (backups lib).store {
-        inherit account;
-        inherit (cfg) client;
-        appendOnly = true;
-        title = "home";
-        clientKey = fleet.hostKeys.${cfg.client};
-        unit = "home-copy";
-        hours = 36;
-        # Morning in Denver.
-        onCalendar = "15:20";
-        notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
-      } args;
+      config = lib.mkMerge [
+        ((backups lib).store {
+          inherit account;
+          inherit (cfg) client;
+          appendOnly = true;
+          title = "home";
+          clientKey = fleet.hostKeys.${cfg.client};
+          unit = "home-copy";
+          hours = 36;
+          # Morning in Denver.
+          onCalendar = "15:20";
+          notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
+        } args)
+        {
+          # Thins out the old versions: only here, only by hand, and it looks first.
+          environment.systemPackages = [
+            (pkgs.writeShellApplication {
+              name = "home-copy-thin";
+              runtimeInputs = [
+                pkgs.coreutils
+                pkgs.jq
+                pkgs.restic
+              ];
+              runtimeEnv = {
+                REPO = "/var/lib/${account}/repo";
+                OWNER = account;
+              };
+              text = builtins.readFile ./home-copy-thin.sh;
+            })
+          ];
+        }
+      ];
     };
 }
