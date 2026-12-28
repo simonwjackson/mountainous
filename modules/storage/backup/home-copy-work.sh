@@ -31,7 +31,11 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
   done
 }
 made=(-name node_modules -o -name target -o -name .venv -o -name .direnv)
-G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-optional-locks)
+# trustctime and checkStat: git compares only time and size of a file with what it remembers. Else, after the work copies came from another
+# machine, every inode is new, and git reads each file of each repository whole, at every run, since nothing here may write its index
+# (2026-12-28 on fuji: not done after 14 minutes; tried: 400 of 400 files read, with these two none). The price: a file that changed within
+# the same second and kept its size is only in the nightly copy.
+G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.trustctime=false -c core.checkStat=minimal --no-optional-locks)
 # Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them, and also below
 # target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
 repos=0
