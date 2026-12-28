@@ -29,10 +29,12 @@ for one in "${lines[@]}"; do
   btrfs -q subvolume snapshot -r "$path" "$for/$name"; mkdir -p "$tree/$name"; mount --bind "$for/$name" "$tree/$name"
 done
 cd "$tree"
+# .ssh/id_ed25519 is the name of Simon's key that opens the secrets of mountainous. It has no place on this machine; when it comes here by
+# mistake (2026-12-28, with the settings from zao), it is at least in no copy. The host's own key has another place.
 # node_modules and Rust's build folders are made again. Not target/ whole: worktrees have lain in it.
 whole=0
 "$restic" backup . --host "$HOST" --group-by host,tags --time "$taken" --ignore-inode --exclude-caches --tag "${TAG:-$mode}" --quiet \
-  --exclude node_modules --exclude 'target/debug' --exclude 'target/release' || whole=$?
+  --exclude '.ssh/id_ed25519' --exclude node_modules --exclude 'target/debug' --exclude 'target/release' || whole=$?
 if [ "$whole" = 0 ]; then
   date -u -d "$taken" +%s >"$good.new"; mv "$good.new" "$good"
 elif [ "$mode" = often ] && last=$(cat "$good" 2>/dev/null) && [ $(($(date -u +%s) - last)) -lt "$LATE" ]; then
