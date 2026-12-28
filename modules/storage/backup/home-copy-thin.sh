@@ -1,6 +1,7 @@
 # home-copy-thin [--doubles-seen] [--really]: thins out the old versions of home-copy, on the machine that keeps them, as root. The password
 # comes on standard input. Without --really it only shows what would go.
-# Wants restic, jq and REPO, OWNER. KEEP is for its test.
+# Wants restic, jq and REPO, OWNER. KEEP is for its test. vault-thin (modules/vault/vault-backup.nix) is this script too, with a TAG and
+# a KEEP of its own.
 #
 # restic counts back from the newest version. So one with a date in the future (a wrong clock) makes the good ones go; and of two in one
 # night only the last stays, which may be the one that is not whole. Both stop this before anything is chosen. Only versions of the nightly
@@ -12,7 +13,7 @@ seen='' really=''
 for word in "$@"; do
   case $word in --doubles-seen) seen=1 ;; --really) really=1 ;; *) echo "home-copy-thin [--doubles-seen] [--really]" >&2; exit 64 ;; esac
 done
-versions=$(restic --no-lock snapshots --tag home --json)
+versions=$(restic --no-lock snapshots --tag "${TAG:-home}" --json)
 late=$(jq -r '.[] | .short_id + " " + .time' <<<"$versions" | while read -r id time; do
   [ "$(date -d "$time" +%s)" -le $(($(date +%s) + 3600)) ] || echo "$id $time"
 done)
@@ -23,7 +24,7 @@ if [ -n "$double" ] && [ -z "$seen" ]; then
   exit 1
 fi
 # shellcheck disable=SC2206 # words on purpose
-rule=(--tag home --group-by host ${KEEP:---keep-daily 14 --keep-weekly 8 --keep-monthly 12})
+rule=(--tag "${TAG:-home}" --group-by host ${KEEP:---keep-daily 14 --keep-weekly 8 --keep-monthly 12})
 restic --no-lock forget "${rule[@]}" --dry-run
 [ -n "$really" ] || { echo "Nothing was changed. The same with --really does it."; exit 0; }
 # What root writes has to belong to the account again, also when this breaks off: else the next night cannot write.

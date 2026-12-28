@@ -169,18 +169,23 @@ arrives until it is back.
 To back up now: `systemctl reset-failed restic-backups-vault; systemctl start
 restic-backups-vault`. Without the reset, systemd refuses a fourth start in two hours.
 
+## The repository is made once, by hand
+
+A run never makes it. When a run finds none, or cannot reach it, the run fails and Beszel
+reports it. First find out where the old one went. Only for a new machine that keeps the
+copy, as root on Unzen: `restic-vault init`.
+
 ## Thin out old copies
 
 Nothing does this by itself: Unzen must not be able to delete, and Yari does not have the
 password. Once a year is enough; `du -sh /var/lib/vault-backup/repo` on Yari shows the size.
-As root on Yari, not within five minutes of a run:
+As root on Yari, not within five minutes of a run, type this, then the password and Enter:
 
 ```sh
-restic -r /var/lib/vault-backup/repo snapshots
-restic -r /var/lib/vault-backup/repo forget --group-by host \
-  --keep-within 30d --keep-within-daily 1y --keep-monthly 1000 --prune
-chown -R vault-backup:vault-backup /var/lib/vault-backup/repo
+vault-thin
 ```
 
-Look at the list first. Somebody who took over Unzen could add copies with false dates to push
-good ones out. When a date looks wrong, delete nothing.
+It keeps every copy of the last 30 days, one a day for a year, and one a month from before
+that. It only shows what would go, until `--really` is added. **Never use `restic forget`
+directly.** Somebody who took over Unzen could send copies with dates in the future, and those
+push the good ones out; `vault-thin` stops at such a date.

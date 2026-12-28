@@ -12,8 +12,11 @@
 # The vault's host, root included, can add a snapshot and never change or
 # delete one (../storage/backup/_lib/backup-store.nix, `appendOnly`). So
 # nothing thins the old ones out by itself: that needs the password on the
-# store, and the store does not have it. The vault is small; the runbook has
-# the command for once a year.
+# store, and the store does not have it. The vault is small; `vault-thin` on
+# the store is for once a year, by hand.
+#
+# Nor does a run ever make the repository: when it is lost, a new empty one
+# would look like a good day. It was made once, by hand (the runbook).
 #
 # Whoever is root on the store can still delete the copy, but not read it.
 #
@@ -45,6 +48,8 @@ let
   # The account on the store.
   account = "vault-backup";
   hostKeyAlias = "vault-backup-store";
+  # On every copy that the timer makes. `vault-thin` looks at no other.
+  tag = "vault";
   # Where the vault's host puts a snapshot together. The runbook names it.
   staging = "/var/lib/vault-backup-dump";
   identity = "/var/lib/tsnet-proxy-vault/tailnet";
@@ -75,6 +80,27 @@ let
         pkgs.diffutils
         pkgs.restic
       ];
+      # Eight copies a day are normal here, so it does not stop at two on one
+      # day. It does stop at a date in the future, which would push good
+      # copies out.
+      thin = pkgs.writeShellApplication {
+        name = "vault-thin";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.restic
+        ];
+        runtimeEnv = {
+          TAG = tag;
+          KEEP = "--keep-within 30d --keep-within-daily 1y --keep-monthly 1000";
+        };
+        text = ''
+          # Another one only for the test.
+          export REPO="''${REPO:-/var/lib/${account}/repo}" OWNER="''${OWNER:-${account}}"
+          set -- --doubles-seen "$@"
+          ${builtins.readFile ../storage/backup/home-copy-thin.sh}
+        '';
+      };
       serve =
         let
           vaultwarden =
@@ -111,6 +137,7 @@ in
             want (backup.timerConfig != null) "nothing starts the backup"
             ++ want (backup.paths == [ staging ]) "the backup is not the dump"
             ++ want (backup.pruneOpts == [ ]) "the vault's host deletes old backups"
+            ++ want (!backup.initialize) "a lost repository would be made again, empty, and look good"
             ++ want (lib.hasInfix staging runbookText) "the runbook does not name the folder in a snapshot"
             ++ want (c.fileSystems."/".fsType != "tmpfs") "the dump is staged in memory"
             ++ want (
@@ -147,6 +174,8 @@ in
                 tools.dump
                 tools.manifest
                 tools.restore
+                tools.thin
+                pkgs.jq
                 pkgs.rclone
                 pkgs.restic
                 pkgs.sqlite
@@ -204,8 +233,8 @@ in
           repository = "rclone:";
           extraOptions = [ way ];
           passwordFile = config.sops.secrets.vault-backup-password.path;
-          initialize = true;
           paths = [ staging ];
+          extraBackupArgs = [ "--tag ${tag}" ];
           backupPrepareCommand = ''
             #!${pkgs.runtimeShell}
             set -eu
@@ -289,6 +318,7 @@ in
             pkgs.restic
             tools.restore
             tools.serve
+            tools.thin
           ];
           # For somebody who has only this disk and the kit.
           systemd.tmpfiles.rules = [ "L+ /var/lib/${account}/RESTORE.md - - - - ${runbook}" ];

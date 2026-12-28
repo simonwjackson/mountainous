@@ -73,3 +73,19 @@ grep -q "no file for the attachment login-1/file-1" "$root/out" || fail "the res
 
 # With the wrong password there is nothing.
 if vault-restore "$root/repo" "$root/wrong" <<<"another password" >/dev/null 2>&1; then fail "any password opens it"; fi
+
+# Thinning looks at the copies of the timer, shows first, and stops at a date
+# in the future.
+export REPO=$root/thin OWNER=$(id -un)
+own() { restic -r "$REPO" --password-file "$root/password" --no-cache --quiet "$@"; }
+count() { own snapshots --json | jq length; }
+own init
+for days in 1 1 1 40 40 41; do own backup --tag vault --host home --time "$(date -d "-$days days" '+%F %T')" "$about"; done
+vault-thin <"$root/password" >"$root/out"
+grep -q "Nothing was changed" "$root/out" && [ "$(count)" = 6 ] || fail "thinning does not show first"
+own backup --tag vault --host home --time "$(date -d '+9 days' '+%F %T')" "$about"
+if vault-thin --really <"$root/password" >"$root/out" 2>&1; then fail "thinning takes a date in the future"; fi
+grep -q "in the future" "$root/out" && [ "$(count)" = 7 ] || fail "thinning stopped for another reason"
+own forget "$(own snapshots --json | jq -r 'max_by(.time).id')"
+vault-thin --really <"$root/password" >"$root/out" 2>&1 || { cat "$root/out"; fail "thinning fails"; }
+[ "$(count)" = 5 ] || fail "thinning kept $(count) copies, not all of this month and one a day before"
