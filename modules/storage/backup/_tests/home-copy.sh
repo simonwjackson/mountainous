@@ -1,6 +1,6 @@
 # The two scripts of home-copy against a real restic store. RUN, THIN: the scripts.
 set -eu
-work=$(mktemp -d); export HOME=$work RESTIC_PASSWORD=test REPO=$work/repo SNAPSHOTS=$work/snapshots STATE=$work/state NAME=host
+work=$(mktemp -d); export HOME=$work RESTIC_PASSWORD=test REPO=$work/repo LOCK=$work/lock SNAPSHOTS=$work/snapshots STATE=$work/state NAME=host
 mkdir -p "$SNAPSHOTS/home.1/d" "$work/bin" # STATE is made by the script
 printf '#!%s\nexec restic -r %s "$@"\n' "$BASH" "$REPO" >"$work/bin/restic-home"; chmod +x "$work/bin/restic-home"; export PATH=$work/bin:$PATH
 for i in $(seq 1 40); do head -c 300000 /dev/urandom >"$SNAPSHOTS/home.1/d/$i"; done
@@ -46,6 +46,24 @@ if [ -w /home ] || mkdir -p /home 2>/dev/null; then
   [ "$(restic -r "$REPO" snapshots --json | jq length)" = "$before" ]; [ -z "$(ls -A "$SNAPSHOTS/.for-the-copy")" ]; [ -e /home/u/chats/one ]
   echo "ok: one that is missing or empty ends with 5, and no version is written"
 else echo "SKIPPED: /home cannot be written here"; [ -z "${NEED_HOME:-}" ]; fi
+# What is in no commit, every 15 minutes.
+W=$work/w; mkdir -p "$W/chat/tree/sub" "$W/chat/plain/node_modules" "$W/chat/clean"; export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+for g in tree clean; do git -C "$W/chat/$g" init -q; echo stored >"$W/chat/$g/stored"; echo 'build/' >"$W/chat/$g/.gitignore"; git -C "$W/chat/$g" add -A; git -C "$W/chat/$g" commit -qm one; done
+cd "$W/chat/tree"; echo changed >stored; echo new >"sub/new file"; printf x >$'sub/odd\nname'; mkdir build; echo no >build/out; head -c 3000 /dev/urandom >huge; ln -s stored link; git add "sub/new file"; echo again >>"sub/new file"; cd /
+echo note >"$W/chat/plain/note"; echo no >"$W/chat/plain/node_modules/x"
+# A repository that names a program: git must not start it.
+printf '#!%s\ntouch %s/started\n' "$BASH" "$work" >"$work/evil"; chmod +x "$work/evil"; git -C "$W/chat/tree" config core.fsmonitor "$work/evil"
+wrun() { WORK=$W LIMIT=2000 AS=env bash -eu "$WORKRUN"; }
+wrun >"$work/out"; grep -q "only at night.*huge" "$work/out"; [ ! -e "$work/started" ]
+got=$(restic -r "$REPO" ls --tag work latest | grep "^$W/chat/" || true)
+for f in tree/stored "tree/sub/new file" tree/link plain/note; do grep -qxF "$W/chat/$f" <<<"$got" || { echo "missing: $f"; exit 1; }; done
+if grep -qE "build/out|node_modules|huge|clean/|tree/.gitignore" <<<"$got"; then echo "too much: $got"; exit 1; fi
+echo "ok: what is in no commit is copied; what is stored, ignored or too big is not, and git starts no program of the repository"
+restic -r "$REPO" dump --tag work latest "$W/chat/tree/sub/new file" | grep -qx again
+rm "$W/chat/tree/stored" "$W/chat/plain/note"; wrun >/dev/null; first=$(restic -r "$REPO" snapshots --tag work --json | jq -r 'min_by(.time).id'); restic -r "$REPO" dump "$first" "$W/chat/plain/note" | grep -qx note
+echo "ok: a file that was deleted meanwhile is still in the version before"
+( flock 9; touch "$work/has"; sleep 3 ) 9>"$LOCK" & while [ ! -e "$work/has" ]; do sleep 0.1; done; wrun | grep -q "not now"; wait
+echo "ok: while the nightly copy runs it waits for the next time"
 # Thinning, in a store of its own with made-up dates.
 export REPO=$work/thin OWNER=$(id -un); restic -r "$REPO" init -q
 one() { restic -r "$REPO" backup -q --tag "${2:-home}" --host host --time "$1" "$SNAPSHOTS/home.1/d/1"; }

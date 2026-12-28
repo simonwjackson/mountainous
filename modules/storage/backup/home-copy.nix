@@ -62,8 +62,11 @@ in
             nativeBuildInputs = [
               pkgs.restic
               pkgs.jq
+              pkgs.git
+              pkgs.util-linux
             ];
             RUN = ./home-copy-run.sh;
+            WORKRUN = ./home-copy-work.sh;
             THIN = ./home-copy-thin.sh;
           }
           ''
@@ -111,6 +114,23 @@ in
         type = lib.types.listOf (lib.types.strMatching "/home/.+[^/]");
         default = [ ];
         description = "Subvolumes mounted below /home that belong in the copy.";
+      };
+      options.mountainous.features.home-copy.work = {
+        folder = lib.mkOption {
+          type = lib.types.nullOr (lib.types.strMatching "/home/.+[^/]");
+          default = null;
+          description = "Folder with the work copies of the chats, CHAT/COPY below it: what is in no commit there is copied every 15 minutes. null: not.";
+        };
+        user = lib.mkOption {
+          type = lib.types.str;
+          default = "simonwjackson";
+          description = "Whose they are; git lists as this account.";
+        };
+        limitMiB = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 50;
+          description = "A bigger file waits for the nightly copy.";
+        };
       };
       options.mountainous.features.home-copy.leftOut = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -172,6 +192,41 @@ in
             StartLimitBurst = 4;
             StartLimitIntervalSec = "12h";
           };
+        };
+        systemd.services.home-copy-work = lib.mkIf (cfg.work.folder != null) {
+          description = "Copy what is in no commit in the work copies, encrypted, to ${cfg.store}";
+          wants = [ "network-online.target" ];
+          after = [
+            "network-online.target"
+            "tailscaled.service"
+          ];
+          unitConfig.RequiresMountsFor = [ cfg.work.folder ];
+          path = [
+            restic
+            pkgs.coreutils
+            pkgs.findutils
+            pkgs.git
+            pkgs.util-linux
+          ];
+          environment = {
+            WORK = cfg.work.folder;
+            NAME = config.networking.hostName;
+            LIMIT = toString (cfg.work.limitMiB * 1024 * 1024);
+            AS = "setpriv --reuid=${cfg.work.user} --regid=${config.users.users.${cfg.work.user}.group} --clear-groups";
+          };
+          script = builtins.readFile ./home-copy-work.sh;
+          serviceConfig = {
+            Type = "oneshot";
+            Nice = 19;
+            CPUWeight = 5;
+            IOSchedulingClass = "idle";
+            MemoryHigh = "1G";
+            TimeoutStartSec = "14min";
+          };
+        };
+        systemd.timers.home-copy-work = lib.mkIf (cfg.work.folder != null) {
+          wantedBy = [ "timers.target" ];
+          timerConfig.OnCalendar = "*:10/15";
         };
         systemd.timers.home-copy = {
           wantedBy = [ "timers.target" ];

@@ -6,6 +6,9 @@
 # Ends with 3 when some files could not be read: the version is there, but not whole. Ends with 4 when the version is there and reading
 # back found something wrong. A second try from the same snapshot would only add another version of that night. So systemd does not try
 # again (RestartPreventExitStatus), the unit stays failed, and the alarm for failed services says so.
+# The copy of the uncommitted work (home-copy-work.sh) waits while this runs, and this one for it: `check` wants the store alone.
+exec 9>"${LOCK:-/run/lock/home-copy.lock}"
+flock --exclusive --wait 1800 9 || { echo "the copy of the uncommitted work does not end" >&2; exit 1; }
 newest=$(find "$SNAPSHOTS" -mindepth 1 -maxdepth 1 -name 'home.*' | sort | tail -n 1)
 [ -n "$newest" ] || { echo "no snapshot to copy" >&2; exit 1; }
 # Never `init` here: when the store is lost, a new empty one would look like a good night, and all old versions were gone unseen.
