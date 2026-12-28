@@ -1159,19 +1159,19 @@
         "rust-overlay": "rust-overlay_2"
       },
       "locked": {
-        "lastModified": 1798476030,
-        "narHash": "sha256-XiPSkhsdkUqGMZLPfb1XdUWUFpMp5lUUBSVVVp23UvY=",
+        "lastModified": 1798487856,
+        "narHash": "sha256-2Mwf5a6O2u46tWF62Prr7s2EKG57SEvymQpYoyS7Cf0=",
         "ref": "main",
-        "rev": "64c125a235ffd0f1b50f6ea11cf5b2fa47774f9d",
-        "revCount": 2576,
+        "rev": "55932a83249d9dff91435344d1b688bf1d7c1e1e",
+        "revCount": 2623,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/forgerie-rs"
+        "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       },
       "original": {
         "ref": "main",
-        "rev": "64c125a235ffd0f1b50f6ea11cf5b2fa47774f9d",
+        "rev": "55932a83249d9dff91435344d1b688bf1d7c1e1e",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/forgerie-rs"
+        "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       }
     },
     "gogcli-aarch64-linux-src": {
