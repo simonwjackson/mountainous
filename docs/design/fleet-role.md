@@ -55,7 +55,7 @@ Wiping a disk; deleting data for good; the last step of a key change; spending m
 | 7 | The new key for the secrets, six steps in [fuji.md](fuji.md), section 2 | 2 h, 10 min of Simon, then 2 to 3 h for the secrets themselves | a machine without its secrets; so one first |
 | 8 | Forgerie: a worker of the role gets an account of its own | open: work in Forgerie, not looked at closely | - |
 
-**Together about 2 working days of mine for steps 1 to 5 and 7**, in pieces; step 6 takes weeks by the calendar, because of the quiet weeks. The gain comes early: after step 3 agents switch machines by themselves, with a way back.
+**Together 8 to 16 hours of mine for steps 1 to 5 and 7**, in pieces. The table adds up to about 16; stage 1 took about half of what I had estimated (3 to 4 hours, done in about 1.5). Reviews are not in it. Step 6 takes weeks by the calendar, because of the quiet weeks. The gain comes early: after step 3 agents switch machines by themselves, with a way back.
 
 ## What stays open
 
