@@ -185,7 +185,7 @@ in
         programs.nix-ld.enable = true;
 
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
-          # A new version of Forgerie, with one restart in a quiet moment and the way back (update.py).
+          # A new version of Forgerie, with one restart and a way back for the program, never for the chats (update.py).
           (pkgs.writeShellApplication {
             name = "forgerie-update";
             runtimeInputs = [
