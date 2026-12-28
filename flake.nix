@@ -238,7 +238,7 @@
 
     # Groceries has no published remote. Follow its canonical Git source on Zao.
     # Forgerie's server, runner and launcher for the chat server. A fixed commit: a new version is a new commit here.
-    forgerie-rs.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/forgerie-rs?ref=main&rev=64c125a235ffd0f1b50f6ea11cf5b2fa47774f9d";
+    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=252504d3becb1138ad22a1085473cac385e3fcce";
     pyxis.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/pyxis?ref=service-apps-unzen";
     ossicle.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/ossicle?ref=service-apps-unzen";
     youtube.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/youtube?ref=service-apps-unzen";
