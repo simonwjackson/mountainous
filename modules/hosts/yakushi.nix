@@ -18,6 +18,12 @@
       # For the day it becomes a fleet builder: its secret half is in place.
       #   resultsKey = "yakushi-results-1:4+V4meoGnB/eXghCWXHf0xdqBhdsmrClxH1aHesSu6w=";
       mountainous.launch.builds = true;
+      # What it is there for: builds, by the launcher and by Nix.
+      mountainous.switch.units = [
+        "launch-cap.service"
+        "nix-daemon.socket"
+        "simon:forgerie-launch.service"
+      ];
       # 112 GiB of disk. The weekly clean-up took generations of 14 days too.
       mountainous.storeRoom.oldGenerations = "14d";
 

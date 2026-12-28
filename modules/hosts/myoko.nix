@@ -53,6 +53,8 @@ in
       { pkgs, ... }:
       {
         mountainous.launch.builds = true;
+        # Simon sits at it: no way back may restart it (docs/design/fleet-role.md).
+        mountainous.switch.mayRestart = false;
 
         # Track the newest kernel in the locked nixpkgs revision on Myoko.
         # Keep Hiyori's recovery USB on the default kernel.

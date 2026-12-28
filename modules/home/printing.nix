@@ -72,6 +72,7 @@
       };
 
       config = mkIf cfg.enable {
+        mountainous.switch.answers = [ "tcp:631" ];
         services.printing = {
           enable = true;
           inherit (cfg) drivers;
