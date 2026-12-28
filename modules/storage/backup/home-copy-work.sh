@@ -10,7 +10,7 @@ cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
-files=0 bad=0
+files=0 bad=0 deleted=0
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
@@ -28,7 +28,7 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
   done < <(cd "$1" && LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost")
   # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
   while IFS= read -r line; do
-    case $line in *': No such file or directory') echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
+    case $line in *': No such file or directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
   done <"$list.lost"
   rm -f "$list.lost"
 }
@@ -85,7 +85,7 @@ plain() { # FOLDER
 }
 plain "$WORK"
 for one in "${lost[@]}"; do plain "$one"; done
-echo "$files files in no commit, $repos repositories"
+echo "$files files in no commit, $repos repositories; $deleted names that git or the look has, and that are deleted or gone by now"
 rc=0
 restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
 cat "$err" >&2
