@@ -83,7 +83,7 @@ forgerie-rs on Zao, which brings the whole profile again.
 - Once, by hand, before the first run, as root on the host: `restic-work init`. The job itself never makes a store.
 - Look and take back: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back --include <path>`.
 - What was skipped stands in `journalctl -u home-copy-work`: files above the limit (they wait for the night) and repositories that git cannot read (then the unit fails).
-- Nothing thins it by itself: `home-copy-work-thin`, on aka as root, with the password on standard input. It shows first; `--really` does it. One version an hour stays for 2 days, one a day for 30.
+- Nothing thins it by itself: `home-copy-work-thin`, on aka as root, with the password on standard input. It shows first; `--really` does it. One version an hour stays for 2 days, one a day for 30. When a thinning was killed in the middle, its lock stays and every later one stops at it: on aka as root, with the same password, `restic -r /var/lib/home-copy-work/repo unlock` (never `--remove-all` while a copy may run), then thin again. The same holds for `home-copy-thin` and `/var/lib/home-copy/repo`. Afterwards the files have to belong to the account: the thinning does that at its end.
 
 ## What the nightly copy does not hold
 
