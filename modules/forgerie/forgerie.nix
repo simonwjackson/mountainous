@@ -185,6 +185,17 @@ in
         programs.nix-ld.enable = true;
 
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
+          # A new version of Forgerie, with one restart in a quiet moment and the way back (update.py).
+          (pkgs.writeShellApplication {
+            name = "forgerie-update";
+            runtimeInputs = [
+              pkgs.git
+              pkgs.nix
+              pkgs.openssh
+              pkgs.python3
+            ];
+            text = ''exec python3 ${./update.py} "$@"'';
+          })
           # A finished worker's folder that rests goes to unzen, and comes back by one command. Never by itself: `send` asks for Simon's yes.
           (pkgs.writeShellApplication {
             name = "forgerie-away";
