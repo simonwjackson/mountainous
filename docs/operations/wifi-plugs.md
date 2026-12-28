@@ -17,7 +17,7 @@ esphome/build gincuky-jh-g01u
 
 One image serves every plug. ESPHome adds the last three MAC bytes to the name,
 so each plug arrives in Home Assistant as `gincuky-plug-xxxxxx`. Wi-Fi, API key
-and OTA password are in `secrets/esphome.yaml` (master key only).
+and OTA password are in `secrets/esphome.yaml` (the master key and the agents' key on Unzen).
 
 ## Flash a new plug
 

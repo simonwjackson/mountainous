@@ -6,7 +6,7 @@
 #   esphome/build gincuky-jh-g01u <ip>       compile, then OTA to a plug that
 #                                            already runs ESPHome
 #
-# Secrets come from secrets/esphome.yaml (master key only). They are decrypted
+# Secrets come from secrets/esphome.yaml (the master key and the agents' key on Unzen). They are decrypted
 # into a private temporary directory and removed on exit.
 #
 # Outputs, in esphome/.build/<device>/ (git-ignored):
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.."
 device="$1"
 target="${2:-}"
 
-identity=$(ssh-to-age -private-key -i "${MOUNTAINOUS_MASTER_KEY:-$HOME/.ssh/id_ed25519}")
+identity=$(ssh-to-age -private-key -i "${MOUNTAINOUS_MASTER_KEY:-$HOME/keys/secrets-key}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "esphome/$device.yaml" "$work/"

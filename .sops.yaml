@@ -1,5 +1,7 @@
 # Who can decrypt what.
 #
+# The master opens everything and lies locked with a passphrase, as
+# ~/keys/zao-master-key.age on Unzen and Aka. Agents use the key `agents` instead.
 # The master is the operator's ed25519 SSH key -- the same identity the old
 # agenix tree used, so ~/.ssh stays the only thing under management. sops
 # cannot read an SSH private key itself, so it is converted at call time:
@@ -17,6 +19,9 @@
 # cannot be created; a file matching two silently uses the first.
 keys:
   - &master age1zlz3fwumguttvgv6qpkrtm5q7ehx2whxlez7endyvzx82wssrdwsg63685
+  # The agents' key, ~/keys/secrets-key of simon on Unzen: it changes secrets since
+  # 2026-12-28, so that the master stays locked. It opens every file, as the master.
+  - &agents age1cdueysk67myajsg0dmkqkfmqc5tttrd3j9hqrsefzwwujc75e46qet2f0h
   - &hiyori age1eec4gj5lck03lz88z4xclul9853w0jlzfc3maz63rv7uaa2kp59qg4ywk5
   - &myoko  age1shhjq0w8cl2fp0thxnq3elm7utag3e4f8fnvpymvmx5jwpyk9q2sy7ml0u
   - &tate   age10cjse77wdjzdgygfh0k28g960psu2qysx8czdl0v4h9sv66huuzqrjkuy6
@@ -37,6 +42,7 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
 
           - *yakushi
           - *hiyori
@@ -57,24 +63,28 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
           - *fuji
 
   - path_regex: secrets/hosts/aka\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *aka
 
   - path_regex: secrets/hosts/rakku\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *rakku
 
   - path_regex: secrets/hosts/hiyori\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
 
           - *hiyori
 
@@ -82,6 +92,7 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
 
           - *myoko
 
@@ -89,6 +100,7 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
 
           - *tate
 
@@ -96,42 +108,49 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
           - *ibuki
 
   - path_regex: secrets/hosts/yakushi\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *yakushi
 
   - path_regex: secrets/hosts/unzen\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *unzen
 
   - path_regex: secrets/hosts/yari\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *yari
 
   - path_regex: secrets/hosts/asama\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *asama
 
   - path_regex: secrets/hosts/tabs6\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *tabs6
 
   - path_regex: secrets/hosts/daisen\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *daisen
 
   # The Forgerie runner's registration credentials belong to AKA, not to the
@@ -140,6 +159,7 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
           - *aka
 
   # Notification credentials have their own rotation boundary.
@@ -147,6 +167,7 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
           - *rakku
 
   # The Beszel hub's SSH key, every agent's token, and its alert bridge token.
@@ -154,30 +175,35 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
           - *rakku
 
   - path_regex: secrets/notify/storage-unzen\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *unzen
 
   - path_regex: secrets/notify/myoko\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *myoko
 
   - path_regex: secrets/notify/hiyori\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *hiyori
 
   - path_regex: secrets/notify/asama\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *asama
 
   # Read-only Beszel MCP access for each desktop, separate from notifications.
@@ -185,12 +211,14 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
           - *myoko
 
   - path_regex: secrets/desktop/hiyori\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *hiyori
 
   # ESPHome device secrets (Wi-Fi, API key, OTA password). Only the operator
@@ -199,11 +227,13 @@ creation_rules:
     key_groups:
       - age:
           - *master
+          - *agents
 
   - path_regex: secrets/notify/fleet\.yaml$
     key_groups:
       - age:
           - *master
+          - *agents
           - *yakushi
           - *hiyori
           - *myoko

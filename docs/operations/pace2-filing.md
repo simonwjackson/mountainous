@@ -32,7 +32,7 @@ The shell variables below exist only while encrypting the new key.
 nix shell nixpkgs#sops nixpkgs#ssh-to-age nixpkgs#openssl nixpkgs#jq --command bash <<'SH'
 set -euo pipefail
 set +x
-export SOPS_AGE_KEY="$(ssh-to-age -private-key -i "$HOME/.ssh/id_ed25519")"
+export SOPS_AGE_KEY="$(ssh-to-age -private-key -i "$HOME/keys/secrets-key")"
 key="$(openssl rand -hex 32)"
 sops set secrets/hosts/rakku.yaml '["ai-gateway-key-pace-rakku"]' "$(printf '%s' "$key" | jq -Rs .)"
 unset key SOPS_AGE_KEY

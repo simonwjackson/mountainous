@@ -10,7 +10,7 @@ the texts back.
 | --- | --- |
 | Runs | every 15 minutes when a text came or went, and once a day in any case, on Asama: `restic-backups-texts.timer`. It never wakes the phone, and skips when Aka does not answer |
 | Repository | Aka, `/var/lib/texts-backup/repo`; from Asama `sftp:texts-backup@aka:/repo` |
-| Password | sops, `secrets/hosts/asama.yaml`, key `texts-backup-password`. Simon's master key on Zao opens it too |
+| Password | sops, `secrets/hosts/asama.yaml`, key `texts-backup-password`. The agents' key on Unzen opens it too |
 | Kept | the last 8 snapshots, then 14 daily, 8 weekly, 12 monthly |
 | In it | dmail's store: texts, call log, block list, archive; and the files of picture messages |
 | Not in it | dmail's settings, and what Whomever keeps (Done, Later, combined chats: the Matrix server has those) |
@@ -51,14 +51,14 @@ Run this after a change to the backup, and before you trust one. It restores int
 a scratch directory on Aka, compares the rows and a checksum of every table with
 what the backup recorded, checks the file and the search index, and deletes the
 scratch copy. It prints counts, and no number, name or text. The password comes
-from sops by the master key, so this also proves that the backup opens without
+from sops by the agents' key, so this also proves that the backup opens without
 the phone.
 
 From a checkout on Zao:
 
 ```sh
 nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
-  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/.ssh/id_ed25519) \
+  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/keys/secrets-key) \
     sops -d --extract "[\"texts-backup-password\"]" secrets/hosts/asama.yaml' |
   ssh -F /dev/null root@aka \
     runuser -u texts-backup -- texts-restore-drill /var/lib/texts-backup/repo

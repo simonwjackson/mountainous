@@ -43,7 +43,7 @@ From a checkout on Zao:
 
 ```sh
 nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
-  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/.ssh/id_ed25519) \
+  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/keys/secrets-key) \
     sops -d --extract "[\"matrix-backup-password\"]" secrets/hosts/yari.yaml' |
   ssh -F /dev/null root@aka \
     runuser -u matrix-backup -- matrix-restore-drill /var/lib/matrix-backup/repo

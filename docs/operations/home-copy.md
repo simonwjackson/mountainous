@@ -36,13 +36,14 @@ restic-home restore <ID> --target /permafrost/restore --include /simonwjackson/c
 ## From the daily copy, with Fuji gone
 
 The password lies encrypted in `secrets/hosts/fuji.yaml`, `home-copy-password`, in this
-repository on GitHub. Simon's master key, `~/.ssh/id_ed25519` on Zao, opens it. Without that
-key and without Fuji nobody can read the copy. From a checkout on Zao, this lists it on Aka;
+repository on GitHub. `~/keys/secrets-key` on Unzen opens it, and so does Simon's master key, which
+lies locked as `~/keys/zao-master-key.age` on Unzen and Aka (`age -d`, his passphrase). Without a
+key and without Fuji nobody can read the copy. From a checkout on Unzen, this lists it on Aka;
 put `restore <ID> --target <folder>` in place of `snapshots` to get files:
 
 ```sh
 nix shell nixpkgs#sops nixpkgs#ssh-to-age -c sh -c '
-  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/.ssh/id_ed25519) \
+  SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/keys/secrets-key) \
     sops -d --extract "[\"home-copy-password\"]" secrets/hosts/fuji.yaml' |
   ssh -F /dev/null root@aka \
     'read -r RESTIC_PASSWORD; export RESTIC_PASSWORD; nix run nixpkgs#restic -- -r /var/lib/home-copy/repo --no-lock snapshots'
