@@ -66,8 +66,8 @@ in
       };
       # A new subvolume is root's, and so is each folder that systemd makes on the way to its mount.
       systemd.tmpfiles.rules =
-        map (d: "d ${d} 0755 simonwjackson users -") [
-          home
+        [ "d ${home} 0700 simonwjackson users -" ]
+        ++ map (d: "d ${d} 0755 simonwjackson users -") [
           "${home}/.local"
           "${home}/.local/share"
           chats
