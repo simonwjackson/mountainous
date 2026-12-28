@@ -38,7 +38,16 @@ let
       night = pick (a: a.copy != null);
       work = pick (a: a.uncommitted);
       lines = lib.mapAttrsToList (n: a: "${n} ${a.path}");
-      needing = lib.mapAttrsToList (n: a: lib.concatStringsSep " " ([ n a.path ] ++ a.needs));
+      needing = lib.mapAttrsToList (
+        n: a:
+        lib.concatStringsSep " " (
+          [
+            n
+            a.path
+          ]
+          ++ a.needs
+        )
+      );
       restic =
         name: account:
         pkgs.writeShellApplication {
