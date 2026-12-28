@@ -46,6 +46,14 @@ if [ -w /home ] || mkdir -p /home 2>/dev/null; then
   [ "$(restic -r "$REPO" snapshots --json | jq length)" = "$before" ]; [ -z "$(ls -A "$SNAPSHOTS/.for-the-copy")" ]; [ -e /home/u/chats/one ]
   echo "ok: one that is missing or empty ends with 5, and no version is written"
 else echo "SKIPPED: /home cannot be written here"; [ -z "${NEED_HOME:-}" ]; fi
+# A subvolume that nobody enters. Here an empty folder stands for it, by its inode.
+mkdir -p "$SNAPSHOTS/home.1/u/lost" "$SNAPSHOTS/home.1/u/.npm" "$SNAPSHOTS/home.1/u/p/node_modules"
+lost() { rc=0; SKIPPED_INODE=$(stat -c %i "$SNAPSHOTS/home.1/$1") MADE_AGAIN=$'node_modules\nu/.npm' bash -eu "$RUN" >"$work/out" 2>"$work/err" || rc=$?; }
+before=$(restic -r "$REPO" snapshots --json | jq length)
+lost u/lost; [ "$rc" = 6 ]; grep -q "NOT IN THE COPY: /home/u/lost is" "$work/err"; [ "$(restic -r "$REPO" snapshots --json | jq length)" = $((before + 1)) ]
+for k in u/.npm u/p/node_modules; do lost "$k"; [ "$rc" = 0 ]; grep -q "1 subvolumes are left out" "$work/out"; [ ! -s "$work/err" ]; done
+mkdir -p "$SNAPSHOTS/home.1/v/.npm"; lost v/.npm; [ "$rc" = 6 ]
+echo "ok: a subvolume that is in no copy is named and ends the night with 6; one that is made again does not"
 # What is in no commit, every 15 minutes.
 W=$work/w; mkdir -p "$W/chat/tree/sub" "$W/chat/plain/node_modules" "$W/chat/clean"; export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 for g in tree clean; do git -C "$W/chat/$g" init -q; echo stored >"$W/chat/$g/stored"; echo 'build/' >"$W/chat/$g/.gitignore"; git -C "$W/chat/$g" add -A; git -C "$W/chat/$g" commit -qm one; done

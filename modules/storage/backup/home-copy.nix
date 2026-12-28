@@ -115,6 +115,14 @@ in
         default = [ ];
         description = "Subvolumes mounted below /home that belong in the copy.";
       };
+      options.mountainous.features.home-copy.madeAgain = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "node_modules"
+          "target"
+        ];
+        description = "Subvolumes inside /home that are no loss: a folder's name, or a path below /home. Any other that is in no copy fails the night.";
+      };
       options.mountainous.features.home-copy.work = {
         folder = lib.mkOption {
           type = lib.types.nullOr (lib.types.strMatching "/home/.+[^/]");
@@ -168,6 +176,14 @@ in
           ];
           environment = {
             INNER = lib.concatStringsSep "\n" cfg.inner;
+            # What home-snapshots makes a subvolume by itself is a cache.
+            MADE_AGAIN = lib.concatStringsSep "\n" (
+              cfg.madeAgain
+              ++ map (lib.removePrefix "/home/") cfg.leftOut
+              ++ lib.concatLists (
+                lib.mapAttrsToList (user: map (path: "${user}/${path}")) config.mountainous.features.home-snapshots.outside
+              )
+            );
             SNAPSHOTS = snapshots;
             # Not /var/lib: that is in memory here, and the count would begin anew after every restart.
             STATE = "/permafrost/state/home-copy";
@@ -186,7 +202,7 @@ in
             Restart = "on-failure";
             RestartSec = "20min";
             # Not whole, or not sound: the version is written, and a second one of the same night is in the way of thinning.
-            RestartPreventExitStatus = "3 4 5";
+            RestartPreventExitStatus = "3 4 5 6";
           };
           unitConfig = {
             StartLimitBurst = 4;

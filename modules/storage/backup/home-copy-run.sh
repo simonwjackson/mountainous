@@ -2,6 +2,9 @@
 # INNER: folders below /home, one a line, that are subvolumes of their own; no snapshot of /home holds them. Each gets a snapshot for the
 # time of the copy, laid at its place over the newest one of /home (in a mount namespace of this unit). Ends with 5 when one is not there
 # or empty: a copy without the chats must not look like a good night.
+# A subvolume inside /home that nothing mounts is an empty folder in a snapshot, and no tool says so (on 2026-12-28 570 MB of /home/simon
+# had never been in any copy). MADE_AGAIN: names (node_modules) or paths below /home, one a line, that are no loss. Every other one is
+# named, and the night ends with 6: the version is there, without those.
 # Wants restic-home, SNAPSHOTS, STATE (a folder that outlives a restart of the machine) and NAME (this host).
 # Ends with 3 when some files could not be read: the version is there, but not whole. Ends with 4 when the version is there and reading
 # back found something wrong. A second try from the same snapshot would only add another version of that night. So systemd does not try
@@ -40,6 +43,14 @@ if [ -n "${INNER:-}" ]; then
   done < <(sort <<<"$INNER")
 fi
 cd "$tree" || exit 1
+# Btrfs gives such a folder the inode 2; nothing else in a snapshot has it.
+missed=0 known=0
+while IFS= read -r -d '' one; do
+  one=${one#./}
+  if grep -qxF -e "$one" -e "${one##*/}" <<<"${MADE_AGAIN:-}"; then known=$((known + 1)); continue; fi
+  missed=$((missed + 1)); echo "NOT IN THE COPY: /home/$one is a subvolume of its own" >&2
+done < <(find . -type d -inum "${SKIPPED_INODE:-2}" -print0)
+[ "$known" = 0 ] || echo "$known subvolumes are left out; they are made again"
 whole=0
 restic-home backup . --host "$NAME" --group-by host --ignore-inode --exclude-caches --tag home --quiet || whole=$?
 [ "$whole" = 0 ] || [ "$whole" = 3 ] || exit "$whole"
@@ -56,4 +67,8 @@ restic-home check --read-data-subset="$part/100" --quiet || checked=$?
   echo "THE STORE IS NOT SOUND, or it could not be read: part $part of 100. Tonight's version was written before that" >&2
   exit 4
 }
-exit "$whole"
+[ "$whole" = 0 ] || exit "$whole"
+[ "$missed" = 0 ] || {
+  echo "$missed subvolumes of /home are in no copy, see above: name them in home-copy.inner, or in home-copy.madeAgain" >&2
+  exit 6
+}
