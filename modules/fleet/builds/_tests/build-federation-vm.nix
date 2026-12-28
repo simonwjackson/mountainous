@@ -37,6 +37,7 @@ let
     compare = true;
     emulates = { };
     roams = false;
+    rests = false;
   };
   fleet = {
     builders = {

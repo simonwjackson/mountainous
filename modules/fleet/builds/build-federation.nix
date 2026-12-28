@@ -20,7 +20,12 @@
 # running jobs / speedFactor that fits the system and features, local build
 # when every builder is full, and the next builder when one refuses. See
 # docs/decisions/build-federation.md.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  self,
+  ...
+}:
 let
   inherit (lib) mkOption types;
   fleet = config.fleet;
@@ -61,7 +66,7 @@ let
       cfg = config.mountainous.federation;
       me = fleet.builders.${name} or null;
       serving = me != null && me.managed;
-      others = lib.filterAttrs (n: _: n != name) fleet.builders;
+      others = lib.filterAttrs (n: b: n != name && !b.rests) fleet.builders;
       # Nix itself would wait for a builder that is away, in every build.
       asked = lib.filterAttrs (_: b: !b.roams) others;
       # What a client is offered: one machine per builder and, for each system
@@ -74,7 +79,12 @@ let
           "nix-builder-${n}" = {
             host = n;
             builder = b;
-            inherit (b) system maxJobs speedFactor features;
+            inherit (b)
+              system
+              maxJobs
+              speedFactor
+              features
+              ;
           };
         }
         // lib.mapAttrs' (
@@ -325,6 +335,11 @@ let
           default = false;
           description = "Often away or asleep. Only what asks its launcher first sends it builds (builds-there), not Nix itself.";
         };
+        rests = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Takes no builds for now: nobody lists it. A builder that is listed and refuses costs every build a try, and its sshd shuts out the whole sender for a while after each.";
+        };
         managed = mkOption {
           type = types.bool;
           default = true;
@@ -357,6 +372,9 @@ in
     # Zao runs `unified`. It is listed here so cairn hosts can use it;
     # `unified` keeps a copy of this registry (features/nix-builders).
     fleet.builders.zao = {
+      # Until Zao joins this flake (2026-12-27): it knows none of the other machines' keys, so it refused every build, and its sshd then
+      # refused all of Fuji for seconds. When it joins, this line goes, and the keys come with `managed`: both in one change.
+      rests = true;
       # The chats run here and come first: one build at a time.
       cpus = 16;
       maxJobs = 1;
@@ -421,6 +439,19 @@ in
                   ++ lib.optional (
                     b.managed && !(fleet.hostKeys ? ${n})
                   ) "${n}: a builder must also be listed in fleet.hostKeys"
+                  # Only a machine of this flake is sure to let the others in.
+                  ++ lib.optional (
+                    !b.managed && !b.rests
+                  ) "${n}: is offered builds, but nothing here makes it accept them"
+                  ++ lib.concatMap (
+                    host:
+                    lib.optional (
+                      b.rests
+                      && lib.any (
+                        m: m.hostName == "nix-builder-${n}"
+                      ) self.nixosConfigurations.${host}.config.nix.buildMachines
+                    ) "${host} lists ${n}, which takes no builds"
+                  ) (lib.attrNames self.nixosConfigurations)
                 ) fleet.builders
               );
           in

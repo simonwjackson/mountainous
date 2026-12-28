@@ -37,7 +37,7 @@ for the rest of that `nix build` (Nix 2.34.1, `build-remote.cc`).
 |---|---|---|
 | aka | 4 | 3 jobs, MemoryMax 60%; games run in user slices, oomd off there |
 | aka, aarch64 | 1 | 2 jobs of its own, under QEMU: the only ARM builder |
-| zao (unified) | 1 | 1 job, behind the chats; also a client |
+| zao (unified) | 1 | rests since 2026-12-27: nobody lists it, until it joins this flake. Before, it refused every build for want of the others' keys, and shut Fuji out for seconds after each |
 | myoko | 1 | 2 jobs, MemoryMax 50%, behind Simon's desktop; gate `home` |
 
 Fuji and Yari stopped building on 2026-12-25 (Simon): Fuji serves the chats,
