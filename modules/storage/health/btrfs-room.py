@@ -46,8 +46,8 @@ STEPS = (5, 10, 20, 30)
 
 # Two btrfs faults in the code that a balance runs through let one processor see the writes of another in the wrong order; that
 # matters on ARM: "fix memory barrier order in reloc_root_is_dead()" (mended in 6.18.61) and "fix barrier usage in
-# btrfs_record_root_in_trans()" (6.18.68). For each series of kernels the first that has both. Add a series when that is known.
-MENDED = {(6, 18): 68}
+# btrfs_record_root_in_trans()" (6.18.68, 7.3.9 and 7.4). 7.0 to 7.2 have neither. For each series of kernels the first that has both. Add a series when that is known.
+MENDED = {(6, 18): 68, (7, 3): 9, (7, 4): 0}
 
 # In bytes. left: for metadata; least: what is fine; used and most: metadata in use, and what it could ever have;
 # unused: of the disk, in no chunk; chunk: what one more chunk of metadata takes of it, all copies.

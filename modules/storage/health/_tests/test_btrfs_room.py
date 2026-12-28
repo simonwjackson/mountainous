@@ -66,7 +66,7 @@ class Room(unittest.TestCase):
 
     def test_no_balance_on_arm_with_a_kernel_that_is_not_known_to_be_mended(self):
         enough = dict(self.YAKUSHI, meta_used=4_000_000_000)
-        for kernel in ("aarch64 6.18.53", "aarch64 6.18.67", "aarch64 7.2.7", "aarch64 6.12.90", "aarch64 strange"):
+        for kernel in ("aarch64 6.18.53", "aarch64 6.18.67", "aarch64 7.2.7", "aarch64 7.3.8", "aarch64 6.12.90", "aarch64 strange"):
             for case, code in ((enough, 0), (self.YAKUSHI, 1)):
                 result = self.run_with(**case, kernel=kernel, balance="print('BALANCE')")
                 self.assertNotIn("BALANCE", result.stdout + self.again.stdout, kernel)
@@ -75,7 +75,7 @@ class Room(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
 
     def test_a_balance_on_arm_with_a_mended_kernel_and_on_every_other_machine(self):
-        for kernel in ("aarch64 6.18.68", "aarch64 6.18.70-rc1", "x86_64 6.18.53", "x86_64 7.2.7"):
+        for kernel in ("aarch64 6.18.68", "aarch64 6.18.70-rc1", "aarch64 7.3.9", "aarch64 7.4.0", "aarch64 7.4.2", "x86_64 6.18.53", "x86_64 7.2.7"):
             result = self.run_with(**self.YAKUSHI, kernel=kernel, balance="print('BALANCE')")
             self.assertIn("BALANCE", result.stdout, kernel)
 
