@@ -17,6 +17,7 @@ look >$T/before; "$A" list; cat $T/state/forgerie-away/list.tsv | cut -f1-3
 ! "$A" send $C/old-work-1234 2>$T/e; grep -q "without his yes" $T/e; [ -e $F/b ]; export AWAY_YES="Simon said yes"
 for n in stopped-1 ready-1; do ! "$A" send $C/$n 2>$T/e; grep -q "does not fall under" $T/e; done; echo "ok: refused without his yes, a stopped one, and one that waits to land"
 (cd $F; exec sleep 60) & p=$!; sleep 0.3; ! "$A" send $C/old-work-1234 2>$T/e; grep -q "process $p works" $T/e; kill $p; echo "ok: refused while a process is in it"
+! "$A" send $C/old-work-1234 2>$T/e; grep -q "No such file" $T/e; [ -e $F/b ]; ssh -F /dev/null -o BatchMode=yes $AWAY_HOST "test ! -e $AWAY_THERE && mkdir -m 700 $AWAY_THERE" </dev/null; echo "ok: nothing is written while the folder for the copies is not there"
 "$A" send $C/old-work-1234; [ "$(ls -A $F)" = AGENTS.md ]; [ "$(ls -A $W/$C | wc -l)" = 3 ]
 git -C $T/proj worktree prune; [ "$(git -C $T/proj worktree list --porcelain | grep -c ^locked)" = 2 ]; git -C $T/proj for-each-ref --contains $lone | grep -q kept-worktrees; git -C $T/proj rev-parse -q --verify forgerie/old-work-1234 >/dev/null; ! git -C $T/proj rev-parse -q --verify refs/away/now; echo "ok: the folder is away, a prune leaves git's entries, and the lone commit has a ref"
 ! "$A" send $C/old-work-1234 2>$T/e; echo mine >$F/mine; ! "$A" back $C/old-work-1234 2>$T/e; grep -q "files of its own" $T/e; rm $F/mine; echo "ok: never over somebody's files"
