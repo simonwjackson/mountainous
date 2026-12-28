@@ -65,16 +65,17 @@ in
         work.folder = "${chats}/workspaces";
       };
       # A new subvolume is root's, and so is each folder that systemd makes on the way to its mount.
-      systemd.tmpfiles.rules =
-        [ "d ${home} 0700 simonwjackson users -" ]
-        ++ map (d: "d ${d} 0755 simonwjackson users -") [
-          "${home}/.local"
-          "${home}/.local/share"
-          chats
-          "${chats}/workspaces"
-          "${home}/code"
-          "${home}/.cache"
-        ];
+      systemd.tmpfiles.rules = [
+        "d ${home} 0700 simonwjackson users -"
+      ]
+      ++ map (d: "d ${d} 0755 simonwjackson users -") [
+        "${home}/.local"
+        "${home}/.local/share"
+        chats
+        "${chats}/workspaces"
+        "${home}/code"
+        "${home}/.cache"
+      ];
     };
   };
 }

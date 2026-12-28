@@ -33,7 +33,7 @@ format)
   [ -e $KEEP/good ] || die "first: fuji-wipe keep"
   free_of || die "something of a disk is mounted"
   [ "$(readlink -f $ROOT | sed 's/[0-9]*$//; s/p$//')" = "$(readlink -f "$disk")" ] || [ -n "${EMPTY_DISK-}" ] || die "$disk does not hold fuji's old root"
-  sed "s#@DISK@#$disk#g" "$FORMAT" >/run/format; bash /run/format; udevadm settle
+  sed "s#/@DISK@#$disk#g" "$FORMAT" >/run/format; bash /run/format; udevadm settle
   [ -b $ESP ] && [ -b $ROOT ] || die "the new partitions are not there"; echo "formatted: $(lsblk -rno SIZE,PARTLABEL "$disk" | paste -sd' ')" ;;
 boot)
   [ -e $KEEP/good ] || die "first: fuji-wipe keep"

@@ -16,7 +16,7 @@ let
   key = config.mountainous.sshKey;
   disk = "/dev/disk/by-partlabel/disk-main-root";
   layout = import ../../../disks/fuji.nix {
-    device = "@DISK@";
+    device = "/@DISK@";
     rootSize = "4G";
   };
   system = import "${src}/nixos/lib/eval-config.nix" {
