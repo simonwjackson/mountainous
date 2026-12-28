@@ -38,6 +38,16 @@ def walk(top):
     return out,left
 def mark(entries): return sorted((p,s.st_mode,s.st_size if not stat.S_ISDIR(s.st_mode) else 0,s.st_mtime_ns if not stat.S_ISDIR(s.st_mode) else 0,s.st_ctime_ns if not stat.S_ISDIR(s.st_mode) else 0,s.st_ino) for p,s in entries)
 def repos(entries): return [os.path.dirname(p) for p,s in entries if os.path.basename(p)=='.git']
+def homeless(entries):
+    """A worktree whose repository is not here: git can say nothing about it, and its history may be nowhere else. Such a folder stays."""
+    for p,s in entries:
+        if os.path.basename(p)!='.git' or stat.S_ISDIR(s.st_mode): continue
+        d=os.path.dirname(p); g=os.path.realpath(p)
+        if os.path.isfile(p):
+            t=open(p,errors='surrogateescape').read().strip(); g=os.path.join(d,t[8:]) if t.startswith('gitdir: ') else ''
+        try: c=os.path.join(g,open(g+'/commondir').read().strip())
+        except OSError: c=g
+        if not (g and os.path.isfile(g+'/HEAD') and os.path.isdir(c+'/objects')): return d
 def used(top,entries,now): return max([0]+[min(s.st_mtime,now) for p,s in entries if not stat.S_ISDIR(s.st_mode) and not BOOK.search(p)])
 def rule(only=None):
     now=time.time(); sec=lambda v:(v or 0)/(1000 if (v or 0)>1e11 else 1); D=DAYS*86400
@@ -54,9 +64,9 @@ def rule(only=None):
             try: e,left=walk(top)
             except (SystemExit,OSError) as x: rows.append([name,st,'cannot go: '+str(x).removeprefix('STOP ').replace(top+'/',''),0,0,0,0]); continue
             n=sum(not stat.S_ISDIR(s.st_mode) for _,s in e); b=sum(s.st_size for _,s in e if stat.S_ISREG(s.st_mode)); last=max(used(top,e,now),sec(since),sec(closed)); idle=(now-last)/86400
-            t=lent(top)
+            t=lent(top); h=homeless(e)
             v=('stopped worker' if st=='stopped' else 'not finished' if st not in('done','failed') else 'waits to land' if land=='ready' else 'a worker of the chat works' if m[1] in busy or chat in busy
-               else 'the chat worked lately' if now-max(act.get(m[1],0),act.get(chat,0))<D else 'the folder was used lately' if idle<DAYS else 'shares git objects with another folder' if t else 'goes')
+               else 'the chat worked lately' if now-max(act.get(m[1],0),act.get(chat,0))<D else 'the folder was used lately' if idle<DAYS else 'its repository is not here: '+os.path.relpath(h,top) if h else 'shares git objects with another folder' if t else 'goes')
         rows.append([name,st,v,round(b/1e6,2),n,round(idle,1),round((now-act.get(m[1],0))/86400,1)])
     return sorted(rows,key=lambda r:(r[2]!='goes',-r[3]))
 def awake(name):
@@ -161,6 +171,7 @@ def send(name):
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
     top=f'{W}/{name}'; r=rule(name)
     if not r or r[0][2]!='goes': die(f'{name} does not fall under the rule: {r[0][2] if r else "no worker has it"}')
+    if homeless(walk(top)[0]): die(f'{name}: its repository is not here')
     p=open_in(top); p and die(f'process {p} works in {name}')
     LENT=None; f=lent(top); f and die(f'{name}: {f}')
     e,left=walk(top); before=mark(e); m=manifest(top,e); extra={}; locks=[]
