@@ -83,8 +83,8 @@ def parse(args):
 
 def homes():
     found = {"/root", os.environ.get("HOME") or "/root"}
-    # Accounts of people. A service may have `/` or /var/empty as its home.
-    found.update(p.pw_dir for p in pwd.getpwall() if p.pw_uid >= 1000 and p.pw_dir.startswith("/home/"))
+    # Accounts of people, and of agents, whose home is in /var/lib. A service may have `/` or /var/empty as its home.
+    found.update(p.pw_dir for p in pwd.getpwall() if p.pw_uid >= 1000 and p.pw_dir not in ("", "/", "/var/empty"))
     try:
         found.update(e.path for e in os.scandir("/home"))
     except OSError:
