@@ -1,7 +1,8 @@
 # Oracle Cloud Ampere A1 VM (aarch64), on the permafrost layer: the chat
-# server, where Forgerie and its agents run (since 2026-12-26). It builds
+# server, where Forgerie and its agents run. It builds
 # nothing since 2026-12-25 (Simon: "Fuji stops being a builder now"); until
 # then it was the fleet's main ARM builder. See docs/plans/fuji-permafrost.md.
+{ inputs, ... }:
 let
   # A kernel with both btrfs fixes for ARM (modules/storage/health/btrfs-room.py, MENDED). The flake's nixpkgs of Sep 23 has 6.18.53. This
   # goes when nixpkgs is updated past 6.18.68. Only the kernel comes from here, ready built from the public cache.
@@ -26,6 +27,11 @@ in
       "oracle-vm"
       "send-builds"
       "store-room"
+      "forgerie"
+      "areas"
+      "areas-secrets"
+      "user-manager"
+      "rsync-guard"
     ];
     module = { lib, pkgs, ... }: {
       # The Oracle boot volume, by WWN.
@@ -33,8 +39,48 @@ in
       mountainous.permafrost.layout = ../../disks/fuji.nix;
       boot.kernelPackages = (import kernels { system = "aarch64-linux"; }).linuxPackages_6_18;
 
-      # The bare system of the fresh install: no Forgerie, no account for agents, no snapshots and no copies yet. They come back with
-      # docs/design/fuji.md (branch design/fuji). The subvolumes for them are there, empty.
+      # docs/design/fuji-stage-1.md. What an account deletes is in the snapshots; what a lost disk takes is on aka.
+      mountainous.areas = {
+        chats = {
+          path = "/var/lib/forgerie";
+          owner = "forgerie";
+          snapshots = { };
+          copy = "often";
+        };
+        work = {
+          path = "/var/lib/forgerie/workspaces";
+          owner = "forgerie";
+          copy = "night";
+          uncommitted = true;
+        };
+        agents = {
+          path = "/var/lib/agents";
+          owner = "forgerie";
+          mode = "0700";
+          snapshots.every = 60;
+          copy = "night";
+        };
+        code = {
+          path = "/var/lib/agents/code";
+          owner = "forgerie";
+          snapshots.every = 60;
+          copy = "night";
+        };
+        # No copy yet: it also holds research and clones, and that is to be sorted out.
+        cache = {
+          path = "/var/lib/agents/.cache";
+          owner = "forgerie";
+        };
+      };
+      # Built on x86_64, never in emulation.
+      mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
+      mountainous.forgerie.launch = inputs.forgerie-rs.cross.aarch64-linux.launch;
+      mountainous.forgerie.listen = [
+        "127.0.0.1:4410"
+        # `tailscale ip -4`
+        "100.69.49.119:4410"
+      ];
+
       # No balance by itself: only the look, which still fails and so reports when the metadata has little room.
       systemd.services.btrfs-room.serviceConfig.ExecStart =
         lib.mkForce "${pkgs.python3}/bin/python3 ${../storage/health/btrfs-room.py} --state /var/lib/btrfs-room";
