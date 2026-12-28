@@ -44,6 +44,12 @@ while IFS= read -r -d '' one; do
     if [ ! -e "$at" ]; then echo "ITS REPOSITORY IS GONE, copied like a folder without git: $one"; lost+=("$one"); continue; fi
   fi
   repos=$((repos + 1))
+  # With a damaged .git git goes up and answers for the repository around it, which may ignore this folder: then all here was skipped
+  # without a word. So first: does git take this folder for the top of a repository?
+  top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
+  if [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; then
+    echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; bad=1; continue
+  fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
   if { $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
     # `diff` names from the top of the repository, and that is this folder.

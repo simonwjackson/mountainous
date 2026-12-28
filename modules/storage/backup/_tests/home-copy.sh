@@ -118,8 +118,12 @@ wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "ITS REPOSITORY IS
 for f in own inner/new; do [ "$(grep -cxF "$W/chat/orphan/$f" "$work/got")" = 1 ]; done; if grep -qE "orphan/(target/out|c/cached|node_modules/m|big)" "$work/got"; then exit 1; fi
 for f in target c node_modules; do grep -qx "LEFT OUT, made again: $W/chat/orphan/$f" "$work/out"; done; grep -q "ONLY AT NIGHT.*orphan/big" "$work/out"
 echo "ok: a worktree whose repository is gone is copied without git, named, and no alarm"
+# A clone inside a work copy with a damaged .git, in a folder that the outer one ignores (8d35: git answered for the outer one, code 0).
+mkdir -p "$W/chat/tree/build/dmg"; git init -q "$W/chat/tree/build/dmg"; echo mine >"$W/chat/tree/build/dmg/own"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/tree/build/dmg/own"
+rm "$W/chat/tree/build/dmg/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "its .git is damaged: $W/chat/tree/build/dmg: git answers for $W/chat/tree$" "$work/err"; got | grep -q "chat/beside.md"; rm -rf "$W/chat/tree/build/dmg"
+echo "ok: a damaged clone inside a work copy is named and ends with 1"
 # A repository that git cannot read (8d35: it was skipped with code 0).
-printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, git cannot read it: $W/chat/clean: " "$work/err"; got | grep -q "chat/beside.md"
+printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -qE "NOT COPIED, (git cannot read it|its .git is damaged): $W/chat/clean: .+" "$work/err"; got | grep -q "chat/beside.md"
 echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"
 # Nothing to copy at all: a version all the same, or the store would alarm. And no version of the night is touched.
 rm -rf "$W/chat"; rm "$W/top.md"; n=$(restic -r "$WR" snapshots --json | jq length); h=$(restic -r "$REPO" snapshots --json | jq length); wrun; [ "$rc" = 0 ]; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]; [ "$(restic -r "$REPO" snapshots --json | jq length)" = "$h" ]
