@@ -43,5 +43,6 @@ fuji is away from step 3 to 11: about 15 to 25 minutes. Nobody waits for it: For
 - The btrfs of the installer and of the new system are both 6.18.71. No step starts a balance.
 - The 1 GB of `/boot` holds the installer (481 MB) and the generations. When all is well for a week: `rm -r /boot/fuji-installer /boot/loader/entries/fuji-installer.conf`.
 - Never `fuji-wipe format` a second time after step 14.
+- The chats may grow for now (Simon, Dec 28). They were 10.2 GB of files, 7.6 GB on the disk. When they pass 40 GB: say so, and look at the room on the disk again.
 - The nightly copy refuses a subvolume that is empty (code 5). So it fails until the work copies are back (step 14).
 - Log in to the old fuji only as root, and never restart it into another entry than the one of step 2.
