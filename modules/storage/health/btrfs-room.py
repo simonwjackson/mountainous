@@ -19,6 +19,9 @@ is room for three and that same tenth, or five minutes are over. The steps took
 30 seconds on Yakushi; there is a rest after each. At most one repair an hour. It moves data and deletes none.
 It cannot help where the data itself fills the disk.
 
+No repair on ARM with a kernel that is not known to be mended (`may_balance`): there it only looks, and still fails when the
+room is short. On 2026-12-27 a balance of this kind broke off on Fuji (6.18.53) and its disk was read-only from then on.
+
 The launcher (forgerie-rs, crates/launch/src/disk.rs) reckons `left` in the same
 way, takes no builds below 0.5 GiB and opens again above 1 GiB. With metadata
 twice and chunks of 1 GiB, a repair is due from 2 GiB down, and ends above 3.
@@ -28,6 +31,7 @@ import argparse
 from collections import namedtuple
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -39,6 +43,11 @@ LIMIT = 300
 REST = float(os.environ.get("BTRFS_ROOM_REST", 15))
 # How full a chunk may be, in percent, that is moved: each step moves more data for the same room.
 STEPS = (5, 10, 20, 30)
+
+# Two btrfs faults in the code that a balance runs through let one processor see the writes of another in the wrong order; that
+# matters on ARM: "fix memory barrier order in reloc_root_is_dead()" (mended in 6.18.61) and "fix barrier usage in
+# btrfs_record_root_in_trans()" (6.18.68). For each series of kernels the first that has both. Add a series when that is known.
+MENDED = {(6, 18): 68}
 
 # In bytes. left: for metadata; least: what is fine; used and most: metadata in use, and what it could ever have;
 # unused: of the disk, in no chunk; chunk: what one more chunk of metadata takes of it, all copies.
@@ -107,6 +116,18 @@ def told(room):
     )
 
 
+def may_balance(kernel):
+    """Whether a balance is safe on "<machine> <release>", as the running kernel says it."""
+    machine, release = kernel.split(" ", 1)
+    if not machine.startswith(("aarch64", "arm")):
+        return True
+    found = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", release)
+    if not found:
+        return False
+    series, patch = (int(found[1]), int(found[2])), int(found[3] or 0)
+    return series in MENDED and patch >= MENDED[series]
+
+
 def repair(fs, where, target):
     room, until = look(fs), time.monotonic() + LIMIT
     # `least` is metadata; on the disk it takes all copies.
@@ -143,7 +164,10 @@ def main():
             stamp = args.state / fs.name if args.state else None
             # The timer comes every ten minutes, give or take a minute.
             lately = stamp and stamp.exists() and time.time() - stamp.stat().st_mtime < HOUR - 120
-            if target and not lately:
+            kernel = os.environ.get("BTRFS_ROOM_KERNEL") or " ".join((os.uname().machine, os.uname().release))
+            if not may_balance(kernel):
+                say(f"{where}: no repair: a balance is not safe on {kernel}, see MENDED in btrfs-room.py")
+            elif target and not lately:
                 if stamp:
                     stamp.touch()
                 repair(fs, where, target)

@@ -11,7 +11,7 @@ GB = 10**9
 
 
 class Room(unittest.TestCase):
-    def run_with(self, size, data, meta_used, meta_total, copies=2, reserve=521928704, balance=None):
+    def run_with(self, size, data, meta_used, meta_total, copies=2, reserve=521928704, balance=None, kernel="x86_64 6.18.53"):
         with tempfile.TemporaryDirectory() as root:
             fs = Path(root) / "b377d4db-0edc-4685-baab-ef3a975bc655"
             for kind, used, total, disk in (
@@ -39,7 +39,7 @@ class Room(unittest.TestCase):
             (Path(root) / "mounts").write_text("30 1 0:28 /@ / rw,noatime shared:1 - btrfs /dev/sda2 rw\n")
             (Path(root) / "state").mkdir()
             words = [sys.executable, SCRIPT, "--repair", "--state", f"{root}/state", "--mountinfo", f"{root}/mounts", root]
-            run = lambda: subprocess.run(words, capture_output=True, text=True, env={"PATH": f"{root}/bin", "BTRFS_ROOM_REST": "0.1"})
+            run = lambda: subprocess.run(words, capture_output=True, text=True, env={"PATH": f"{root}/bin", "BTRFS_ROOM_REST": "0.1", "BTRFS_ROOM_KERNEL": kernel})
             self.again = None
             first = run()
             self.again = run()
@@ -63,6 +63,21 @@ class Room(unittest.TestCase):
         self.assertIn("almost out of room", result.stdout)
         self.assertEqual(self.again.returncode, 1)
         self.assertNotIn("repair begins", self.again.stdout)
+
+    def test_no_balance_on_arm_with_a_kernel_that_is_not_known_to_be_mended(self):
+        enough = dict(self.YAKUSHI, meta_used=4_000_000_000)
+        for kernel in ("aarch64 6.18.53", "aarch64 6.18.67", "aarch64 7.2.7", "aarch64 6.12.90", "aarch64 strange"):
+            for case, code in ((enough, 0), (self.YAKUSHI, 1)):
+                result = self.run_with(**case, kernel=kernel, balance="print('BALANCE')")
+                self.assertNotIn("BALANCE", result.stdout + self.again.stdout, kernel)
+                self.assertIn("no repair: a balance is not safe on " + kernel, result.stdout)
+                # The look goes on, and still fails when the room is short.
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+
+    def test_a_balance_on_arm_with_a_mended_kernel_and_on_every_other_machine(self):
+        for kernel in ("aarch64 6.18.68", "aarch64 6.18.70-rc1", "x86_64 6.18.53", "x86_64 7.2.7"):
+            result = self.run_with(**self.YAKUSHI, kernel=kernel, balance="print('BALANCE')")
+            self.assertIn("BALANCE", result.stdout, kernel)
 
     def test_a_balance_that_fails_ends_the_repair(self):
         result = self.run_with(**self.YAKUSHI, balance="sys.exit('ERROR: error during balancing: No space left on device')")
