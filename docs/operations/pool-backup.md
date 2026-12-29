@@ -94,7 +94,11 @@ manager **before** anything is erased or encrypted with it.
 
    It takes up to 11 hours. See "Heat".
 
-   Then erase this one:
+   Then erase this one, with the word that the look gave: `wipe-<serial>`, or
+   `erase-unknown-<serial>` when nothing on it is known. **Unknown does not mean empty**: a damaged
+   disk looks the same, so be sure what the disk was. A disk that holds a pool backup is always
+   refused; whoever really wants to give one up erases its marks by hand first (`wipefs -a` on its
+   partition, then on the disk).
 
    ```sh
    pool-backup-format WD-WXB2D910C6E9 --confirm wipe-WD-WXB2D910C6E9
@@ -171,7 +175,8 @@ A backup begins as `pending-unzen-<time>` and becomes `unzen-<time>` only when a
 - The clock did not jump, and the disk took the last writes.
 
 Else the phone gets the reason, the backup keeps its pending name, and nothing good is thinned out.
-Pending backups go after 14 days, also when no run is good; when the disk is almost full, all but
+Pending backups go after 14 days, also when no run is good, as long as the clock fits the last good
+one; when the disk is almost full, all but
 the newest go at once.
 
 When a loss is right, for example because you moved a folder away:
@@ -180,7 +185,8 @@ When a loss is right, for example because you moved a folder away:
 pool-backup accept c6e9 && systemctl start --no-block pool-backup-run-c6e9
 ```
 
-That allows what the last run was rejected for and no larger loss, for the next run only, within
+That is possible only when the loss was the only thing wrong. It allows what the last run was
+rejected for and no larger loss, for the next run only, within
 two days and until a restart of Unzen. A wrong clock is a matter of its own:
 `pool-backup accept-clock c6e9`.
 

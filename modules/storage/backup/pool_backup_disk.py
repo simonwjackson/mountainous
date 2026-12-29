@@ -128,23 +128,14 @@ class Handle:
         return subprocess.run(args, pass_fds=self.fds, text=True, check=False, **kw)
 
     def holds(self):
-        """What is on it, as blkid's tags; nothing only when it is certainly empty.
-
-        blkid answers 2 both for an empty device and for one that it could not
-        read, so an empty one has to be readable. It answers 8 when two file
-        systems claim the device. No answer but a clear one passes.
-        """
+        """The file system on it, as blkid's tags; nothing when blkid knows none. That
+        is no proof of an empty disk: a damaged file system looks the same."""
         found = self.tool("blkid", "-p", "-o", "export", self.path, capture_output=True)
-        if found.returncode == 0:
-            return dict(line.split("=", 1) for line in found.stdout.splitlines() if "=" in line)
-        if found.returncode == 2:
-            size = number(self.fd, BLKGETSIZE64)
-            try:
-                if size and all(len(os.pread(self.fd, 65536, at)) == 65536 for at in (0, size - 65536)):
-                    return {}
-            except OSError:
-                pass
-        raise Problem(f"it is not clear what the disk holds (blkid says {found.returncode})")
+        if found.returncode not in (0, 2):
+            raise Problem(f"it is not clear what the disk holds (blkid says {found.returncode})")
+        tags = dict(line.split("=", 1) for line in found.stdout.splitlines() if "=" in line)
+        # Of a partition it always says where it lies; that is not what it holds.
+        return tags if "TYPE" in tags else {}
 
 
 class Disk(Handle):

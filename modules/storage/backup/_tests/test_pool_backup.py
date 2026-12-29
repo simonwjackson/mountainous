@@ -33,7 +33,7 @@ def load(folder, name="pool-backup"):
 class Sample(unittest.TestCase):
     def test_nothing_to_choose_from_chooses_nothing(self):
         self.assertEqual(backup.sample([]), ([], 0))
-        self.assertEqual(backup.sample([("-", 101, "folder/large"), ("-", 1, "folder/what?")]), ([], 0))
+        self.assertEqual(backup.sample([("-", 101, "folder/large")]), ([], 0))
 
     def test_a_hard_link_is_never_chosen_as_its_size_is_not_known(self):
         found = [("-", 101, "folder/large"), ("h", 0, "folder/link"), ("-", 3, "folder/small")]
@@ -112,7 +112,7 @@ class Prove(unittest.TestCase):
         os.symlink("a", self.pool / "folder/link")
         self.before = backup.inventory(["folder"])
         self.listing = [("d", 0, "folder"), ("d", 0, "folder/sub"), ("-", 4, "folder/a"), ("-", 4, "folder/b"),
-                        ("-", 4, "folder/odd ?"), ("l", 0, "folder/link")]
+                        ("-", 4, "folder/odd \udce9"), ("l", 0, "folder/link")]
 
     def wrong(self, *without, listing=None, started=None):
         kept = [e for e in listing or self.listing if e[2] not in without]
@@ -123,8 +123,13 @@ class Prove(unittest.TestCase):
         self.assertEqual((coverage, wrong), ({"folder": [3, 12]}, []))
 
     def test_each_kind_that_is_left_out_without_a_word(self):
-        for path in ("folder/a", "folder/sub", "folder/link", "folder/odd ?"):
+        for path in ("folder/a", "folder/sub", "folder/link", "folder/odd \udce9"):
             self.assertEqual(len(self.wrong(path)), 1, path)
+
+    def test_two_names_that_print_alike_are_two_files(self):
+        (self.pool / "folder/odd \udce8").write_text("four")
+        self.before = backup.inventory(["folder"])
+        self.assertEqual(len(self.wrong()), 1)
 
     def test_a_file_that_was_read_in_part(self):
         short = [("-", 3, p) if p == "folder/a" else (m, s, p) for m, s, p in self.listing]
@@ -223,19 +228,34 @@ class Heat(unittest.TestCase):
 
 
 class Holds(unittest.TestCase):
-    def ask(self, code, said="", readable=True):
-        with tempfile.TemporaryFile() as disk:
-            disk.truncate(1 << 20 if readable else 0)
-            disks.number = lambda *_: 1 << 20
-            held = types.SimpleNamespace(fd=disk.fileno(), path="/x", tool=lambda *_, **__: types.SimpleNamespace(returncode=code, stdout=said))
-            return disks.Disk.holds(held)
+    def ask(self, code, said=""):
+        held = types.SimpleNamespace(path="/x", tool=lambda *_, **__: types.SimpleNamespace(returncode=code, stdout=said))
+        return disks.Disk.holds(held)
 
     def test_only_a_clear_answer_counts(self):
         self.assertEqual(self.ask(0, "UUID=a\nTYPE=ext4\n"), {"UUID": "a", "TYPE": "ext4"})
         self.assertEqual(self.ask(2), {})
-        for code, readable in ((2, False), (4, True), (8, True), (-9, True)):
+        self.assertEqual(self.ask(0, "PART_ENTRY_NUMBER=1\nPART_ENTRY_NAME=borg-one\n"), {})
+        for code in (4, 8, -9):
             with self.assertRaises(disks.Problem):
-                self.ask(code, readable=readable)
+                self.ask(code)
+
+
+class EndOfTest(unittest.TestCase):
+    def test_an_order_that_the_disk_ignores_is_said(self):
+        smart.time = types.SimpleNamespace(sleep=lambda _: None)
+        self.addCleanup(setattr, smart, "time", time)
+        for value, said in ((25, ""), (249, smart.GOES_ON), (None, smart.GOES_ON)):
+            answer = json.dumps({"ata_smart_data": {"self_test": {"status": {"value": value}}}} if value else {})
+            disk = types.SimpleNamespace(path="/x", tool=lambda *_, **__: types.SimpleNamespace(returncode=0, stdout=answer))
+            self.assertIn(said, smart.end_test(disk))
+            self.assertEqual(bool(said), bool(smart.end_test(disk)))
+
+    def test_every_disk_of_the_pool_is_watched_also_one_that_is_gone(self):
+        config = {"idPrefix": "/no/", "idSuffix": "", "poolDisks": ["/dev/gone-1", "/dev/gone-2"], "maxCelsius": {"cpu": 90, "disk": 55, "ssd": 70}}
+        found = smart.watched(config, "x")
+        self.assertEqual([name for name, _, _ in found][1:], ["the pool's disk gone-1", "the pool's disk gone-2"])
+        self.assertIsNone(found[1][1]())
 
 
 class Names(unittest.TestCase):
@@ -255,11 +275,10 @@ class Names(unittest.TestCase):
 
     def test_a_pattern_means_exactly_its_path(self):
         self.assertEqual(backup.pattern("a/b c"), "+ pf:a/b c")
-        for path in (" lead", "new\nline", "end ", "a.b\t"):
+        for path in (" lead", "new\nline", "end ", "a.b\t", "odd\udce9"):
             regex = backup.pattern(path).removeprefix("+ re:")
             self.assertTrue(re.search(regex, path))
             self.assertFalse(re.search(regex, path + "x"))
-        self.assertTrue(re.search(backup.pattern("odd?").removeprefix("+ re:"), "odd\udce9"))
 
 
 if __name__ == "__main__":

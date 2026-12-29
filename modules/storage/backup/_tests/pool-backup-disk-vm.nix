@@ -95,7 +95,7 @@ pkgs.testers.runNixOSTest {
     import hashlib, os
 
     link = "/dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_{}-0:0"
-    confirm = "SERIAL-ONE --confirm wipe-SERIAL-ONE"
+    confirm = "SERIAL-ONE --confirm erase-unknown-SERIAL-ONE"
     images = {}
 
     def image(name, content=b""):
@@ -204,7 +204,8 @@ pkgs.testers.runNixOSTest {
     with subtest("format: undisturbed it works, and the next look sees the backup disk"):
         machine.succeed("python3 ${held} ${source} none " + confirm)
         machine.succeed(f"udevadm settle; test \"$(blkid -p -o value -s UUID {link.format('SERIAL-ONE')}-part1)\" = ${uuid}")
-        assert "erase-backup" in machine.succeed("python3 ${held} ${source} none SERIAL-ONE")
+        for arguments in ("SERIAL-ONE", confirm, "SERIAL-ONE --confirm wipe-SERIAL-ONE"):
+            assert "holds a pool backup" in machine.fail(f"python3 ${held} ${source} none {arguments} 2>&1")
 
     with subtest("format: when blkid gives no clear answer, the backup disk is not taken for an empty one"):
         whole = digest("one")
@@ -216,6 +217,18 @@ pkgs.testers.runNixOSTest {
         machine.succeed("rm -r /tmp/shim")
         assert digest("one") == whole
         unplug("one", "SERIAL-ONE")
+
+    with subtest("format: a damaged backup disk is not wiped with the word for a known one"):
+        whole = digest("one")
+        plug("one", "SERIAL-ONE")
+        part = link.format("SERIAL-ONE") + "-part1"
+        machine.succeed(f"dd if={part} of=/tmp/head bs=8K count=1; dd if=/dev/zero of={part} bs=8K count=1 conv=fsync")
+        said = machine.succeed("python3 ${held} ${source} none SERIAL-ONE")
+        machine.fail("python3 ${held} ${source} none SERIAL-ONE --confirm wipe-SERIAL-ONE")
+        assert "NOTHING KNOWN" in said and "erase-unknown-SERIAL-ONE" in said, said
+        machine.succeed(f"dd if=/tmp/head of={part} bs=8K count=1 conv=fsync")
+        unplug("one", "SERIAL-ONE")
+        assert digest("one") == whole
 
     for at in ["check the file system", "mount the file system"]:
         with subtest(f"backup: another disk takes the name before the step: {at}"):
@@ -258,7 +271,7 @@ pkgs.testers.runNixOSTest {
         assert "not a long one" in machine.fail(ask)
         machine.succeed(f"smartctl -d sat -t long {ata}")
         said = machine.succeed(ask)
-        assert "WD-ATA1: ${toString bytes} bytes, holds no file system" in said, said
+        assert "WD-ATA1: ${toString bytes} bytes, holds NOTHING KNOWN" in said, said
         warm = machine.succeed(f"cd ${source}; python3 -c 'import pool_backup_smart as s; print(s.of_disk(\"{ata}\", True), s.of_disk(\"/dev/vda\"))'")
         assert warm.split()[0].isdigit() and warm.split()[1] == "None", warm
         machine.succeed("ln -s ata-QEMU_HARDDISK_WD-ATA1 /dev/disk/by-id/ata-QEMU_HARDDISK_WD-ATA2")

@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pool_backup_disk as disks
@@ -64,14 +65,10 @@ def watched(config, serial):
     link = disks.by_id(config, serial)
     if Path(link).is_block_device():
         found.append((f"the disk {serial}", lambda: of_disk(link, bridge=True), limit["disk"]))
-    for member in sorted(Path("/sys/fs/bcachefs", config["pool"]["uuid"]).glob("dev-*/block")):
-        block = member.resolve()
-        block = block.parent if (block / "partition").exists() else block
-        turns = (block / "queue/rotational").read_text().strip() == "1"
-        found.append((
-            f"the pool's disk {block.name}", lambda name=block.name: of_disk(f"/dev/{name}"),
-            limit["disk" if turns else "ssd"],
-        ))
+    for member in config["poolDisks"]:
+        block = Path("/sys/class/block", os.path.basename(os.path.realpath(member)), "queue/rotational")
+        ssd = block.is_file() and block.read_text().strip() == "0"
+        found.append((f"the pool's disk {os.path.basename(member)}", lambda path=member: of_disk(path), limit["ssd" if ssd else "disk"]))
     return found
 
 
@@ -164,6 +161,20 @@ def runs(answer):
         return None
 
 
+GOES_ON = "THE TEST MAY STILL RUN IN THE DISK: switch the disk off"
+
+
+def end_test(disk):
+    """Ends a self-test and looks whether it ended; what to add to the message."""
+    for _ in range(3):
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            disk.tool("smartctl", "-X", "-d", "sat", disk.path, capture_output=True, timeout=60)
+        if runs(report(disk)) is False:
+            return ""
+        time.sleep(1)
+    return f"; {GOES_ON}"
+
+
 def long_test(config, serial, wait):
     """One long self-test from its start to its end, only while it is cool."""
     with disks.hold(config, serial) as disk:
@@ -171,9 +182,8 @@ def long_test(config, serial, wait):
             raise Hot(f"not started: {why}")
         if runs(report(disk)) is not False:
             raise Problem("the disk runs a self-test already, or does not say")
-        order = lambda *what: disk.tool("smartctl", *what, "-d", "sat", disk.path, capture_output=True, timeout=60)
         try:
-            if order("-t", "long").returncode & 7:
+            if disk.tool("smartctl", "-t", "long", "-d", "sat", disk.path, capture_output=True, timeout=60).returncode & 7:
                 raise Problem("the disk did not take the order for a self-test")
             silent = 0
             while True:
@@ -188,9 +198,8 @@ def long_test(config, serial, wait):
                     break
                 if silent > 3:
                     raise Problem("the disk does not say any more how its self-test goes")
-        except BaseException:
+        except Exception as error:
             # A test goes on inside the disk, also without us.
-            order("-X")
-            raise
+            raise (Hot if isinstance(error, Hot) else Problem)(f"{error}{end_test(disk)}") from error
         if why := self_test(answer):
             raise Problem(why)

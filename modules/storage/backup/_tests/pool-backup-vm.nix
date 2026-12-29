@@ -24,18 +24,19 @@ let
   fakeSmartctl =
     pkgs:
     pkgs.writeShellScriptBin "smartctl" ''
-      f=/run/fake; last="''${@: -1}"; read -r s 2>/dev/null <$f/test || s=0
+      f=/var/lib/pool-backup/fake; last="''${@: -1}"; read -r s 2>/dev/null <$f/test || s=0
       case " $* " in
         *" -A "*) t=$f/temp; [ ! -e "$t-''${last##*/}" ] || t="$t-''${last##*/}"
           [ -e "$t" ] && echo "{\"temperature\":{\"current\":$(<"$t")}}" || { echo '{}'; exit 2; } ;;
         *" -t long "*) echo 249 >$f/test ;;
-        *" -X "*) echo 25 >$f/test ;;
+        *" -X "*) [ -e $f/deaf ] || echo 25 >$f/test ;;
         *) echo "{\"ata_smart_data\":{\"self_test\":{\"status\":{\"value\":$s}}},\"ata_smart_self_test_log\":{\"standard\":{\"table\":[{\"type\":{\"value\":2},\"status\":{\"value\":$s}}]}}}" ;;
       esac
     '';
 in
 pkgs.testers.runNixOSTest {
   name = "pool-backup";
+  globalTimeout = 7200;
   nodes.machine =
     { pkgs, ... }:
     {
@@ -108,9 +109,13 @@ pkgs.testers.runNixOSTest {
         reserve = "10M";
         dataParts = 2;
         restoreBytes = 50000000;
-        hwmon = "/run/fake/hwmon";
+        hwmon = "/var/lib/pool-backup/fake/hwmon";
         smartctl = fakeSmartctl pkgs;
         watchSeconds = 2;
+        poolDisks = [
+          "/dev/vdb"
+          "/dev/vdc"
+        ];
         disks = {
           one = {
             serial = "SERIAL-ONE";
@@ -170,13 +175,17 @@ pkgs.testers.runNixOSTest {
     def good(disk):
         return int(machine.succeed(f"cat /var/lib/pool-backup/{disk}/last-good 2>/dev/null || echo 0"))
 
-    def titles():
+    def messages():
+        """What the phone got, by the id of each message."""
         machine.succeed("systemctl start storage-alert.service")
         out = machine.succeed(
             "curl -sf -H 'Authorization: Bearer ${readerToken}' 'http://localhost:2586/notify/json?poll=1&since=all'"
         )
         found = [json.loads(line) for line in out.splitlines() if line.strip()]
-        return [m.get("title", "") + " | " + m.get("message", "") for m in found]
+        return {m["id"]: m.get("title", "") + " | " + m.get("message", "") for m in found}
+
+    def titles():
+        return list(messages().values())
 
     def system_disk_is_clean():
         machine.succeed("test -z \"$(ls -A /run/pool-backup/one /run/pool-backup/two 2>/dev/null | grep -v :)\"")
@@ -192,7 +201,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_open_port(2586)
 
     def warm(cpu=50, disk=40):
-        machine.succeed(f"mkdir -p /run/fake/hwmon/hwmon0; echo coretemp > /run/fake/hwmon/hwmon0/name; echo {cpu}000 > /run/fake/hwmon/hwmon0/temp1_input; echo {disk} > /run/fake/temp")
+        machine.succeed(f"mkdir -p /var/lib/pool-backup/fake/hwmon/hwmon0; echo coretemp > /var/lib/pool-backup/fake/hwmon/hwmon0/name; echo {cpu}000 > /var/lib/pool-backup/fake/hwmon/hwmon0/temp1_input; echo {disk} > /var/lib/pool-backup/fake/temp")
 
     warm()
     machine.succeed(
@@ -214,7 +223,7 @@ pkgs.testers.runNixOSTest {
         refused("SERIAL-FOREIGN --confirm wipe-SERIAL-FOREIGN", "is not one of")
         refused("/dev/sda --confirm wipe-/dev/sda", "is not one of")
         refused("SERIAL-BIG --confirm wipe-SERIAL-BIG", "bytes, not ${toString bytes}")
-        refused("SERIAL-ONE --confirm wipe-SERIAL-TWO", "to erase it, say")
+        refused("SERIAL-ONE --confirm erase-unknown-SERIAL-TWO", "to erase it, say")
         assert "Nothing was changed" in machine.succeed("pool-backup-format SERIAL-ONE")
         assert machine.succeed("cat /sys/class/block/sd?/stat | awk '{s+=$5} END {print s}'") == before
         one = "/dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_SERIAL-ONE-0:0"
@@ -230,10 +239,11 @@ pkgs.testers.runNixOSTest {
 
     with subtest("format, then make the repositories"):
         for disk, serial in (("one", "SERIAL-ONE"), ("two", "SERIAL-TWO")):
-            machine.succeed(f"pool-backup-format {serial} --confirm wipe-{serial}")
+            # Disk one has a file system from above, disk two has nothing.
+            machine.succeed(f"pool-backup-format {serial} --confirm {'wipe' if disk == 'one' else 'erase-unknown'}-{serial}")
             machine.succeed(f"pool-backup init {disk}")
             machine.fail(f"pool-backup init {disk}")
-            assert "erase-backup" in machine.succeed(f"pool-backup-format {serial}")
+            assert "holds a pool backup" in machine.fail(f"pool-backup-format {serial} 2>&1")
             machine.fail(f"pool-backup-format {serial} --confirm wipe-{serial}")
             assert "BORG_KEY" in machine.succeed(f"pool-backup key {disk}")
             assert machine.succeed(f"stat -c %a /var/lib/pool-backup/{disk}/repository-key").strip() == "600"
@@ -279,10 +289,10 @@ pkgs.testers.runNixOSTest {
         assert good("one") > last and problem("one") == problem("one", "upkeep") == ""
 
     # The program with another setting, for one case.
-    def with_setting(name, value, arguments):
+    def with_setting(name, value, arguments, more="s/^//"):
         return (
             "p=$(readlink -f $(command -v pool-backup)); c=$(grep -oE '/nix/store/[a-z0-9]+-pool-backup.json' $p | head -1); "
-            f"sed 's/\\(\"{name}\":\\)[0-9]*/\\1{value}/' $c > /tmp/other.json; grep -q '\"{name}\":{value}[,}}]' /tmp/other.json; "
+            f"sed 's/\\(\"{name}\":\\)[0-9]*/\\1{value}/; {more}' $c > /tmp/other.json; grep -q '\"{name}\":{value}[,}}]' /tmp/other.json; "
             f"sed \"s#$c#/tmp/other.json#\" $p > /tmp/other; chmod +x /tmp/other; /tmp/other {arguments}"
         )
 
@@ -397,10 +407,16 @@ pkgs.testers.runNixOSTest {
         machine.succeed("cd /srv/pool; rmdir folder; ln -s away folder")
         not_counted("folder is only a link")
         machine.succeed("cd /srv/pool; rm folder; mkdir folder; mount -t tmpfs none folder; echo x > folder/x")
-        not_counted("folder is not on the pool")
+        not_counted("folder has something mounted over it")
         machine.succeed("cd /srv/pool; umount folder; rmdir folder; mv away folder")
         machine.succeed("mkdir /srv/pool/folder/inside; mount -t tmpfs none /srv/pool/folder/inside")
         not_counted("folder has something mounted in it")
+        # From the pool itself, and as good as the real ones.
+        machine.succeed("cd /srv/pool; umount folder/inside; rmdir folder/inside; cp -a folder twin; mount --bind twin folder")
+        not_counted("folder has something mounted over it")
+        machine.succeed("cd /srv/pool; umount folder; cp notes.txt twin.txt; mount --bind twin.txt notes.txt")
+        not_counted("notes.txt has something mounted over it")
+        machine.succeed("cd /srv/pool; umount notes.txt; rm -r twin twin.txt; mkdir folder/inside; mount -t tmpfs none folder/inside")
         machine.succeed("umount /srv/pool/folder/inside; rmdir /srv/pool/folder/inside")
         counted()
 
@@ -423,12 +439,22 @@ pkgs.testers.runNixOSTest {
         machine.succeed("mv /srv/pool/aside/* /srv/pool/folder/many/")
         counted()
 
+    with subtest("a source that was not read cannot be accepted"):
+        machine.succeed("cd /srv/pool; mv folder away; ln -s away folder")
+        not_counted("folder is only a link")
+        assert "nothing to accept" in machine.fail("pool-backup accept one 2>&1")
+        machine.succeed("cd /srv/pool; rm folder; mv away folder")
+        counted()
+
     with subtest("small losses add up, also when the state is lost"):
+        # A good one of yesterday, which the thinning keeps.
+        raw("SERIAL-ONE", "t=$(date -u -d 'yesterday 23:59:59' +%Y-%m-%dT%H:%M:%S); cd /srv/pool; borg create --timestamp $t ::machine-$t folder notes.txt")
         machine.succeed("mv /srv/pool/folder/many/2[0-4].bin /srv/pool/aside")
         counted()
         machine.succeed("mv /srv/pool/folder/many/3[0-4].bin /srv/pool/aside")
         not_counted("folder shrank from")
-        machine.succeed("mv /srv/pool/folder/many/2*.bin /srv/pool/aside; rm /var/lib/pool-backup/one/coverage")
+        # Against the newest one alone this loss is small: only yesterday's shows it.
+        machine.succeed("rm /var/lib/pool-backup/one/coverage")
         not_counted("folder shrank from")
         machine.succeed("mv /srv/pool/aside/* /srv/pool/folder/many/; rmdir /srv/pool/aside")
         counted()
@@ -464,7 +490,10 @@ pkgs.testers.runNixOSTest {
         machine.succeed("! grep . /var/lib/pool-backup/one/unsettled")
 
     said = '{{"type":"log_message","levelname":"WARNING","name":"borg","msgid":"{}","message":"{}"}}'
-    on_create = 'case " $* " in *" create "*) ;; *) exec borg.real "$@" ;; esac\n'
+    on_create = 'case " $* " in *" create "*) echo x >> /tmp/shim/passes ;; *) exec borg.real "$@" ;; esac\n'
+
+    def passes():
+        return int(machine.succeed("touch /tmp/shim/passes; wc -l < /tmp/shim/passes"))
 
     with subtest("a file that changed once is read again, and then it counts"):
         last = good("one")
@@ -472,13 +501,14 @@ pkgs.testers.runNixOSTest {
         changed = said.format("FileChangedWarning", "folder/new.bin: file changed while we backed it up")
         machine.succeed(with_borg(on_create + f"borg.real \"$@\" || exit; [ -e /tmp/shim/once ] && exit 0; touch /tmp/shim/once; echo '{changed}' >&2; exit 100", "run one"))
         assert good("one") > last and problem("one") == ""
+        assert passes() == 2, passes()
 
     with subtest("no kind of incomplete backup counts, also when Borg says nothing"):
         denied = said.format("BackupPermissionError", "folder/new.bin: open: [Errno 13] Permission denied")
         leave_out = 'a=(); for x; do a+=("$x"); [ "$x" = create ] && a+=(--exclude pp:folder/new.bin); done; borg.real "''${a[@]}"\n'
         for body, why in (
-            (on_create + f"borg.real \"$@\"; echo '{denied}' >&2; exit 105", "Permission denied"),
-            (on_create + 'borg.real "$@"; exit 1', "did not say why"),
+            (on_create + f"borg.real \"$@\"; echo '{denied}' >&2; exit 105", "folder/new.bin: open: [Errno 13] Permission denied"),
+            (on_create + 'borg.real "$@"; exit 1', "borg ended with 1 and did not say why"),
             (on_create + leave_out, "folder/new.bin: not in the backup"),
             # Replaced between Borg's look and its open, in each pass.
             (on_create + leave_out + "cp /srv/pool/folder/new.bin /srv/pool/folder/.n; mv /srv/pool/folder/.n /srv/pool/folder/new.bin", "folder/new.bin: not in the backup"),
@@ -486,16 +516,29 @@ pkgs.testers.runNixOSTest {
         ):
             before, last = names("one"), good("one")
             machine.fail(with_borg(body, "run one"))
-            assert why in problem("one"), (why, problem("one"))
+            assert f"files are not safely in it, first: {why}" in problem("one"), (why, problem("one"))
+            # Every pass was tried, and what is left of them is one pending backup.
+            assert passes() == (0 if " list " in body else 3), passes()
             assert names("one") == before and good("one") == last, why
+        counted()
+
+    with subtest("two names that print alike are two files"):
+        machine.succeed("cd /srv/pool/folder; echo 1 > $'q\\351'; echo 2 > $'q\\350'")
+        counted()
+        body = 'a=(); for x; do a+=("$x"); [ "$x" = create ] && a+=(--exclude "re:^folder/q\\udce9$"); done; borg.real "''${a[@]}"\n'
+        machine.fail(with_borg(on_create + body, "run one"))
+        assert "not in the backup" in problem("one"), problem("one")
+        machine.succeed("cd /srv/pool/folder; rm $'q\\351' $'q\\350'")
         counted()
 
     with subtest("a disk that does not take the last writes has no good backup"):
         before, last = names("one"), good("one")
-        machine.succeed("mkdir -p /tmp/nosync; printf '#!/bin/sh\nexit 1\n' > /tmp/nosync/sync; chmod +x /tmp/nosync/sync")
+        # The second one of the run, after the backup got its good name.
+        machine.succeed("mkdir -p /tmp/nosync; printf '#!/bin/sh\necho x >> /tmp/nosync/n; [ $(wc -l < /tmp/nosync/n) != 2 ]\n' > /tmp/nosync/sync; chmod +x /tmp/nosync/sync")
         machine.fail("p=$(readlink -f $(command -v pool-backup)); sed 's#^export PATH=\"#&/tmp/nosync:#' $p > /tmp/other; grep -q /tmp/nosync /tmp/other; chmod +x /tmp/other; /tmp/other run one")
         assert "did not take the last writes" in problem("one"), problem("one")
-        assert names("one") == before and good("one") == last
+        assert names("one") == before and good("one") == last, "the name was given, but never proven to be on the disk"
+        machine.fail("test -e /var/lib/pool-backup/one/promoting")
         counted()
 
     with subtest("after failed runs too, old backups that did not count go, and good ones stay"):
@@ -507,12 +550,35 @@ pkgs.testers.runNixOSTest {
             not_counted("something mounted in it")
             assert old not in names("one", "pending-*")
 
+    with subtest("without a clock to trust nothing goes by age"):
+        machine.succeed("mv /var/lib/pool-backup/one/clock /tmp/clock")
+        raw("SERIAL-ONE", f"borg create --timestamp $(date -u -d '-15 days' +%Y-%m-%dT%H:%M:%S) ::{old} /etc/hostname")
+        not_counted("something mounted in it")
+        assert old in names("one", "pending-*")
+        machine.succeed("mv /tmp/clock /var/lib/pool-backup/one/clock")
+
+    with subtest("the reserve is back at the next start, and a strange repository is left alone"):
+        def reserve(size=None):
+            if size:
+                raw("SERIAL-ONE", f"borg config :: additional_free_space {size}")
+            raw("SERIAL-ONE", "borg config :: additional_free_space > /tmp/reserve")
+            return machine.succeed("cat /tmp/reserve").strip()
+        assert reserve("0") == "0"
+        machine.fail(with_borg('case " $* " in *" create "*) borg.real config :: additional_free_space > /tmp/shim/at-create ;; esac; exec borg.real "$@"', "run one"))
+        assert machine.succeed("cat /tmp/shim/at-create").strip() == "10M"
+        assert reserve("11M") == "11M"
+        machine.succeed("cp /var/lib/pool-backup/one/repository-id /tmp/id; echo other > /var/lib/pool-backup/one/repository-id")
+        machine.fail("systemctl start pool-backup-run-one")
+        assert "is not the one that was made here" in problem("one"), problem("one")
+        assert reserve() == "11M", "it changed a repository that is not ours"
+        machine.succeed("cp /tmp/id /var/lib/pool-backup/one/repository-id")
+
     with subtest("on a full disk all but the newest of them go, below Borg's reserve too"):
         assert len(names("one", "pending-*")) > 2
         before = names("one")
         # Borg itself needs up to 545 MB to compact; the real reserve is 20 GB.
-        raw("SERIAL-ONE", "borg config :: additional_free_space 700M; fallocate -l $(($(df --output=avail -B1 /mnt/used | tail -1) - 600000000)) /mnt/used/ballast")
-        machine.fail(with_setting("minFreePercent", 60, "run one"))
+        raw("SERIAL-ONE", "fallocate -l $(($(df --output=avail -B1 /mnt/used | tail -1) - 600000000)) /mnt/used/ballast")
+        machine.fail(with_setting("minFreePercent", 60, "run one", "s/\"reserve\":\"10M\"/\"reserve\":\"700M\"/"))
         assert "broke off" in problem("one"), problem("one")
         assert "almost full" in problem("one", "space"), problem("one", "space")
         assert len(names("one", "pending-*")) <= 1 and names("one") == before
@@ -525,13 +591,14 @@ pkgs.testers.runNixOSTest {
     with subtest("a run that is out of memory leaves a failure"):
         # The test driver lets the kernel panic instead; Unzen does not.
         machine.succeed("sysctl vm.panic_on_oom=0")
-        last = good("one")
+        last, sent = good("one"), messages()
         machine.succeed("systemctl set-property --runtime pool-backup-run-one MemoryHigh=infinity MemoryMax=45M")
         machine.fail("systemctl start pool-backup-run-one")
         assert "oom-kill" in machine.succeed("systemctl show -p Result pool-backup-run-one")
         assert problem("one") and good("one") == last, problem("one")
         print("out of memory:", problem("one"))
-        assert any("backup on disk SERIAL-ONE" in t for t in titles())
+        new = [text for key, text in messages().items() if key not in sent]
+        assert any(f"backup on disk SERIAL-ONE: {problem('one')}" in t for t in new), new
         machine.succeed("systemctl revert pool-backup-run-one; systemctl daemon-reload")
         machine.fail("systemctl show -p MemoryMax pool-backup-run-one | grep -q 47185920")
         counted()
@@ -597,10 +664,10 @@ pkgs.testers.runNixOSTest {
         before, last = names("one", "*"), good("one")
         for make, why in (
             (lambda: warm(cpu=95), "the processor is 95 °C, over 90"),
-            (lambda: machine.succeed("rm /run/fake/hwmon/hwmon0/temp1_input"), "the processor cannot be read"),
+            (lambda: machine.succeed("rm /var/lib/pool-backup/fake/hwmon/hwmon0/temp1_input"), "the processor cannot be read"),
             (lambda: warm(disk=56), "the disk SERIAL-ONE is 56 °C, over 55"),
-            (lambda: machine.succeed("rm /run/fake/temp"), "the disk SERIAL-ONE cannot be read"),
-            (lambda: machine.succeed("echo 71 > /run/fake/temp-vdb"), "the pool's disk vdb is 71 °C"),
+            (lambda: machine.succeed("rm /var/lib/pool-backup/fake/temp"), "the disk SERIAL-ONE cannot be read"),
+            (lambda: machine.succeed("echo 71 > /var/lib/pool-backup/fake/temp-vdb"), "the pool's disk vdb is 71 °C"),
         ):
             make()
             for unit in ("run", "check", "selftest"):
@@ -608,9 +675,14 @@ pkgs.testers.runNixOSTest {
                 too_hot(f"pool-backup-{unit}-one", why)
             machine.succeed("systemctl reset-failed")
             warm()
-        machine.succeed("rm /run/fake/temp-vdb")
+        machine.succeed("rm /var/lib/pool-backup/fake/temp-vdb")
+        # A pool that shows no disk at all is not a cool one.
+        machine.succeed("systemctl stop srv-pool.mount; echo > /var/lib/pool-backup/fake/temp-vdb; echo > /var/lib/pool-backup/fake/temp-vdc")
+        machine.fail("systemctl start pool-backup-check-one")
+        too_hot("pool-backup-check-one", "the pool's disk vdb cannot be read")
+        machine.succeed("systemctl reset-failed; rm /var/lib/pool-backup/fake/temp-vd*; systemctl start srv-pool.mount")
         assert names("one", "*") == before and good("one") == last
-        assert machine.succeed("cat /run/fake/test 2>/dev/null || echo none").strip() == "none", "a self-test began"
+        assert machine.succeed("cat /var/lib/pool-backup/fake/test 2>/dev/null || echo none").strip() == "none", "a self-test began"
         counted()
         assert problem("one", "heat") == ""
 
@@ -635,26 +707,33 @@ pkgs.testers.runNixOSTest {
 
     with subtest("a self-test runs to its end, and stops in the disk when it is hot or killed"):
         def test_begins():
-            machine.succeed("rm -f /run/fake/test; systemctl reset-failed; systemctl start --no-block pool-backup-selftest-one")
-            machine.wait_until_succeeds("grep -qx 249 /run/fake/test", timeout=30)
+            machine.succeed("rm -f /var/lib/pool-backup/fake/test; systemctl reset-failed; systemctl start --no-block pool-backup-selftest-one")
+            machine.wait_until_succeeds("grep -qx 249 /var/lib/pool-backup/fake/test", timeout=30)
         for ends, why in ((0, ""), (41, "did not end well")):
             test_begins()
-            machine.succeed(f"echo {ends} > /run/fake/test")
+            machine.succeed(f"echo {ends} > /var/lib/pool-backup/fake/test")
             machine.wait_until_succeeds("systemctl show -p ActiveState pool-backup-selftest-one | grep -qE 'inactive|failed'", timeout=30)
             assert why in problem("one", "selftest") and bool(why) == bool(problem("one", "selftest"))
         test_begins()
         warm(cpu=99)
         too_hot("pool-backup-selftest-one", "self-test stopped: the temperature of the processor is 99 °C")
-        assert machine.succeed("cat /run/fake/test").strip() == "25", "the disk goes on with it"
+        assert machine.succeed("cat /var/lib/pool-backup/fake/test").strip() == "25", "the disk goes on with it"
+        # A disk that does not obey: the message says so.
+        machine.succeed("touch /var/lib/pool-backup/fake/deaf")
+        warm()
+        test_begins()
+        warm(cpu=99)
+        too_hot("pool-backup-selftest-one", "THE TEST MAY STILL RUN IN THE DISK")
+        machine.succeed("rm /var/lib/pool-backup/fake/deaf")
         warm()
         for stop in ("systemctl stop", "systemctl kill --kill-whom=main -s KILL"):
             test_begins()
             machine.succeed(f"{stop} pool-backup-selftest-one")
-            machine.wait_until_succeeds("grep -qx 25 /run/fake/test", timeout=30)
+            machine.wait_until_succeeds("grep -qx 25 /var/lib/pool-backup/fake/test", timeout=30)
             machine.wait_until_succeeds("test -s /var/lib/pool-backup/one/problem-selftest", timeout=30)
             assert "stopped before it was done" in problem("one", "selftest"), problem("one", "selftest")
         test_begins()
-        machine.succeed("echo 0 > /run/fake/test")
+        machine.succeed("echo 0 > /var/lib/pool-backup/fake/test")
         machine.wait_until_succeeds("systemctl show -p ActiveState pool-backup-selftest-one | grep -q inactive", timeout=30)
         assert problem("one", "selftest") == ""
 
@@ -725,7 +804,7 @@ pkgs.testers.runNixOSTest {
         machine.fail("journalctl -b | grep -qE '${passphrase}|${newPassphrase}'")
 
     # Disk two was damaged on purpose, so it gets a new repository.
-    machine.succeed("pool-backup-format SERIAL-TWO --confirm erase-backup-SERIAL-TWO && pool-backup init two && systemctl reset-failed && systemctl start pool-backup-run-one pool-backup-run-two")
+    machine.succeed(f"wipefs -qa {two}-part1 {two}; udevadm settle; pool-backup-format SERIAL-TWO --confirm erase-unknown-SERIAL-TWO && pool-backup init two && systemctl reset-failed && systemctl start pool-backup-run-one pool-backup-run-two")
     # The files as they are on the pool, to compare on the other machine.
     wanted = machine.succeed("cd /srv/pool && find folder notes.txt -type f -print0 | sort -z | xargs -0 sha256sum")
     machine.succeed("sync")

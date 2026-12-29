@@ -63,6 +63,7 @@ let
             maxShrinkPercent
             restoreBytes
             maxCelsius
+            poolDisks
             hwmon
             watchSeconds
             reserve
@@ -256,6 +257,10 @@ let
             had in a good backup of the last 30 days, the new one does not count and
             nothing is thinned out, until `pool-backup accept`.
           '';
+        };
+        poolDisks = lib.mkOption {
+          type = lib.types.nonEmptyListOf lib.types.str;
+          description = "Each disk of the pool. One that is missing has no temperature, so nothing runs.";
         };
         maxCelsius = lib.mkOption {
           type = lib.types.submodule {

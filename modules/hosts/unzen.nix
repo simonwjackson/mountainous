@@ -104,6 +104,12 @@
         # docs/operations/pool-backup.md says what stays out, and why.
         mountainous.features.pool-backup = {
           pool = { inherit (config.mountainous.features.towada) mountPoint uuid; };
+          poolDisks =
+            let
+              inherit (config.mountainous.features.towada) idPrefix idSuffix fast;
+            in
+            map (serial: "/dev/disk/by-id/${idPrefix}${serial}${idSuffix}") (lib.attrValues towadaMembers)
+            ++ [ fast.path ];
           sources = [
             "photos"
             "backups"
@@ -184,7 +190,8 @@
           sopsFile = ../../secrets/hosts/unzen.yaml;
           mode = "0400";
         };
-        mountainous.features.media-reliability.subscriberTokenFile = config.sops.secrets.media-subscriber-token.path;
+        mountainous.features.media-reliability.subscriberTokenFile =
+          config.sops.secrets.media-subscriber-token.path;
         sops.secrets.storage-alerts-token = {
           sopsFile = ../../secrets/notify/storage-unzen.yaml;
           mode = "0400";

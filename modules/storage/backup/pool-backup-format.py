@@ -2,12 +2,14 @@
 
   pool-backup-format SERIAL                          look, change nothing
   pool-backup-format SERIAL --confirm wipe-SERIAL    erase the disk and format it
+  pool-backup-format SERIAL --confirm erase-unknown-SERIAL
+                                                     the same when nobody knows what it
+                                                     holds: nothing, or something damaged
 
 It takes only the serial numbers in the configuration, only at their exact size,
 and no disk that something uses. The disk has to have passed a long self-test
 (pool-backup-selftest-DISK.service): one that still runs, was interrupted or found an error is not
-enough. A disk that already holds this backup's file system needs
---confirm erase-backup-SERIAL.
+enough. A disk that holds a pool backup is refused, always.
 
 It opens the disk once, checks that handle, and erases and formats through it
 (pool_backup_disk.py), so a disk that drops off cannot be mistaken for another.
@@ -50,11 +52,11 @@ def main(args):
                     holds = part.holds()
             else:
                 holds = disk.holds()
-            backup = holds.get("UUID") == want
-            word = f"erase-backup-{serial}" if backup else f"wipe-{serial}"
-            print(f"{serial}: {CONFIG['bytes']} bytes, holds {holds.get('TYPE', 'no file system')} {holds.get('LABEL', '')} {holds.get('UUID', '')}")
-            if backup:
-                print("This disk holds the backup.")
+            if holds.get("UUID") == want or holds.get("LABEL", "").startswith("borg-"):
+                refuse("the disk holds a pool backup")
+            word = f"wipe-{serial}" if holds else f"erase-unknown-{serial}"
+            what = " ".join(holds.get(tag, "") for tag in ("TYPE", "LABEL", "UUID"))
+            print(f"{serial}: {CONFIG['bytes']} bytes, holds {what if holds else 'NOTHING KNOWN: it is empty, or what it has is damaged'}")
             if len(args) == 1:
                 print(f"Nothing was changed. To erase it: pool-backup-format {serial} --confirm {word}")
                 return
