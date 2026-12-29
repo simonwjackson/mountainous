@@ -21,21 +21,8 @@ let
       pkgs.findutils
       cfg.notify
     ];
-    # FORGERIE_ALERT_PREFIX: "TEST: " for a test.
-    text = ''
-      # The count runs every 5 min and fails as long as it goes on. One message for all of it.
-      said=$STATE_DIRECTORY/said
-      if [ -z "$(find "$said" -mmin -60 2>/dev/null)" ]; then
-        if [ "''${MONITOR_EXIT_STATUS:-3}" = 3 ]; then
-          summary="Forgerie keeps falling" body="Its server fell at least three times in 30 minutes. It starts again by itself each time."
-        else
-          summary="Nobody counts Forgerie's falls" body="The count failed."
-        fi
-        notify send --name forgerie-falls-${host} --summary "''${FORGERIE_ALERT_PREFIX:-}$summary" \
-          --body "''${FORGERIE_ALERT_PREFIX:-}$body On ${host}: journalctl -u forgerie-falls."
-      fi
-      touch "$said"
-    '';
+    runtimeEnv.HOST = host;
+    text = builtins.readFile ./falls-failed.sh;
   };
 in
 {
