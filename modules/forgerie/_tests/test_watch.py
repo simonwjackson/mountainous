@@ -44,7 +44,7 @@ class Watch(unittest.TestCase):
         where = [w for k, port in self.ports.items() for w in (f"--{k}", f"127.0.0.1:{port.number}")]
         self.p = subprocess.Popen(
             [sys.executable, "-B", WATCH, "watch", *where, "--ssh", f"sh {self.dir}/ssh", "--pi", f"sh {self.dir}/pi", "--every", "0.2",
-             "--after", "0.05", "--slow", "0.1", "--quick", *more],
+             "--after", "0.05", "--slow", "0.1", "--settle", "0.5", "--quick", *more],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "XDG_STATE_HOME": str(self.dir)})  # fmt: skip
         time.sleep(1)
 

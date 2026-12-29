@@ -97,6 +97,7 @@ def watch(args) -> int:
     quiet = None  # since when nothing runs although no line says how it ended
     told = time.monotonic()
     held = looked = False
+    ended = None
     calls = 0
     answered = ""  # the ALARM that `pi` was called for already
     while time.time() - start < args.hours * 3600:
@@ -113,11 +114,13 @@ def watch(args) -> int:
             before, told = found, time.monotonic()
         begun = begun or bool(lines) or active == "active"
         runs = active in ("active", "activating", "deactivating")
+        ended = None if runs or not active else ended or now  # since when fuji says that nothing runs
+        settled = ended and now - ended >= args.settle  # after a kill or a restart of fuji, forgerie-update-finish begins a little later
         end = verdict(lines)
         why = ""
         if "ALARM" in end and end != answered and not runs:
             why = "the update says ALARM"
-        elif news == "lost" and (runs and looked or (runs or not active and found != "gone") and now - state["since"] < args.hold * 60):
+        elif news == "lost" and not settled and (looked or (ended or now - state["since"] < args.hold * 60)):
             if not held:
                 say(f"Forgerie does not answer ({found}), but the update still runs, or fuji does not say: pi waits")
             held = True
@@ -125,9 +128,9 @@ def watch(args) -> int:
             why = f"Forgerie does not answer for {max(1, (now - state['since']) // 60)} minutes ({found})"
         if why and calls < args.calls:
             calls += 1
-            call(args, why, lines, look_only=runs)
+            call(args, why, lines, look_only=not settled and not (end and not runs))
             told = 0  # says at the next look how it is
-            if runs:
+            if not settled and not (end and not runs):
                 looked = True  # what was counted stays: when the unit ends and nothing answers, the next call comes at once
             else:
                 answered, state = end, {}  # the limit begins anew
@@ -186,6 +189,7 @@ def main() -> int:
     parser.add_argument("--slow", type=float, default=alarm.SLOW, help="minutes silent")
     parser.add_argument("--wait", type=float, default=30, help="minutes for the update to begin")
     parser.add_argument("--hold", type=float, default=25, help="minutes that pi waits while the update still runs")
+    parser.add_argument("--settle", type=float, default=120, help="seconds that nothing has to run before a repair")
     parser.add_argument("--calls", type=int, default=3, help="calls of pi in all")
     parser.add_argument("--look-time", type=float, default=600, help="seconds for the call that may only look")
     parser.add_argument("--hours", type=float, default=2.5)
