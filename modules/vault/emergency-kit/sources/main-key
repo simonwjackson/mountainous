@@ -1,0 +1,2 @@
+#!/bin/sh
+exec cat "$HOME/keys/zao-master-key.age"

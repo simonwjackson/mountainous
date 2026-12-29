@@ -38,7 +38,26 @@ in
       } args)
       {
         programs.ssh.knownHosts.${alias}.publicKey = hostKeys.${store};
-        environment.systemPackages = [ pkgs.restic ];
+        # The emergency kit takes a copy of the repository along (./emergency-kit). It
+        # stays encrypted; the kit's tool gets the password from elsewhere.
+        environment.systemPackages = [
+          pkgs.restic
+          (pkgs.writeShellScriptBin "vault-kit-repo" ''
+            exec ${pkgs.gnutar}/bin/tar -C ${repo} -cf - config keys snapshots index data
+          '')
+        ];
+        security.sudo.extraRules = [
+          {
+            users = [ "simon" ];
+            runAs = account;
+            commands = [
+              {
+                command = "/run/current-system/sw/bin/vault-kit-repo \"\"";
+                options = [ "NOPASSWD" ];
+              }
+            ];
+          }
+        ];
         systemd.services.${account} = {
           after = [ "network-online.target" "tailscaled.service" ];
           wants = [ "network-online.target" ];

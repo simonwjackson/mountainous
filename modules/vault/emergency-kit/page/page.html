@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Emergency kit</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<header class="sign">
+  <div class="column">
+    <h1 id="title" tabindex="-1">Emergency kit</h1>
+    <p>Made on <time id="made" datetime="{{MADE_ISO}}">{{MADE_TEXT}}</time></p>
+    <button id="close" class="quiet" type="button" hidden>Lock this page</button>
+  </div>
+</header>
+<main class="column">
+  <form id="locked" autocomplete="off">
+    <p class="lead">Type the kit’s passphrase to open it. This page works without the internet and sends nothing.</p>
+    <label for="passphrase">Passphrase</label>
+    <input id="passphrase" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
+    <label class="check"><input id="show" type="checkbox"> Show what I type</label>
+    <button id="open" type="submit">Open the kit</button>
+    <p id="message" role="alert"></p>
+    <p class="hint">You don’t remember it? It is on paper too, with somebody you both trust.</p>
+    <noscript><p>This browser does not run the page. Try another browser, or read READ-ME.txt on the stick.</p></noscript>
+  </form>
+  <div id="kit" hidden></div>
+</main>
+<script id="sealed" type="text/plain">{{SEALED}}</script>
+<script type="module">{{SCRIPT}}</script>
+</body>
+</html>

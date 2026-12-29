@@ -1,0 +1,68 @@
+:root {
+  --green: #0b5d3b; --green-dark: #084a2f; --tint: #e8f1ec;
+  --ink: #15211b; --soft: #4d5c54; --line: #c9d6ce; --red: #9b1c1c; --paper: #fff;
+  --s1: .5rem; --s2: 1rem; --s3: 1.5rem; --s4: 2.5rem; --s5: 4rem;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { font-size: clamp(1.125rem, 1rem + .6vw, 1.3rem); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; line-height: 1.5; }
+.column { max-width: 38rem; margin-inline: auto; padding-inline: clamp(1.35rem, 5vw, 2rem); }
+h1, h2, h3, p, ol, dl, dd { margin: 0; }
+h2, h3, p { text-wrap: pretty; }
+h1 { font-size: clamp(1.7rem, 1.2rem + 2.4vw, 2.1rem); line-height: 1.15; letter-spacing: -.02em; }
+h1:focus { outline: 0; }
+h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.01em; }
+h3 { font-size: 1.1rem; line-height: 1.35; }
+
+.sign { background: var(--green); color: #fff; padding-block: var(--s4) var(--s3); }
+.sign p { margin-top: var(--s1); }
+.sign button { margin-top: var(--s2); }
+
+button, .pick {
+  display: inline-block; min-height: 3rem; padding: .65rem 1.25rem; border: 2px solid var(--green); border-radius: .4rem;
+  background: var(--green); color: #fff; font: inherit; font-weight: 700; line-height: 1.4; cursor: pointer; text-align: center;
+}
+button:hover { background: var(--green-dark); }
+button.quiet, .pick { background: var(--paper); color: var(--green); }
+button.quiet:hover, .pick:hover { background: var(--tint); }
+button:disabled { opacity: .65; cursor: default; }
+.sign button.quiet { border-color: #fff; background: transparent; color: #fff; }
+.sign button.quiet:hover { background: var(--green-dark); }
+:focus-visible, .pick:focus-within { outline: 3px solid #e0a100; outline-offset: 3px; }
+
+#locked { padding-block: var(--s4) var(--s5); }
+#locked > label:not(.check) { display: block; margin-top: var(--s3); font-weight: 700; }
+#passphrase { width: 100%; margin-top: .9rem; padding: .8rem 1rem; border: 2px solid var(--soft); border-radius: .4rem; font: inherit; color: inherit; background: var(--paper); }
+.check { display: flex; align-items: center; gap: .7rem; min-height: 3rem; margin-block: var(--s1); }
+.check input { width: 1.4rem; height: 1.4rem; margin: 0; accent-color: var(--green); }
+#message:not(:empty) { margin-top: var(--s2); font-weight: 700; }
+#message.bad { color: var(--red); }
+.hint { margin-top: var(--s4); color: var(--soft); }
+
+#kit { padding-block: var(--s4) var(--s5); }
+#kit section + section { margin-top: var(--s5); }
+.note { margin-top: var(--s1); color: var(--soft); }
+.steps { margin-top: var(--s3); padding-left: 1.7rem; display: grid; gap: var(--s3); }
+.steps li::marker { color: var(--green); font-weight: 700; }
+.steps p { margin-top: .25rem; }
+
+dl { margin-top: var(--s2); border-top: 1px solid var(--line); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem var(--s2); padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.row > div { flex: 1 1 14rem; min-width: 0; }
+dt { color: var(--soft); }
+dd { font-size: 1.15rem; overflow-wrap: anywhere; }
+/* Slashed zeros and distinct l, 1 and I: these are read and typed by hand. */
+dd.exact { font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace; font-feature-settings: "zero"; white-space: pre-wrap; }
+dd.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); gap: .25rem var(--s2); }
+dd.none { color: var(--soft); font-size: 1rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin-top: var(--s2); }
+.pick { position: relative; overflow: hidden; }
+.pick input { position: absolute; inset: 0; opacity: 0; font-size: 3rem; cursor: pointer; }
+#kit h3 { margin-top: var(--s3); }
+.status:not(:empty) { margin-top: var(--s2); font-weight: 700; }
+details { margin-top: var(--s2); }
+summary { min-height: 3rem; padding-block: .7rem; cursor: pointer; font-weight: 700; color: var(--green); }
+pre { margin: 0; padding: var(--s2); background: var(--tint); border-radius: .4rem; font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }

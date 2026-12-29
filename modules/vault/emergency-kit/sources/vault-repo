@@ -1,0 +1,3 @@
+#!/bin/sh
+# The locked repository, as the account that holds it (modules/vault/vault-pull.nix).
+exec /run/wrappers/bin/sudo -n -u vault-pull /run/current-system/sw/bin/vault-kit-repo

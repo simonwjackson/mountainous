@@ -1,0 +1,5 @@
+#!/bin/sh
+# The tool in this terminal.
+here=$(cd "$(dirname "$0")" && pwd)
+export PATH="$here/tools/age/bin:$here/tools/restic/bin:$PATH" TZ="${KIT_TZ:-America/Denver}" TZDIR="${TZDIR:-/etc/zoneinfo}"
+exec "$here/tools/python3/bin/python3" -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); sys.dont_write_bytecode = True; import kit; sys.exit(kit.main())' "$here"
