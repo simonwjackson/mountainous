@@ -1,42 +1,21 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i bash -p nix jq coreutils
-# The fleet shares OCI secrets. Desktop hosts expose the usage control.
+# Only hosts with the usage bar may have the Oracle profiles.
 set -euo pipefail
-
-fleet_source=''
-for host in hiyori tate; do
-  names=$(nix eval --json ".#nixosConfigurations.${host}.config.sops.secrets" \
-    --apply builtins.attrNames --option substituters https://cache.nixos.org/)
-  for name in oci-config oci-key-fuji oci-key-yari; do
-    if ! jq -e --arg name "$name" 'index($name) != null' <<<"$names" >/dev/null; then
-      printf 'OCI_SECRET_MISSING host=%s name=%s\n' "$host" "$name" >&2
-      exit 1
-    fi
-    source=$(nix eval --raw ".#nixosConfigurations.${host}.config.sops.secrets.${name}.sopsFile" \
-      --option substituters https://cache.nixos.org/)
-    if [[ "$source" != *-fleet.yaml ]]; then
-      printf 'OCI_SECRET_NOT_FLEET host=%s name=%s\n' "$host" "$name" >&2
-      exit 1
-    fi
-    if [ -n "$fleet_source" ] && [ "$source" != "$fleet_source" ]; then
-      printf 'OCI_SECRET_SOURCE_MISMATCH host=%s name=%s\n' "$host" "$name" >&2
-      exit 1
-    fi
-    fleet_source=$source
-  done
-done
-for host in hiyori; do
-  enabled=$(nix eval --raw ".#nixosConfigurations.${host}.config.systemd.user.services.quickshell.environment.OCI_EGRESS_ENABLED" \
-    --option substituters https://cache.nixos.org/)
-  if [ "$enabled" != 1 ]; then
-    printf 'OCI_CONTROL_DISABLED host=%s\n' "$host" >&2
-    exit 1
-  fi
-done
 for name in oci-config oci-key-fuji oci-key-yari; do
-  grep -q "^${name}: ENC\[" secrets/fleet.yaml || {
-    printf 'OCI_FLEET_CIPHERTEXT_MISSING name=%s\n' "$name" >&2
-    exit 1
-  }
+  ! grep -q "^${name}:" secrets/fleet.yaml || exit 1
+  grep -q "^${name}: ENC\\[" secrets/oci.yaml
 done
-printf 'OCI_FLEET_TEST_PASSED\n'
+nix eval --json .#nixosConfigurations --apply '
+  builtins.mapAttrs (_: system:
+    let c = system.config;
+        names = [ "oci-config" "oci-key-fuji" "oci-key-yari" ];
+        bar = (c.systemd.user.services.quickshell.environment.OCI_EGRESS_ENABLED or "0") == "1";
+    in {
+      inherit bar;
+      ok = builtins.all (name:
+        let secret = c.sops.secrets.${name} or null;
+        in if bar then secret != null && secret.owner == "simon" && secret.mode == "0400"
+          && builtins.baseNameOf (toString secret.sopsFile) == "oci.yaml"
+        else secret == null) names;
+    })' | jq -e 'all(.[]; .ok) and ([to_entries[] | select(.value.bar).key] | sort == ["hiyori","myoko"])'

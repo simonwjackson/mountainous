@@ -46,6 +46,13 @@
       };
     in
     {
+      # Only the desktops that display OCI usage decrypt these profiles.
+      sops.secrets = lib.genAttrs [ "oci-config" "oci-key-fuji" "oci-key-yari" ] (_: {
+        sopsFile = ../../../secrets/oci.yaml;
+        owner = "simon";
+        mode = "0400";
+      });
+
       assertions = [
         {
           assertion = runtimeOverride == null || runtimeOverride == userRuntimeDir;

@@ -37,6 +37,14 @@ keys:
   - &daisen age1j63ethe8sjxz6v4e0fyd5skh62uf2peplt9yupvyjfpntv7qwvhqzgftmn
 
 creation_rules:
+  - path_regex: secrets/oci\.yaml$
+    key_groups:
+      - age:
+          - *master
+          - *agents
+          - *hiyori
+          - *myoko
+
   # Fleet-wide. Every machine needs these, so every machine can read them.
   - path_regex: secrets/fleet\.yaml$
     key_groups:
