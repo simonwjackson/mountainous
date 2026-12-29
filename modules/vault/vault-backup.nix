@@ -158,6 +158,7 @@ in
               inherit account host store;
               appendOnly = true;
               senderKey = fleet.hostKeys.${host};
+              readerKey = fleet.hostKeys.aka;
             }
           )
         ) self.nixosConfigurations

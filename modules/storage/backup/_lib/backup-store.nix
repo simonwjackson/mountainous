@@ -78,6 +78,7 @@ in
       store,
       host,
       appendOnly ? false,
+      readerKey ? null,
     }:
     let
       keys = store.users.users.${account}.openssh.authorizedKeys.keys or [ ];
@@ -87,7 +88,10 @@ in
     want (lib.any (lib.hasSuffix senderKey) keys) "${name} does not let ${host} in"
     ++ want (
       if appendOnly then
-        lib.all (k: lib.hasPrefix "restrict,command=\"" k && lib.hasInfix "--append-only" k) keys
+        lib.all (k: lib.hasPrefix "restrict,command=\"" k && (
+          (lib.hasSuffix senderKey k && lib.hasInfix "--append-only" k)
+          || (readerKey != null && lib.hasSuffix readerKey k && lib.hasInfix "/rrsync -ro ${homeOf account}\" " k)
+        )) keys
       else
         lib.all (lib.hasPrefix "restrict ") keys
         && lib.hasInfix "Match User ${account}\n  ChrootDirectory ${homeOf account}\n  ForceCommand internal-sftp\n" store.services.openssh.extraConfig
@@ -155,9 +159,9 @@ in
         isSystemUser = true;
         group = account;
         inherit home;
-        openssh.authorizedKeys.keys = [
-          (if appendOnly then "restrict,command=\"${serve}\" ${clientKey}" else "restrict ${clientKey}")
-        ];
+        # A local pull needs the age check but accepts no SSH key.
+        openssh.authorizedKeys.keys = lib.optional (clientKey != null)
+          (if appendOnly then "restrict,command=\"${serve}\" ${clientKey}" else "restrict ${clientKey}");
         # sshd starts the command of a key through the account's shell.
         shell = lib.mkIf appendOnly pkgs.bashInteractive;
       };
@@ -166,7 +170,7 @@ in
         "d ${home} 0755 root root -"
         "d ${home}/repo 0700 ${account} ${account} -"
       ];
-      services.openssh.extraConfig = lib.mkIf (!appendOnly) (
+      services.openssh.extraConfig = lib.mkIf (!appendOnly && clientKey != null) (
         lib.mkAfter ''
           Match User ${account}
             ChrootDirectory ${home}

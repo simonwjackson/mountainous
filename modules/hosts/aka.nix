@@ -49,6 +49,7 @@ in
       "texts-backup-store"
       # And the daily copy of Fuji's /home, with the chats.
       "home-copy-store"
+      "vault-pull"
     ];
 
     module =

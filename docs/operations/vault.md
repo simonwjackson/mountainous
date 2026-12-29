@@ -7,6 +7,7 @@ only. Every three hours Unzen sends an encrypted copy to Yari, an Oracle server.
 | | |
 | --- | --- |
 | Copy | Yari, `/var/lib/vault-backup/repo`, a restic repository; this page lies beside it |
+| Second copy | Aka pulls from Yari daily at 04:15 UTC into `/var/lib/vault-pull/repo`; it never removes old files |
 | Runs | 00:35 UTC and every three hours: `restic-backups-vault.timer` on Unzen |
 | Password | the recovery kit; also sops, `secrets/hosts/unzen.yaml`, `vault-backup-password` |
 | In it | logins, attachments, Sends, the server's keys and settings, the tailnet identity of `vault` |
@@ -212,6 +213,7 @@ the generation before **and** the copy from before the update.
 | The password vault is open to strangers | sign-up is not refused | Yari, `vault-watch` |
 | The password vault needs an update | a newer release is out | Yari, `vault-watch` |
 | The password vault's backup failed | three tries failed | Unzen, `vault-backup-failed` |
+| No new vault backup from yari | Aka has no snapshot newer than 48 hours | Aka, `vault-pull-fresh` |
 | No new vault backup from unzen | the newest copy is older than 7 hours; asked at 03:30 and 15:30 UTC | Yari, `vault-backup-fresh` |
 
 All of them go through ntfy on Rakku, at home. When the whole home is offline, no alert
@@ -234,6 +236,15 @@ copy, as root on Unzen: `restic-vault init`.
 On the first deploy of such a machine the folder `repo` can be missing, because its disk is
 mounted after the folders are made. As root on that machine, before the `init`:
 `systemd-tmpfiles --create --prefix=/var/lib/vault-backup`.
+
+## If Yari loses the repository
+
+As root on Aka, stop `vault-pull.timer` and wait for any `vault-pull.service` run to end.
+Use `/var/lib/vault-pull/repo` in place of Yari’s repository in step 2. The kit password
+works for both. Aka has no password for the copy. Check it with `restic --no-cache
+--no-lock -r /var/lib/vault-pull/repo check --read-data` before you rely on it.
+Aka keeps old files even after a prune on Yari. Allow for extra space and duplicate packs.
+When Yari works again, start `vault-pull.timer`.
 
 ## Thin out old copies
 
