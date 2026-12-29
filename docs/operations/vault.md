@@ -71,18 +71,20 @@ With SSH, `scp -r root@yari.hummingbird-lake.ts.net:/var/lib/vault-backup/repo .
 Work in the folder that holds `repo`. restic asks for the kit's password. These commands use
 nothing of this repository, because parts of it come from Zao.
 
-With Docker:
+With Docker on Linux, use a new, private working folder for each restore. Root owns
+the restored files. Use `sudo` throughout. Keep `$PWD` here: the shell expands it
+before Docker runs.
 
 ```sh
-docker run --rm -it -v "$PWD:/w" docker.io/restic/restic -r /w/repo --no-lock \
+sudo docker run --rm -it -v "$PWD:/w" docker.io/restic/restic -r /w/repo --no-lock \
   restore latest:/var/lib/vault-backup-dump --target /w/vault
-V=docker.io/vaultwarden/server:$(cat vault/vaultwarden-version)
-docker run --rm -v "$PWD/vault/data:/data" --entrypoint openssl $V \
+V=docker.io/vaultwarden/server:$(sudo cat vault/vaultwarden-version) || exit 1
+sudo docker run --rm -v "$PWD/vault/data:/data" --entrypoint openssl "$V" \
   req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost \
   -addext subjectAltName=DNS:localhost -keyout /data/local-key.pem -out /data/local-cert.pem
-docker run --rm -p 127.0.0.1:8222:80 -v "$PWD/vault/data:/data" \
+sudo docker run --rm -p 127.0.0.1:8222:80 -v "$PWD/vault/data:/data" \
   -e DOMAIN=https://localhost:8222 -e SIGNUPS_ALLOWED=false \
-  -e ROCKET_TLS='{certs="/data/local-cert.pem",key="/data/local-key.pem"}' $V
+  -e ROCKET_TLS='{certs="/data/local-cert.pem",key="/data/local-key.pem"}' "$V"
 ```
 
 With Nix. Name the branch as here: a computer's own `nixpkgs` can hold a Vaultwarden that is
@@ -153,7 +155,8 @@ port must be the same on both sides.
 
 On 2026-12-28 this worked with a test account: two logins, an attachment and a one-time code
 came back equal, read with `bw` and in the browser. The commands of step 3 worked too, those
-with Nix on the real copy and those with Docker on a made-up one (run with podman). Not tried
+with Nix on the real copy and those with Docker on a made-up one (rootful Podman on Aka,
+Vaultwarden 1.38.0 over HTTPS). The test ran as root, so it did not test ordinary-user `sudo`. Not tried
 yet: the Oracle console, sending the copy with magic-wormhole, and starting a new host with
 the old tailnet identity.
 
