@@ -15,12 +15,14 @@ files=0 bad=0 deleted=0
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
 # find ends with 1 when single files are gone or cannot be read; those are told apart below. More than that: it was killed or never ran.
+# Somebody works here: a folder that was found and is deleted by now is no loss, and not damaged either (5 runs on fuji, 2026-12-29).
+away() { [ ! -e "$1" ] && [ ! -L "$1" ] && echo "gone before the copy: $1"; }
 whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; bad=1; }; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
   local f kind size line code=0
   (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost") >"$list.seen" || code=$?
-  whole "$code" "$1"
+  [ "$code" -le 1 ] || away "$1" || whole "$code" "$1"
   # Cut by hand: read would take the spaces at the ends of a name away, and restic would then call it gone.
   while IFS= read -r -d '' line; do
     kind=${line%% *}; line=${line#* }; size=${line%% *}; f=${line#* }
@@ -64,19 +66,21 @@ while IFS= read -r -d '' one; do
   # without a word. So first: does git take this folder for the top of a repository?
   top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
   if [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; then
+    if away "$one"; then continue; fi
     echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; bad=1; continue
   fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
   if { $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
     # `diff` names from the top of the repository, and that is this folder.
     add "$one" <"$list.one"
+  elif away "$one"; then continue
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; bad=1; fi
   # A last commit that cannot be read: git then takes every file for new, or stops. A new repository has none yet, and that is no fault:
   # its branch is named in HEAD, and no file and no packed ref says where it stands.
   if ! $AS "${G[@]}" -C "$one" cat-file -e 'HEAD^{commit}' 2>/dev/null; then
     ref=$($AS "${G[@]}" -C "$one" symbolic-ref -q HEAD) || ref=
     if [ -z "$ref" ] || [ -e "$(cd "$one" && $AS "${G[@]}" rev-parse --path-format=absolute --git-path "$ref")" ] || $AS "${G[@]}" -C "$one" show-ref --verify -q "$ref"; then
-      echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1
+      away "$one" || { echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1; }
     fi
   fi
 done <"$list.git"
@@ -96,13 +100,15 @@ plain() { # FOLDER
 plain "$WORK"
 for one in "${lost[@]}"; do plain "$one"; done
 echo "$files files in no commit, $repos repositories; $deleted names that git or the look has, and that are deleted or gone by now"
-rc=0
-restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
-cat "$err" >&2
-# 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list that is
-# gone by now: somebody works there. Any other one, or none at all, is an alarm.
-if [ "$rc" = 3 ]; then
-  gone=0 other=0
+# 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list, or a folder
+# of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no
+# version yet, so the copy is made once more. Any other complaint, or none at all, is an alarm.
+for try in 1 2; do
+  rc=0
+  restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
+  cat "$err" >&2
+  [ "$rc" = 3 ] || break
+  gone=0 back=0 other=0
   while IFS= read -r line; do
     # rclone on the other side says at every run that it has no configuration. Its NOTICE is no complaint; its ERROR is one.
     if [[ $line =~ ^(rclone:\ )?[0-9]{4}/[0-9]{2}/[0-9]{2}\ [0-9:]{8}\ NOTICE:\  ]]; then continue; fi
@@ -112,10 +118,14 @@ if [ "$rc" = 3 ]; then
     'error: '*': no such file or directory') f=${line#'error: '}; f=${f#* }; f=${f%': no such file or directory'} ;;
     *) other=1; continue ;;
     esac
-    if [ ! -e "$f" ] && [ ! -L "$f" ] && grep -qzxF -e "$f" "$list"; then gone=$((gone + 1)); echo "gone during the copy: $f"; else other=1; fi
+    # In the list, or a folder that something in the list lies in.
+    if ! grep -qzxF -e "$f" "$list" && ! grep -qzF -e "$f/" "$list"; then other=1
+    elif [ -e "$f" ] || [ -L "$f" ]; then back=$((back + 1)); echo "away for a moment, and back: $f"
+    else gone=$((gone + 1)); echo "gone during the copy: $f"; fi
   done <"$err"
-  [ "$gone" = 0 ] || [ "$other" = 1 ] || rc=0
-fi
+  [ "$other" = 0 ] && [ "$((gone + back))" != 0 ] || break
+  [ "$back" != 0 ] || { rc=0; break; }
+done
 case $rc in
 0) ;;
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;

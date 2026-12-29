@@ -103,6 +103,15 @@ echo soon >"$W/chat/plain/soon"; vanish "echo 'rclone: $N' >&2;"; wrun; [ "$rc" 
 echo soon >"$W/chat/plain/soon"; vanish "echo '$N' >&2;"; wrun; [ "$rc" = 0 ]
 for e in 'rclone: 2026/12/28 11:52:09 ERROR : data/ab: Post request put error: no space left on device' 'rclone: 2026/12/28 11:52:09 ERROR : a NOTICE: in the text' 'NOTICE: nobody knows who says this'; do echo soon >"$W/chat/plain/soon"; vanish "echo '$e' >&2;"; wrun; [ "$rc" = 3 ]; done
 wrap "echo 'rclone: $N' >&2; exit 3"; wrun; [ "$rc" = 3 ]
+# A folder that vanished with what was listed in it (fuji, 2026-12-29); one that nobody listed, or that is still there, is an alarm.
+said() { echo "echo 'error: stat $1: no such file or directory' >&2; echo 'Warning: at least one source file could not be read' >&2; exit 3"; }
+mkdir -p "$W/chat/plain/dir"; echo a >"$W/chat/plain/dir/a"; wrap "rm -rf '$W/chat/plain/dir'; $(said "$W/chat/plain/dir")"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone during the copy: $W/chat/plain/dir" "$work/out"
+wrap "$(said "$W/chat/nobody")"; wrun; [ "$rc" = 3 ]; wrap "$(said "$W/chat/plain")"; wrun; [ "$rc" = 3 ]
+echo "ok: a folder that vanished with its files is no alarm, any other one is"
+# A file that a program writes anew is away for a moment: once more, and then it is in the version. Never there twice: an alarm.
+echo anew >"$W/chat/plain/anew"; rm -f "$work/once"; wrap "[ -e '$work/once' ] || { touch '$work/once'; $(said "$W/chat/plain/anew"); }"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }
+grep -qx "away for a moment, and back: $W/chat/plain/anew" "$work/out"; got | grep -q chat/plain/anew; wrap "$(said "$W/chat/plain/anew")"; wrun; [ "$rc" = 3 ]; rm "$W/chat/plain/anew"
+echo "ok: a file that was away for a moment is copied at the second try"
 wrap 'exit 3'; wrun; [ "$rc" = 3 ]; wrap 'exit 1'; wrun; [ "$rc" = 1 ]; mv "$work/bin/real-work" "$work/bin/restic-work"
 echo "ok: every other complaint of restic stays an alarm, and so does a 3 without a word"
 # Gone between the look and the size: no alarm. Not to be looked at for another reason: an alarm, and the others are copied.
@@ -117,6 +126,10 @@ chmod +x "$work/bin/find"; hash -r
 wrun; [ "$rc" = 0 ]; grep -q "gone before the copy, in .*plain/soon" "$work/out"
 echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, cannot be looked at, in .*plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/find" "$work/deny" "$W/chat/plain/soon"; hash -r
 mkdir -p "$W/.aside/x"; git init -q "$W/.aside/x/r"; echo broken >"$W/.aside/x/r/.git/HEAD"; echo a >"$W/.aside/x/f"; wrun; [ "$rc" = 0 ]; ! got | grep -q aside; grep -q "ONLY AT NIGHT, no chat's folder: $W/.aside" "$work/out"; rm -rf "$W/.aside"
+# A repository that is deleted between the search and git's turn is gone, not damaged (5 runs on fuji, 2026-12-29). The others are copied.
+git init -q "$W/chat/short"; echo x >"$W/chat/short/new"; printf '#!%s\ncase "$*" in *"-name .git -print0"*) "%s" "$@"; rm -rf "%s"; exit ;; esac\nexec %s "$@"\n' "$BASH" "$real" "$W/chat/short" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
+wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone before the copy: $W/chat/short" "$work/out"; got | grep -q "chat/beside.md"; rm "$work/bin/find"; hash -r
+echo "ok: a repository that was deleted meanwhile is no alarm"
 printf '#!%s\ncase "$PWD $*" in "%s "*-files0-from*) kill -9 $$ ;; esac\nexec %s "$@"\n' "$BASH" "$W" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
 wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 137: $W" "$work/err"
 printf '#!%s\ncase "$*" in *"-name .git -print0"*) exit 127 ;; esac\nexec %s "$@"\n' "$BASH" "$real" >"$work/bin/find"; wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 127: $W" "$work/err"; rm "$work/bin/find"; hash -r
