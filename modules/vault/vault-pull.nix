@@ -38,7 +38,7 @@ in
       } args)
       {
         programs.ssh.knownHosts.${alias}.publicKey = hostKeys.${store};
-        # The emergency kit takes a copy of the repository along (./emergency-kit). It
+        # The emergency kit takes a copy of the repository along (./_emergency-kit). It
         # stays encrypted; the kit's tool gets the password from elsewhere.
         environment.systemPackages = [
           pkgs.restic
