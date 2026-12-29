@@ -144,9 +144,8 @@ nix copy --from http://aka:5097 $P
 nix-store --realise $P --add-root /nix/var/nix/gcroots/openclaw-before-in-place-handoff
 ```
 
-The rollback also needs the backups in `/permafrost/openclaw-migration-backups` (313 MB: Simon's retired workspace and agents, and
-the script itself). They are on Yari's disk only: Yari's one backup, Matrix, does not hold them (looked on 2026-12-29). Without them the script stops before
-it changes anything.
+The rollback also needs the folder `/permafrost/openclaw-migration-backups`; without it the script stops before it changes
+anything. Yari's own backup does not hold it. A copy of 2026-12-29 lies on aka in `/srv/yari-openclaw-backups-20261229`, for root only.
 
 aka holds its copy with a root of the same name (`modules/hosts/aka.nix`). A root copies nothing: a new aka has to get the system
 from Yari first. Until aka has been switched to a system with that root, simon's link `~/keep/openclaw-before-in-place-handoff` on
