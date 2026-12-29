@@ -126,7 +126,7 @@ with subtest("the power goes between the profile and the boot loader"):
     began = time.monotonic()
     begin("good", "--minutes 4")
     hub.succeed("pkill -9 -f [f]leet.py")
-    target.succeed(f"sed -i s/^state=.*/state=confirming/ /var/lib/fleet-switch/record; nix-env -p /nix/var/nix/profiles/system --set {new['good']}; sync")
+    target.succeed(f"sed -i 's/^state=.*/state=confirming/; s/^entered=.*/entered=yes/' /var/lib/fleet-switch/record; nix-env -p /nix/var/nix/profiles/system --set {new['good']}; sync")
     target.crash()
     target.start(allow_reboot=True)
     target.wait_for_unit("multi-user.target")
@@ -253,6 +253,70 @@ with subtest("a start with a system that nobody confirmed"):
     reached()
     assert "state: alarm" in hub.succeed("fleet status target") and there() == new["good"]
     case("a start with a system that nobody confirmed: an alarm, not 'found well'", began)
+    by_hand()
+
+def choose(name):
+    """As `nixos-rebuild boot` does."""
+    target.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {new[name]}; {new[name]}/bin/switch-to-configuration boot; sync")
+
+
+for name in ("good2", "good"):
+    with subtest(f"somebody chooses {name} for the next start, while good is tried"):
+        began = time.monotonic()
+        begin("good", "--minutes 1 --calm 100")
+        hub.succeed("pkill -9 -f [f]leet.py")
+        choose(name)
+        target.wait_until_succeeds("grep -x state=left /var/lib/fleet-switch/record", timeout=150)
+        assert "which somebody chose meanwhile" in hub.succeed("fleet status target")
+        assert there() == old and starts() == new[name]
+        nothing_left()
+        case(f"somebody chose {name} for the next start: it goes back, and leaves that", began)
+        by_hand()
+
+with subtest("somebody chooses the next start after a restart in the middle"):
+    began = time.monotonic()
+    begin("good", "--minutes 4 --calm 100")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.crash()
+    target.start(allow_reboot=True)
+    target.wait_for_unit("multi-user.target")
+    choose("good2")
+    reached()
+    out = hub.succeed("fleet status target")
+    assert "state: left" in out and "which somebody chose meanwhile" in out
+    assert there() == old and starts() == new["good2"]
+    case("the same after a restart in the middle: left alone too", began)
+    by_hand()
+
+HOLD = "systemd-run --unit=holder -E PATH=/run/current-system/sw/bin flock /run/nixos/switch-to-configuration.lock sleep"
+
+with subtest("somebody chooses another system while the confirmation waits"):
+    began = time.monotonic()
+    begin("good", "--minutes 4")
+    target.succeed(f"{HOLD} 300")
+    target.wait_until_succeeds("grep -x state=confirming /var/lib/fleet-switch/record", timeout=60)
+    target.succeed(f"sleep 2; nix-env -p /nix/var/nix/profiles/system --set {new['good2']}; systemctl stop holder")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
+    print(hub.succeed("cat /tmp/out"))
+    target.succeed("grep -x state=left /var/lib/fleet-switch/record")
+    assert there() == old and target.succeed("readlink -f /nix/var/nix/profiles/system").strip() == new["good2"]
+    case("another system is chosen while the confirmation waits: left alone", began)
+    by_hand()
+
+with subtest("the confirmation cannot get the lock"):
+    began = time.monotonic()
+    begin("good", "--minutes 4 --calm 15")
+    target.succeed("echo 40 >/run/fleet-switch/limit", f"{HOLD} 120")
+    target.wait_until_succeeds("grep -x state=confirming /var/lib/fleet-switch/record", timeout=60)
+    waits = time.monotonic()
+    target.wait_until_succeeds("! grep -x state=confirming /var/lib/fleet-switch/record", timeout=100)
+    waits = time.monotonic() - waits
+    assert 25 < waits < 55, waits
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=250)
+    print(hub.succeed("cat /tmp/out"))
+    target.succeed("grep -x state=back /var/lib/fleet-switch/record")
+    assert there() == starts() == old
+    case(f"the lock is held for too long: the confirmation gives up in its own time ({waits:.0f} of 40 s), and it goes back", began)
     by_hand()
 # The end of the review's cases.
 

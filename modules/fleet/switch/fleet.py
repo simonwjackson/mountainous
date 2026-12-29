@@ -226,7 +226,7 @@ def watch(watching, end, calm, patience):
 def ending(machine, switch, end):
     """How it ended, from the machine itself; waits for it. {} when it cannot be reached."""
     while time.time() < end:
-        code, out, _ = machine.ask("status", timeout=60)
+        code, out, _ = machine.ask("status", timeout=300)  # it may put the next start right first
         if code == 0:
             record = dict(line.split(": ", 1) for line in out.splitlines() if ": " in line and not line.startswith("20"))
             if record.get("id") != switch:
@@ -301,7 +301,7 @@ def switch(args):
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
     code, out, err = machine.ask(
-        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, *dict.fromkeys([*ALWAYS, *was["units"], *wants["units"]]), timeout=300
+        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, *dict.fromkeys([*ALWAYS, *was["units"], *wants["units"]]), timeout=630
     )
     if out:
         print(out, flush=True)
@@ -311,7 +311,7 @@ def switch(args):
     try:
         bad = watch(Watch(machine, switch_id, system, wants), end - min(30, seconds / 6), args.calm, args.patience)
         if bad is None:
-            code, out, err = machine.ask("ask-confirm", switch_id, timeout=330)
+            code, out, err = machine.ask("ask-confirm", switch_id, timeout=630)  # it ends itself after 600
             if code == 0:
                 say(f"GOOD: {args.machine} runs {system}, and starts with it. Before: {before}")
                 return GOOD
@@ -324,7 +324,7 @@ def switch(args):
     except KeyboardInterrupt:
         say("stopped by hand: it goes back")
         machine.ask("ask-back", switch_id, "stopped by hand")
-    # The way back: up to 5 min of its own, 2 min to be well, and a restart after that.
+    # The way back: up to 26 min at the very worst (machine.sh, BACK), and a restart after that.
     return report_back(machine, switch_id, was, max(time.time(), end) + args.after)
 
 
@@ -342,7 +342,7 @@ def main():
     # For the tests: seconds it has to stay well, seconds until not well counts, seconds to wait for the way back.
     parser.add_argument("--calm", type=float, default=60, help=argparse.SUPPRESS)
     parser.add_argument("--patience", type=float, default=90, help=argparse.SUPPRESS)
-    parser.add_argument("--after", type=float, default=900, help=argparse.SUPPRESS)
+    parser.add_argument("--after", type=float, default=1800, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.machine):
         stop("that is no machine's name")
@@ -351,7 +351,7 @@ def main():
     machine = Machine(args.machine)
     machine.send_half()
     if args.what == "status":
-        print(machine.must("status", timeout=60))
+        print(machine.must("status", timeout=300))
         return GOOD
     machine.must("ask-back", "any", f"asked for by {args.by}", timeout=60)
     say("it goes back: fleet status", args.machine)

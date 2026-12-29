@@ -25,6 +25,9 @@ L=/var/lib/fleet-switch
 P=/nix/var/nix/profiles/system
 ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
+# What systemd gives the two steps before it ends them, and in it what they give themselves: they end first, and in order.
+CONFIRM=600 CONFIRM_ITSELF=500
+BACK=1560 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest
 HANG=120 # seconds without a sign of life from systemd, and the machine is restarted
 
 refuse() { echo "$*" >&2; exit 2; }
@@ -39,7 +42,7 @@ record() {
   echo "$1" >$R/state
   mkdir -p $L
   {
-    for k in id from to generation commit by began boot; do echo "$k=$(cat $R/$k)"; done
+    for k in id from to generation entered commit by began boot; do echo "$k=$(cat $R/$k)"; done
     echo "state=$1"
     echo "why=$2"
     echo "at=$(date -u +%FT%TZ)"
@@ -68,11 +71,11 @@ under_way() {
 # pending: a switch that has not come to its end, whether or not something still brings it there.
 pending() { case $(state) in trying | confirming | going-back) ;; *) return 1 ;; esac; }
 
-# loader_starts SYSTEM: what the boot loader starts next, read the way that system's own loader is. 1: something else decides. 2: it cannot be read.
+# loader_starts SYSTEM: what the boot loader starts next, read the way that system's own loader is. 1: an entry that is not there. 2: it cannot be read. 3: the firmware decides.
 loader_starts() {
   local d entry found
   for d in /sys/firmware/efi/efivars/LoaderEntryDefault-* /sys/firmware/efi/efivars/LoaderEntryOneShot-*; do
-    [ -e "$d" ] && { echo "a choice that the firmware holds, ${d##*/}"; return 1; }
+    [ -e "$d" ] && { echo "a choice that the firmware holds, ${d##*/}"; return 3; }
   done
   # The system itself says which one it uses: a disk can still hold the files of another.
   case $(grep -o 'INSTALL_BOOTLOADER=.*' "$1/bin/switch-to-configuration") in
@@ -98,44 +101,83 @@ entered() {
   return 1
 }
 
-# act SYSTEM ACTION SECONDS OUTPUT: its switch-to-configuration. Code 11: somebody else holds its lock, if only to compare. That passes.
-act() {
-  local code n
-  for ((n = 0; n < 60; n++)); do
-    timeout -k 10 "$3" "$1/bin/switch-to-configuration" "$2" </dev/null >"$4" 2>&1 9>&-
-    code=$?
-    cat "$4" >>$L/output
-    [ $code = 11 ] || break
-    sleep 3
-  done
-  return $code
+# third WHAT: the system that somebody else chose since this switch began; 1 when nobody did. Whatever writes asks it first, and
+# again after each wait. WHAT: test: the one that runs. boot: what the next start brings, which is this switch's own doing only
+# when it names the system before or, once `confirm` has begun to enter it, the new one.
+third() {
+  local from to it
+  from=$(of_record from) to=$(of_record to)
+  if [ "$1" = test ]; then set -- "$(running)"
+  else
+    [ "$(of_record entered)" = yes ] || to=$from
+    it=$(loader_starts "$from")
+    case $? in 1 | 2) it= ;; esac # nobody's choice
+    set -- "$(starts)" "$it"
+  fi
+  for it; do case $it in "" | "$from" | "$to") ;; *) echo "$it"; return 0 ;; esac; done
+  return 1
 }
 
+# One deadline for all that a step does, waits included: `within SECONDS` sets it, and whatever takes time asks `left`.
+now_s() { cut -d. -f1 /proc/uptime; }
+within() { UNTIL=$(($(now_s) + $1)); }
+left() { local n=$((UNTIL - $(now_s))); echo $((n > 0 ? n : 0)); }
+
+# act SYSTEM ACTION OUTPUT: its switch-to-configuration, until the deadline. Code 11: somebody else holds its lock, if only to
+# compare; that passes. Returns 12 when somebody else chose a system meanwhile, 124 when the time is up.
+act() {
+  local code
+  while :; do
+    third "$2" >/dev/null && return 12
+    [ "$(left)" -gt 0 ] || return 124
+    timeout -k 10 "$(left)" "$1/bin/switch-to-configuration" "$2" </dev/null >"$3" 2>&1 9>&-
+    code=$?
+    cat "$3" >>$L/output
+    [ $code = 11 ] || return $code
+    sleep 3
+  done
+}
+profile() { [ "$(left)" -gt 0 ] && timeout -k 10 "$(left)" nix-env -p $P "$@" 2>>$L/output; }
+
 # The generation from before is taken again, and the boot loader told. The new generation stays in the list.
+# When it is not entered then, it says what is: 3: a system that somebody else chose, which is left; 1: something else.
 enter_before() { # OLD GENERATION
+  local why it
   entered "$1" >/dev/null && return 0
-  nix-env -p $P --switch-generation "$2" 2>>$L/output && act "$1" boot 240 $L/output.boot
-  sync
-  entered "$1"
+  if ! third boot >/dev/null; then
+    profile --switch-generation "$2" && act "$1" boot $L/output.boot
+    timeout 20 sync
+  fi
+  why=$(entered "$1") && return 0
+  if it=$(third boot); then echo "$it, which somebody chose meanwhile"; return 3; fi
+  echo "$why"
+  return 1
 }
 
 # What the last switch left when the machine restarted, or was killed, in the middle.
 settle() {
-  local s from to now
+  local s from to now why
   s=$(of_record state)
   case $s in trying | confirming | going-back) ;; *) return 0 ;; esac
   under_way && return 0
   from=$(of_record from) to=$(of_record to) now=$(running)
-  end() { note "$2"; sed -i "s/^state=.*/state=$1/; s/^why=.*/why=$2/" $L/record; [ ! -d $R ] || echo "$1" >$R/state; }
+  end() { note "$2"; sed -i "s|^state=.*|state=$1|; s|^why=.*|why=$2|" $L/record; [ ! -d $R ] || echo "$1" >$R/state; }
   if [ "$(of_record boot)" = "$(cat /proc/sys/kernel/random/boot_id)" ]; then
     # Its state is still in /run: `fleet back` can end it.
     pending && [ "$(cat $R/id)" = "$(of_record id)" ] && return 0
     end left "the switch to ${to##*/} was cut without a restart; ${now##*/} runs"
   elif [ "$now" = "$from" ]; then
-    enter_before "$from" "$(of_record generation)" >>$L/output || { end alarm "the machine restarted and has the system before, but the next start would bring another one"; return 0; }
-    end back "the machine restarted before the switch was confirmed: it has the system before"
+    within 240
+    why=$(enter_before "$from" "$(of_record generation)")
+    case $? in
+      0) end back "the machine restarted before the switch was confirmed: it has the system before" ;;
+      3) end left "the machine restarted before the switch was confirmed: it has the system before, and the next start brings $why: I leave that" ;;
+      *) end alarm "the machine restarted and has the system before, but the next start would bring another one: $why" ;;
+    esac
   elif [ "$now" = "$to" ] && [ "$s" != confirming ]; then
     end alarm "the machine restarted with the new system, which nobody has confirmed. A person has to look"
+  elif [ "$now" = "$to" ] && ! why=$(entered "$to"); then
+    end left "the machine restarted in the very last step and has the new system, but $why: I leave that"
   elif [ "$now" = "$to" ]; then
     end good "the machine restarted in the very last step, after it was found well: it has the new system"
   else end left "the machine restarted, and somebody installed another system: ${now##*/}"; fi
@@ -169,19 +211,18 @@ unit() { # NAME ACTION ARGS...: a unit of the machine's own, which no switch kno
 # not see a kernel that hangs). And a kernel that panics restarts instead of standing still.
 guard() {
   local before
-  cat /proc/sys/kernel/panic >$R/panic
   before=$(busctl get-property $BUS | awk '{ print $2 }')
   if [ "$before" = 0 ]; then
     [ -e /dev/watchdog0 ] || { modprobe softdog 2>/dev/null && touch $R/softdog; }
     if [ -e /dev/watchdog0 ] && busctl set-property $BUS t $((HANG * 1000000)); then echo "$before" >$R/watchdog; fi
   fi
-  [ "$(cat $R/panic)" != 0 ] || echo 10 >/proc/sys/kernel/panic
+  [ "$(cat /proc/sys/kernel/panic)" != 0 ] || { echo 10 >/proc/sys/kernel/panic; touch $R/panic; }
   if [ -e $R/softdog ]; then echo "no hardware watchdog: when the kernel itself hangs, a person has to press the button; it then starts the system before"
   elif [ ! -e $R/watchdog ] && [ "$before" = 0 ]; then echo "no watchdog: when the machine hangs, a person has to press the button; it then starts the system before"; fi
 }
-unguard() {
-  [ ! -e $R/panic ] || cat $R/panic >/proc/sys/kernel/panic
-  [ ! -e $R/watchdog ] || { busctl set-property $BUS t "$(cat $R/watchdog)"; rm $R/watchdog; }
+unguard() { # only what is still as `guard` set it
+  [ ! -e $R/panic ] || { [ "$(cat /proc/sys/kernel/panic)" != 10 ] || echo 0 >/proc/sys/kernel/panic; rm $R/panic; }
+  [ ! -e $R/watchdog ] || { [ "$(busctl get-property $BUS)" != "t $((HANG * 1000000))" ] || busctl set-property $BUS t "$(cat $R/watchdog)"; rm $R/watchdog; }
   [ ! -e $R/softdog ] || { modprobe -r softdog 2>/dev/null; rm $R/softdog; }
 }
 
@@ -239,7 +280,7 @@ begin() {
 
   rm -rf $R; mkdir -m 700 $R
   cp "$0" $R/machine.sh
-  echo "$id" >$R/id; echo "$old" >$R/from; echo "$new" >$R/to; echo "$by" >$R/by; echo "$commit" >$R/commit; echo "$restart" >$R/restart
+  echo "$id" >$R/id; echo "$old" >$R/from; echo "$new" >$R/to; echo "$by" >$R/by; echo "$commit" >$R/commit; echo "$restart" >$R/restart; echo no >$R/entered
   readlink $P | grep -o '[0-9]*' >$R/generation
   date -u +%FT%TZ >$R/began; cp /proc/sys/kernel/random/boot_id $R/boot
   failed >$R/failed
@@ -251,7 +292,7 @@ begin() {
   record trying "not confirmed yet" || { echo left >$R/state; refuse "I cannot write down what a person would need later: $L"; }
 
   # First the way back, then the switch.
-  EXTRA=(--on-active="${seconds}s" --timer-property=AccuracySec=1s -p TimeoutStartSec=20min)
+  EXTRA=(--on-active="${seconds}s" --timer-property=AccuracySec=1s -p TimeoutStartSec=$BACK)
   [ "$restart" = no ] || EXTRA+=(-p FailureAction=reboot)
   echo "not confirmed within $seconds s" >$R/why
   if ! unit back back || ! armed; then finish left "the timer could not be armed, nothing was changed"; exit 2; fi
@@ -264,7 +305,8 @@ begin() {
 
 try() {
   local code
-  act "$(cat $R/to)" test $(($1 * 2 / 3)) $R/output
+  within $(($1 * 2 / 3))
+  act "$(cat $R/to)" test $R/output
   code=$?
   echo $code >$R/code
   # 4: some unit did not start. Whether it did before, `look` says.
@@ -274,7 +316,7 @@ try() {
 go_back() { # when the timer is gone, its unit is too, and is made anew
   echo "$1" >$R/why
   systemctl start --no-block fleet-switch-back.service 2>/dev/null && return 0
-  EXTRA=(--no-block -p TimeoutStartSec=20min)
+  EXTRA=(--no-block -p TimeoutStartSec=$BACK)
   [ "$(cat $R/restart)" = no ] || EXTRA+=(-p FailureAction=reboot)
   unit back back
 }
@@ -293,20 +335,24 @@ look() {
 }
 
 confirm() {
-  local old new why
+  local old new why limit
   exec 9>$R/step; flock -n 9 || refuse "it goes back already"
   [ "$(cat $R/id)" = "$1" ] && [ "$(state)" = trying ] || refuse "there is nothing to confirm: $(state)"
   old=$(cat $R/from) new=$(cat $R/to)
   [ "$(running)" = "$new" ] || refuse "another system runs: $(running)"
   why=$(entered "$old") || refuse "somebody entered another system meanwhile: $why"
   [ -s $R/code ] || refuse "the switch has not ended yet"
-  record confirming "found well, and entered now"
-  if nix-env -p $P --set "$new" && act "$new" boot 240 $L/output.boot && sync && why=$(entered "$new"); then
+  echo yes >$R/entered
+  record confirming "found well, and entered now" || { echo no >$R/entered; echo trying >$R/state; refuse "I cannot write down what a restart would need: $L"; }
+  limit=$(cat $R/limit 2>/dev/null || echo $CONFIRM_ITSELF) # the file: for the test
+  within $((limit / 2)) # the other half is for taking it back
+  if profile --set "$new" && act "$new" boot $L/output.boot && timeout 20 sync && why=$(entered "$new"); then
     finish good "confirmed; the machine starts with it too"
     return 0
   fi
   echo "the new system could not be entered for the next start${why:+: $why}" >$R/why
-  enter_before "$old" "$(cat $R/generation)" || note "ALARM: the system before is not entered for the next start"
+  within $((limit / 2))
+  why=$(enter_before "$old" "$(cat $R/generation)") && echo no >$R/entered || note "the next start does not bring the system before, but: $why"
   record trying "$(cat $R/why)"
   go_back "$(cat $R/why)"
   return 1
@@ -320,22 +366,32 @@ well() { # the machine's own view of the system before
 }
 
 back() {
-  local old new why now code bad next n # `well` reads `old`
+  local old why code bad next it # `well` reads `old`
   exec 9>$R/step
-  flock -w 500 9 || { note "ALARM: the confirmation hangs"; exit 1; }
+  flock -w $CONFIRM 9 || { note "ALARM: the confirmation hangs"; exit 1; }
   [ "$(state)" = trying ] || return 0
-  old=$(cat $R/from) new=$(cat $R/to) why=$(cat $R/why) now=$(running)
-  if [ "$now" != "$new" ] && [ "$now" != "$old" ]; then finish left "ALARM: $why, but somebody installed another system meanwhile, $now: I leave it"; return 0; fi
+  old=$(cat $R/from) why=$(cat $R/why)
+  if it=$(third test); then finish left "ALARM: $why, but somebody installed another system meanwhile, $it: I leave it"; return 0; fi
   record going-back "$why"
   note "goes back: $why"
   systemctl kill -s KILL fleet-switch-try.service 2>/dev/null
+  within 180
   enter_before "$old" "$(cat $R/generation)" >>$L/output
-  act "$old" test 300 $R/output.back
+  within 360
+  act "$old" test $R/output.back
   code=$?
+  if [ $code = 12 ]; then finish left "ALARM: $why, but somebody installed another system meanwhile, $(third test): I leave it"; return 0; fi
   bad="its switch ended with $code"
-  case $code in 0 | 4) for ((n = 0; n < 24; n++)); do bad=$(well) && break; sleep 5; done ;; esac
+  within 120
+  case $code in 0 | 4) while ! bad=$(well) && [ "$(left)" -gt 0 ]; do sleep 5; done ;; esac
   # What the next start brings counts as much as what runs. A restart would only make it worse.
-  if ! next=$(enter_before "$old" "$(cat $R/generation)"); then
+  within 180
+  next=$(enter_before "$old" "$(cat $R/generation)"); code=$?
+  if [ $code = 3 ] && [ -z "$bad" ]; then
+    finish left "$why. The system before is back and well, and the next start brings $next: I leave that"
+    return 0
+  fi
+  if [ $code != 0 ]; then
     finish alarm "$why. The system before is $([ -z "$bad" ] && echo "back and well" || echo "not well, $bad"), and the next start would bring another one: $next. Do not restart; a person has to look"
     return 0
   fi
@@ -370,7 +426,7 @@ main() {
     confirm) ;;
     ask-confirm) # the caller's word; the work is a unit, so that it ends also when the caller is gone
       [ "$(cat $R/id 2>/dev/null)" = "$1" ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
-      EXTRA=(--wait --pipe -p TimeoutStartSec=10min); unit confirm confirm "$1"; return ;;
+      EXTRA=(--wait --pipe -p TimeoutStartSec=$CONFIRM); unit confirm confirm "$1"; return ;;
     ask-back)
       id=$1; shift
       [ "$(cat $R/id 2>/dev/null)" = "$id" ] || [ "$id" = any ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
