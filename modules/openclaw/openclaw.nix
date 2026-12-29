@@ -35,12 +35,17 @@
       };
 
       newNames = map (name: people.${name}.containerName) (lib.attrNames people);
-      # Frozen deployed artifacts are real closure dependencies, not untracked
-      # absolute strings. Copy them from Yari before evaluating this placement.
+      # Frozen deployed artifacts: no cache has them. Plain names, so that any machine evaluates; a real dependency, which has
+      # to be in the store where it is read, only while the old container is on.
+      legacyPaths = {
+        system = "/nix/store/j5gwnqw7sw5gbs5fbr19dmvrrvalj335-nixos-system-claw-26.11pre-git";
+        conf = "/nix/store/30qbz85w5qhckyl8dmj9m294ifyv7f07-etc-nixos-containers-openclaw.conf";
+        triggers = "/nix/store/n63mxcv1saygx0b0ypkd01cl6h02nknh-X-Restart-Triggers-container-openclaw";
+      };
       frozenStorePath = path: builtins.appendContext path { ${path}.path = true; };
-      legacySystem = frozenStorePath "/nix/store/j5gwnqw7sw5gbs5fbr19dmvrrvalj335-nixos-system-claw-26.11pre-git";
-      legacyConf = frozenStorePath "/nix/store/30qbz85w5qhckyl8dmj9m294ifyv7f07-etc-nixos-containers-openclaw.conf";
-      legacyTriggers = frozenStorePath "/nix/store/n63mxcv1saygx0b0ypkd01cl6h02nknh-X-Restart-Triggers-container-openclaw";
+      legacySystem = frozenStorePath legacyPaths.system;
+      legacyConf = frozenStorePath legacyPaths.conf;
+      legacyTriggers = frozenStorePath legacyPaths.triggers;
     in
     {
       options.mountainous.features.openclaw = {
@@ -55,11 +60,10 @@
         lib.mkMerge [
           (import ./_openclaw-controller.nix { inherit lib pkgs newNames; })
           {
-            system.extraDependencies = [
-              legacySystem
-              legacyConf
-              legacyTriggers
-            ];
+            # Held for the way back by roots on Yari itself. As dependencies they had to be on every machine that evaluates.
+            systemd.tmpfiles.rules = lib.mapAttrsToList (
+              name: path: "L+ /nix/var/nix/gcroots/openclaw-legacy-${name} - - - - ${path}"
+            ) legacyPaths;
             sops.secrets = {
               ai-gateway-key-openclaw-yari = {
                 sopsFile = ../../secrets/hosts/yari.yaml;
