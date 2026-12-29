@@ -177,8 +177,21 @@ in
           meta.mainProgram = "vault-keeper";
         }
         // lib.optionalAttrs arm {
-          GOARCH = "arm64";
           doCheck = false;
+          # The builder sets its own processor; this comes after it.
+          preBuild = "export GOARCH=arm64";
+          # What comes out may lie under the name of the processor.
+          postInstall = ''
+            if [ -d $out/bin/linux_arm64 ]; then
+              mv $out/bin/linux_arm64/* $out/bin/
+              rmdir $out/bin/linux_arm64
+            fi
+          '';
+          doInstallCheck = true;
+          installCheckPhase = ''
+            machine=$(od -An -tx1 -j18 -N2 $out/bin/vault-keeper | tr -d ' ')
+            [ "$machine" = b700 ] || { echo "not a program for ARM: $machine"; exit 1; }
+          '';
         }
       );
       withLayer = layer: lib.attrNames (lib.filterAttrs (_: h: lib.elem layer h.layers) hosts);
