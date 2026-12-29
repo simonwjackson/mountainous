@@ -17,6 +17,11 @@ in
       type = lib.types.listOf lib.types.str;
       description = "The machines that vote. A majority of them must answer. To add one: the runbook, \"Another voter\".";
     };
+    newcomers = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Voters that joined after the first start. The first ones found each other by this list; these must ask the ones that exist.";
+    };
     machines = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       description = "The address of every voter and keeper.";
@@ -61,6 +66,7 @@ in
       initialAdvertisePeerUrls = [ "https://${me}:2380" ];
       initialCluster = map (h: "${h}=https://${cfg.machines.${h}}:2380") cfg.voters;
       initialClusterToken = "vault";
+      initialClusterState = if lib.elem host cfg.newcomers then "existing" else "new";
       clientCertAuth = true;
       peerClientCertAuth = true;
       certFile = "${cfg.certificates}/${host}.crt";
@@ -91,6 +97,13 @@ in
         NoNewPrivileges = true;
       };
     };
+    # etcdctl with this machine's certificate, for the runbook.
+    environment.systemPackages = [
+      (pkgs.writeShellScriptBin "vault-voters" ''
+        exec ${pkgs.etcd}/bin/etcdctl --endpoints https://${me}:2379 --cacert ${cfg.bundle} \
+          --cert ${cfg.certificates}/${host}.crt --key ${cfg.keyFile} "$@"
+      '')
+    ];
     networking.firewall.interfaces.${cfg.interface}.allowedTCPPorts = [
       2379
       2380

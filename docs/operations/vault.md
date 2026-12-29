@@ -6,6 +6,9 @@ is the one with the layer `vault` in `modules/hosts/`. Every 30 minutes it sends
 copy to Yari, an Oracle server.
 `modules/vault/vault.nix`, `vault-backup.nix` and `vault-watch.nix` say how and why.
 
+Stand-ins that take over by themselves are built and being tried with made-up logins:
+[vault-stand-ins.md](vault-stand-ins.md).
+
 | | |
 | --- | --- |
 | Copy | Yari, `/var/lib/vault-backup/repo`, a restic repository; this page lies beside it |

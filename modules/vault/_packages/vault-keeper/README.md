@@ -1,7 +1,7 @@
 # vault-keeper
 
 Runs the password vault on one machine at a time, at one address. Each machine
-that may run it has a keeper. How to use it: `docs/operations/vault.md`.
+that may run it has a keeper. How to use it: `docs/operations/vault-stand-ins.md`.
 
 ## Why there can never be two writers
 

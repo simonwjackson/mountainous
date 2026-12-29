@@ -2,7 +2,7 @@
 #
 # The vault runs on one machine at a time, at one address. The program and the
 # reasons why there is one writer: _packages/vault-keeper/README.md. How to move
-# it, start it by hand, or add a voter: docs/operations/vault.md.
+# it, start it by hand, or add a voter: docs/operations/vault-stand-ins.md.
 #
 # `vault-test` is the same with made-up logins, beside the real vault: layer
 # `vault-test`.
