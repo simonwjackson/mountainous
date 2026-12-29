@@ -159,18 +159,28 @@ in
     }:
     let
       vaultwarden = (import inputs.nixpkgs-vaultwarden { inherit system; }).vaultwarden;
-      keeper = inputs.gomod2nix-rakku.legacyPackages.${system}.buildGoApplication {
-        pname = "vault-keeper";
-        version = "1.0.0";
-        src = ./_packages/vault-keeper;
-        modules = ./_packages/vault-keeper/gomod2nix.toml;
-        ldflags = [
-          "-s"
-          "-w"
-        ];
-        nativeCheckInputs = [ pkgs.sqlite ];
-        meta.mainProgram = "vault-keeper";
-      };
+      # Always compiled on x86_64: the ARM machines take no builds, and emulated it
+      # takes hours.
+      arm = system == "aarch64-linux";
+      keeper = inputs.gomod2nix-rakku.legacyPackages.x86_64-linux.buildGoApplication (
+        {
+          pname = "vault-keeper";
+          version = "1.0.0";
+          src = ./_packages/vault-keeper;
+          modules = ./_packages/vault-keeper/gomod2nix.toml;
+          CGO_ENABLED = "0";
+          ldflags = [
+            "-s"
+            "-w"
+          ];
+          nativeCheckInputs = [ inputs.nixpkgs.legacyPackages.x86_64-linux.sqlite ];
+          meta.mainProgram = "vault-keeper";
+        }
+        // lib.optionalAttrs arm {
+          GOARCH = "arm64";
+          doCheck = false;
+        }
+      );
       withLayer = layer: lib.attrNames (lib.filterAttrs (_: h: lib.elem layer h.layers) hosts);
       want = ok: msg: lib.optional (!ok) msg;
       problems =
