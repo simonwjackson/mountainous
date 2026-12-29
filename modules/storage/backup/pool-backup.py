@@ -3,7 +3,8 @@
   run DISK                  one backup, then the upkeep (the nightly unit)
   check DISK [WHAT...]      the checks that are due, or repository, data, restore
   init DISK                 make the repository on a new disk, once, by hand
-  accept DISK               the next run takes what it finds as the new normal
+  accept DISK               allow, once, the losses that the last run was rejected for
+  accept-clock DISK         allow, once, the clock that the last run was rejected for
   borg DISK ARG...          borg on that disk's repository, by hand
   key DISK                  print the repository's key, to store beside the passphrase
   change-passphrase DISK... the new one comes from standard input
@@ -15,12 +16,17 @@ first (pool_backup_disk.py). So there is never an empty folder on the system dis
 that a backup could fill, and a disk that dropped off leaves no dead mount behind.
 
 A backup has the name pending-HOST-TIME until all that is asked of it holds. Only
-then it becomes HOST-TIME and counts, and only then old ones are thinned out.
+then it becomes HOST-TIME and counts, and only then old ones are thinned out. What
+Borg says is not enough for that: `prove` compares the backup with the pool, file
+by file. Everything later trusts only that name.
 
 Backup, upkeep and each check have a state of their own in STATE/DISK, as plain
 files; storage-health-probe.sh reads them, and storage-alert.py tells the phone.
 """
 
+import array
+import bisect
+import calendar
 import contextlib
 import fcntl
 import getpass
@@ -49,7 +55,11 @@ RUN = Path("/run/pool-backup")
 DAY = 86400
 CHECKS = ("repository", "data", "restore")
 # What each unit works on; every one of these has a problem file of its own.
-UNITS = {"run": ("run", "upkeep"), "check": CHECKS}
+UNITS = {"run": ("run", "upkeep", "space"), "check": CHECKS}
+# A pool in use changes under a pass. What did gets another one.
+PASSES = 3
+# An approval is for one run, and not for long.
+APPROVAL = 2 * DAY
 WRONG_PASSPHRASE = 52
 
 
@@ -137,6 +147,10 @@ def unfit(mount, source):
         if stat.S_ISDIR(mode) and disks.filesystem_uuid(path) != POOL["uuid"]:
             return "is not on the pool"
     if stat.S_ISDIR(mode):
+        # Something mounted inside would hide what the pool has there.
+        for line in Path("/proc/self/mountinfo").read_text().splitlines():
+            if line.split()[4].startswith(f"{path}/"):
+                return "has something mounted in it"
         with os.scandir(path) as entries:
             return None if next(entries, None) else "is empty"
     if not stat.S_ISREG(mode):
@@ -162,24 +176,161 @@ def clock_doubt(before, now):
 
 
 def shrunk(before, now):
-    """Sources with far fewer files or bytes than in the last good backup."""
+    """Sources with far fewer files or bytes than before: {source: text}."""
     least = 1 - CONFIG["maxShrinkPercent"] / 100
-    found = []
+    found = {}
     for source, (files, size) in before.items():
         if source not in CONFIG["sources"]:
             continue
         new_files, new_size = now.get(source, (0, 0))
         if new_files < files * least or new_size < size * least:
-            found.append(f"{source} shrank from {files} files, {size / 1e9:.1f} GB to {new_files} files, {new_size / 1e9:.1f} GB")
+            found[source] = f"{source} shrank from {files} files, {size / 1e9:.1f} GB to {new_files} files, {new_size / 1e9:.1f} GB"
     return found
+
+
+def baseline(history, now):
+    """The most that each source had in a good backup of the last 30 days, so that
+    many small losses count as the large one that they are."""
+    most = {}
+    recent = [entry for entry in history if now - entry["time"] < 30 * DAY] or history[-1:]
+    for entry in recent:
+        for source, (files, size) in entry["sources"].items():
+            had = most.get(source, (0, 0))
+            most[source] = (max(had[0], files), max(had[1], size))
+    return most
+
+
+def allowed(approval, source, now):
+    """Whether an approval covers this source with what it has now, and no less."""
+    seen = (approval or {}).get("sources", {}).get(source)
+    have = now.get(source, (0, 0))
+    return bool(seen) and have[0] >= seen[0] and have[1] >= seen[1]
+
+
+def take_approval(disk, kind):
+    """An approval is used up by the first run that sees it, good or not. Its time
+    is counted by the machine's own running time, as the clock can be the doubt."""
+    text = get(disk, f"approved-{kind}")
+    drop(disk, f"approved-{kind}")
+    if not text:
+        return None
+    approval, now = json.loads(text), clock()
+    if approval["at"]["boot"] != now["boot"] or now["up"] - approval["at"]["up"] > APPROVAL:
+        log(f"the approval ({kind}) is too old and does not count")
+        return None
+    return approval
+
+
+# ------------------------------------------------------------- pool against backup
+
+
+class Numbers:
+    """Millions of names or inodes in a few bytes each."""
+
+    def __init__(self):
+        self.all = array.array("Q")
+
+    def add(self, item):
+        self.all.append(item if isinstance(item, int) else self.of(item))
+
+    def freeze(self):
+        self.all = array.array("Q", sorted(self.all))
+        return self
+
+    def __contains__(self, item):
+        item = item if isinstance(item, int) else self.of(item)
+        at = bisect.bisect_left(self.all, item)
+        return at < len(self.all) and self.all[at] == item
+
+    @staticmethod
+    def of(text):
+        # Borg lists a byte that is not UTF-8 as "?", so do the same here.
+        return int.from_bytes(hashlib.blake2b(text.encode("utf-8", "replace"), digest_size=8).digest())
+
+
+def walk(sources, unread):
+    """Everything on the pool that belongs in the backup: (path, lstat)."""
+    root = POOL["mountPoint"]
+    todo = list(sources)
+    while todo:
+        path = todo.pop()
+        if path in CONFIG["exclude"]:
+            continue
+        try:
+            facts = os.lstat(f"{root}/{path}")
+            # Borg leaves sockets out without a word; there is nothing in them.
+            if stat.S_ISSOCK(facts.st_mode):
+                continue
+            yield path, facts
+            if stat.S_ISDIR(facts.st_mode):
+                todo += [f"{path}/{name}" for name in os.listdir(f"{root}/{path}")]
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as error:
+            unread.append(f"{path}: {error.strerror}")
+
+
+class Inventory:
+    """What is on the pool at one moment, by name and by inode."""
+
+    def __init__(self):
+        self.names, self.inodes = Numbers(), Numbers()
+
+    def add(self, path, facts):
+        self.names.add(path)
+        self.inodes.add(facts.st_ino)
+
+    def freeze(self):
+        self.names.freeze()
+        self.inodes.freeze()
+        return self
+
+
+def inventory(sources):
+    found = Inventory()
+    for path, facts in walk(sources, []):
+        found.add(path, facts)
+    return found.freeze()
+
+
+def prove(listing, sources, before, started):
+    """Compares a backup with the pool: (coverage, what is wrong, inventory now).
+
+    All that was on the pool when the pass began and still is has to be in the
+    backup, under its name of now and, for a file that nobody touched since, with
+    its size. That finds what was skipped, replaced, moved past Borg or read in
+    part, also when Borg said nothing. What came later is for the next backup.
+    """
+    names, sizes, coverage = Numbers(), Numbers(), {}
+    for mode, size, path in listing:
+        kind = "-" if mode in "-h" else mode
+        names.add(f"{kind} {path}")
+        if kind == "-":
+            # Borg gives a hard link to an earlier file no size.
+            sizes.add(f"{'linked' if mode == 'h' else size} {path}")
+            count = coverage.setdefault(source_of(path), [0, 0])
+            count[0] += 1
+            count[1] += size
+    names.freeze()
+    sizes.freeze()
+    wrong, now = [], Inventory()
+    for path, facts in walk(sources, wrong):
+        now.add(path, facts)
+        kind = stat.filemode(facts.st_mode)[0]
+        if f"{kind} {path}" not in names:
+            if path in before.names or facts.st_ino in before.inodes:
+                wrong.append(f"{path}: not in the backup")
+        elif kind == "-" and facts.st_ctime < started:
+            if f"{facts.st_size} {path}" not in sizes and f"linked {path}" not in sizes:
+                wrong.append(f"{path}: in the backup with another size")
+    return coverage, wrong, now.freeze()
 
 
 # ------------------------------------------------------------- borg
 
 
 @contextlib.contextmanager
-def mounted(disk, wait):
-    """The disk's folder, mounted for this process alone."""
+def locked(disk, wait):
     RUN.mkdir(mode=0o700, exist_ok=True)
     with open(RUN / f"{disk}.lock", "w") as lock:
         until = time.time() + wait
@@ -191,6 +342,13 @@ def mounted(disk, wait):
                 if time.time() >= until:
                     raise Problem("another command still uses the disk") from None
                 time.sleep(5)
+        yield
+
+
+@contextlib.contextmanager
+def mounted(disk, wait):
+    """The disk's folder, mounted for this process alone."""
+    with locked(disk, wait):
         facts = CONFIG["disks"][disk]
         with disks.mounted(CONFIG, facts["serial"], facts["uuid"], RUN / disk) as folder:
             yield folder
@@ -234,7 +392,9 @@ def borg(folder, *args, cwd=None, env=None):
             except ValueError:
                 entry = {"levelname": "NOTE", "message": line.decode(errors="replace").strip()}
             text = entry.get("message", "")
-            if entry.get("levelname") in ("NOTE", "WARNING", "ERROR", "CRITICAL"):
+            if entry.get("name") == "borg.output.list":
+                said.append(("listed", "", "INFO"))
+            elif entry.get("levelname") in ("NOTE", "WARNING", "ERROR", "CRITICAL"):
                 said.append((entry.get("msgid", ""), text, entry["levelname"]))
                 if len(said) <= 200:
                     log(f"borg: {text}")
@@ -242,13 +402,18 @@ def borg(folder, *args, cwd=None, env=None):
 
 
 def must(what, folder, *args, **kw):
+    """Runs borg, where a mere warning is a failure too. Returns how many things
+    it listed, for a command with --list."""
     code, said = borg(folder, *args, **kw)
+    listed = sum(1 for kind, _, _ in said if kind == "listed")
     if code != 0:
         raise Problem(f"{what} failed: {short(said) or f'borg ended with {code}'}")
+    return listed
 
 
 def short(said):
     # Borg's own words before a trace of Python.
+    said = [entry for entry in said if entry[0] != "listed"]
     lines = [line.strip() for _, text, _ in said for line in text.splitlines() if line.strip()]
     said = [entry for entry in said if entry[2] != "NOTE"] or said
     first = said[0][1].splitlines()[0] if said and said[0][1] else ""
@@ -284,18 +449,17 @@ def source_of(path):
 
 
 def entries(folder, archive):
-    """Each regular file of a backup: whether it is a hard link to an earlier one
-    (Borg gives those the size 0), its size and its path."""
+    """Each thing in a backup: its kind as in `ls -l`, its size and its path. The
+    kind h is a hard link to an earlier file; Borg gives those the size 0."""
     command = ["borg", "list", "--format", "{mode} {size} {bpath}{NUL}", f"::{archive}"]
     with subprocess.Popen(command, env=environment(folder), stdout=subprocess.PIPE) as process:
         rest = b""
         while block := process.stdout.read(1 << 20):
             *found, rest = (rest + block).split(b"\0")
             for entry in found:
-                if entry.startswith((b"-", b"h")):
-                    mode, size, path = os.fsdecode(entry).split(" ", 2)
-                    yield mode[0] == "h", int(size), path
-    if process.returncode != 0:
+                mode, size, path = os.fsdecode(entry).split(" ", 2)
+                yield mode[0], int(size), path
+    if process.returncode != 0 or rest:
         raise Problem(f"the list of files in {archive} cannot be read")
 
 
@@ -311,94 +475,132 @@ def warned(kind, text):
     return re.sub(r": (\w+: )?\[Errno \d+\].*$", "", text, flags=re.S)
 
 
-def missed(path, started):
-    """Whether a file that Borg did not find was there all the time. One that is
-    gone was not, nor one that somebody made anew after the pass began."""
-    # Borg writes "?" for a byte that is not UTF-8, so such a name proves nothing.
-    if "?" in path:
-        return True
-    try:
-        return os.lstat(f"{POOL['mountPoint']}/{path}").st_ctime < started
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-
-
 def create(folder, sources):
-    """One pending backup: its name, the files that changed while Borg read them,
-    those that were gone, and those that it could not read."""
+    """One pending backup: its name, the files that were gone when Borg came to
+    them, and all else that Borg was not content with."""
     name = f"{PENDING}-{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())}"
-    excludes = [f"--exclude={e}" for e in CONFIG["exclude"]]
-    started = time.time()
+    excludes = [f"--exclude=pp:{e}" for e in CONFIG["exclude"]]
     code, said = borg(
         folder, "create", "--compression", CONFIG["compression"], *excludes, f"::{name}", "--", *sources,
         cwd=POOL["mountPoint"],
     )
     if code not in (0, 1) and not 100 <= code < 128:
         raise Problem(f"the backup broke off: {short(said) or f'borg ended with {code}'}")
-    changed, gone, unread = [], [], []
+    gone, wrong = [], []
     for kind, text, _ in said:
+        # A file that is really gone is no loss. One that is there, or whose name
+        # Borg could not write (it puts "?"), was skipped.
         path = warned(kind, text)
-        if kind == "FileChangedWarning":
-            changed.append(path)
-        elif kind in ("BackupFileNotFoundError", "BackupRaceConditionError"):
-            (unread if missed(path, started) else gone).append(path)
+        skipped = kind in ("BackupFileNotFoundError", "BackupRaceConditionError")
+        if skipped and "?" not in path and not os.path.lexists(f"{POOL['mountPoint']}/{path}"):
+            gone.append(path)
         else:
-            unread.append(text)
-    return name, changed, gone, unread
+            wrong.append(text)
+    if code and not said:
+        wrong.append(f"borg ended with {code} and did not say why")
+    return name, gone, wrong
 
 
 def settled(disk, folder, sources):
-    """A pending backup of a pool in use. When files changed, went or did not read,
-    a second pass, which reads little more than those, takes them in peace.
+    """A pending backup and what is wrong with it: (name, coverage, wrong).
 
-    A file that also changed in the second pass is in the backup as it was read,
-    and named. A file that is there and in no pass is a doubt.
+    A pass in which anything was wrong is followed by another one, which reads
+    little more than what changed. A file that Borg could not read in peace in any
+    pass may be torn, so that backup does not count.
     """
-    name, changed, gone, unread = create(folder, sources)
-    if changed or gone or unread:
-        log(f"{len(changed) + len(gone) + len(unread)} files moved under the first pass; a second one")
+    before, last = inventory(sources), None
+    for left in reversed(range(PASSES)):
+        started = time.time()
+        name, gone, wrong = create(folder, sources)
+        coverage, differs, before = prove(entries(folder, name), sources, before, started)
+        wrong += differs
+        if last:
+            must("removing the pass before", folder, "delete", f"::{last}")
+        if not wrong or not left:
+            break
+        log(f"{len(wrong)} files moved under this pass; another one")
+        last = name
         time.sleep(1)
-        name, changed, gone, unread = create(folder, sources)
-    notes = [f"changed while it was read: {p}" for p in changed] + [f"gone or made anew while it was read: {p}" for p in gone]
-    put(disk, "unsettled", "\n".join(notes))
-    put(disk, "unsettled-count", len(notes))
-    for note in notes[:200]:
-        log(note)
-    return name, [f"{len(unread)} files could not be read, first: {unread[0][:200]}"] if unread else []
+    put(disk, "unsettled", "\n".join([*wrong, *(f"{path}: went while it was read" for path in gone)]))
+    for text in wrong[:200]:
+        log(text)
+    return name, coverage, wrong
+
+
+def last_history(disk, folder, good):
+    """The coverage of the good backups. When the state does not know the newest
+    one, it is counted again from the disk: no memory is no permission."""
+    history = json.loads(get(disk, "coverage", "[]"))
+    if good and (not history or history[-1]["archive"] != good[-1]):
+        log(f"counting {good[-1]} again")
+        sources = {}
+        for mode, size, path in entries(folder, good[-1]):
+            if mode in "-h":
+                count = sources.setdefault(source_of(path), [0, 0])
+                count[0] += 1
+                count[1] += size
+        history.append({"archive": good[-1], "time": archive_time(good[-1]), "sources": sources})
+    return history
+
+
+def archive_time(name):
+    return calendar.timegm(time.strptime(name[-19:], "%Y-%m-%dT%H:%M:%S"))
 
 
 def backup(disk):
+    """The one place that makes a backup count."""
     start = clock()
-    fit, doubts = look_at_pool()
-    if before := get(disk, "clock"):
-        doubts += filter(None, [clock_doubt(json.loads(before), start)])
     with mounted(disk, wait=7200) as folder:
+        approved, approved_clock = take_approval(disk, "coverage"), take_approval(disk, "clock")
+        fit, doubts = look_at_pool()
         require_repository(disk, folder)
-        name, unread = settled(disk, folder, fit)
-        coverage = {}
-        for _, size, path in entries(folder, name):
-            count = coverage.setdefault(source_of(path), [0, 0])
-            count[0] += 1
-            count[1] += size
+        good = archives(folder)
+        history = last_history(disk, folder, good)
+        reference = json.loads(get(disk, "clock", "null"))
+        if not reference and good:
+            reference = {"time": archive_time(good[-1]), "up": 0, "boot": ""}
+        wrong_clock = clock_doubt(reference, start) if reference else None
+        drop(disk, "rejected-coverage")
+        drop(disk, "rejected-clock")
+        # An approved clock is that one clock: it went on from there without a jump.
+        if wrong_clock and not (approved_clock and not clock_doubt(approved_clock["seen"], start)):
+            put(disk, "rejected-clock", json.dumps({"why": wrong_clock, "seen": start}))
+            doubts.append(f"{wrong_clock}; when the clock is right: pool-backup accept-clock {disk}")
+        name, coverage, wrong = settled(disk, folder, fit)
+        if wrong:
+            doubts.append(f"{len(wrong)} files are not safely in it, first: {wrong[0][:200]}")
         # The pool, a folder or the clock can also change under a run.
-        doubts += unread + [d for d in look_at_pool()[1] if d not in doubts]
+        doubts += [d for d in look_at_pool()[1] if d not in doubts]
         doubts += [f"{source} has no file in the backup" for source in fit if source not in coverage]
-        doubts += shrunk(json.loads(get(disk, "coverage", "{}")), coverage)
+        lost = {s: t for s, t in shrunk(baseline(history, start["time"]), coverage).items() if not allowed(approved, s, coverage)}
+        if lost:
+            put(disk, "rejected-coverage", json.dumps({"why": list(lost.values()), "sources": {s: coverage.get(s, [0, 0]) for s in lost}}))
+            doubts += [*lost.values(), f"when that is right: pool-backup accept {disk}"]
         doubts += filter(None, [clock_doubt(start, clock())])
-        good = name.removeprefix("pending-")
-        if any(other >= good for other in archives(folder)):
+        final = name.removeprefix("pending-")
+        if any(other >= final for other in good):
             doubts.append("the disk has a backup from the future")
         if doubts:
             raise Problem(f"not counted as good, and nothing thinned out: {'; '.join(dict.fromkeys(doubts))}")
-        must("naming the good backup", folder, "rename", f"::{name}", good)
-        if subprocess.run(["sync", "-f", str(folder)], check=False).returncode != 0:
-            raise Problem("the disk did not take the last writes")
+        # First the data on the disk, then the name that says so.
+        flush(folder)
+        must("naming the good backup", folder, "rename", f"::{name}", final)
+        flush(folder)
     # Here the disk has unmounted, so all of it is written.
     end = clock()
-    stamp(disk, "last-good")
-    put(disk, "coverage", json.dumps(coverage))
+    for entry in history:
+        for source in (approved or {}).get("sources", {}):
+            entry["sources"].pop(source, None)
+    history.append({"archive": final, "time": int(start["time"]), "sources": coverage})
+    put(disk, "coverage", json.dumps([entry for entry in history if start["time"] - entry["time"] < 31 * DAY]))
     put(disk, "clock", json.dumps(end))
-    log(f"{good} is on the disk after {int(end['up'] - start['up'])} s")
+    stamp(disk, "last-good")
+    log(f"{final} is on the disk after {int(end['up'] - start['up'])} s")
+
+
+def flush(folder):
+    if subprocess.run(["sync", "-f", str(folder)], check=False).returncode != 0:
+        raise Problem("the disk did not take the last writes")
 
 
 def upkeep(disk):
@@ -407,13 +609,57 @@ def upkeep(disk):
         require_repository(disk, folder)
         keep = [f"--keep-{unit}={n}" for unit, n in CONFIG["keep"].items()]
         must("thinning out old backups", folder, "prune", "--glob-archives", f"{HOST}-*", *keep)
-        must("removing backups that did not count", folder, "prune", "--glob-archives", f"{PENDING}-*", "--keep-within=14d")
         must("freeing the space of old backups", folder, "compact")
+    stamp(disk, "last-upkeep")
+
+
+def space(disk):
+    """After every run, good or not: backups that did not count go after 14 days,
+    on a disk that is almost full all but the newest. Never one that counts."""
+    with mounted(disk, wait=7200) as folder, without_reserve(folder):
+        require_repository(disk, folder)
+        only = ["--glob-archives", f"{PENDING}-*"]
+        reference = json.loads(get(disk, "clock", "null"))
+        if reference and (doubt := clock_doubt(reference, clock())):
+            log(f"nothing expires while {doubt}")
+        else:
+            must("removing old backups that did not count", folder, "prune", *only, "--keep-within=14d")
+            must("freeing their space", folder, "compact")
+        if low := almost_full(folder):
+            must("making room", folder, "prune", *only, "--keep-last=1")
+            must("making room", folder, "compact")
+            low = almost_full(folder)
         room = shutil.disk_usage(folder)
         put(disk, "room", f"{room.used} {room.total}")
-    if room.free * 100 < room.total * CONFIG["minFreePercent"]:
+    if low:
         raise Problem(f"the disk is almost full, less than {CONFIG['minFreePercent']} % is free")
-    stamp(disk, "last-upkeep")
+
+
+@contextlib.contextmanager
+def without_reserve(folder):
+    """Borg refuses every change below the reserve, the removal of backups too."""
+    must("opening the reserve", folder, "config", "::", "additional_free_space", "0")
+    try:
+        yield
+    finally:
+        must("setting the reserve", folder, "config", "::", "additional_free_space", CONFIG["reserve"])
+
+
+def almost_full(folder):
+    room = shutil.disk_usage(folder)
+    return room.free * 100 < room.total * CONFIG["minFreePercent"]
+
+
+def night(disk):
+    """One run of the unit: the backup, the upkeep when it counts, the space always."""
+    bad = recorded(disk, "run", lambda: backup(disk)) or recorded(disk, "upkeep", lambda: upkeep(disk))
+    # Without the disk there is nothing to clean, and the backup has said so.
+    if Path(disks.by_id(CONFIG, CONFIG["disks"][disk]["serial"])).is_block_device():
+        bad = recorded(disk, "space", lambda: space(disk)) or bad
+        # One cause is one message.
+        if get(disk, "problem-space") == get(disk, "problem-run"):
+            drop(disk, "problem-space")
+    return bad
 
 
 # ------------------------------------------------------------- checks
@@ -475,14 +721,16 @@ def check_data(disk):
         archive = newest(folder)
         try:
             with open(patterns, "w", errors="replace") as lines:
-                for _, _, path in entries(folder, archive):
-                    if int.from_bytes(hashlib.blake2s(os.fsencode(path)).digest()[:4]) % parts == part:
+                for mode, _, path in entries(folder, archive):
+                    if mode in "-h" and int.from_bytes(hashlib.blake2s(os.fsencode(path)).digest()[:4]) % parts == part:
                         lines.write(f"{pattern(path)}\n")
                         count += 1
                 lines.write("- re:.\n")
             if count:
-                must(f"reading back part {part + 1} of the data", folder, "extract", "--dry-run",
-                     "--patterns-from", str(patterns), f"::{archive}")
+                read = must(f"reading back part {part + 1} of the data", folder, "extract", "--dry-run", "--list",
+                            "--patterns-from", str(patterns), f"::{archive}")
+                if read < count:
+                    raise Problem(f"only {read} of {count} files of part {part + 1} were read back")
         finally:
             patterns.unlink(missing_ok=True)
     put(disk, "data-part", (part + 1) % parts)
@@ -499,8 +747,8 @@ def sample(found):
     """
     limit, most = CONFIG["restoreBytes"], CONFIG["restoreFiles"]
     kept, seen = {}, {}
-    for linked, size, path in found:
-        if linked or size > limit or "?" in path:
+    for mode, size, path in found:
+        if mode != "-" or size > limit or "?" in path:
             continue
         source = source_of(path)
         # A fair draw from a list of unknown length.
@@ -541,41 +789,42 @@ def check_restore(disk):
             place.mkdir(mode=0o700)
             must("the monthly restore", folder, "extract", "--sparse", f"::{archive}", "--",
                  *[f"pf:{p}" for p in picked], cwd=place)
-        same, moved_on = compare(place, picked)
+        same, moved_on = compare(place, picked, archive_time(archive))
     finally:
         shutil.rmtree(place, ignore_errors=True)
-    if not same:
-        raise Problem("the monthly restore had no file to compare")
+    if same * 2 < len(picked):
+        raise Problem(f"the monthly restore could compare only {same} of {len(picked)} files")
     stamp(disk, "last-restore")
     log(f"{same} restored files equal the pool, {total} bytes; {moved_on} changed on the pool since the backup")
 
 
-def compare(place, picked):
+def compare(place, picked, taken):
+    """Compares restored files with the pool. A difference is excused only when the
+    file on the pool was touched after the backup was taken."""
     same, moved_on = 0, 0
     for path in picked:
         source, copy = Path(POOL["mountPoint"], path), place / path
         if not copy.is_file():
             raise Problem(f"the restore did not bring back {path}")
         try:
-            before = source.stat()
-            changed = (before.st_size, before.st_mtime_ns) != (copy.stat().st_size, copy.stat().st_mtime_ns)
-            equal = changed or subprocess.run(["cmp", "-s", source, copy], check=False).returncode == 0
-            changed = changed or source.stat().st_mtime_ns != before.st_mtime_ns
+            equal = subprocess.run(["cmp", "-s", source, copy], check=False).returncode == 0
+            touched = source.stat().st_ctime >= taken
         except FileNotFoundError:
-            changed = equal = True
-        if changed:
-            moved_on += 1
-        elif not equal:
-            raise Problem(f"a restored file differs from the one on the pool: {path}")
-        else:
+            equal, touched = False, True
+        if equal:
             same += 1
+        elif touched:
+            moved_on += 1
+        else:
+            raise Problem(f"a restored file differs from the one on the pool: {path}")
     return same, moved_on
 
 
 def check(disk, asked):
     if not get(disk, "last-good"):
-        log("no good backup yet, so nothing to check")
-        return 0
+        # At night that is the run's own message. By hand it is an answer.
+        log(f"pool-backup: {disk}: there is no good backup yet, so nothing was checked")
+        return 1 if asked else 0
     work = {"repository": check_repository, "data": check_data, "restore": check_restore}
     todo = asked or due(disk)
     if set(todo) - set(work):
@@ -608,7 +857,7 @@ def init(disk):
         shutil.copyfile(CONFIG["runbook"], folder / "RESTORE.md")
         export_key(disk, folder)
         subprocess.run(["sync", "-f", str(folder)], check=True)
-    for old in ("coverage", "clock", "last-good", "last-restore"):
+    for old in ("coverage", "clock", "last-good", "last-restore", "rejected-coverage", "rejected-clock", "approved-coverage", "approved-clock"):
         drop(disk, old)
     stamp(disk, "since")
     log(f"The repository is made. Store its key beside the passphrase: pool-backup key {disk}")
@@ -653,7 +902,23 @@ def change_passphrase(names):
         log(f"NOT changed: {', '.join(left)}")
 
 
+def accept(disk, kind):
+    """Allows what the last run was rejected for, and only that, for one run."""
+    with locked(disk, wait=0):
+        text = get(disk, f"rejected-{kind}")
+        if not text:
+            raise Problem("the last run was not rejected for that, so there is nothing to accept")
+        rejected = json.loads(text)
+        put(disk, f"approved-{kind}", json.dumps(rejected | {"at": clock()}))
+        drop(disk, f"rejected-{kind}")
+    why = rejected["why"] if isinstance(rejected["why"], list) else [rejected["why"]]
+    log("Allowed for the next run, within 2 days: " + "; ".join(why))
+    log(f"Start it: systemctl start pool-backup-run-{disk}")
+
+
 def by_hand(disk, args):
+    if {"create", "rename", "recreate", "import-tar"} & set(args):
+        raise Problem("only a run makes a backup, as only a run proves it")
     if "change-passphrase" in args:
         raise Problem("borg would keep the old one here; use pool-backup change-passphrase")
     with mounted(disk, wait=0) as folder:
@@ -674,8 +939,8 @@ def show_status():
             print(f"  {label:20}{when(disk, name)}")
         if room := get(disk, "room").split():
             print(f"  {'used':20}{int(room[0]) / 1e9:.0f} of {int(room[1]) / 1e9:.0f} GB")
-        if int(get(disk, "unsettled-count", "0")):
-            print(f"  {'files in motion':20}{get(disk, 'unsettled-count')}, named in {state(disk, 'unsettled')}")
+        if moved := get(disk, "unsettled"):
+            print(f"  {'files in motion':20}{len(moved.splitlines())}, named in {state(disk, 'unsettled')}")
         for kinds in UNITS.values():
             for kind in kinds:
                 if problem := get(disk, f"problem-{kind}"):
@@ -714,7 +979,7 @@ def main(args):
     command, rest = (args[0], args[1:]) if args else ("help", [])
     if command == "status":
         return show_status()
-    if command not in ("run", "check", "stopped", "init", "accept", "borg", "key", "change-passphrase") or not rest:
+    if command not in ("run", "check", "stopped", "init", "accept", "accept-clock", "borg", "key", "change-passphrase") or not rest:
         sys.exit(__doc__)
     if command == "stopped":
         return stopped(*rest)
@@ -722,7 +987,7 @@ def main(args):
     if unknown := [d for d in (rest if command == "change-passphrase" else [disk]) if d not in CONFIG["disks"]]:
         sys.exit(f"pool-backup: no disk {unknown[0]}; there are {', '.join(CONFIG['disks'])}")
     if command == "run":
-        return recorded(disk, "run", lambda: backup(disk)) or recorded(disk, "upkeep", lambda: upkeep(disk))
+        return night(disk)
     if command == "check":
         return check(disk, more)
     try:
@@ -732,11 +997,8 @@ def main(args):
             return by_hand(disk, more)
         if command == "change-passphrase":
             return change_passphrase(rest)
-        if command == "accept":
-            drop(disk, "coverage")
-            drop(disk, "clock")
-            log("The next run compares with nothing. Start it: systemctl start pool-backup-run-" + disk)
-            return 0
+        if command in ("accept", "accept-clock"):
+            return accept(disk, "clock" if command == "accept-clock" else "coverage")
         print(state(disk, "repository-key").read_text())
     except (Problem, FileNotFoundError) as error:
         sys.exit(f"pool-backup: {disk}: {error}")

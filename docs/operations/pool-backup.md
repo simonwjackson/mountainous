@@ -61,11 +61,21 @@ manager **before** anything is erased or encrypted with it.
    read -rs typed; [ "$typed" = "$(cat /run/secrets/pool-backup-passphrase)" ] && echo ok
    ```
 
-2. Format. The first command only looks; the second erases the disk. It refuses every other disk,
-   a disk in use, and a disk that runs a self-test.
+2. Look at **both** disks before you erase either. This only reads, and both have to answer
+   `Nothing was changed`:
 
    ```sh
    pool-backup-format WD-WXB2D910C6E9
+   pool-backup-format WD-WXB2D91HCUV9
+   ```
+
+   It refuses every other disk, a disk in use, one whose content is not clear, and one whose last
+   self-test is not a long one that ended without error. A test that was interrupted does not
+   count: start it again (`smartctl -d sat -t long <disk>`) and leave the disk alone until it ends.
+
+   Then erase this one:
+
+   ```sh
    pool-backup-format WD-WXB2D910C6E9 --confirm wipe-WD-WXB2D910C6E9
    ```
 
@@ -76,19 +86,22 @@ manager **before** anything is erased or encrypted with it.
    pool-backup key c6e9
    ```
 
-4. The first backup, then the first restore, compared with the pool:
+4. The first backup, to its end, and only then the first restore, compared with the pool. The
+   first command waits for many hours. When your connection drops, the backup goes on; give the
+   same line again and it waits for the same run.
 
    ```sh
-   systemctl start --no-block pool-backup-run-c6e9
-   pool-backup status
-   pool-backup check c6e9 restore
+   systemctl start pool-backup-run-c6e9 && pool-backup check c6e9 restore && echo RESTORED
    ```
+
+   `RESTORED` has to come before you go on to step 5 or to the other disk. Without a good backup
+   the check fails; `pool-backup status` says why.
 
 5. Prove it without the secret: the section "Restore with nothing but a disk and the passphrase",
    with the passphrase typed from the password manager and one small folder. Unzen can do that
    while no backup runs; another computer proves more. `sudo umount /mnt/disk` at the end.
 
-Do all five for `cuv9` too (WD-WXB2D91HCUV9). One disk that restores says nothing about the other.
+Do 3 to 5, and the erasing of 2, for `cuv9` too (WD-WXB2D91HCUV9). One disk that restores says nothing about the other.
 
 `init` makes the repository, once. A nightly run never does: a new, empty one would look like a
 good day. For a replacement disk, put its serial number and a new UUID (`uuidgen`) in
@@ -126,21 +139,36 @@ new repository ends that.
 
 ## When a backup does not count
 
-A backup begins as `pending-unzen-<time>` and becomes `unzen-<time>` only when the pool is really
-mounted, every source is a real folder on it, none lost more than 20 % of its files or bytes
-since the last good backup, the clock did not jump, and every file was read. Else the message says
-what is wrong, the backup keeps its pending name for 14 days, and nothing old is thinned out.
+A backup begins as `pending-unzen-<time>` and becomes `unzen-<time>` only when all of this holds:
 
-When the change is right, for example because you moved a folder away:
+- The pool is really mounted, and every source is a real folder on it with nothing mounted inside.
+- Everything that was on the pool when the run began, and still is, is in the backup under its
+  name and with its size. The run compares the two itself, file by file, whatever Borg says.
+- No file changed while it was read. A run reads again what did, up to three times.
+- No source has 20 % fewer files or bytes than the most it had in a good backup of the last 30
+  days, so small losses add up.
+- The clock did not jump, and the disk took the last writes.
+
+Else the phone gets the reason, the backup keeps its pending name, and nothing good is thinned out.
+Pending backups go after 14 days, also when no run is good; when the disk is almost full, all but
+the newest go at once.
+
+When a loss is right, for example because you moved a folder away:
 
 ```sh
 pool-backup accept c6e9 && systemctl start --no-block pool-backup-run-c6e9
 ```
 
-Files that change while they are read are normal here. The run then makes a second pass. What
-moved again is in the backup as it was read, and its name is in
-`/var/lib/pool-backup/<disk>/unsettled`.
+That allows what the last run was rejected for and no larger loss, for the next run only, within
+two days and until a restart of Unzen. A wrong clock is a matter of its own:
+`pool-backup accept-clock c6e9`.
 
+The files that did not hold still are named in `/var/lib/pool-backup/<disk>/unsettled`. When it is
+the same one each night, it is a live database: do not back up its files, but a dump of it or a
+copy from its own backup command. On 2026-12-28 no source had one: no file in them was open, and
+the databases in `backups` and `zao-chats` are copies.
+
+## Messages
 ## Messages
 
 | The phone says | It means |
@@ -149,7 +177,8 @@ moved again is in the backup as it was read, and its name is in
 | backup on disk … : the disk dropped off | it went away during the run; the next run goes on from there |
 | backup on disk … : the pool is not mounted | nothing was backed up, and nothing thinned out |
 | backup on disk … : not counted as good | see "When a backup does not count" |
-| backup upkeep on disk … | the backup is good; thinning out the old ones failed, or the disk is almost full |
+| backup upkeep on disk … | the backup is good; thinning out the old ones failed |
+| space for backups on disk … | the disk is almost full, or old pending backups could not be removed |
 | disk … : last good backup N h ago | two nights without a good backup |
 | backup check (…) on disk … | the weekly check or the monthly restore found something: do not trust this disk alone |
 
@@ -180,5 +209,6 @@ purpose: `fuji-rescue-20261227` (383 GB, mostly about 200 near-identical archive
 the raw scan `recovery/hdd_00-sdg1` (128 GB; its sorted result is in) and `.severance-rollback-94`
 (25 GB).
 
-`sdc1_backup.tar.gz` and `sdc_backup.img.gz` are in the pool's `twoCopies` but not on the pool now.
-They come back inside `zao-copy`, which is in the backup, so they need no line of their own.
+`sdc1_backup.tar.gz` and `sdc_backup.img.gz` are in the pool's `twoCopies` but were nowhere on the
+pool on 2026-12-28, not in `zao-copy` either, whose copy still ran. **They are not in this backup
+until they are in `zao-copy`.** Check that before anything erases their other copy; once there, they need no line of their own.

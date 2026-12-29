@@ -8,9 +8,9 @@
 # opened once, and everything goes through that handle (pool_backup_disk.py). A
 # missing disk is a failed run and a message, never a write to the system disk.
 #
-# A backup counts only when the pool is really mounted, every source is a real
-# folder with about as many files as before, the clock did not jump, and all files
-# were read. Until then its name begins with pending-, and nothing is thinned out.
+# A backup counts only when it was compared with the pool, file by file, the pool is
+# really mounted, no source lost much, and the clock did not jump. Until then its
+# name begins with pending-, and nothing is thinned out.
 #
 # After the backups, the checks that are due: `borg check --repository-only` once a
 # week, on another weekday for each disk; one of `dataParts` parts of the newest
@@ -127,7 +127,8 @@ let
           IOSchedulingClass = "idle";
           IOWeight = 10;
           # Borg keeps one entry a file. With 4.0 million files it took 1.5 GB at
-          # most (measured 2026-12-28) and a run capped at 2 GB went well. Over the
+          # most (measured 2026-12-28) and a run capped at 2 GB went well; the pool had 3.5
+          # million then, without what is left out. The comparison adds 0.2 GB. Over the
           # cap the run is killed, and that is a message.
           MemoryHigh = "3G";
           MemoryMax = "4G";
@@ -161,7 +162,7 @@ let
         exclude = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
-          description = "Borg patterns to leave out.";
+          description = "Folders or files inside the sources to leave out, relative to the pool.";
         };
         disks = lib.mkOption {
           description = "The backup disks. The name is part of unit names.";
@@ -238,9 +239,9 @@ let
           type = lib.types.ints.between 1 99;
           default = 20;
           description = ''
-            When a source lost more of its files or bytes than this since the last good
-            backup, the new one does not count and nothing is thinned out, until
-            `pool-backup accept`.
+            When a source lost more of its files or bytes than this, against the most it
+            had in a good backup of the last 30 days, the new one does not count and
+            nothing is thinned out, until `pool-backup accept`.
           '';
         };
         minFreePercent = lib.mkOption {

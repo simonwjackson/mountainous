@@ -124,7 +124,7 @@
             # scan, which the sorted files come from.
             "recovery"
           ];
-          exclude = [ "pp:recovery/hdd_00-sdg1" ];
+          exclude = [ "recovery/hdd_00-sdg1" ];
           idPrefix = "ata-WDC_WD40NDZW-11BCSS0_";
           bytes = 4000752599040;
           disks = {

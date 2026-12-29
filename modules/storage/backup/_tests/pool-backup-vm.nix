@@ -115,11 +115,8 @@ pkgs.testers.runNixOSTest {
         passphraseFile = "/etc/passphrase";
       };
       environment.systemPackages = [
-        pkgs.bindfs
         pkgs.curl
       ];
-      programs.fuse.enable = true;
-      users.users.guest.isNormalUser = true;
     };
 
   # Some other Linux: no module of ours, no secret, no key file.
@@ -222,6 +219,12 @@ pkgs.testers.runNixOSTest {
         ids = machine.succeed("cat /var/lib/pool-backup/*/repository-id").split()
         assert len(set(ids)) == 2, ids
 
+    with subtest("a check that somebody asks for fails when there is nothing to check"):
+        assert "no good backup yet" in machine.fail("pool-backup check one restore 2>&1")
+        machine.fail("test -e /var/lib/pool-backup/one/last-restore")
+        # The nightly one, that nobody asked for, leaves that to the run.
+        machine.succeed("systemctl start pool-backup-check-one")
+
     with subtest("first backup to both disks; the missing third spoils nothing"):
         unplug(machine, "big", "SERIAL-BIG")
         machine.succeed("systemctl start pool-backup.service")
@@ -235,65 +238,6 @@ pkgs.testers.runNixOSTest {
         sent = titles()
         assert any("SERIAL-BIG: the disk is not attached" in t for t in sent), sent
         machine.succeed("systemctl reset-failed; rm -r /var/lib/pool-backup/big")
-
-    with subtest("a second run with a change adds a second version"):
-        time.sleep(1)
-        machine.succeed("echo second > /srv/pool/notes.txt; head -c 500000 /dev/urandom > /srv/pool/folder/new.bin; rm /srv/pool/folder/many/1.bin")
-        machine.succeed("systemctl start pool-backup-run-one pool-backup-run-two")
-        for disk in ("one", "two"):
-            # The same day, but Borg also keeps the oldest until the years are full.
-            assert machine.succeed(f"pool-backup borg {disk} list --short").count("machine-") == 2
-            said = machine.succeed(f"cd /tmp && pool-backup borg {disk} list ::$(pool-backup borg {disk} list --short | tail -1)")
-            assert "folder/new.bin" in said and "many/1.bin" not in said and "not-a-source" not in said
-
-    with subtest("the thinning keeps 7 daily, 4 weekly, 12 monthly and 3 yearly"):
-        machine.succeed(
-            "for d in $(seq 1 1500); do [ $((d % 15)) = 0 ] || [ $d -lt 40 ] || continue; "
-            "t=$(date -u -d \"-$d days\" +%Y-%m-%dT%H:%M:%S); echo \"create --timestamp $t ::machine-$t /etc/hostname\"; done > /tmp/old"
-        )
-        machine.succeed("while read -r line; do pool-backup borg one $line </dev/null >&2 || exit 1; done < /tmp/old", timeout=1800)
-        machine.succeed("systemctl start pool-backup-run-one")
-        kept = machine.succeed("pool-backup borg one list --short --glob-archives 'machine-*'").split()
-        assert 24 <= len(kept) <= 27, kept
-
-    with subtest("a restore equals the pool, names and times too"):
-        machine.succeed(
-            "mkdir /tmp/back && cd /tmp/back && pool-backup borg two extract ::$(pool-backup borg two list --short | tail -1)",
-            "diff -r /srv/pool/folder /tmp/back/folder && cmp /srv/pool/notes.txt /tmp/back/notes.txt",
-        )
-        tree = "find folder notes.txt -printf '%p %s %m %U %G %T@\\n' | sort | sha256sum"
-        assert machine.succeed(f"cd /srv/pool; {tree}") == machine.succeed(f"cd /tmp/back; {tree}")
-
-    with subtest("all checks run, both parts of the data"):
-        for _ in range(2):
-            machine.succeed("pool-backup check two repository data restore")
-        said = machine.succeed("pool-backup check two data 2>&1")
-        assert "reads back" in said, said
-        assert "restore compared" in machine.succeed("pool-backup status")
-
-    with subtest("a restore that differs is reported"):
-        machine.succeed(
-            "cd /srv/pool; touch -r notes.txt /tmp/time; for f in folder/many/*.bin; do touch -r $f /tmp/time; printf X | dd of=$f conv=notrunc status=none; touch -r /tmp/time $f; done"
-        )
-        machine.fail("pool-backup check two restore")
-        assert "a restored file differs" in problem("two", "restore"), problem("two", "restore")
-        machine.succeed("systemctl start pool-backup-run-two && pool-backup check two restore")
-        assert problem("two", "restore") == ""
-
-    with subtest("the pool is not mounted: no backup, a message, nothing thinned out"):
-        machine.succeed("systemctl stop srv-pool.mount")
-        machine.fail("systemctl start pool-backup-run-one")
-        machine.fail("mountpoint -q /srv/pool")
-        assert "the pool is not mounted" in problem("one"), problem("one")
-        assert any("the pool is not mounted" in t for t in titles())
-        assert machine.succeed("pool-backup borg one list --short --glob-archives 'machine-*'").split() == kept
-        machine.succeed("systemctl reset-failed; systemctl start srv-pool.mount")
-
-    with subtest("a source that is gone is reported"):
-        machine.succeed("mv /srv/pool/folder /srv/pool/elsewhere")
-        machine.fail("systemctl start pool-backup-run-one")
-        assert "folder is gone" in problem("one"), problem("one")
-        machine.succeed("mv /srv/pool/elsewhere /srv/pool/folder")
 
     def names(disk, glob="machine-*"):
         return machine.succeed(f"pool-backup borg {disk} list --short --glob-archives '{glob}'").split()
@@ -321,6 +265,98 @@ pkgs.testers.runNixOSTest {
             f"sed \"s#$c#/tmp/other.json#\" $p > /tmp/other; chmod +x /tmp/other; /tmp/other {arguments}"
         )
 
+    def with_borg(body, arguments):
+        """The program with a Borg that does something else, as `borg.real` can."""
+        with open("borg", "w") as f:
+            f.write("#!/bin/sh\n" + body)
+        machine.succeed("rm -rf /tmp/shim; mkdir /tmp/shim")
+        machine.copy_from_host(os.path.abspath("borg"), "/tmp/shim/borg")
+        return (
+            "p=$(readlink -f $(command -v pool-backup)); b=$(grep -oE '/nix/store/[^:\"]*borgbackup[^:\"]*/bin' $p | head -1); test -x $b/borg; "
+            "chmod +x /tmp/shim/borg; ln -s $b/borg /tmp/shim/borg.real; "
+            "sed \"s#$b#/tmp/shim#g\" $p > /tmp/other; chmod +x /tmp/other; " + f"/tmp/other {arguments}"
+        )
+
+    with subtest("a second run with a change adds a second version"):
+        time.sleep(1)
+        machine.succeed("echo second > /srv/pool/notes.txt; head -c 500000 /dev/urandom > /srv/pool/folder/new.bin; rm /srv/pool/folder/many/1.bin")
+        machine.succeed("systemctl start pool-backup-run-one pool-backup-run-two")
+        for disk in ("one", "two"):
+            # The same day, but Borg also keeps the oldest until the years are full.
+            assert machine.succeed(f"pool-backup borg {disk} list --short").count("machine-") == 2
+            said = machine.succeed(f"cd /tmp && pool-backup borg {disk} list ::$(pool-backup borg {disk} list --short | tail -1)")
+            assert "folder/new.bin" in said and "many/1.bin" not in said and "not-a-source" not in said
+
+    def raw(serial, lines):
+        """Borg itself on the disk, past our program, to put something there."""
+        machine.succeed(f"mkdir -p /mnt/used; mount /dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_{serial}-0:0-part1 /mnt/used")
+        machine.succeed(
+            f"export BORG_BASE_DIR=/tmp/raw BORG_RELOCATED_REPO_ACCESS_IS_OK=yes BORG_PASSCOMMAND='cat /etc/passphrase' BORG_REPO=/mnt/used/borg; {lines}",
+            timeout=1800,
+        )
+        machine.succeed("umount /mnt/used")
+
+    with subtest("by hand nobody makes a backup that counts"):
+        for arguments in ("create ::machine-2099-01-01T00:00:00 /etc/hostname", "rename ::x y", "recreate"):
+            assert "only a run makes a backup" in machine.fail(f"pool-backup borg one {arguments} 2>&1")
+
+    with subtest("the thinning keeps 7 daily, 4 weekly, 12 monthly and 3 yearly"):
+        machine.succeed(
+            "for d in $(seq 1 1500); do [ $((d % 15)) = 0 ] || [ $d -lt 40 ] || continue; "
+            "t=$(date -u -d \"-$d days\" +%Y-%m-%dT%H:%M:%S); echo \"create --timestamp $t ::machine-$t /etc/hostname\"; done > /tmp/old"
+        )
+        raw("SERIAL-ONE", "while read -r line; do borg $line </dev/null >&2 || exit 1; done < /tmp/old")
+        machine.succeed("systemctl start pool-backup-run-one")
+        kept = machine.succeed("pool-backup borg one list --short --glob-archives 'machine-*'").split()
+        assert 24 <= len(kept) <= 27, kept
+
+    with subtest("a restore equals the pool, names and times too"):
+        machine.succeed(
+            "mkdir /tmp/back && cd /tmp/back && pool-backup borg two extract ::$(pool-backup borg two list --short | tail -1)",
+            "diff -r /srv/pool/folder /tmp/back/folder && cmp /srv/pool/notes.txt /tmp/back/notes.txt",
+        )
+        tree = "find folder notes.txt -printf '%p %s %m %U %G %T@\\n' | sort | sha256sum"
+        assert machine.succeed(f"cd /srv/pool; {tree}") == machine.succeed(f"cd /tmp/back; {tree}")
+
+    with subtest("all checks run, both parts of the data"):
+        for _ in range(2):
+            machine.succeed("pool-backup check two repository data restore")
+        said = machine.succeed("pool-backup check two data 2>&1")
+        assert "reads back" in said, said
+        assert "restore compared" in machine.succeed("pool-backup status")
+
+    with subtest("a restore that differs is reported"):
+        machine.succeed(
+            "cd /srv/pool; touch -r notes.txt /tmp/time; for f in folder/many/*.bin; do touch -r $f /tmp/time; printf X | dd of=$f conv=notrunc status=none; touch -r /tmp/time $f; done"
+        )
+        machine.fail("pool-backup check two restore")
+        assert "could compare only" in problem("two", "restore"), problem("two", "restore")
+        machine.succeed("systemctl start pool-backup-run-two && pool-backup check two restore")
+        assert problem("two", "restore") == ""
+        # Nobody touched the files since, but what comes back is not the same.
+        machine.fail(with_borg("""
+          borg.real "$@"; code=$?
+          case " $* " in *" extract "*) for f in folder/many/*.bin; do printf X | dd of=$f conv=notrunc status=none; done ;; esac
+          exit $code
+        """, "check two restore"))
+        assert "a restored file differs" in problem("two", "restore"), problem("two", "restore")
+        machine.succeed("pool-backup check two restore")
+
+    with subtest("the pool is not mounted: no backup, a message, nothing thinned out"):
+        machine.succeed("systemctl stop srv-pool.mount")
+        machine.fail("systemctl start pool-backup-run-one")
+        machine.fail("mountpoint -q /srv/pool")
+        assert "the pool is not mounted" in problem("one"), problem("one")
+        assert any("the pool is not mounted" in t for t in titles())
+        assert machine.succeed("pool-backup borg one list --short --glob-archives 'machine-*'").split() == kept
+        machine.succeed("systemctl reset-failed; systemctl start srv-pool.mount")
+
+    with subtest("a source that is gone is reported"):
+        machine.succeed("mv /srv/pool/folder /srv/pool/elsewhere")
+        machine.fail("systemctl start pool-backup-run-one")
+        assert "folder is gone" in problem("one"), problem("one")
+        machine.succeed("mv /srv/pool/elsewhere /srv/pool/folder")
+
     with subtest("the pool is mounted elsewhere, and its place holds look-alikes"):
         before = names("one")
         machine.succeed("systemctl stop srv-pool.mount; mkdir -p /mnt/pool; mount -t bcachefs /dev/disk/by-uuid/${poolUuid} /mnt/pool")
@@ -342,14 +378,37 @@ pkgs.testers.runNixOSTest {
         machine.succeed("cd /srv/pool; rm folder; mkdir folder; mount -t tmpfs none folder; echo x > folder/x")
         not_counted("folder is not on the pool")
         machine.succeed("cd /srv/pool; umount folder; rmdir folder; mv away folder")
+        machine.succeed("mkdir /srv/pool/folder/inside; mount -t tmpfs none /srv/pool/folder/inside")
+        not_counted("folder has something mounted in it")
+        machine.succeed("umount /srv/pool/folder/inside; rmdir /srv/pool/folder/inside")
         counted()
 
-    with subtest("a source that shrank does not count until somebody accepts it"):
+    with subtest("a source that shrank does not count until somebody accepts it, once and only that"):
+        machine.succeed("seq 1000 > /srv/pool/notes.txt")
+        counted()
+        assert "nothing to accept" in machine.fail("pool-backup accept one 2>&1")
         machine.succeed("mkdir /srv/pool/aside; mv /srv/pool/folder/many/2*.bin /srv/pool/folder/many/3*.bin /srv/pool/aside")
         not_counted("folder shrank from")
         not_counted("folder shrank from")
         machine.succeed("pool-backup accept one")
+        # Another loss after the approval is not covered, and it uses the approval up.
+        machine.succeed("echo short > /srv/pool/notes.txt")
+        not_counted("notes.txt shrank from")
+        assert "folder shrank" not in problem("one"), problem("one")
+        machine.succeed("seq 1000 > /srv/pool/notes.txt")
+        not_counted("folder shrank from")
+        machine.succeed("pool-backup accept one")
         counted()
+        machine.succeed("mv /srv/pool/aside/* /srv/pool/folder/many/")
+        counted()
+
+    with subtest("small losses add up, also when the state is lost"):
+        machine.succeed("mv /srv/pool/folder/many/2[0-4].bin /srv/pool/aside")
+        counted()
+        machine.succeed("mv /srv/pool/folder/many/3[0-4].bin /srv/pool/aside")
+        not_counted("folder shrank from")
+        machine.succeed("mv /srv/pool/folder/many/2*.bin /srv/pool/aside; rm /var/lib/pool-backup/one/coverage")
+        not_counted("folder shrank from")
         machine.succeed("mv /srv/pool/aside/* /srv/pool/folder/many/; rmdir /srv/pool/aside")
         counted()
 
@@ -362,25 +421,95 @@ pkgs.testers.runNixOSTest {
         machine.succeed("date -s @$(( $(cat /tmp/then) + $(cut -d. -f1 /proc/uptime) - $(cat /tmp/up) ))")
         counted()
 
-    with subtest("files that change while they are read are taken, retried and named"):
-        machine.succeed("head -c 60000000 /dev/urandom > /srv/pool/folder/live.db")
-        machine.succeed("systemd-run -q -E PATH=$PATH --unit=writer sh -c 'while :; do echo x >> /srv/pool/folder/live.db; echo x > /srv/pool/folder/short; rm /srv/pool/folder/short; done'")
+    with subtest("a clock is accepted by itself, for one run"):
+        machine.succeed("systemctl start pool-backup-run-two; date -s '+20 minutes'")
+        not_counted("the clock jumped")
+        machine.fail("pool-backup accept one")
+        machine.succeed("pool-backup accept-clock one")
         counted()
-        machine.succeed("journalctl -u pool-backup-run-one | grep -q 'moved under the first pass; a second one'")
-        machine.succeed("grep -qx 'changed while it was read: folder/live.db' /var/lib/pool-backup/one/unsettled")
-        assert "files in motion" in machine.succeed("pool-backup status")
-        assert "folder/live.db" in machine.succeed(f"pool-backup borg one list --short ::{names('one')[-1]}")
-        machine.succeed("systemctl stop writer; rm -f /srv/pool/folder/short")
-        counted()
-        machine.succeed("test ! -s /var/lib/pool-backup/one/unsettled || ! grep . /var/lib/pool-backup/one/unsettled")
+        machine.fail("systemctl start pool-backup-run-two")
+        machine.succeed("pool-backup accept-clock two; systemctl reset-failed; systemctl start pool-backup-run-two")
 
-    with subtest("a file that cannot be read does not count, and is named"):
-        machine.succeed("mkdir -p /srv/pool/folder/private /home/guest/x /home/guest/m; echo x > /home/guest/x/f; chown -R guest /home/guest")
-        # Only the guest can look into this one, not even root.
-        machine.succeed("su guest -c 'bindfs --no-allow-other /home/guest/x /home/guest/m'; mount --bind /home/guest/m /srv/pool/folder/private")
-        machine.fail("ls /srv/pool/folder/private")
-        not_counted("folder/private")
-        machine.succeed("umount /srv/pool/folder/private /home/guest/m; rmdir /srv/pool/folder/private")
+    with subtest("a file that never stops changing keeps the backup pending, and the phone says so"):
+        machine.succeed("head -c 60000000 /dev/urandom > /srv/pool/folder/live.db")
+        machine.succeed("systemd-run -q -E PATH=$PATH --unit=writer sh -c 'while :; do echo x >> /srv/pool/folder/live.db; done'")
+        not_counted("1 files are not safely in it, first: folder/live.db")
+        machine.succeed("journalctl -u pool-backup-run-one | grep -q 'moved under this pass; another one'")
+        machine.succeed("grep -q '^folder/live.db: ' /var/lib/pool-backup/one/unsettled")
+        assert "files in motion" in machine.succeed("pool-backup status")
+        assert any("folder/live.db" in t for t in titles())
+        machine.succeed("systemctl stop writer")
+        counted()
+        machine.succeed("! grep . /var/lib/pool-backup/one/unsettled")
+
+    said = '{{"type":"log_message","levelname":"WARNING","name":"borg","msgid":"{}","message":"{}"}}'
+    on_create = 'case " $* " in *" create "*) ;; *) exec borg.real "$@" ;; esac\n'
+
+    with subtest("a file that changed once is read again, and then it counts"):
+        last = good("one")
+        time.sleep(1)
+        changed = said.format("FileChangedWarning", "folder/new.bin: file changed while we backed it up")
+        machine.succeed(with_borg(on_create + f"borg.real \"$@\" || exit; [ -e /tmp/shim/once ] && exit 0; touch /tmp/shim/once; echo '{changed}' >&2; exit 100", "run one"))
+        assert good("one") > last and problem("one") == ""
+
+    with subtest("no kind of incomplete backup counts, also when Borg says nothing"):
+        denied = said.format("BackupPermissionError", "folder/new.bin: open: [Errno 13] Permission denied")
+        leave_out = 'a=(); for x; do a+=("$x"); [ "$x" = create ] && a+=(--exclude pp:folder/new.bin); done; borg.real "''${a[@]}"\n'
+        for body, why in (
+            (on_create + f"borg.real \"$@\"; echo '{denied}' >&2; exit 105", "Permission denied"),
+            (on_create + 'borg.real "$@"; exit 1', "did not say why"),
+            (on_create + leave_out, "folder/new.bin: not in the backup"),
+            # Replaced between Borg's look and its open, in each pass.
+            (on_create + leave_out + "cp /srv/pool/folder/new.bin /srv/pool/folder/.n; mv /srv/pool/folder/.n /srv/pool/folder/new.bin", "folder/new.bin: not in the backup"),
+            ('case " $* " in *" list "*NUL*) borg.real "$@" | sed -z "s/^\\(-[^ ]*\\) 500000 /\\1 499999 /" ;; *) exec borg.real "$@" ;; esac', "folder/new.bin: in the backup with another size"),
+        ):
+            before, last = names("one"), good("one")
+            machine.fail(with_borg(body, "run one"))
+            assert why in problem("one"), (why, problem("one"))
+            assert names("one") == before and good("one") == last, why
+        counted()
+
+    with subtest("a disk that does not take the last writes has no good backup"):
+        before, last = names("one"), good("one")
+        machine.succeed("mkdir -p /tmp/nosync; printf '#!/bin/sh\nexit 1\n' > /tmp/nosync/sync; chmod +x /tmp/nosync/sync")
+        machine.fail("p=$(readlink -f $(command -v pool-backup)); sed 's#^export PATH=\"#&/tmp/nosync:#' $p > /tmp/other; grep -q /tmp/nosync /tmp/other; chmod +x /tmp/other; /tmp/other run one")
+        assert "did not take the last writes" in problem("one"), problem("one")
+        assert names("one") == before and good("one") == last
+        counted()
+
+    with subtest("after failed runs too, old backups that did not count go, and good ones stay"):
+        old = "pending-machine-2001-01-01T00:00:00"
+        machine.succeed("mkdir /srv/pool/folder/inside; mount -t tmpfs none /srv/pool/folder/inside")
+        for _ in range(3):
+            raw("SERIAL-ONE", f"borg create --timestamp $(date -u -d '-15 days' +%Y-%m-%dT%H:%M:%S) ::{old} /etc/hostname")
+            assert old in names("one", "pending-*")
+            not_counted("something mounted in it")
+            assert old not in names("one", "pending-*")
+
+    with subtest("on a full disk all but the newest of them go, below Borg's reserve too"):
+        assert len(names("one", "pending-*")) > 2
+        before = names("one")
+        machine.succeed("mount /dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_SERIAL-ONE-0:0-part1 /mnt/used; f=$(($(df --output=avail -B1 /mnt/used | tail -1) - 6000000)); fallocate -l $f /mnt/used/ballast; umount /mnt/used")
+        machine.fail("systemctl start pool-backup-run-one")
+        assert "broke off" in problem("one"), problem("one")
+        assert "almost full" in problem("one", "space"), problem("one", "space")
+        assert len(names("one", "pending-*")) <= 1 and names("one") == before
+        assert any("almost full" in t for t in titles())
+        machine.succeed("mount /dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_SERIAL-ONE-0:0-part1 /mnt/used; rm /mnt/used/ballast; umount /mnt/used")
+        machine.succeed("umount /srv/pool/folder/inside; rmdir /srv/pool/folder/inside")
+        counted()
+        assert problem("one", "space") == ""
+
+    with subtest("a run that is out of memory leaves a failure"):
+        last = good("one")
+        machine.succeed("systemctl set-property --runtime pool-backup-run-one MemoryHigh=infinity MemoryMax=45M")
+        machine.fail("systemctl start pool-backup-run-one")
+        assert "oom-kill" in machine.succeed("systemctl show -p Result pool-backup-run-one")
+        assert problem("one") and good("one") == last, problem("one")
+        print("out of memory:", problem("one"))
+        assert any("backup on disk SERIAL-ONE" in t for t in titles())
+        machine.succeed("systemctl revert pool-backup-run-one; systemctl daemon-reload")
+        machine.fail("systemctl show -p MemoryMax pool-backup-run-one | grep -q 47185920")
         counted()
 
     with subtest("the restore check never restores all, and no more than its limit"):
@@ -395,14 +524,16 @@ pkgs.testers.runNixOSTest {
         most = int(machine.succeed("sort -n /tmp/meter | tail -1"))
         assert 0 < most < 60000000, most
         machine.succeed("pool-backup check one restore; rm /srv/pool/folder/link-*")
-        machine.succeed("pool-backup accept one")  # 60 files fewer
+        not_counted("folder shrank from")  # 60 files fewer
+        machine.succeed("pool-backup accept one")
+        counted()
 
     with subtest("backup, upkeep and each check have a state of their own"):
         last = good("one")
         time.sleep(1)
         machine.fail(with_setting("minFreePercent", 99, "run one"))
         assert good("one") > last and problem("one") == "", "the backup itself was good"
-        assert "almost full" in problem("one", "upkeep"), problem("one", "upkeep")
+        assert "almost full" in problem("one", "space"), problem("one", "space")
         counted()
         machine.succeed("echo 'part 3 is damaged' > /var/lib/pool-backup/one/problem-data; date +%s | tee /var/lib/pool-backup/one/last-data > /var/lib/pool-backup/one/last-repository")
         machine.succeed("systemctl start pool-backup-check-one")

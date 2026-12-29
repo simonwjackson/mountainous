@@ -197,10 +197,23 @@ pkgs.testers.runNixOSTest {
         code, said = finish()
         assert code != 0 and "it broke off" in said, said
 
+    def shim(tool, body):
+        machine.succeed(f"mkdir -p /tmp/shim; printf '#!/bin/sh\\n{body}\\n' > /tmp/shim/{tool}; chmod +x /tmp/shim/{tool}")
+
     with subtest("format: undisturbed it works, and the next look sees the backup disk"):
         machine.succeed("python3 ${held} ${source} none " + confirm)
         machine.succeed(f"udevadm settle; test \"$(blkid -p -o value -s UUID {link.format('SERIAL-ONE')}-part1)\" = ${uuid}")
         assert "erase-backup" in machine.succeed("python3 ${held} ${source} none SERIAL-ONE")
+
+    with subtest("format: when blkid gives no clear answer, the backup disk is not taken for an empty one"):
+        whole = digest("one")
+        for code in (4, 8):
+            shim("blkid", f"exit {code}")
+            for arguments in ("SERIAL-ONE", confirm):
+                said = machine.fail(f"PATH=/tmp/shim:$PATH python3 ${held} ${source} none {arguments} 2>&1")
+                assert "not clear what the disk holds" in said, said
+        machine.succeed("rm -r /tmp/shim")
+        assert digest("one") == whole
         unplug("one", "SERIAL-ONE")
 
     for at in ["check the file system", "mount the file system"]:
@@ -216,6 +229,16 @@ pkgs.testers.runNixOSTest {
             assert digest("member") == before, f"the other disk changed at: {at}"
             machine.fail("test -e /run/one/written")
 
+    with subtest("backup: a check of the file system that is killed or finds damage mounts nothing"):
+        plug("one", "SERIAL-ONE")
+        for body in ("kill -9 $$", "exit 4"):
+            shim("e2fsck", body)
+            said = machine.fail("PATH=/tmp/shim:$PATH python3 ${held} ${source} none mount 2>&1")
+            assert "not checked to the end" in said, said
+            machine.fail("test -e /run/one/written")
+        machine.succeed("rm -r /tmp/shim")
+        unplug("one", "SERIAL-ONE")
+
     with subtest("backup: undisturbed it mounts, writes and unmounts"):
         plug("one", "SERIAL-ONE")
         machine.succeed("python3 ${held} ${source} none mount; test -z \"$(ls /run/one)\"")
@@ -226,7 +249,14 @@ pkgs.testers.runNixOSTest {
         assert "did not unmount cleanly" in said, said
 
     with subtest("an ATA disk, as the real ones, gives its serial number and self-test state through the handle"):
-        said = machine.succeed("POOL_BACKUP_CONFIG=${ataConfig} python3 ${source}/pool-backup-format.py WD-ATA1")
+        ask = "POOL_BACKUP_CONFIG=${ataConfig} python3 ${source}/pool-backup-format.py WD-ATA1 2>&1"
+        ata = "/dev/disk/by-id/ata-QEMU_HARDDISK_WD-ATA1"
+        said = machine.fail(ask)
+        assert "no finished long self-test" in said, said
+        machine.succeed(f"smartctl -d sat -t short {ata}")
+        assert "not a long one" in machine.fail(ask)
+        machine.succeed(f"smartctl -d sat -t long {ata}")
+        said = machine.succeed(ask)
         assert "WD-ATA1: ${toString bytes} bytes, holds no file system" in said, said
         machine.succeed("ln -s ata-QEMU_HARDDISK_WD-ATA1 /dev/disk/by-id/ata-QEMU_HARDDISK_WD-ATA2")
         said = machine.fail("POOL_BACKUP_CONFIG=${ataConfig} python3 ${source}/pool-backup-format.py WD-ATA2 2>&1")

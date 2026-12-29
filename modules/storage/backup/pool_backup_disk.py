@@ -127,9 +127,24 @@ class Handle:
     def tool(self, *args, **kw):
         return subprocess.run(args, pass_fds=self.fds, text=True, check=False, **kw)
 
-    def tag(self, name):
-        found = self.tool("blkid", "-p", "-o", "value", "-s", name, self.path, capture_output=True)
-        return found.stdout.strip()
+    def holds(self):
+        """What is on it, as blkid's tags; nothing only when it is certainly empty.
+
+        blkid answers 2 both for an empty device and for one that it could not
+        read, so an empty one has to be readable. It answers 8 when two file
+        systems claim the device. No answer but a clear one passes.
+        """
+        found = self.tool("blkid", "-p", "-o", "export", self.path, capture_output=True)
+        if found.returncode == 0:
+            return dict(line.split("=", 1) for line in found.stdout.splitlines() if "=" in line)
+        if found.returncode == 2:
+            size = number(self.fd, BLKGETSIZE64)
+            try:
+                if size and all(len(os.pread(self.fd, 65536, at)) == 65536 for at in (0, size - 65536)):
+                    return {}
+            except OSError:
+                pass
+        raise Problem(f"it is not clear what the disk holds (blkid says {found.returncode})")
 
 
 class Disk(Handle):
@@ -268,7 +283,7 @@ def make_filesystem(disk, label, new_uuid):
         if done.returncode != 0:
             raise Problem("the file system was not made")
         os.fsync(part.fd)
-        if not disk.attached() or part.tag("UUID") != new_uuid:
+        if not disk.attached() or part.holds().get("UUID") != new_uuid:
             raise Problem("the new file system does not answer with its UUID")
 
 
@@ -312,7 +327,8 @@ def unmount(folder):
 def mounted(config, serial, want, folder):
     """The disk's file system at a folder, in a mount namespace of our own."""
     with hold(config, serial) as disk, disk.partition() as part:
-        kind, found = part.tag("TYPE"), part.tag("UUID")
+        there = part.holds()
+        kind, found = there.get("TYPE"), there.get("UUID", "")
         if (kind, found) != ("ext4", want):
             raise Problem(f"the disk holds another file system ({kind or 'none'} {found}); nothing was written to it")
         os.unshare(os.CLONE_NEWNS)
@@ -321,10 +337,11 @@ def mounted(config, serial, want, folder):
         # After a drop: replay the journal and repair what is safe to repair.
         step("check the file system")
         fsck = part.tool("e2fsck", "-p", part.path, capture_output=True)
-        if fsck.returncode > 1:
+        # 0 is clean, 1 is repaired. A check that was killed has a negative code.
+        if fsck.returncode not in (0, 1):
             if disk.dropped():
                 raise Problem("the disk dropped off while it was checked")
-            raise Problem(f"the disk's file system is damaged (e2fsck says {fsck.returncode})")
+            raise Problem(f"the disk's file system is damaged or was not checked to the end (e2fsck says {fsck.returncode})")
         folder.mkdir(mode=0o700, exist_ok=True)
         step("mount the file system")
         mount(part, folder)

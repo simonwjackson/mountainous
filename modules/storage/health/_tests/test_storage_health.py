@@ -464,6 +464,11 @@ class PoolBackup(unittest.TestCase):
         (self.state / "last-good").write_text(f"{NOW - 172800}\n")
         self.assertEqual(self.found(), [])
 
+    def test_a_last_backup_from_the_future_is_bad(self):
+        (self.state / "last-good").write_text(f"{NOW + 90000}\n")
+        self.assertEqual(len(self.found()), 1)
+        self.assertIn("from the future", self.found()[0][1])
+
     def test_48_hours_without_a_good_backup_is_bad(self):
         (self.state / "last-good").write_text(f"{NOW - 180000}\n")
         self.assertEqual(self.found(), [("bad", "disk S1: last good backup 50 h ago")])
@@ -484,13 +489,13 @@ class PoolBackup(unittest.TestCase):
         (self.state / "last-good").write_text(f"{NOW}\n")
         (self.state / "problem-upkeep").write_text("no space\n")
         (self.state / "problem-data").write_text("part 3 is damaged\n")
-        (self.state / "unsettled-count").write_text("4\n")
+        (self.state / "problem-space").write_text("almost full\n")
         self.assertEqual(
             self.found(FAILED="pool-backup-check-one.service loaded failed failed\n"),
             [
                 ("bad", "backup upkeep on disk S1: no space"),
+                ("bad", "space for backups on disk S1: almost full"),
                 ("bad", "backup check (data) on disk S1: part 3 is damaged"),
-                ("warn", "backup on disk S1: 4 files changed while they were read"),
             ],
         )
 

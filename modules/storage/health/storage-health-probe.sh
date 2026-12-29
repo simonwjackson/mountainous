@@ -27,7 +27,7 @@ if failed=$(systemctl --failed --no-legend --plain 2>/dev/null); then
       # The backup says why itself, below. A failure without a reason is one here.
       pool-backup-run-* | pool-backup-check-*)
         disk=${unit#pool-backup-*-}; disk=${disk%.service}
-        case "$unit" in *-run-*) kinds='run upkeep' ;; *) kinds='repository data restore' ;; esac
+        case "$unit" in *-run-*) kinds='run upkeep space' ;; *) kinds='repository data restore' ;; esac
         said=
         for kind in $kinds; do [ ! -s "$pool_backup/$disk/problem-$kind" ] || said=1; done
         [ -n "$said" ] || say bad "$unit failed" ;;
@@ -147,16 +147,16 @@ done
 if [ -e "$etc/pool-backup/disks" ]; then
   while read -r disk serial; do
     [ -n "$disk" ] || continue
-    for kind in run upkeep repository data restore; do
+    for kind in run upkeep space repository data restore; do
       problem=$(head -c 400 "$pool_backup/$disk/problem-$kind" 2>/dev/null | tr '\t\n' '  ') || problem=
-      case "$kind" in run) what=backup ;; upkeep) what='backup upkeep' ;; *) what="backup check ($kind)" ;; esac
+      case "$kind" in run) what=backup ;; upkeep) what='backup upkeep' ;; space) what='space for backups' ;; *) what="backup check ($kind)" ;; esac
       [ -z "${problem// /}" ] || say bad "$what on disk $serial: ${problem%% }"
     done
-    moved=$(cat "$pool_backup/$disk/unsettled-count" 2>/dev/null) || moved=
-    [[ ! "$moved" =~ ^[1-9][0-9]*$ ]] || say warn "backup on disk $serial: $moved files changed while they were read"
     last=$(cat "$pool_backup/$disk/last-good" 2>/dev/null) || last=
     since=$(cat "$pool_backup/$disk/since" 2>/dev/null) || since=
     if [[ "$last" =~ ^[0-9]+$ ]]; then
+      # A time in the future would keep this quiet until then.
+      [ "$last" -le "$((now + 120))" ] || say bad "disk $serial: the last good backup is from the future, so the clock was wrong"
       [ "$((now - last))" -le 172800 ] || say bad "disk $serial: last good backup $(((now - last) / 3600)) h ago"
     elif [[ "$since" =~ ^[0-9]+$ ]]; then
       [ "$((now - since))" -le 172800 ] || say bad "disk $serial: no good backup yet, set up $(((now - since) / 3600)) h ago"
