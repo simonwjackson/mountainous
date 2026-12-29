@@ -25,6 +25,28 @@ if [ -n "$double" ] && [ -z "$seen" ]; then
 fi
 # shellcheck disable=SC2206 # words on purpose
 rule=(--tag "${TAG:-home}" --group-by host ${KEEP:---keep-daily 14 --keep-weekly 8 --keep-monthly 12})
+if [ -n "${ARRIVAL_WINDOW:-}" ]; then
+  # Validate the exact plan, including the versions that would stay. Do not
+  # let a late upload influence a second calculation after this check.
+  plan=$(restic --no-lock forget "${rule[@]}" --dry-run --json)
+  rows=$(jq -r '.[] | (.keep[]?, .remove[]?) | [.id, .time] | @tsv' <<<"$plan")
+  [ -n "$rows" ] || { echo "No snapshots to thin."; exit 0; }
+  while read -r id time; do
+    [[ $id =~ ^[0-9a-f]{64}$ ]] || exit 1
+    # The append-only REST endpoint creates this file on the store; the
+    # sender cannot set its mtime. chown after a prune changes ctime only.
+    arrived=$(stat -c %Y -- "$REPO/snapshots/$id")
+    declared=$(date -d "$time" +%s)
+    delta=$((arrived - declared))
+    if (( delta > ARRIVAL_WINDOW || delta < -ARRIVAL_WINDOW )); then
+      echo "STOP: $id differs from its arrival by $delta seconds. Nothing was changed." >&2
+      exit 1
+    fi
+  done <<<"$rows"
+  remove=$(jq -r '.[].remove[]?.id' <<<"$plan")
+  [ -n "$remove" ] || { echo "Nothing was changed. All snapshots stay."; exit 0; }
+  mapfile -t rule <<<"$remove"
+fi
 restic --no-lock forget "${rule[@]}" --dry-run
 [ -n "$really" ] || { echo "Nothing was changed. The same with --really does it."; exit 0; }
 # What root writes has to belong to the account again, also when this breaks off: else the next night cannot write.

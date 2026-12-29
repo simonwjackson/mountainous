@@ -97,11 +97,20 @@ own() { restic -r "$REPO" --password-file "$root/password" --no-cache --quiet "$
 count() { own snapshots --json | jq length; }
 own init
 for days in 1 1 1 40 40 41; do own backup --tag vault --host home --time "$(date -d "-$days days" '+%F %T')" "$about"; done
+# These represent old arrivals, not fresh uploads with old timestamps.
+own snapshots --json | jq -r '.[] | [.id,.time] | @tsv' | while read -r id time; do
+  touch -d "$time" "$REPO/snapshots/$id"
+done
 vault-thin <"$root/password" >"$root/out"
 grep -q "Nothing was changed" "$root/out" && [ "$(count)" = 6 ] || fail "thinning does not show first"
 own backup --tag vault --host home --time "$(date -d '+9 days' '+%F %T')" "$about"
 if vault-thin --really <"$root/password" >"$root/out" 2>&1; then fail "thinning takes a date in the future"; fi
 grep -q "in the future" "$root/out" && [ "$(count)" = 7 ] || fail "thinning stopped for another reason"
 own forget "$(own snapshots --json | jq -r 'max_by(.time).id')"
+# A backdated copy arriving now must not displace the real daily copy.
+own backup --tag vault --host home --time "$(date -d '-40 days +1 minute' '+%F %T')" "$about"
+if vault-thin --really <"$root/password" >"$root/out" 2>&1; then fail "thinning takes a backdated upload"; fi
+grep -q "differs from its arrival" "$root/out" && [ "$(count)" = 7 ] || { cat "$root/out"; fail "wrong refusal"; }
+own forget "$(find "$REPO/snapshots" -type f -mmin -10 -printf '%f')"
 vault-thin --really <"$root/password" >"$root/out" 2>&1 || { cat "$root/out"; fail "thinning fails"; }
 [ "$(count)" = 5 ] || fail "thinning kept $(count) copies, not all of this month and one a day before"

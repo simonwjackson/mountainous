@@ -52,6 +52,7 @@ let
   hostKeyAlias = "vault-backup-store";
   # On every copy that the timer makes. `vault-thin` looks at no other.
   tag = "vault";
+  backupMinutes = 20;
   # Where the vault's host puts a snapshot together. The runbook names it.
   staging = "/var/lib/vault-backup-dump";
   identity = "/var/lib/tsnet-proxy-vault/tailnet";
@@ -94,6 +95,7 @@ let
         ];
         runtimeEnv = {
           TAG = tag;
+          ARRIVAL_WINDOW = toString (60 * backupMinutes);
           KEEP = "--keep-within 30d --keep-within-daily 1y --keep-monthly 1000";
         };
         text = ''
@@ -316,7 +318,7 @@ in
             Restart = "on-failure";
             RestartMode = "direct";
             RestartSec = "10min";
-            TimeoutStartSec = "20min";
+            TimeoutStartSec = "${toString backupMinutes}min";
             Nice = 10;
           };
         };

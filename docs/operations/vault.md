@@ -258,5 +258,15 @@ vault-thin
 
 It keeps every copy of the last 30 days, one a day for a year, and one a month from before
 that. It only shows what would go, until `--really` is added. **Never use `restic forget`
-directly.** Somebody who took over Unzen could send copies with dates in the future, and those
-push the good ones out; `vault-thin` stops at such a date.
+directly.** Somebody who took over Unzen could give a new copy a false date to replace a good one.
+`vault-thin` stops if a snapshot’s date differs from its arrival on Yari by more than
+20 minutes, the time allowed for a backup. A smaller change can still pass. Investigate
+the clock and the upload before proceeding. Do not change the files’ times to bypass the check.
+
+Copying or restoring a repository can reset its file times. If the original arrival times
+are lost, `vault-thin` can keep refusing to run. This is expected and safe. Leave the
+copies in place and watch the disk space.
+
+Someone who controls Unzen can still send bad copies with honest dates. When thinning
+keeps one copy per day, a bad one can replace a good one on a day they controlled Unzen.
+The date check cannot tell whether the contents are good.
