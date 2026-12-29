@@ -130,10 +130,13 @@ nix build --no-link -L .#checks.aarch64-linux.openclaw-config             # has 
 `app-update-openclaw` (exit 1, 02:15) and `app-update-pyxis` (exit 1, Dec 26 at 22:15) failed on Unzen. A switch of Unzen that day
 cleared both marks; nothing was repaired. OpenClaw's stops at the settings check or the lock. Pyxis's cause is still open.
 
-Frozen transitional inputs on a new evaluator (copy, do not build them):
+The old container's three frozen files (3.9 GB with all they need) are for the pinned rollback only. Any machine evaluates and
+builds Yari without them. Yari holds its own with the roots `/nix/var/nix/gcroots/openclaw-legacy-*`. No public cache has them, so
+a newly installed Yari does not get them with its system. Copy them from aka, on the new Yari as root, before the first switch
+that is to keep the rollback:
 
 ```sh
-NIX_SSHOPTS='-F /dev/null' nix copy --from ssh-ng://root@yari --no-check-sigs \
+nix copy --from http://aka:5097 \
   /nix/store/j5gwnqw7sw5gbs5fbr19dmvrrvalj335-nixos-system-claw-26.11pre-git \
   /nix/store/30qbz85w5qhckyl8dmj9m294ifyv7f07-etc-nixos-containers-openclaw.conf \
   /nix/store/n63mxcv1saygx0b0ypkd01cl6h02nknh-X-Restart-Triggers-container-openclaw
