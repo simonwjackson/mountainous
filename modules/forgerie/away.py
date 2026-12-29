@@ -268,6 +268,9 @@ def go(what,name):
 if __name__=='__main__':
     os.umask(0o022); a=sys.argv[1:]
     if a==['list']:
+        for c in sorted(os.listdir(W)):   # a send that a restart cut off: its folder is not in its place, and nothing else says so
+            for x in(os.listdir(f'{W}/{c}') if os.path.isdir(f'{W}/{c}') else []):
+                if x.startswith('.leaving-'): print(f'CUT OFF: {c}/{x[9:]}. `forgerie-away back {c}/{x[9:]}` puts it right')
         R=rule(); d=os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'); os.makedirs(d+'/forgerie-away',exist_ok=True)
         w=csv.writer(open(d+'/forgerie-away/list.tsv','w'),delimiter='\t'); w.writerow('folder state verdict mb files idle_days chat_idle_days'.split()); w.writerows(R)
         for v in dict.fromkeys(r[2] for r in R): print(f'{v:30}{sum(r[2]==v for r in R):5}{sum(r[3] for r in R if r[2]==v)/1e3:8.1f} GB')
