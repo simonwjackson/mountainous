@@ -21,6 +21,8 @@ def reached():
 
 
 def nothing_left():
+    # The record is written first; the machine is done when /run says so too (it is empty after a start).
+    target.wait_until_succeeds("[ ! -e /run/fleet-switch ] || grep -xE 'good|back|left|alarm' /run/fleet-switch/state", timeout=20)
     target.succeed("! systemctl is-active fleet-switch-back.timer")
     target.succeed("cat /proc/sys/kernel/panic | grep -x 0; [ ! -e /run/fleet-switch/watchdog ]")
     target.succeed("busctl get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec | grep -x 't 0'")
@@ -159,7 +161,7 @@ with subtest("somebody installs another system meanwhile: it is left"):
     hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
     out = hub.succeed("cat /tmp/out")
     print(out)
-    assert "somebody installed another system meanwhile" in out and there() == new["good2"] and starts() == old
+    assert "was cut" not in out and "somebody installed another system meanwhile" in out and there() == new["good2"] and starts() == old
     nothing_left()
     out, _ = switch("good", 2)
     assert "no sure way back" in out

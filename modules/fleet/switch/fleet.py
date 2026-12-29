@@ -231,7 +231,7 @@ def ending(machine, switch, end):
             record = dict(line.split(": ", 1) for line in out.splitlines() if ": " in line and not line.startswith("20"))
             if record.get("id") != switch:
                 return {"state": "none", "why": "the machine knows nothing of this switch, it was not begun"}
-            if record.get("state") not in ("trying", "confirming", "going-back"):
+            if record.get("state") not in ("trying", "confirming", "going-back") and "goes back by itself" not in record:
                 return record
         elif code != 255:  # /run is new after a start
             machine.ssh(f"cat >{machine.script}", 30, machine.half)

@@ -38,9 +38,11 @@ state() { cat $R/state 2>/dev/null; }
 note() { mkdir -p $L; echo "$(date -u +%FT%TZ) $*" | tee -a $L/log; }
 of_record() { sed -n "s/^$1=//p" $L/record 2>/dev/null; }
 
-# record STATE WHY: on the disk, so that a person finds it after a restart.
+# record STATE WHY: on the disk, so that a person finds it after a restart. The state in /run says whether somebody is still at
+# it: a step that begins is there before it is on the disk, and an end only after all is done (`ended`). So whoever looks in
+# between sees a switch under way, and leaves the record alone.
 record() {
-  echo "$1" >$R/state
+  case $1 in trying | confirming | going-back) echo "$1" >$R/state ;; esac
   mkdir -p $L
   {
     for k in id from to generation entered commit by began boot; do echo "$k=$(cat $R/$k)"; done
@@ -164,6 +166,7 @@ settle() {
   s=$(of_record state)
   case $s in trying | confirming | going-back) ;; *) return 0 ;; esac
   under_way && return 0
+  [ "$(of_record state)" = "$s" ] || return 0 # it ended while we looked
   from=$(of_record from) to=$(of_record to) now=$(running)
   end() { note "$2"; sed -i "s|^state=.*|state=$1|; s|^why=.*|why=$2|" $L/record; [ ! -d $R ] || echo "$1" >$R/state; }
   if [ "$(of_record boot)" = "$(cat /proc/sys/kernel/random/boot_id)" ]; then
@@ -230,15 +233,14 @@ unguard() { # only what is still as `guard` set it
   [ ! -e $R/softdog ] || { modprobe -r softdog 2>/dev/null; rm $R/softdog; }
 }
 
-ended() { # STATE WHY
+ended() { # STATE WHY [COMMAND]: the command still belongs to this switch
   record "$1" "$2"
   note "$1: $2"
+  ${3:-}
   systemctl stop fleet-switch-back.timer 2>/dev/null
+  echo "$1" >$R/state # the last: from now on another switch may begin
 }
-finish() { # STATE WHY
-  ended "$1" "$2"
-  unguard
-}
+finish() { ended "$1" "$2" unguard; } # STATE WHY
 
 fetch() {
   local from
