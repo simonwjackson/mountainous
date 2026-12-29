@@ -344,6 +344,25 @@ with subtest("the same, but nobody reaches the machine"):
     case("the same, but nobody reaches the machine: one restart into the chosen one, and no second", began)
     by_hand()
 
+def no_way_back(words):
+    code, out = hub.execute("fleet back target 2>&1")
+    print(out)
+    assert code == 2 and words in out and "it goes back:" not in out, (code, out)
+
+
+with subtest("the last step is killed after the disk says good, and before /run does"):
+    began = time.monotonic()
+    switch("good", 0)
+    target.succeed("echo confirming >/run/fleet-switch/state; touch /run/fleet-switch/panic; echo 10 >/proc/sys/kernel/panic")
+    no_way_back("nothing is under way: good: confirmed")
+    target.succeed("grep -x good /run/fleet-switch/state")
+    nothing_left()
+    assert "fleet back" not in hub.succeed("fleet status target")
+    no_way_back("nothing is under way: good: confirmed")
+    assert there() == starts() == new["good"]
+    case("killed after the disk says good: it stays good, and `fleet back` does nothing and says so", began)
+    by_hand()
+
 HOLD = "systemd-run --unit=holder -E PATH=/run/current-system/sw/bin flock /run/nixos/switch-to-configuration.lock sleep"
 
 with subtest("somebody chooses another system while the confirmation waits"):
@@ -357,6 +376,19 @@ with subtest("somebody chooses another system while the confirmation waits"):
     target.succeed("grep -x state=left /var/lib/fleet-switch/record")
     assert there() == old and target.succeed("readlink -f /nix/var/nix/profiles/system").strip() == new["good2"]
     case("another system is chosen while the confirmation waits: left alone", began)
+    by_hand()
+
+with subtest("somebody asks for the way back while it is confirmed"):
+    began = time.monotonic()
+    begin("good", "--minutes 4")
+    target.succeed(f"{HOLD} 300")
+    target.wait_until_succeeds("grep -x state=confirming /var/lib/fleet-switch/record", timeout=60)
+    no_way_back("it is being confirmed right now")
+    target.succeed("systemctl stop holder")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=100)
+    assert "GOOD" in hub.succeed("cat /tmp/out") and there() == starts() == new["good"]
+    nothing_left()
+    case("`fleet back` while it is confirmed: refused, and it is confirmed", began)
     by_hand()
 
 with subtest("the confirmation cannot get the lock"):

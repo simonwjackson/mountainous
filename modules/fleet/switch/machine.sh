@@ -60,15 +60,20 @@ is_active() {
   case $1 in *:*) systemctl --user -M "${1%%:*}@" is-active "${1#*:}" ;; *) systemctl is-active "$1" ;; esac 2>/dev/null
 }
 armed() { systemctl is-active -q fleet-switch-back.timer; }
+at_work() { # a step runs right now
+  local u
+  for u in back confirm; do
+    case $(systemctl show "fleet-switch-$u.service" -p ActiveState --value) in active | activating | deactivating) return 0 ;; esac
+  done
+  return 1
+}
 # Between two steps, one unit has ended and the next has not begun: so it is asked twice.
 under_way() {
   local n
   case $(state) in trying | confirming | going-back) ;; *) return 1 ;; esac
   for n in 1 2; do
     armed && return 0
-    for u in back confirm; do
-      case $(systemctl show "fleet-switch-$u.service" -p ActiveState --value) in active | activating | deactivating) return 0 ;; esac
-    done
+    at_work && return 0
     [ $n = 2 ] || sleep 2
   done
   return 1
@@ -164,7 +169,16 @@ enter_before() { # OLD GENERATION
 settle() {
   local s from to now why
   s=$(of_record state)
-  case $s in trying | confirming | going-back) ;; *) return 0 ;; esac
+  case $s in trying | confirming | going-back) ;; *)
+    # It ended, but its last step was killed before /run said so too. The end counts: only the rest of that step is done.
+    if pending && [ "$(cat $R/id)" = "$(of_record id)" ] && ! at_work && pending; then
+      unguard
+      systemctl stop fleet-switch-back.timer 2>/dev/null
+      echo "$s" >$R/state
+      note "that it ended, $s, stood only on the disk: put right"
+    fi
+    return 0 ;;
+  esac
   under_way && return 0
   [ "$(of_record state)" = "$s" ] || return 0 # it ended while we looked
   from=$(of_record from) to=$(of_record to) now=$(running)
@@ -532,7 +546,12 @@ main() {
     ask-back)
       id=$1; shift
       [ "$(cat $R/id 2>/dev/null)" = "$id" ] || [ "$id" = any ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
-      pending || refuse "nothing is under way: $(of_record state): $(of_record why)"
+      settle >&2
+      pending || refuse "it does not go back, nothing is under way: $(of_record state): $(of_record why)"
+      if at_work; then case $(state) in
+        confirming) refuse "it is being confirmed right now: it goes back only if that fails" ;;
+        going-back) refuse "it goes back already" ;;
+      esac; fi
       if ! under_way && [ "$(state)" != trying ]; then record trying "$*"; fi # cut in a step that nobody goes on with
       go_back "$*"; return ;;
     ask-begin) # two at once: systemd lets only one unit of that name run

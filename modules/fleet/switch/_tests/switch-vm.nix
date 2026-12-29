@@ -78,7 +78,7 @@ pkgs.testers.runNixOSTest {
       virtualisation = {
         useBootLoader = true;
         useEFIBoot = true;
-        diskSize = 8192;
+        diskSize = 12288;
         memorySize = 2048;
         qemu.options = [
           "-device i6300esb"
