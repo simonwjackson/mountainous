@@ -1,0 +1,216 @@
+# Who may hold the password vault, and who votes on it.
+#
+# The vault runs on one machine at a time, at one address. The program and the
+# reasons why there is one writer: _packages/vault-keeper/README.md. How to move
+# it, start it by hand, or add a voter: docs/operations/vault.md.
+#
+# `vault-test` is the same with made-up logins, beside the real vault: layer
+# `vault-test`.
+{
+  config,
+  inputs,
+  self,
+  ...
+}:
+let
+  hosts = config.nixos.hosts;
+  # The voters. To let one more machine vote, add it here and follow "Another
+  # voter" in the runbook. Aka is none: its builds could stop an election.
+  voters = [
+    "rakku"
+    "yari"
+    "fuji"
+  ];
+  # The preferred machine first. Unzen comes second when it is repaired.
+  order = [
+    "aka"
+    "yari"
+    "fuji"
+  ];
+  # Agents have an account on Fuji: the vault leaves it when it can, and there is
+  # no web page there.
+  visitors = [ "fuji" ];
+  # Tailscale's addresses, which stay with a machine.
+  machines = {
+    aka = "100.117.97.45";
+    fuji = "100.69.49.119";
+    rakku = "100.88.212.117";
+    yari = "100.65.213.32";
+  };
+
+  # Two layers bring it; the key makes it count once.
+  machine = {
+    key = "vault-machine";
+    imports = [ machineModule ];
+  };
+  machineModule =
+    {
+      config,
+      lib,
+      options,
+      ...
+    }:
+    let
+      keepers = lib.attrNames config.mountainous.vaultKeepers;
+    in
+    {
+      imports = [
+        ./_lib/voters.nix
+        ./_lib/keeper.nix
+      ];
+      config = lib.mkMerge [
+        {
+          mountainous.vaultVoters = {
+            inherit voters machines;
+            certificates = ./_certificates;
+          };
+        }
+        # A tmpfs root forgets the files, and the ids that own them.
+        (lib.optionalAttrs (options.environment ? persistence) {
+          users.users = lib.mkMerge [
+            (lib.mkIf config.services.etcd.enable { etcd.uid = 451; })
+            (lib.mkIf (keepers != [ ]) { vault-keeper.uid = 452; })
+          ];
+          users.groups = lib.mkMerge [
+            (lib.mkIf config.services.etcd.enable { etcd.gid = 451; })
+            (lib.mkIf (keepers != [ ]) { vault-keeper.gid = 452; })
+          ];
+          environment.persistence."${
+            if config.mountainous ? permafrost then "/permafrost" else "/tundra/permafrost"
+          }".directories =
+          [
+            {
+              directory = "/var/lib/vault-keys";
+              mode = "0700";
+            }
+          ]
+          ++ lib.optional config.services.etcd.enable {
+            directory = config.services.etcd.dataDir;
+            user = "etcd";
+            group = "etcd";
+            mode = "0700";
+          }
+          ++ map (name: {
+            directory = "/var/lib/vault-keeper-${name}";
+            user = "vault-keeper";
+            group = "vault-keeper";
+            mode = "0700";
+          }) keepers;
+        })
+      ];
+    };
+in
+{
+  nixos.modules.vault-voter = machine;
+
+  nixos.modules.vault-test =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+      host = config.networking.hostName;
+      secrets = config.sops.secrets;
+      tailscale = config.mountainous.tailscale;
+      tell = pkgs.writeShellApplication {
+        name = "vault-keeper-tell";
+        runtimeInputs = [ self.packages.${system}.notify-sync ];
+        text = ''
+          notify send --name vault-keeper-${host} --summary "$1" --body "$2"
+        '';
+      };
+    in
+    {
+      imports = [ machine ];
+      mountainous.vaultKeeperPackage = self.packages.${system}.vault-keeper;
+      mountainous.vaultKeepers.vault-test = {
+        inherit order visitors;
+        package = (import inputs.nixpkgs-vaultwarden { inherit system; }).vaultwarden;
+        webVault = !(lib.elem host visitors);
+        settings.DOMAIN = "https://vault-test.hummingbird-lake.ts.net";
+        port = 8232;
+        peerPort = 8233;
+        inherit (tailscale) tags;
+        oauthIdFile = tailscale.oauthClientIdFile;
+        oauthSecretFile = tailscale.oauthSecretFile;
+        alertPrefix = "TEST: ";
+        notify = lib.getExe tell;
+        environment = {
+          NOTIFY_URL = config.mountainous.notifications.server;
+          NOTIFY_TOKEN_FILE = "%d/token";
+          NOTIFY_BUTTON_TOKEN_FILE = "%d/button";
+        };
+        credentials = [
+          "token:${secrets.notify-agent-token.path}"
+          "button:${secrets.notify-button-token.path}"
+        ];
+      };
+    };
+
+  perSystem =
+    {
+      pkgs,
+      lib,
+      system,
+      ...
+    }:
+    let
+      vaultwarden = (import inputs.nixpkgs-vaultwarden { inherit system; }).vaultwarden;
+      keeper = inputs.gomod2nix-rakku.legacyPackages.${system}.buildGoApplication {
+        pname = "vault-keeper";
+        version = "1.0.0";
+        src = ./_packages/vault-keeper;
+        modules = ./_packages/vault-keeper/gomod2nix.toml;
+        ldflags = [
+          "-s"
+          "-w"
+        ];
+        nativeCheckInputs = [ pkgs.sqlite ];
+        meta.mainProgram = "vault-keeper";
+      };
+      withLayer = layer: lib.attrNames (lib.filterAttrs (_: h: lib.elem layer h.layers) hosts);
+      want = ok: msg: lib.optional (!ok) msg;
+      problems =
+        want (
+          withLayer "vault-voter" == lib.sort lib.lessThan voters
+        ) "the layer vault-voter and the list of voters differ"
+        ++ want (lib.all (h: lib.elem h order) (
+          withLayer "vault-test"
+        )) "a machine with the layer vault-test is not in the order"
+        ++ lib.concatMap (
+          h:
+          want (machines ? ${h}) "${h} has no address"
+          ++ want (builtins.pathExists (./_certificates + "/${h}.crt")) "${h} has no certificate"
+        ) (lib.unique (voters ++ order))
+        ++ lib.concatMap (
+          h:
+          let
+            c = self.nixosConfigurations.${h}.config;
+            kept = lib.concatMap (root: map (d: d.directory) root.directories) (
+              lib.attrValues (c.environment.persistence or { })
+            );
+          in
+          want (
+            c.fileSystems."/".fsType != "tmpfs"
+            || lib.all (d: lib.elem d kept) [
+              "/var/lib/etcd"
+              "/var/lib/vault-keys"
+            ]
+          ) "${h} forgets its votes at a restart"
+        ) voters;
+    in
+    {
+      packages.vault-keeper = keeper;
+      checks = lib.optionalAttrs (system == "x86_64-linux") {
+        vault-keeper = import ./_tests/vault-keeper-vm.nix { inherit pkgs keeper vaultwarden; };
+        vault-machines =
+          if problems != [ ] then
+            throw "vault-machines:\n  ${lib.concatStringsSep "\n  " problems}"
+          else
+            pkgs.runCommand "vault-machines" { } "touch $out";
+      };
+    };
+}

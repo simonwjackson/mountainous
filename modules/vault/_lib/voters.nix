@@ -1,0 +1,99 @@
+# One voter: a member of the small etcd that knows who holds the vault.
+# It keeps no password and no data of the vault, only names, numbers and times.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.mountainous.vaultVoters;
+  host = config.networking.hostName;
+  me = cfg.machines.${host};
+in
+{
+  options.mountainous.vaultVoters = {
+    voters = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      description = "The machines that vote. A majority of them must answer. To add one: the runbook, \"Another voter\".";
+    };
+    machines = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      description = "The address of every voter and keeper.";
+    };
+    interface = lib.mkOption {
+      type = lib.types.str;
+      default = "tailscale0";
+    };
+    certificates = lib.mkOption {
+      type = lib.types.path;
+      description = "The folder with HOST.crt of every machine that is trusted.";
+    };
+    keyFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/vault-keys/key";
+    };
+    bundle = lib.mkOption {
+      type = lib.types.path;
+      readOnly = true;
+      default = pkgs.runCommand "vault-machines.crt" { } "cat ${cfg.certificates}/*.crt >$out";
+    };
+    urls = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      readOnly = true;
+      default = map (h: "https://${cfg.machines.${h}}:2379") cfg.voters;
+    };
+  };
+
+  config = lib.mkIf (lib.elem host cfg.voters) {
+    assertions = [
+      {
+        assertion = lib.mod (lib.length cfg.voters) 2 == 1;
+        message = "The vault needs an odd number of voters.";
+      }
+    ];
+    services.etcd = {
+      enable = true;
+      name = host;
+      listenClientUrls = [ "https://${me}:2379" ];
+      advertiseClientUrls = [ "https://${me}:2379" ];
+      listenPeerUrls = [ "https://${me}:2380" ];
+      initialAdvertisePeerUrls = [ "https://${me}:2380" ];
+      initialCluster = map (h: "${h}=https://${cfg.machines.${h}}:2380") cfg.voters;
+      initialClusterToken = "vault";
+      clientCertAuth = true;
+      peerClientCertAuth = true;
+      certFile = "${cfg.certificates}/${host}.crt";
+      keyFile = "/run/credentials/etcd.service/key";
+      trustedCaFile = "${cfg.bundle}";
+      extraConf = {
+        # The home and Oracle are 50 ms apart.
+        HEARTBEAT_INTERVAL = "500";
+        ELECTION_TIMEOUT = "5000";
+        AUTO_COMPACTION_MODE = "periodic";
+        AUTO_COMPACTION_RETENTION = "1h";
+        LOG_LEVEL = "warn";
+      };
+    };
+    systemd.services.etcd = {
+      # The tailnet address can come late.
+      unitConfig.StartLimitIntervalSec = 0;
+      after = [ "tailscaled.service" ];
+      serviceConfig = {
+        LoadCredential = [ "key:${cfg.keyFile}" ];
+        Restart = lib.mkForce "always";
+        RestartSec = lib.mkForce "5s";
+        MemoryHigh = "300M";
+        ProtectSystem = "strict";
+        ReadWritePaths = [ config.services.etcd.dataDir ];
+        ProtectHome = true;
+        PrivateTmp = true;
+        NoNewPrivileges = true;
+      };
+    };
+    networking.firewall.interfaces.${cfg.interface}.allowedTCPPorts = [
+      2379
+      2380
+    ];
+  };
+}

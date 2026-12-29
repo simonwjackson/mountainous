@@ -54,6 +54,8 @@ in
       "tailnet-names"
       "vault"
       "vault-pull"
+      # The vault with stand-ins, tried with made-up logins.
+      "vault-test"
       # Tells Simon when Forgerie on Fuji is off.
       "forgerie-alarm"
     ];

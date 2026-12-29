@@ -35,6 +35,9 @@ in
       "areas-secrets"
       "user-manager"
       "rsync-guard"
+      # Who runs the password vault: a vote, and a try-out with made-up logins.
+      "vault-voter"
+      "vault-test"
     ];
     module = { lib, pkgs, ... }: {
       # The Oracle boot volume, by WWN.

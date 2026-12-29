@@ -18,6 +18,10 @@ var vaultSenders = []string{
 	"vault-backup-yari",
 	"vault-pull-aka",
 	"vault-pull-yakushi",
+	"vault-keeper-aka",
+	"vault-keeper-yari",
+	"vault-keeper-fuji",
+	"vault-keeper-unzen",
 }
 
 func vaultAlert(m Message) bool {

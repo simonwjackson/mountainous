@@ -17,6 +17,8 @@ in
       "home-automation"
       "home-network-services"
       "home-exit-node"
+      # Who runs the password vault: a vote.
+      "vault-voter"
       "cliproxyapi"
       "logbook"
       "logbook-retired"

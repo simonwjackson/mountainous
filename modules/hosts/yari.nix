@@ -44,6 +44,9 @@ in
       "whomever-proxy"
       # The encrypted copy of the password vault, and its watch.
       "vault-store"
+      # Who runs the vault: a vote, and a try-out with made-up logins.
+      "vault-voter"
+      "vault-test"
     ];
     module = {
       # The Oracle boot volume. The id is the volume's WWN, which stays the
