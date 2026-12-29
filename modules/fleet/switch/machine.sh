@@ -206,13 +206,14 @@ settle() {
 
 failed() { systemctl list-units --state=failed --all --plain --no-legend --full | awk '$2 != "not-found" { print $1 }' | sort -u; }
 newly_failed() { failed | comm -13 <(sort -u $R/failed $R/looping) -; }
+# Both by the clock: systemd's other times stand still while a machine sleeps, and /proc/uptime does not.
 # lasting SECONDS: the services and sockets that a target starts and that run for so long at least. So not a one-shot, nor what
 # only a timer, a socket, a path or a person started.
 lasting() {
-  systemctl show '*.service' '*.socket' -p Id,Type,ActiveState,SubState,WantedBy,RequiredBy,FragmentPath,ActiveEnterTimestampMonotonic | awk -F= -v now="$(now_s)" -v for_s="$1" '
+  systemctl show --timestamp=unix '*.service' '*.socket' -p Id,Type,ActiveState,SubState,WantedBy,RequiredBy,FragmentPath,ActiveEnterTimestamp | awk -F= -v now="$(date +%s)" -v for_s="$1" '
     function out() { if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && (v["WantedBy"] " " v["RequiredBy"]) ~ /\.target/ \
       && v["ActiveState"] == "active" && (v["Id"] ~ /\.socket$/ || v["SubState"] == "running") \
-      && now - v["ActiveEnterTimestampMonotonic"] / 1000000 >= for_s) print v["Id"]; split("", v) }
+      && now - substr(v["ActiveEnterTimestamp"], 2) >= for_s) print v["Id"]; split("", v) }
     $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | sort -u
 }
 # has SYSTEM UNIT: 0: it has it, and a target there starts it to stay. 1: it does not have it (a masked one is a link to nothing).
@@ -236,8 +237,8 @@ dropped() {
 }
 # looping: what starts again and again already: it waits for its next start, or began anew within the last two minutes.
 looping() {
-  systemctl show '*.service' -p Id,NRestarts,SubState,ActiveEnterTimestampMonotonic | awk -F= -v now="$(now_s)" '
-    function out() { if (v["SubState"] == "auto-restart" || (v["NRestarts"] > 0 && now - v["ActiveEnterTimestampMonotonic"] / 1000000 < 120)) print v["Id"]; split("", v) }
+  systemctl show --timestamp=unix '*.service' -p Id,NRestarts,SubState,ActiveEnterTimestamp | awk -F= -v now="$(date +%s)" '
+    function out() { if (v["SubState"] == "auto-restart" || (v["NRestarts"] > 0 && now - substr(v["ActiveEnterTimestamp"], 2) < 120)) print v["Id"]; split("", v) }
     $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | grep . | sort -u
 }
 # ends_with SYSTEM: what its dry run stops and does not start again.
@@ -442,7 +443,7 @@ look() {
   [ -z "$(cat $R/code 2>/dev/null)" ] || gone | sed 's/^/gone /'
   systemctl show '*.service' -p Id,NRestarts,SubState | awk -F= '$1 == "Id" { i = $2 } $1 == "NRestarts" { n = $2 } $1 == "SubState" { s = $2 }
     $0 == "" { if (n > 0 || s == "auto-restart") print i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print i, n }' |
-    awk 'NR == FNR { known[$1] = 1; next } !($1 in known) { print "restarts", $0 }' $R/looping -
+    while read -r u n; do grep -qxF "$u" $R/looping || echo "restarts $u $n"; done
   shift
   for u; do echo "unit $u $(is_active "$u")"; done
 }

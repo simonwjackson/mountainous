@@ -188,6 +188,18 @@ in
         # Korri Steam home.
 
         mountainous.launch.builds = true;
+        # What it is there for: builds, the vault, games, and what it built for the others.
+        mountainous.switch = {
+          units = [
+            "launch-cap.service"
+            "nix-daemon.socket"
+            "vaultwarden.service"
+            "tsnet-proxy-vault.service"
+            "korrid.service"
+            "simon:forgerie-launch.service"
+          ];
+          answers = [ "tcp:5097" ];
+        };
 
         # A copy of the system that Yari had before the handoff of the assistants: its pinned rollback needs exactly this one, and
         # no cache has it. A root only holds what is in the store, it copies nothing (docs/operations/openclaw-yari.md).
