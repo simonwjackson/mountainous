@@ -88,7 +88,8 @@ cd ..
     [ -z "$differ" ] || sed 's/^/  changed while copying: /' <<< "$differ"
   done
 } | tee RESULT
-if [ "$strict" = 1 ] && grep -qE 'differ=[1-9]' RESULT # files and owners; then
+# files, owners, and each database whole
+if [ "$strict" = 1 ] && { grep -qE 'differ=[1-9]' RESULT || grep -qv $'\tok$' DATABASES; }; then
   echo "NOT CLEAN: the copy differs from the source" >&2
   exit 1
 fi
