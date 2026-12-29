@@ -11,7 +11,7 @@ When one fails, the window names it and offers to try again.
 | Program | Writes to stdout | Needs |
 | --- | --- | --- |
 | `sources/vault-repo` | a tar of the restic repository | root on aka: the folder is `0700 vault-pull` |
-| `sources/vault-password` | the password of the copy, one line | the agents' key on unzen, through `scripts/secret-value` |
+| `sources/vault-password` | the password of the copy, one line | root on aka: it is a secret of the system there |
 | `sources/main-key` | `~/keys/zao-master-key.age`, as it is | nothing |
 | `sources/vault-guide` | `docs/operations/vault.md` | a copy of the file |
 
@@ -44,13 +44,13 @@ read access to the locked repository and nothing else.
 
 ## vault-password
 
-`secrets/hosts/unzen.yaml` is encrypted, so a copy of it and of `scripts/secret-value` may lie
-beside the tool. `simon` on aka must be able to log in to `simon@unzen` without a question.
-
 ```sh
 #!/bin/sh
-cd "$(dirname "$0")/../from-mountainous" && exec ./scripts/secret-value secrets/hosts/unzen.yaml vault-backup-password
+exec /run/wrappers/bin/sudo -n /run/current-system/sw/bin/vault-kit-password
 ```
+
+aka's configuration has the command and the sudo rule for it (`modules/vault/vault-backup.nix`).
+The rule gives simon this one password and nothing else. No other machine takes part.
 
 ## main-key
 
@@ -68,12 +68,11 @@ The tool refuses a key that is not locked with a passphrase.
 exec cat "$(dirname "$0")/../from-mountainous/docs/operations/vault.md"
 ```
 
-Refresh `from-mountainous` before each renewal, so the guide is today's and a changed password
-is found:
+Refresh `from-mountainous` before each renewal, so the guide is today's:
 
 ```sh
 cd <a checkout of mountainous, main-candidate>
-rsync -aR docs/operations/vault.md scripts/secret-value secrets/hosts/unzen.yaml simon@aka:.local/share/emergency-kit/from-mountainous/
+rsync -aR docs/operations/vault.md simon@aka:.local/share/emergency-kit/from-mountainous/
 ```
 
 ## The computer

@@ -253,8 +253,26 @@ in
       };
 
       config = {
-        # To put the vault's files on a new host.
-        environment.systemPackages = [ (scripts pkgs).restore ];
+        environment.systemPackages = [
+          # To put the vault's files on a new host.
+          (scripts pkgs).restore
+          # The emergency kit takes this password along (./_emergency-kit).
+          (pkgs.writeShellScriptBin "vault-kit-password" ''
+            exec ${pkgs.coreutils}/bin/cat ${secrets.vault-backup-password.path}
+          '')
+        ];
+        security.sudo.extraRules = [
+          {
+            users = [ "simon" ];
+            runAs = "root";
+            commands = [
+              {
+                command = "/run/current-system/sw/bin/vault-kit-password \"\"";
+                options = [ "NOPASSWD" ];
+              }
+            ];
+          }
+        ];
         sops.secrets.vault-backup-password = {
           sopsFile = ../../secrets/hosts/${config.networking.hostName}.yaml;
           mode = "0400";
