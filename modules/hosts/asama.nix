@@ -27,6 +27,7 @@
     # Denial's own aarch64 packages.
     layers = [
       "nx809j"
+      "vault-alerts"
       "kanata"
       # Pure Maps and OSM Scout Server (modules/navigation/maps.nix).
       "maps"
