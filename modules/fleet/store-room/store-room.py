@@ -25,7 +25,8 @@ in daily use goes only when room is short, and comes back with its next use.
 
 Only garbage goes, the oldest first. A path is as young as the youngest path
 that needs it. Garbage of the last day goes last, since somebody works with it,
-and only until `low` is free again: at the floor others begin to give way. Nix's
+and only until the middle of `low` and `high` is free: at `low` a busy hour would
+be back at once (fuji, 2026-12-28). At the floor others begin to give way. Nix's
 own --max-freed takes paths in the order of the folder, so today's tools before
 last month's.
 
@@ -437,8 +438,11 @@ def main():
     scarce = free < low
     meta_scarce = metadata is not None and metadata().left < meta_low
 
-    def enough(high_too):
-        fine = free >= (high if high_too and scarce else low)
+    # Young garbage goes to the middle of the two: at `low` itself a busy hour would be back at once.
+    young_goal = (low + high) / 2 if scarce else low
+
+    def enough(high_too, goal=None):
+        fine = free >= (goal or (high if high_too and scarce else low))
         return fine and (not metadata or metadata().left >= (meta_high if high_too and meta_scarce else meta_low))
 
     if not args.dry_run:
@@ -469,10 +473,10 @@ def main():
             for first in (True, False)
         ]
         for paths, high_too in parts:
-            goal = high if high_too and scarce else low
+            goal = high if high_too and scarce else young_goal
             missing = lambda: goal - free if goal > free else None
             for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
-                if enough(high_too):
+                if enough(high_too, goal):
                     break
                 delete(batch)
                 free = look()[1]
