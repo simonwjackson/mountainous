@@ -91,6 +91,20 @@ with subtest("what is refused, and changes nothing"):
     assert there() == old and starts() == old
     case("another kernel's start, a system that is not there, fuji: refused", began)
 
+with subtest("too little room: refused before anything changes"):
+    began = time.monotonic()
+    fill = lambda at, leaves: target.succeed(f"fallocate -l $(($(df -B1 --output=avail {at} | tail -n 1) - {leaves} * 1048576)) {at}/filled; df -h {at}")
+    fill("/", 500)
+    out, _ = switch("good", 2)
+    assert re.search(r"too little room on /: 0.5 GiB free, 1.0 GiB needed", out), out
+    target.succeed("rm /filled")
+    target.succeed("head -c $(($(df -B1 --output=avail /boot | tail -n 1) - 20 * 1048576)) /dev/zero >/boot/filled; sync")
+    out, _ = switch("good", 2, more="--prepare")
+    assert "too little room on /boot" in out, out
+    target.succeed("rm /boot/filled; [ ! -e /run/fleet-switch ]")
+    assert there() == old and starts() == old
+    case("too little room on / or /boot: refused, with the numbers", began)
+
 with subtest("not well: it goes back"):
     went_back("no-ssh", "not reached over the tailnet by ssh")
     went_back("no-tailnet", "not reached over the tailnet by ssh")

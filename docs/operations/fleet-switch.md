@@ -15,6 +15,7 @@ These run from a checkout and build nothing on the caller. Give `--repo`, or set
 ## How it goes
 
 1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs.
+   It refuses, with the numbers, when `/`, `/nix` or `/boot` has too little room: 1 GiB for `/`, what the system takes and 256 MiB more for `/nix`, other boot files and 50 MiB for `/boot`.
 2. The machine writes down what it has: `/var/lib/fleet-switch/record`, and a line in `log` beside it.
 3. The machine arms a timer of its own, 10 minutes, and a watchdog.
 4. Only then does it run the new system, **without entering it**: neither the boot loader nor the system profile knows it (`switch-to-configuration test`).

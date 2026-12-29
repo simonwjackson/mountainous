@@ -266,12 +266,45 @@ ended() { # STATE WHY [COMMAND]: the command still belongs to this switch
 }
 finish() { ended "$1" "$2" unguard; } # STATE WHY
 
+# room NEEDS...: whether there is room before anything changes. Each NEEDS is PLACE:BYTES:WHAT-FOR; places on one disk add up,
+# also when each is a mount of its own, as with btrfs.
+room() {
+  local it at needs free
+  for it; do echo "$(df --output=source "${it%%:*}" | tail -n 1):$it"; done | awk -F: '
+    { n[$1] += $3; w[$1] = w[$1] (w[$1] ? ", and " : "") sprintf("%.1f GiB for %s", $3 / 2^30, $4); p[$1] = p[$1] (p[$1] ? " and " : "") $2 }
+    END { for (d in n) printf "%s:%.0f:%s:%s\n", d, n[d], p[d], w[d] }' | while IFS=: read -r _ needs place why; do
+      free=$(df -B1 --output=avail "${place%% *}" | tail -n 1)
+      [ "$free" -ge "$needs" ] || awk -v p="$place" -v f="$free" -v n="$needs" -v w="$why" 'BEGIN { printf "too little room on %s: %.1f GiB free, %.1f GiB needed (%s). ", p, f / 2^30, n / 2^30, w }'
+    done
+}
+GIB=1073741824
+# What the boot loader needs for it: kernel and initrd, when they are others, and 50 MiB to write its files anew.
+boot_room() {
+  local f it needs=52428800
+  for f in kernel initrd; do
+    it=$(readlink -f "$1/$f")
+    [ "$it" = "$(readlink -f "/run/current-system/$f")" ] || needs=$((needs + $(stat -c %s "$it")))
+  done
+  echo "/boot:$needs:the boot files"
+}
+enough_room() { # SYSTEM, which is there
+  local why
+  why=$(room "/:$GIB:the machine itself" "$(boot_room "$1")")
+  [ -z "$why" ] || refuse "$why"
+}
+
 fetch() {
-  local from
+  local from size why
   mkdir -p $ROOTS
   [ -e "$1" ] || echo "fetches ${1##*/}"
   # The builders, which every machine of the fleet trusts already (modules/fleet/builds/build-results.nix).
   from=$(nix --extra-experimental-features nix-command config show trusted-substituters)
+  if [ ! -e "$1" ]; then
+    size=$(nix-store --realise --dry-run "$1" --option extra-substituters "$from" --option connect-timeout 5 2>&1 |
+      awk '{ if (match($0, /[0-9.]+ [KMGT]?i?B unpacked/)) { split(substr($0, RSTART, RLENGTH), a, " "); u = index("KMGT", substr(a[2], 1, 1)); s += a[1] * 1024 ^ u } } END { printf "%.0f", s }')
+    why=$(room "/:$GIB:the machine itself" "/nix:$((size + 268435456)):the new system")
+    [ -z "$why" ] || refuse "${why}Nothing was fetched"
+  fi
   nix-store --realise "$1" --add-root "$ROOTS/${1##*/}" --option extra-substituters "$from" --option connect-timeout 5 >/dev/null
 }
 
@@ -288,6 +321,7 @@ free() {
 
 compare() { # it takes the lock of every switch, so not while one is under way
   pending && refuse "another switch is under way: $(cat $R/by), to $(cat $R/to)"
+  enough_room "$1"
   nix --extra-experimental-features nix-command store diff-closures "$(running)" "$1" | sed 's/\x1b\[[0-9;]*m//g' | head -n 40
   timeout 120 "$1/bin/switch-to-configuration" dry-activate 2>&1 | grep -E '^would ' || true
 }
@@ -310,6 +344,8 @@ begin() {
   other=$(diff <(start_parts "$old") <(start_parts "$new") | awk '/^>/ { print $2 }' | paste -sd' ')
   if [ -n "$other" ] && [ "$start" != any ]; then refuse "that system changes what only a start of the machine can try: $other. This command cannot take that back (--untried-start takes it all the same)"; fi
   if [ -e /run/nixos/switch-to-configuration.lock ] && ! flock -w 30 /run/nixos/switch-to-configuration.lock true; then refuse "somebody else switches this machine right now"; fi
+
+  enough_room "$new"
 
   rm -rf $R; mkdir -m 700 $R
   cp "$0" $R/machine.sh
