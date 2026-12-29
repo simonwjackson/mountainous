@@ -55,6 +55,7 @@ in
       "tailnet-names"
       "dictation-backend"
       "voice-gateway"
+      "forgerie-original"
       "storage-alerts-pool"
     ];
 
@@ -182,6 +183,10 @@ in
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINDzqhOonn70cDXLTn2/habmYo6N1lzLzu2HqwlC6s/W agents@fuji"
           ];
         };
+
+        # The original Forgerie runs in that account, at the paths its chats have in them.
+        mountainous.forgerieOriginal.user = "simonwjackson";
+        users.users.simonwjackson.extraGroups = [ "github" ];
 
         mountainous.launch.builds = true;
         # What Nix is asked for here goes to the fleet's builders first, with zao's own host key, which may only build there

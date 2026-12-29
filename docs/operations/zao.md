@@ -89,8 +89,13 @@ Before:
 2. The one thing in the list below that moves, the agents' Syncthing, runs on fuji, and the other machines have fuji as its peer. This branch takes the old zao out of their peers. The apps know fuji's address.
 3. The flake no longer fetches from the old zao. Check: `grep zao.hummingbird flake.nix` finds none. Without this no host with those apps can be updated once the SSDs are erased.
 4. The secrets, `enrolled = true`, all of it landed; rakku switched (its Beszel hub lists zao). Build zao's system on aka.
-5. In the Tailscale console, remove the old nodes `caliper`, `reader` and `storybook`, whose programs do not come back. Remove `dictate` and `voice` just before the installation. Else the new ones are called `dictate-1` and `voice-1`. From here until step 10, dictation on the desktops, the speech of the assistants and Talk in Vela do not work.
+5. In the Tailscale console, remove the old nodes `caliper`, `reader` and `storybook`, whose programs do not come back. Remove `dictate`, `voice` and `forgerie` just before the installation, `forgerie` after its last stop. Else the new ones are called `dictate-1` and so on. From here until step 10, dictation on the desktops, the speech of the assistants and Talk in Vela do not work.
 6. A monitor and a keyboard on the dock, for this day.
+
+The last stop, on the same day:
+
+- The original Forgerie: the section below, up to the last copy.
+- `systemctl --user stop syncthing-fleet`, and `systemctl --user is-active syncthing-fleet` says `inactive`, before anything on zao is erased. Until then delete and move nothing in `~/.agents`: zao is a peer, and a delete there goes to every machine. The new zao never joins that sync, and never gets the old device identity.
 
 The installation, from aka:
 
@@ -100,10 +105,89 @@ The installation, from aka:
 10. Restart. Look: no failed unit, `nvidia-smi`, a take of dictation, `/health` at `https://dictate.hummingbird-lake.ts.net` and `https://voice.hummingbird-lake.ts.net`, one sentence from `/v1/audio/speech`, `systemctl start storage-alert` ends well, `getfattr` on `/srv/games` says 1.
 11. The Beszel hub refuses the new machine until its old fingerprint is deleted (`modules/monitoring/beszel/beszel.nix`).
 12. `forgerie-launch` from forgerie-rs (`packaging/launch`), as `simonwjackson`: Forgerie on fuji signs in under that name. The account has no root now; root work goes through `root@zao`.
-13. Korri: pair, add the plugins, play one game over the stream, with a controller. Mouse and keyboard over a stream need a dummy plug in an output of the graphics card; zao starts without one (`modules/hosts/zao.nix`).
+13. The original Forgerie: restore and start, the section below. Then Korri: pair, add the plugins, play one game over the stream, with a controller. Mouse and keyboard over a stream need a dummy plug in an output of the graphics card; zao starts without one (`modules/hosts/zao.nix`).
 14. The copy of the saves on, as above.
 15. When zao is to take builds: remove `rests = true`, and switch every host. That lets the fleet's build keys in, for the build gate only.
 16. Remove `zaoLegacyKey` from `modules/fleet/builds/build-federation.nix`, and switch aka and myoko. Then zao's Nix builds there with the new host key alone, and that key may only build.
+
+## The original Forgerie
+
+It runs on zao as before, at `https://forgerie.hummingbird-lake.ts.net`; the new one stays on fuji. `modules/forgerie-original` builds it from a fixed commit. Its data come from the copy of the old zao. Until `~/.local/share/forgerie/.restored` exists, it does not start and makes nothing. All of it has two copies on the SSDs.
+
+### Last stop and last copy
+
+1. Let its running chats finish or stop them. Work that is not finished goes on by itself at the next start, on the new zao.
+2. Write down three numbers, on zao:
+
+   ```sh
+   cd ~/.local/share/forgerie
+   curl -s http://127.0.0.1:8504/api/sessions/all | jq '.sessions | length'
+   jq '.sessions | length' archived-sessions.json
+   find agent/sessions archived-sessions -name '*.jsonl' | wc -l
+   ```
+
+   Open one chat and one archived chat, and write down their names and last lines.
+3. `systemctl --user stop forgerie-tsnet forgerie-web forgerie-sessiond`, then `systemctl --user is-active` for the three: `inactive`. The third number once more: that one counts.
+4. The last pass of the copy, with its own tools (`since.py`, then `second.py`; `tools/docs/zao-lean-copy.md` beside the packs). It has to run after the stop, and again until it finds nothing in `~/.local/share/forgerie`. The new list of names goes to aka.
+5. On aka, `restore.py LEAVE-OUT TO --count`, as below: the two counts of chats together are the third number. **Only then erase zao.**
+
+### Restore
+
+The copy lies packed and locked on unzen, `/srv/lakes/towada/zao-lean-20261228`. aka has the key, the names and `get.py`, in `/root/keys`, and room to unpack. As root on aka, with `LEAVE-OUT`, the private list of folders that stay in the copy:
+
+```sh
+nix shell nixpkgs#python3 nixpkgs#zstd -c python3 modules/forgerie-original/restore.py LEAVE-OUT /root/zao-back
+rsync -aH --chown=simonwjackson:users /root/zao-back/files/home/simonwjackson/ root@zao:/home/simonwjackson/
+```
+
+These come back, below `/home/simonwjackson`:
+
+| Path | What |
+| --- | --- |
+| `.local/share/forgerie/` | all chats, archived ones too, their index files, `session-search.sqlite`, and the agents' profile with its keys. Not what LEAVE-OUT names |
+| `.config/forgerie/` | settings, and the key for web search |
+| `code/` | the projects of `projects.json`, without their worktrees. Another one: `get.py` with its folder |
+| `.agents/` | the agents' skills, as they were at the last copy. They do not follow the other machines any more |
+| `.pi/packages/`, `.pi/patches/` | extensions that the profile names |
+| `.ssh/`, `.azure/`, `.config/git/`, `.config/gh/` | keys and sign-ins of the agents, without the master key and without who may sign in |
+
+Not `.config/systemd/user`: a unit there would win over the new ones. Not `.config/forgerie-tsnet`: the address joins anew.
+
+Then, as `simonwjackson` on zao:
+
+```sh
+export PATH=$(systemctl --user show forgerie-sessiond -p Environment --value | tr ' ' '\n' | sed -n 's/^PATH=//p'):$PATH
+# Installed packages: complete them from their lock file, and keep what the copy brought of them, files changed by hand among it.
+for d in npm extensions; do (
+  cd ~/.local/share/forgerie/agent/$d || exit
+  npm ls --all >/dev/null 2>&1 && exit
+  mkdir -p node_modules && mv node_modules ../$d.came
+  npm ci --ignore-scripts --legacy-peer-deps && cp -a ../$d.came/. node_modules/ && rm -r ../$d.came
+); done
+cd ~/.local/share/forgerie; find agent/sessions archived-sessions -name '*.jsonl' | wc -l
+```
+
+The number is the third one from the last stop. When it is not, stop here and compare. Then:
+
+```sh
+touch ~/.local/share/forgerie/.restored
+systemctl --user start forgerie-sessiond forgerie-web
+```
+
+### Look
+
+1. The first two numbers are the same as at the last stop.
+2. The chat and the archived chat that you wrote down open, with the same last lines.
+3. A new message in the old chat is answered. That proves the model sign-in too.
+4. `https://forgerie.hummingbird-lake.ts.net` opens on another machine.
+5. Restart zao once: both units come up by themselves.
+
+### What the agents in it do not have after that
+
+- Programs that were only in the old account's Nix profile or Bun folder, a browser for `agent-browser` among them. `nix shell` brings one when it is needed.
+- Worktrees of the projects, and Azure sign-ins that have run out.
+- `~/.ssh/config` pointed into the old system. `ssh simon@HOST` names the account.
+- A copy of what is written from then on: nothing copies the new chats yet.
 
 ## What ran on the old zao
 
@@ -126,6 +210,9 @@ Read on 2026-12-28 at 2:19 PM: every unit that was running, active or waiting, e
 | `systemd-fsck@dev-disk-by\x2dpartlabel-disk\x2dnvme0\x2dESP.service` | system service | stays | zao | the same check for the new start partitions |
 | `tsnet-proxy-dictate.service` | system service | stays | zao | the address of dictation; joins with the fleet credentials now |
 | `forgerie-launch.service` | user service | stays | zao | places builds; comes from its own install script, after the installation |
+| `forgerie-sessiond.service` | user service | stays | zao | the original Forgerie; starts when its data are restored |
+| `forgerie-tsnet.service` | user service | stays | zao | the address forgerie; joins with the fleet credentials now |
+| `forgerie-web.service` | user service | stays | zao | the original Forgerie; starts when its data are restored |
 | `voice-gateway.service` | user service | stays | zao | its speech runs on the graphics card, and dictation on the desktops goes through it; declared in the new host |
 | `voice-tsnet.service` | user service | stays | zao | the address voice; dictation, the assistants and Vela use it; declared in the new host |
 | `syncthing-fleet.service` | user service | moves | fuji | shares the agents' skills with the other machines |
@@ -175,11 +262,8 @@ Read on 2026-12-28 at 2:19 PM: every unit that was running, active or waiting, e
 | `comics-library-sync.timer` | user timer | goes | - | belongs to it |
 | `comics.service` | user service | goes | - | not used any more |
 | `forgerie-rs-to-fuji.service` | user service | goes | - | passes the apps on to fuji; goes when every app knows the address of fuji |
-| `forgerie-sessiond.service` | user service | goes | - | the old Forgerie |
-| `forgerie-tsnet.service` | user service | goes | - | the address of the old Forgerie; free for the new one |
 | `forgerie-two-servers.service` | user service | goes | - | belongs to it |
 | `forgerie-two-servers.timer` | user timer | goes | - | watch of the move; does not come back |
-| `forgerie-web.service` | user service | goes | - | the old Forgerie; first its data have to lie in a checked copy |
 | `fuji-layer-copy.service` | user service | goes | - | belongs to it |
 | `fuji-layer-copy.timer` | user timer | goes | - | rescue of Dec 27; does not come back |
 | `podman.socket` | user socket | goes | - | test databases only, none is running |

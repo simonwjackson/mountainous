@@ -1152,6 +1152,24 @@
         "type": "github"
       }
     },
+    "forgerie-original": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797177333,
+        "narHash": "sha256-nTZwAkRgB8tERjqA8zNdtrraLxrx0j60x7flkvE2rsA=",
+        "ref": "main",
+        "rev": "2e6a68b33fc86bcf0143e17ea94a2554ba1b12f5",
+        "revCount": 2487,
+        "type": "git",
+        "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "2e6a68b33fc86bcf0143e17ea94a2554ba1b12f5",
+        "type": "git",
+        "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie"
+      }
+    },
     "forgerie-rs": {
       "inputs": {
         "crane": "crane_3",
@@ -3873,6 +3891,7 @@
         "ebay": "ebay",
         "fixedsys-src": "fixedsys-src",
         "flake-parts": "flake-parts_2",
+        "forgerie-original": "forgerie-original",
         "forgerie-rs": "forgerie-rs",
         "gogcli-aarch64-linux-src": "gogcli-aarch64-linux-src",
         "gogcli-x86_64-linux-src": "gogcli-x86_64-linux-src",

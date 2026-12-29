@@ -64,6 +64,19 @@
           assert
             c.systemd.services.voice-gateway.environment.VOICE_GATEWAY_STT_URL
             == "http://127.0.0.1:${toString c.mountainous.features.dictation-backend.port}/v1/audio/transcriptions";
+          # The original Forgerie's chats, settings and projects have two copies: none of the folders with one holds them.
+          assert
+            !(lib.any (
+              one:
+              lib.any (p: p == one || lib.hasPrefix "${one}/" p) (
+                map (p: "${c.users.users.simonwjackson.home}/${p}") [
+                  ".local/share/forgerie"
+                  ".config/forgerie"
+                  ".agents"
+                  "code"
+                ]
+              )
+            ) (lib.attrNames c.mountainous.poolCopies.one));
           # Resting, zao lets no build key in; the day it builds, it lets them in, and to the gate only.
           assert
             c.nix.settings.max-jobs == 4
