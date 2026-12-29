@@ -89,6 +89,17 @@ in
           linger = true;
         };
 
+        # This flake pins a commit of forgerie-rs in the checkout here. Over ssh git hands out only the tips of branches (sshd does not pass on
+        # GIT_PROTOCOL, so it is the old protocol): once main had moved on, the pin could not be fetched. So: any commit on a branch, for
+        # this one repository.
+        programs.git = {
+          enable = true;
+          config."includeIf \"gitdir:${home}/code/sandbox/forgerie-rs/.git\"".path = pkgs.writeText "forgerie-rs-gitconfig" ''
+            [uploadpack]
+              allowReachableSHA1InWant = true
+          '';
+        };
+
         systemd.tmpfiles.rules = [
           # Only where nothing is: a folder that is there stays, and a person has to look.
           "L ${old} - - - - ${home}"
