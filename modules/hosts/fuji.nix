@@ -71,12 +71,20 @@ in
           snapshots.every = 60;
           copy = "night";
         };
-        # No copy yet: it also holds research and clones, and that is to be sorted out.
+        # Agents work in here too: research, and clones with branches of their own. What a tool fills again carries the cache mark, and the copy leaves
+        # it out by that.
         cache = {
           path = "/var/lib/agents/.cache";
           owner = "forgerie";
+          copy = "night";
         };
       };
+      systemd.tmpfiles.rules = [
+        "f /var/lib/agents/.cache/nix/CACHEDIR.TAG 0644 forgerie users - Signature: 8a477f597d28d172789f06886806bc55"
+        # Forgerie's checkouts for the checks of a landing: made again at the next one.
+        "d /var/lib/forgerie/landing-checkouts 0755 forgerie users -"
+        "f /var/lib/forgerie/landing-checkouts/CACHEDIR.TAG 0644 forgerie users - Signature: 8a477f597d28d172789f06886806bc55"
+      ];
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
       mountainous.forgerie.launch = inputs.forgerie-rs.cross.aarch64-linux.launch;
