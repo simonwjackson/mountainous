@@ -236,19 +236,26 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Groceries has no published remote. Follow its canonical Git source on Zao.
     # Forgerie's server, runner and launcher for the chat server. A fixed commit: a new version is a new commit here.
     forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=7307610ed58d3bdbba533a642c99af67c374b446";
-    pyxis.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/pyxis?ref=service-apps-unzen";
-    ossicle.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/ossicle?ref=service-apps-unzen";
-    youtube.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/youtube?ref=service-apps-unzen";
-    groceries.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/groceries?ref=main";
-    knowledge.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/knowledge?ref=service-app-version";
-    meetings.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/meetings?ref=service-app-rakku";
-    storia.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/no-evil?ref=service-app-rakku";
-    synth.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/synth?ref=service-app-rakku";
-    pace-service.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace-service?ref=main&rev=46fad12be5a140c678a3a49f1e9658139ec921dc";
-    pace.url = "git+ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace?ref=service-app-rakku";
+    # Simon's own apps: bare repositories on Unzen, two copies on the pool
+    # (docs/operations/apps-off.md). Only Pyxis runs; the inputs of the apps that
+    # are off are locked and not fetched, so that one line brings an app back.
+    # Three of them name proseql on Zao in their own flake.nix; the lines below
+    # them name its copy on Unzen.
+    pyxis.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pyxis.git?ref=service-apps-unzen";
+    pyxis.inputs.proseql.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git?ref=service-apps-unzen&rev=0f9c9cc46fe2a1219dc4efccaa75092518dd7724";
+    ossicle.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/ossicle.git?ref=service-apps-unzen";
+    ossicle.inputs.proseql = { url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git?ref=service-apps-unzen&rev=0f9c9cc46fe2a1219dc4efccaa75092518dd7724"; flake = false; };
+    youtube.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/youtube.git?ref=service-apps-unzen";
+    groceries.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/groceries.git?ref=main";
+    knowledge.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/knowledge.git?ref=service-app-version";
+    meetings.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/meetings.git?ref=service-app-rakku";
+    meetings.inputs.proseql = { url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git?ref=meetings-source-pin"; flake = false; };
+    storia.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/no-evil.git?ref=service-app-rakku";
+    synth.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/synth.git?ref=service-app-rakku";
+    pace-service.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pace-service.git?ref=main&rev=46fad12be5a140c678a3a49f1e9658139ec921dc";
+    pace.url = "git+ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pace.git?ref=service-app-rakku";
 
     pi.url = "github:lukasl-dev/pi.nix";
     # Pi extensions, each loaded with -e by the pi wrapper (modules/pi/pi.nix).

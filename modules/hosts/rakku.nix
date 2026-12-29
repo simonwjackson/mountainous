@@ -78,6 +78,15 @@ in
         # Paused, not removed. The independent apps and persistent homes stay.
         mountainous.features.pi-assistant.instances.enable = false;
         mountainous.features.pi-assistant.atlas.enable = false;
+        # Off since 2026-12-28 (Simon). Account, data and mount stay; delete an
+        # app's line to bring it back (docs/operations/apps-off.md).
+        # Pace 2 (the budgets in OpenClaw) has its line in modules/pace/_on.nix.
+        mountainous.serviceApps.groceries.enable = false;
+        mountainous.serviceApps.knowledge.enable = false;
+        mountainous.serviceApps.meetings.enable = false;
+        mountainous.serviceApps.pace.enable = false;
+        mountainous.serviceApps.storia.enable = false;
+        mountainous.serviceApps.synth.enable = false;
         mountainous.features.ai-gateway-staging.enable = true;
         mountainous.features.ai-gateway.enable = true;
         mountainous.features.notify-server.enable = true;

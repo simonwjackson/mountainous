@@ -62,8 +62,9 @@ in
         # serial 22501B805583, 1024209543168 bytes, /dev/nvme0n1.
         mountainous.disk.device = "/dev/disk/by-id/nvme-WDSN740-SDDPNQD-1T00-1004_22501B805583";
 
-        # Send downloaded meeting transcripts (.vtt) to the store on Zao.
-        mountainous.features.meetings-upload.enable = true;
+        # Off with the meetings app on Rakku (2026-12-28). Downloaded transcripts
+        # stay where they are; true sends them once the app is back.
+        mountainous.features.meetings-upload.enable = false;
 
         # The Android tablet as a second screen below the panel, over Tailscale.
         mountainous.features.sunshine.enable = true;

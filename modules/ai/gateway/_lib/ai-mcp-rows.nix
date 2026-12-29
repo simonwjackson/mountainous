@@ -11,46 +11,6 @@
 #   that lists a tool not named here, a row not named here, or a row whose
 #   callers differ from these fails evaluation.
 {
-  pace = {
-    callers = [ "flakey" ];
-    server = "pace";
-    tools = [
-      "pace_status"
-      "pace_overview"
-      "pace_goal_set"
-      "pace_goal_add"
-      "pace_goal_remove"
-      "pace_goal_paid"
-      "pace_budget_set"
-      "pace_budget_remove"
-      "pace_category_correct"
-      "pace_category_one_off"
-      "pace_changes"
-      "pace_undo"
-      "pace_events"
-      "pace_goal_paid_answer"
-    ];
-  };
-  pace-laure = {
-    callers = [ "snowy" ];
-    server = "pace";
-    tools = [
-      "pace_status"
-      "pace_overview"
-      "pace_goal_set"
-      "pace_goal_add"
-      "pace_goal_remove"
-      "pace_goal_paid"
-      "pace_budget_set"
-      "pace_budget_remove"
-      "pace_category_correct"
-      "pace_category_one_off"
-      "pace_changes"
-      "pace_undo"
-      "pace_events"
-      "pace_goal_paid_answer"
-    ];
-  };
   sparkyfitness = {
     callers = [ "flakey" ];
     server = "sparkyfitness";
@@ -137,3 +97,51 @@
     tools = [ "web_search" ];
   };
 }
+// (
+  # Pace is on or off for everyone at once.
+  if import ../../../pace/_on.nix then
+    {
+      pace = {
+        callers = [ "flakey" ];
+        server = "pace";
+        tools = [
+          "pace_status"
+          "pace_overview"
+          "pace_goal_set"
+          "pace_goal_add"
+          "pace_goal_remove"
+          "pace_goal_paid"
+          "pace_budget_set"
+          "pace_budget_remove"
+          "pace_category_correct"
+          "pace_category_one_off"
+          "pace_changes"
+          "pace_undo"
+          "pace_events"
+          "pace_goal_paid_answer"
+        ];
+      };
+      pace-laure = {
+        callers = [ "snowy" ];
+        server = "pace";
+        tools = [
+          "pace_status"
+          "pace_overview"
+          "pace_goal_set"
+          "pace_goal_add"
+          "pace_goal_remove"
+          "pace_goal_paid"
+          "pace_budget_set"
+          "pace_budget_remove"
+          "pace_category_correct"
+          "pace_category_one_off"
+          "pace_changes"
+          "pace_undo"
+          "pace_events"
+          "pace_goal_paid_answer"
+        ];
+      };
+    }
+  else
+    { }
+)

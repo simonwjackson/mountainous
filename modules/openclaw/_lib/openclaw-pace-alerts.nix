@@ -3,7 +3,8 @@
   declarationKey = "mountainous:pace-alerts";
   name = "pace-alerts";
   description = "Six-hour Pace alerts for Simon";
-  enabled = true;
+  # The job lives in the gateway's own state: off must be told, not left out.
+  enabled = import ../../pace/_on.nix;
   agentId = "main";
   sessionKey = "agent:main:main";
   sessionTarget = "isolated";

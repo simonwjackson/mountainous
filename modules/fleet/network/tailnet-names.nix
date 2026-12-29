@@ -250,6 +250,11 @@
                   }
                 );
               };
+              keptCredentials = lib.mkOption {
+                type = lib.types.attrsOf (lib.types.strMatching "/run/[^:]+");
+                default = { };
+                description = "Keys of rows that are switched off, still loaded and not used. The unit then stays the same, so that a row going or coming back is a reload, not a restart that cuts every open answer.";
+              };
               mcpResources = lib.mkOption {
                 type = lib.types.listOf lib.types.str;
                 default = [ ];
@@ -346,7 +351,11 @@
               else
                 proxy;
             table = routeTable name cfg;
-            credentialRows = lib.filterAttrs (_: row: rowCredential row != null) cfg.mcpRoutes;
+            credentialRows =
+              cfg.keptCredentials
+              // lib.mapAttrs (_: rowCredential) (
+                lib.filterAttrs (_: row: rowCredential row != null) cfg.mcpRoutes
+              );
           in
           lib.nameValuePair "tsnet-proxy-${name}" {
             inherit (cfg) description;
@@ -367,7 +376,7 @@
               ]
               ++ lib.optional (cfg.scryerPasswordFile != null) "scryer-password:${cfg.scryerPasswordFile}"
               ++ lib.optional (cfg.webSearchKeyFile != null) "websearch-key:${cfg.webSearchKeyFile}"
-              ++ lib.mapAttrsToList (tool: row: "mcp-${tool}:${rowCredential row}") credentialRows;
+              ++ lib.mapAttrsToList (tool: file: "mcp-${tool}:${file}") credentialRows;
               ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${state name}";
               ExecStart =
                 "${package}/bin/tsnet-proxy -hostname ${name} -state ${state name}"

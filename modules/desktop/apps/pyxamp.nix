@@ -5,7 +5,7 @@
 # only when the host's secrets/desktop/<host>.yaml holds its key, so an
 # unprovisioned source is absent rather than an activation failure. sops keeps
 # key names in plain text, which is what makes that test pure.
-{ inputs, ... }:
+{ inputs, self, ... }:
 {
   nixos.modules.desktop =
     {
@@ -87,7 +87,9 @@
         sources = {
           pyxis =
             sourceOptions "Pyxis" "https://pyxis.hummingbird-lake.ts.net" (provisioned "pyxamp-pyxis-token");
-          ossicle = sourceOptions "Ossicle" "https://podcasts.hummingbird-lake.ts.net" true;
+          ossicle = sourceOptions "Ossicle" "https://podcasts.hummingbird-lake.ts.net"
+            # Only while it runs on Unzen.
+            self.nixosConfigurations.unzen.config.mountainous.serviceApps.ossicle.enable;
           jellyfin =
             sourceOptions "Jellyfin" "https://watch.hummingbird-lake.ts.net" (
               provisioned "pyxamp-jellyfin-api-key"

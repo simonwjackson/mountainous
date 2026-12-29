@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Copy the state of service apps to Unzen's two-replica folder, and compare it.
+#
+#   scripts/service-apps-copy-state LABEL HOST APP...
+#   scripts/service-apps-copy-state after-stop rakku groceries pace2
+#
+# LABEL names the run; an existing LABEL for that host is refused, nothing is
+# overwritten. The source is only read. The result on Unzen (root only):
+#   /srv/lakes/towada/backups/service-apps/LABEL/HOST/
+#     files/APP/   the whole of /var/lib/APP, owners and modes kept
+#     db/APP/      each SQLite database, through SQLite's own backup
+#     MANIFEST     sha256 of each source file; OWNERS; DATABASES (integrity)
+#     RESULT       the comparison
+# While an app runs, its open files can change between the hash and the copy:
+# those are named, and db/ holds the consistent database. After it has stopped
+# the comparison must be clean; --strict (the default for LABELs that start
+# with "after") fails otherwise.
+set -euo pipefail
+
+[ $# -ge 3 ] || { sed -n '2,20p' "$0"; exit 2; }
+label=$1 host=$2
+shift 2
+[[ $label =~ ^[a-z0-9-]+$ && $host =~ ^[a-z0-9]+$ ]] || { echo "bad label or host" >&2; exit 2; }
+for app; do [[ $app =~ ^[a-z][a-z0-9-]*$ ]] || { echo "bad app name" >&2; exit 2; }; done
+strict=0
+[[ $label == after* ]] && strict=1
+ssh=(ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15)
+
+read -r -d '' source_side <<'SOURCE' || true
+set -euo pipefail
+umask 077
+sq=$(ls -d /nix/store/*-sqlite-3*-bin/bin/sqlite3 | tail -1)
+[ -x "$sq" ] || { echo "no sqlite3 in this store" >&2; exit 1; }
+w=$(mktemp -d /run/service-apps-copy.XXXXXX)
+trap 'rm -rf "$w"' EXIT
+mkdir "$w/db"
+: > "$w/DATABASES"
+for app; do
+  d=/var/lib/$app
+  [ -n "$(ls -A "$d")" ] || { echo "$app: empty source" >&2; exit 1; }
+  while IFS= read -r -d '' f; do
+    [ "$(head -c 15 "$f" | tr -d '\0')" = "SQLite format 3" ] || continue
+    out=$w/db/$app/${f#"$d"/}
+    mkdir -p "$(dirname "$out")"
+    if [ -s "$f-wal" ] || [ -e "$f-shm" ]; then
+      "$sq" "file:$f?mode=ro" ".timeout 10000" ".backup '$out'"
+    else
+      cp "$f" "$out"
+    fi
+    printf '%s\t%s\n' "$app/${f#"$d"/}" "$("$sq" "file:$out?mode=ro" 'pragma integrity_check' | head -1)" >> "$w/DATABASES"
+  done < <(find "$d" -type f -size +0 ! -name '*-wal' ! -name '*-shm' -print0)
+done
+cd /var/lib
+find "$@" -printf '%y %U:%G %m %p\n' | sort > "$w/OWNERS"
+find "$@" -type f -print0 | xargs -0 sha256sum | sort -k2 > "$w/MANIFEST"
+ln -s /var/lib "$w/files"
+tar --numeric-owner --warning=no-file-changed -C "$w" -cf - db DATABASES OWNERS MANIFEST "${@/#/files/}" || [ $? = 1 ]
+SOURCE
+
+read -r -d '' target_side <<'TARGET' || true
+set -euo pipefail
+umask 077
+base=/srv/lakes/towada/backups/service-apps
+t=$base/$1/$2
+strict=$3
+[ -d "$base" ] || install -d -m 0700 -o root -g root "$base"
+chmod g-s "$base" # backups/ hands its setgid bit down
+[ "$(getfattr --only-values -n bcachefs_effective.data_replicas "$base" 2>/dev/null)" = 2 ] || { echo "not a two-replica folder" >&2; exit 1; }
+[ ! -e "$t" ] || { echo "$t exists already" >&2; exit 1; }
+mkdir -p "$t"
+tar --numeric-owner --same-owner -p -C "$t" -xf -
+sync -f "$t"
+cd "$t/files"
+apps=(*)
+find "${apps[@]}" -type f -print0 | xargs -0 sha256sum | sort -k2 > ../MANIFEST.copy
+find "${apps[@]}" -printf '%y %U:%G %m %p\n' | sort > ../OWNERS.copy
+cd ..
+{
+  echo "copied $(date -Is) from $2: ${apps[*]}"
+  for app in "${apps[@]}"; do
+    n=$(grep -c "  $app/" MANIFEST || true)
+    differ=$(diff <(grep "  $app/" MANIFEST) <(grep "  $app/" MANIFEST.copy) | sed -n 's/^[<>] [0-9a-f]*  //p' | sort -u || true)
+    owners=$(diff <(grep -E " $app(/|$)" OWNERS) <(grep -E " $app(/|$)" OWNERS.copy) | grep -c '^[<>]' || true)
+    dbs=$(grep -c "^$app/" DATABASES || true)
+    ok=$(grep "^$app/" DATABASES | grep -c 'ok$' || true)
+    printf '%s\tfiles=%s\tdiffer=%s\towners_differ=%s\tdatabases_ok=%s/%s\tbytes=%s\n' \
+      "$app" "$n" "$(grep -c . <<< "$differ" || true)" "$owners" "$ok" "$dbs" "$(du -sb "files/$app" | cut -f1)"
+    [ -z "$differ" ] || sed 's/^/  changed while copying: /' <<< "$differ"
+  done
+} | tee RESULT
+if [ "$strict" = 1 ] && grep -qE 'differ=[1-9]' RESULT # files and owners; then
+  echo "NOT CLEAN: the copy differs from the source" >&2
+  exit 1
+fi
+TARGET
+
+"${ssh[@]}" "root@$host" "bash -c $(printf %q "$source_side") _ $*" < /dev/null |
+  "${ssh[@]}" root@unzen "bash -c $(printf %q "$target_side") _ $label $host $strict"

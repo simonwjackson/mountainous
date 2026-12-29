@@ -9,6 +9,24 @@
   packageFor,
 }:
 let
+  # The contracts of every app hold for its return too: the same hosts with the
+  # apps that are off switched on again.
+  allOn =
+    host:
+    (self.nixosConfigurations.${host}.extendModules {
+      modules = [
+        (
+          { lib, ... }:
+          {
+            mountainous.serviceApps =
+              lib.genAttrs (lib.attrNames self.nixosConfigurations.${host}.config.mountainous.serviceApps)
+                (_: {
+                  enable = lib.mkForce true;
+                });
+          }
+        )
+      ];
+    }).config;
   scheduledCanary =
     (self.nixosConfigurations.rakku.extendModules {
       modules = [
@@ -71,14 +89,20 @@ in
     assert builtins.isFunction self.lib.serviceAppCanaryDeployment;
     assert builtins.isFunction self.lib.memoryGuardModule;
     assert import ./_tests/service-apps.nix {
-      rakku = self.nixosConfigurations.rakku.config;
-      unzen = self.nixosConfigurations.unzen.config;
+      rakku = allOn "rakku";
+      unzen = allOn "unzen";
+      inherit lib;
+    };
+    assert import ./_tests/service-apps-off.nix {
+      hosts = lib.mapAttrs (_: host: host.config) {
+        inherit (self.nixosConfigurations) rakku unzen;
+      };
       inherit (self) deploy;
       inherit lib;
     };
     pkgs.runCommand "service-apps-contract" { } ''
       ${lib.optionalString (system == "x86_64-linux") ''
-        test -x ${self.nixosConfigurations.rakku.config.system.path}/bin/groceries-service-control
+        test -x ${(allOn "rakku").system.path}/bin/groceries-service-control
         controller=${self.nixosConfigurations.rakku.config.system.path}/bin/service-app-single-canary-service-control
         test -x "$controller"
         grep -F 'systemctl stop service-app-single-canary.service ;;' "$controller"

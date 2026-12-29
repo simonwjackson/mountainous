@@ -59,6 +59,11 @@
           inputs.disko.nixosModules.disko
           ../../disks/unzen.nix
         ];
+        # Off since 2026-12-28 (Simon; Ossicle "for the time being"). Account and
+        # data stay; delete an app's line to bring it back
+        # (docs/operations/apps-off.md). Pyxis imports from /var/lib/ossicle.
+        mountainous.serviceApps.ossicle.enable = false;
+        mountainous.serviceApps.youtube.enable = false;
         # The enclosure is attached to Unzen. The library is the local pool.
         mountainous.features.towada = {
           enable = lib.mkDefault true;

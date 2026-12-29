@@ -3,6 +3,16 @@ lib.types.submodule (
   { name, config, ... }:
   {
     options = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          false switches the app off on this host and loses nothing: no units,
+          secrets, tailnet node, deploy profile or nightly update, but the
+          account, /var/lib/<name> and its mount stay. The signed profile under
+          /nix/var/nix/profiles/apps stays too, so true starts the same version.
+        '';
+      };
       rollbackCanary = lib.mkOption {
         type = lib.types.bool;
         default = false;

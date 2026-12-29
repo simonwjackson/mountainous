@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ inputs, self, ... }:
 {
   fleet.hostKeys.daisen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz";
   # daisen, the Galaxy Tab S9 Ultra. The hardware is modules/devices/tabs9u/_lib/tabs9u, layer "tabs9u".
@@ -76,6 +76,9 @@
             letter = "J";
             tint = "#0089c2";
           };
+        }
+        # Only while Ossicle runs on Unzen.
+        // lib.optionalAttrs self.nixosConfigurations.unzen.config.mountainous.serviceApps.ossicle.enable {
           ossicle = {
             name = "Ossicle";
             url = "https://podcasts.hummingbird-lake.ts.net/";

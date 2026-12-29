@@ -284,7 +284,12 @@ in
     skills.entries.clawhub.enabled = false;
     # Shared by both agents: the hand-kept skills in modules/openclaw/_lib/openclaw-skills.
     skills.load.extraDirs = [
-      "${./openclaw-skills/shared}"
+      # Without the skill of an app that is off.
+      "${builtins.path {
+        name = "shared";
+        path = ./openclaw-skills/shared;
+        filter = path: _: import ../../pace/_on.nix || baseNameOf path != "pace";
+      }}"
       "${./openclaw-skills + "/${person.name}"}"
     ]
     ++ (person.extraSkillFolders or [ ]);

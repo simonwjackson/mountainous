@@ -191,60 +191,6 @@ assert flakey == "nbQJZMcewG11CNTRL";
 assert nodes.snowy == "nkT3Yhzyy121CNTRL";
 assert
   builtins.fromJSON prodTable.text == {
-    pace = {
-      backend = "http://127.0.0.1:3195/mcp";
-      callerNodeIds = [ "nbQJZMcewG11CNTRL" ];
-      mcpTools = [
-        "pace_status"
-        "pace_overview"
-        "pace_goal_set"
-        "pace_goal_add"
-        "pace_goal_remove"
-        "pace_goal_paid"
-        "pace_budget_set"
-        "pace_budget_remove"
-        "pace_category_correct"
-        "pace_category_one_off"
-        "pace_changes"
-        "pace_undo"
-        "pace_events"
-        "pace_goal_paid_answer"
-      ];
-      mcpResources = [
-        "ui://pace/status"
-        "ui://pace/overview"
-        "ui://pace/change"
-        "ui://pace/alerts"
-      ];
-      bearerCredential = "mcp-pace";
-    };
-    pace-laure = {
-      backend = "http://127.0.0.1:3195/mcp";
-      callerNodeIds = [ "nkT3Yhzyy121CNTRL" ];
-      mcpTools = [
-        "pace_status"
-        "pace_overview"
-        "pace_goal_set"
-        "pace_goal_add"
-        "pace_goal_remove"
-        "pace_goal_paid"
-        "pace_budget_set"
-        "pace_budget_remove"
-        "pace_category_correct"
-        "pace_category_one_off"
-        "pace_changes"
-        "pace_undo"
-        "pace_events"
-        "pace_goal_paid_answer"
-      ];
-      mcpResources = [
-        "ui://pace/status"
-        "ui://pace/overview"
-        "ui://pace/change"
-        "ui://pace/alerts"
-      ];
-      bearerCredential = "mcp-pace-laure";
-    };
     sparkyfitness = {
       backend = "http://127.0.0.1:3010/mcp";
       # flakey (named claw-simon until the in-place rename; same ID).
@@ -329,6 +275,62 @@ assert
         url = "http://127.0.0.1:8430/v1/search";
         keyCredential = "mcp-websearch";
       };
+    };
+  }
+  // lib.optionalAttrs (import ../../pace/_on.nix) {
+    pace = {
+      backend = "http://127.0.0.1:3195/mcp";
+      callerNodeIds = [ "nbQJZMcewG11CNTRL" ];
+      mcpTools = [
+        "pace_status"
+        "pace_overview"
+        "pace_goal_set"
+        "pace_goal_add"
+        "pace_goal_remove"
+        "pace_goal_paid"
+        "pace_budget_set"
+        "pace_budget_remove"
+        "pace_category_correct"
+        "pace_category_one_off"
+        "pace_changes"
+        "pace_undo"
+        "pace_events"
+        "pace_goal_paid_answer"
+      ];
+      mcpResources = [
+        "ui://pace/status"
+        "ui://pace/overview"
+        "ui://pace/change"
+        "ui://pace/alerts"
+      ];
+      bearerCredential = "mcp-pace";
+    };
+    pace-laure = {
+      backend = "http://127.0.0.1:3195/mcp";
+      callerNodeIds = [ "nkT3Yhzyy121CNTRL" ];
+      mcpTools = [
+        "pace_status"
+        "pace_overview"
+        "pace_goal_set"
+        "pace_goal_add"
+        "pace_goal_remove"
+        "pace_goal_paid"
+        "pace_budget_set"
+        "pace_budget_remove"
+        "pace_category_correct"
+        "pace_category_one_off"
+        "pace_changes"
+        "pace_undo"
+        "pace_events"
+        "pace_goal_paid_answer"
+      ];
+      mcpResources = [
+        "ui://pace/status"
+        "ui://pace/overview"
+        "ui://pace/change"
+        "ui://pace/alerts"
+      ];
+      bearerCredential = "mcp-pace-laure";
     };
   };
 assert googlePort == "3171" && mapsPort == "3172";

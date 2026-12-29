@@ -1300,12 +1300,12 @@
         "rev": "51ccf1a0ad37782828ee935bcb2465b83e0a1d6d",
         "revCount": 103,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/groceries"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/groceries.git"
       },
       "original": {
         "ref": "main",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/groceries"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/groceries.git"
       }
     },
     "gts9u": {
@@ -1649,12 +1649,12 @@
         "rev": "4a4807682f3a95e2826f320b5169e0b94266c9f9",
         "revCount": 30,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/knowledge"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/knowledge.git"
       },
       "original": {
         "ref": "service-app-version",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/knowledge"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/knowledge.git"
       }
     },
     "korri": {
@@ -1934,12 +1934,12 @@
         "rev": "442444b19b2785ebb1e76bd7d9c1b55af7a8cab7",
         "revCount": 10,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/meetings"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/meetings.git"
       },
       "original": {
         "ref": "service-app-rakku",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/meetings"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/meetings.git"
       }
     },
     "mesa-nixpkgs": {
@@ -3350,12 +3350,12 @@
         "rev": "4c112f7c2bc68e52ff925be1bc0798fb44073a1f",
         "revCount": 97,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/ossicle"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/ossicle.git"
       },
       "original": {
         "ref": "service-apps-unzen",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/ossicle"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/ossicle.git"
       }
     },
     "pace": {
@@ -3370,12 +3370,12 @@
         "rev": "3e247bebb28d5238b9f0f48d64fea80adb1e9aa8",
         "revCount": 137,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pace.git"
       },
       "original": {
         "ref": "service-app-rakku",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pace.git"
       }
     },
     "pace-service": {
@@ -3390,13 +3390,13 @@
         "rev": "46fad12be5a140c678a3a49f1e9658139ec921dc",
         "revCount": 106,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace-service"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pace-service.git"
       },
       "original": {
         "ref": "main",
         "rev": "46fad12be5a140c678a3a49f1e9658139ec921dc",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/pace-service"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pace-service.git"
       }
     },
     "pi": {
@@ -3663,12 +3663,12 @@
         "rev": "5f83bdb238d21415c484e98c79d4500dd23bbc3b",
         "revCount": 1318,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/proseql"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git"
       },
       "original": {
         "ref": "meetings-source-pin",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/proseql"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git"
       }
     },
     "proseql_6": {
@@ -3680,13 +3680,13 @@
         "rev": "0f9c9cc46fe2a1219dc4efccaa75092518dd7724",
         "revCount": 1310,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/proseql"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git"
       },
       "original": {
         "ref": "service-apps-unzen",
         "rev": "0f9c9cc46fe2a1219dc4efccaa75092518dd7724",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/proseql"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git"
       }
     },
     "proseql_7": {
@@ -3703,13 +3703,13 @@
         "rev": "0f9c9cc46fe2a1219dc4efccaa75092518dd7724",
         "revCount": 1310,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/proseql"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git"
       },
       "original": {
         "ref": "service-apps-unzen",
         "rev": "0f9c9cc46fe2a1219dc4efccaa75092518dd7724",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/proseql"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/proseql.git"
       }
     },
     "pyxamp": {
@@ -3747,12 +3747,12 @@
         "rev": "4a9a7cd13da7b926546181ae5b2a23f45820501f",
         "revCount": 256,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/pyxis"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pyxis.git"
       },
       "original": {
         "ref": "service-apps-unzen",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/github/simonwjackson/pyxis"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pyxis.git"
       }
     },
     "qmd": {
@@ -4303,12 +4303,12 @@
         "rev": "6c108b1a21b1fc806405f01ccdbabb7d273cda52",
         "revCount": 26,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/no-evil"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/no-evil.git"
       },
       "original": {
         "ref": "service-app-rakku",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/no-evil"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/no-evil.git"
       }
     },
     "synth": {
@@ -4323,12 +4323,12 @@
         "rev": "d84e30a4c0b95fa7f60b05d606f5ec0d011ace25",
         "revCount": 39,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/synth"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/synth.git"
       },
       "original": {
         "ref": "service-app-rakku",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/synth"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/synth.git"
       }
     },
     "systems": {
@@ -4967,12 +4967,12 @@
         "rev": "0b3d69c1d6f00a1ad234b84a9598656f24ef61cb",
         "revCount": 8,
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/youtube"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/youtube.git"
       },
       "original": {
         "ref": "service-apps-unzen",
         "type": "git",
-        "url": "ssh://simonwjackson@zao.hummingbird-lake.ts.net/home/simonwjackson/code/sandbox/youtube"
+        "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/youtube.git"
       }
     },
     "zwave-js-server-src": {

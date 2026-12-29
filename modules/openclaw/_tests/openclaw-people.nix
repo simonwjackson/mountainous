@@ -119,6 +119,7 @@ let
       c = configs.${name};
       unit = container.config.systemd.services.openclaw-gateway.serviceConfig;
       node = container.config.systemd.services.openclaw-session-share;
+      rowTools = (rows.${if person.name == "laure" then "pace-laure" else "pace"} or { tools = [ ]; }).tools;
       # The rows on the production front door that admit this gateway's node.
       mine = lib.filterAttrs (_: spec: lib.elem person.nodeName spec.callers) rows;
     in
@@ -132,7 +133,7 @@ let
     # App policy currently projects names without MCP ownership metadata.
     # Require exactly these Pace allowances in each rendered gateway config.
     assert
-      lib.filter (tool: lib.hasPrefix "pace" tool) c.tools.allow == [
+      lib.filter (tool: lib.hasPrefix "pace" tool) c.tools.allow == lib.optionals (import ../../pace/_on.nix) [
         "pace__pace_status"
         "pace__pace_overview"
         "pace__pace_goal_set"
@@ -149,24 +150,9 @@ let
         "pace__pace_goal_paid_answer"
       ];
     assert !(lib.elem "*" c.tools.allow);
-    assert c.mcp.servers.pace.codex.defaultToolsApprovalMode == "auto";
-    assert
-      c.mcp.servers.pace.toolFilter.include == [
-        "pace_status"
-        "pace_overview"
-        "pace_goal_set"
-        "pace_goal_add"
-        "pace_goal_remove"
-        "pace_goal_paid"
-        "pace_budget_set"
-        "pace_budget_remove"
-        "pace_category_correct"
-        "pace_category_one_off"
-        "pace_changes"
-        "pace_undo"
-        "pace_events"
-        "pace_goal_paid_answer"
-      ];
+    assert (c.mcp.servers ? pace) == import ../../pace/_on.nix;
+    assert (c.mcp.servers.pace.codex.defaultToolsApprovalMode or "auto") == "auto";
+    assert (c.mcp.servers.pace.toolFilter.include or rowTools) == rowTools;
     assert c.tools.agentToAgent == (person.agentToAgent or { enabled = false; });
     assert c.gateway.auth.trustedProxy.allowUsers == [ person.login ];
     assert c.gateway.roles.default == person.roleName;

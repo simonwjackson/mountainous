@@ -8,10 +8,15 @@
 }:
 let
   hosts = config.nixos.enrolledHosts;
-  appsFor = host: self.nixosConfigurations.${host}.config.mountainous.serviceApps;
+  # Only what runs: an app that is off has no package, profile or update.
+  appsFor =
+    host:
+    lib.filterAttrs (
+      _: app: app.enable
+    ) self.nixosConfigurations.${host}.config.mountainous.serviceApps;
   names = lib.unique (lib.concatMap (host: lib.attrNames (appsFor host)) (lib.attrNames hosts));
-  appFor =
-    name: (appsFor (lib.findFirst (host: appsFor host ? ${name}) null (lib.attrNames hosts))).${name};
+  firstHost = name: lib.findFirst (host: appsFor host ? ${name}) null (lib.attrNames hosts);
+  appFor = name: (appsFor (firstHost name)).${name};
   packageFor =
     name: system:
     let
@@ -75,7 +80,10 @@ in
       ...
     }:
     let
-      apps = config.mountainous.serviceApps;
+      declared = config.mountainous.serviceApps;
+      apps = lib.filterAttrs (_: app: app.enable) declared;
+      # Switched off, state kept (_app-options.nix, enable).
+      off = lib.filterAttrs (_: app: !app.enable) declared;
       serviceType = import ./_app-options.nix { inherit lib; };
       inherit
         (import ./_app-resources.nix {
@@ -87,6 +95,7 @@ in
             inputs
             ;
         })
+        account
         resources
         state
         ;
@@ -121,21 +130,27 @@ in
                 && (app.package == null) == (canonical.package == null)
                 && (
                   app.package == null
+                  # Not with itself: that fetches the app's source to evaluate any host.
+                  || host == firstHost name
                   || toString (app.package hosts.${host}.system) == toString (canonical.package hosts.${host}.system)
                 )
                 && app.schedule == canonical.schedule
               ) (lib.filter (host: appsFor host ? ${name}) (lib.attrNames hosts));
               message = "serviceApps.${name} package source and schedule must agree between hosts.";
             }) names;
-          users.users = lib.mkMerge (map (r: r.users.users) resources);
-          users.groups = lib.mkMerge (map (r: r.users.groups) resources);
+          users.users = lib.mkMerge (map (r: r.users.users) resources ++ [ (lib.mapAttrs account off) ]);
+          users.groups = lib.mkMerge (
+            map (r: r.users.groups) resources ++ [ (lib.mapAttrs (_: _: { }) off) ]
+          );
           environment.systemPackages = lib.concatMap (r: r.environment.systemPackages) resources;
           environment.etc = lib.mkMerge (map (r: r.environment.etc) resources);
           security.sudo.extraRules = lib.concatMap (r: r.security.sudo.extraRules) resources;
           sops.secrets = lib.mkMerge (map (r: r.sops.secrets) resources);
           systemd.services = lib.mkMerge (map (r: r.systemd.services // r.scheduledServices) resources);
           systemd.timers = lib.mkMerge (map (r: r.systemd.timers // r.scheduledTimers) resources);
-          systemd.tmpfiles.rules = lib.concatMap (r: r.systemd.tmpfiles.rules) resources;
+          systemd.tmpfiles.rules =
+            lib.concatMap (r: r.systemd.tmpfiles.rules) resources
+            ++ lib.mapAttrsToList (name: _: "d ${state name} 0700 ${name} ${name} -") off;
         }
         (lib.optionalAttrs (options.environment ? persistence) {
           environment.persistence."${
@@ -146,7 +161,7 @@ in
               user = name;
               group = name;
               mode = "0700";
-            }) apps;
+            }) declared;
         })
       ];
     };

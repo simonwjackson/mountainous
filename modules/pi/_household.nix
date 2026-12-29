@@ -130,7 +130,8 @@ in
     cliproxyapiKeyFile = config.sops.secrets.ai-gateway-key-assistant-rakku.path;
     braveApiKeyFile = config.sops.secrets.pi-assistant-brave-api-key.path;
     # The groceries service app on Rakku keeps its existing tailnet node.
-    groceries = {
+    # Only while that app is on.
+    groceries = lib.mkIf (config.mountainous.serviceApps.groceries.enable or false) {
       url = "https://groceries.hummingbird-lake.ts.net";
       tokenFile = config.sops.secrets.pi-assistant-groceries-token.path;
     };

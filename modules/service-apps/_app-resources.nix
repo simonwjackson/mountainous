@@ -9,6 +9,13 @@
 let
   state = name: "/var/lib/${name}";
   profile = name: "/nix/var/nix/profiles/apps/${name}";
+  account = name: _: {
+    isSystemUser = true;
+    group = name;
+    home = state name;
+    createHome = true;
+    homeMode = "0700";
+  };
   controller =
     name:
     pkgs.writeShellApplication {
@@ -151,13 +158,7 @@ let
         }
       ];
       users.groups.${name} = { };
-      users.users.${name} = {
-        isSystemUser = true;
-        group = name;
-        home = home;
-        createHome = true;
-        homeMode = "0700";
-      };
+      users.users.${name} = account name app;
       environment.systemPackages = [ (controller name) ];
       environment.etc."service-apps/${name}.json".text = builtins.toJSON app.unitNames;
       security.sudo.extraRules = [
@@ -274,5 +275,5 @@ let
   ) apps;
 in
 {
-  inherit resources state;
+  inherit account resources state;
 }

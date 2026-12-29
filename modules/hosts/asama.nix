@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ inputs, self, ... }:
 {
   # Its build-client identity, so it can send work to the builders
   # (docs/decisions/asama-heat.md: the phone itself does not build).
@@ -161,6 +161,9 @@
             letter = "J";
             tint = "#0089c2";
           };
+        }
+        # Only while Ossicle runs on Unzen.
+        // lib.optionalAttrs self.nixosConfigurations.unzen.config.mountainous.serviceApps.ossicle.enable {
           ossicle = {
             name = "Ossicle";
             url = "https://podcasts.hummingbird-lake.ts.net/";

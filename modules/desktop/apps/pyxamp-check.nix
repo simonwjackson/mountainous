@@ -63,6 +63,7 @@
             {
               mountainous.features.pyxamp.sources.pyxis.enable = on;
               mountainous.features.pyxamp.sources.jellyfin.enable = on;
+              mountainous.features.pyxamp.sources.ossicle.enable = true;
             }
           ];
         }).config;
@@ -96,7 +97,7 @@
         in
         s.pyxis.enable == keyIn host "pyxamp-pyxis-token"
         && s.jellyfin.enable == keyIn host "pyxamp-jellyfin-api-key"
-        && s.ossicle.enable
+        && s.ossicle.enable == self.nixosConfigurations.unzen.config.mountainous.serviceApps.ossicle.enable
         && (c.sops.secrets ? "pyxamp/pyxis-token") == s.pyxis.enable
         && (c.sops.secrets ? "pyxamp/jellyfin-api-key") == s.jellyfin.enable
         && toString c.hjem.users.simon.files.".config/pyxamp/sources.toml".source == file;

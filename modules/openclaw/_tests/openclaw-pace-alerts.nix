@@ -6,7 +6,7 @@ let
   unit = simon.systemd.services.openclaw-pace-alerts;
 in
 assert job.declarationKey == "mountainous:pace-alerts";
-assert job.enabled && job.agentId == "main";
+assert job.enabled == import ../../pace/_on.nix && job.agentId == "main";
 assert job.sessionTarget == "isolated" && job.sessionKey == "agent:main:main";
 assert job.delivery == { mode = "announce"; };
 assert

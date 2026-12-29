@@ -1,5 +1,8 @@
 # Pace 2's alerts slice. Do not reuse the quarantined Pace 1 profile.
 { inputs, self, ... }:
+let
+  on = import ./_on.nix;
+in
 {
   nixos.modules.pace2 =
     { config, lib, ... }:
@@ -9,10 +12,9 @@
       secret = name: {
         sopsFile = ../../secrets/hosts/rakku.yaml;
         mode = "0400";
-        restartUnits = [
-          "pace2.service"
-        ]
-        ++ lib.optional (name != "simplefin-access-url") "tsnet-proxy-ai.service";
+        restartUnits =
+          lib.optional on "pace2.service"
+          ++ lib.optional (name != "simplefin-access-url") "tsnet-proxy-ai.service";
       };
       route = row: person: {
         backend = "http://127.0.0.1:3195/mcp";
@@ -34,9 +36,16 @@
         group = "pace2";
         home = "/var/lib/pace2";
       };
+      # Off: only the two keys that the front door has loaded (keptCredentials).
       sops.secrets =
-        (lib.genAttrs [ "pace-key-simon" "pace-key-laure" "simplefin-access-url" ] secret)
-        // {
+        (lib.genAttrs (
+          [
+            "pace-key-simon"
+            "pace-key-laure"
+          ]
+          ++ lib.optional on "simplefin-access-url"
+        ) secret)
+        // lib.optionalAttrs on {
           # ai-gateway declares this same root-only host secret and its own restart.
           ai-gateway-key-pace-rakku = lib.mkIf config.mountainous.features.ai-gateway.enable {
             restartUnits = lib.mkAfter [
@@ -55,7 +64,7 @@
       ];
       # The initial database is copied before activation, while no Pace 2 process exists.
       systemd.tmpfiles.rules = [ "z /var/lib/pace2/pace.sqlite 0600 pace2 pace2 - -" ];
-      systemd.services.pace2 = {
+      systemd.services.pace2 = lib.mkIf on {
         description = "Pace 2 household savings goals and Budgets (read-only MCP)";
         wantedBy = [ "multi-user.target" ];
         wants = [ "network-online.target" ];
@@ -112,8 +121,15 @@
         };
       };
       mountainous.tailnetNames.ai = lib.mkIf config.mountainous.features.ai-gateway.enable {
-        mcpRoutes.pace = route "pace" "simon";
-        mcpRoutes.pace-laure = route "pace-laure" "laure";
+        mcpRoutes = lib.mkIf on {
+          pace = route "pace" "simon";
+          pace-laure = route "pace-laure" "laure";
+        };
+        # Taking the rows out must not restart the door every agent uses.
+        keptCredentials = lib.mkIf (!on) {
+          pace = config.sops.secrets.pace-key-simon.path;
+          pace-laure = config.sops.secrets.pace-key-laure.path;
+        };
       };
     };
   perSystem =

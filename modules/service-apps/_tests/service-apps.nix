@@ -1,7 +1,6 @@
 {
   rakku,
   unzen,
-  deploy,
   lib,
 }:
 let
@@ -47,13 +46,6 @@ assert builtins.length commands == 2;
 assert lib.all (
   command: lib.hasInfix "groceries-service-control " command && !(lib.hasInfix "*" command)
 ) commands;
-assert deploy.nodes.rakku.profiles.groceries.profilePath == path;
-assert !(deploy.nodes.unzen.profiles ? groceries);
-assert unzen.mountainous.appUpdates.groceries.hosts == [ "rakku" ];
-assert unzen.mountainous.appUpdates.groceries.input == "groceries";
-assert
-  unzen.systemd.services.app-update-groceries.unitConfig.ConditionPathExists
-  == "/var/lib/app-updater/enabled-groceries";
 assert
   unzen.systemd.services.app-update-pi.unitConfig.ConditionPathExists
   == "/var/lib/app-updater/enabled";
@@ -72,11 +64,9 @@ assert
   ];
 assert rakku.systemd.timers.pace-sync.timerConfig.OnCalendar == "*-*-* 00,06,12,18:17:00";
 assert rakku.sops.secrets.pace-simplefin.owner == "pace";
-assert unzen.mountainous.appUpdates.pace.hosts == [ "rakku" ];
 assert rakku.mountainous.serviceApps.synth.sidecar == null;
 assert rakku.mountainous.serviceApps.synth.unitNames == [ "synth.service" ];
 assert !(rakku.systemd.services ? synth-tsnet);
-assert unzen.mountainous.appUpdates.synth.hosts == [ "rakku" ];
 assert rakku.mountainous.serviceApps.service-app-single-canary.sidecar == null;
 assert
   rakku.mountainous.serviceApps.service-app-single-canary.unitNames
@@ -108,11 +98,9 @@ assert
   rakku.systemd.services.storia.environment.STORIA_CLIPROXY_URL
   == "https://ai.hummingbird-lake.ts.net";
 assert rakku.sops.secrets.storia-jev-key.owner == "storia";
-assert unzen.mountainous.appUpdates.storia.hosts == [ "rakku" ];
 assert rakku.mountainous.serviceApps.meetings.port == 8179;
 assert rakku.mountainous.serviceApps.meetings.serverArgs == [ ];
 assert rakku.systemd.services.meetings.environment.MEETINGS_DATA_DIR == "/var/lib/meetings/data";
-assert unzen.mountainous.appUpdates.meetings.hosts == [ "rakku" ];
 assert rakku.mountainous.serviceApps.knowledge.port == 4381;
 assert
   rakku.mountainous.serviceApps.knowledge.serverArgs == [
@@ -125,8 +113,6 @@ assert rakku.sops.secrets.knowledge-pi-cliproxyapi.owner == "knowledge";
 assert builtins.any (
   entry: entry.directory == "/var/lib/knowledge" && entry.mode == "0700"
 ) rakku.environment.persistence."/tundra/permafrost".directories;
-assert unzen.mountainous.appUpdates.knowledge.hosts == [ "rakku" ];
-assert deploy.nodes.rakku.profiles.knowledge.profilePath == "/nix/var/nix/profiles/apps/knowledge";
 assert builtins.elem "d /var/lib/youtube/.config 0700 youtube youtube -"
   unzen.systemd.tmpfiles.rules;
 assert builtins.elem "d /var/lib/youtube/.config/youtube 0700 youtube youtube -"

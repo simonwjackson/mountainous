@@ -249,7 +249,7 @@
               "claw-calendar__calendar_remove"
             ]
             ++ (map (tool: "sparkyfitness__${tool}") (import ./_lib/openclaw-sparkyfitness-tools.nix))
-            ++ [
+            ++ lib.optionals (import ../pace/_on.nix) [
               "pace__pace_status"
               "pace__pace_overview"
               "pace__pace_goal_set"

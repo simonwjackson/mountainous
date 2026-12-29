@@ -22,22 +22,21 @@ let
   # allowances once fix PR #186790 is in a deployed OpenClaw release.
   # Auto permits reversible, closed-world Pace writes from their annotations.
   # Keep destructive/open-world approval gates; do not bypass server policy.
-  paceAppPermissions = [
-    "pace__pace_status"
-    "pace__pace_overview"
-    "pace__pace_goal_set"
-    "pace__pace_goal_add"
-    "pace__pace_goal_remove"
-    "pace__pace_goal_paid"
-    "pace__pace_budget_set"
-    "pace__pace_budget_remove"
-    "pace__pace_category_correct"
-    "pace__pace_category_one_off"
-    "pace__pace_changes"
-    "pace__pace_undo"
-    "pace__pace_events"
-    "pace__pace_goal_paid_answer"
-  ];
+  # Pace may be off for everyone (modules/pace/_on.nix).
+  paceOn = import ../../pace/_on.nix;
+  paceServer =
+    row:
+    if paceOn then
+      {
+        pace = {
+          inherit row;
+          inherit (rows.${row}) tools;
+          codex.defaultToolsApprovalMode = "auto";
+        };
+      }
+    else
+      { };
+  paceAppPermissions = map (tool: "pace__${tool}") (if paceOn then rows.pace.tools else [ ]);
 in
 {
   simon = {
@@ -63,12 +62,7 @@ in
     # Each server keeps its old name and reaches its row on the production
     # front door: https://ai.hummingbird-lake.ts.net/mcp/<row>. The row admits
     # this node's stable ID only; this gateway holds no key.
-    mcpServers = {
-      pace = {
-        row = "pace";
-        inherit (rows.pace) tools;
-        codex.defaultToolsApprovalMode = "auto";
-      };
+    mcpServers = paceServer "pace" // {
       claw-ebay-simon = {
         row = "ebay";
         inherit (rows.ebay) tools;
@@ -176,12 +170,7 @@ in
     };
     # Her servers keep their names and reach her rows on the production front
     # door; each row admits this node's stable ID only (stage 7).
-    mcpServers = {
-      pace = {
-        row = "pace-laure";
-        inherit (rows.pace-laure) tools;
-        codex.defaultToolsApprovalMode = "auto";
-      };
+    mcpServers = paceServer "pace-laure" // {
       claw-family-calendar = {
         row = "family-calendar-laure";
         inherit (rows.family-calendar-laure) tools;
