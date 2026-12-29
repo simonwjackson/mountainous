@@ -45,6 +45,8 @@ in
       "navi31-firmware"
       # Keeps the encrypted backups of Yari's Matrix server.
       "matrix-backup-store"
+      # And those of what Yari's services keep.
+      "state-backup-store"
       # And those of the texts on the phone.
       "texts-backup-store"
       # And the daily copy of Fuji's /home, with the chats.
@@ -82,6 +84,11 @@ in
         };
       in
       {
+        mountainous.features.state-backup-store = {
+          client = "yari";
+          hours = 13;
+        };
+
         # The live layout, with the device names of the running fstab so a
         # switch does not remount anything. `@persist` and `@games` are empty
         # and stay on disk unmounted.

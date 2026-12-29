@@ -77,7 +77,8 @@ def make_kit(password, passphrase, code, report):
 
 def _fetch_sources(work):
     fetched = {"key": sources.main_key(SOURCES), "guide": sources.guide(SOURCES),
-               "password": sources.vault_password(SOURCES), "repo": work / "repo"}
+               "password": sources.vault_password(SOURCES), "repo": work / "repo",
+               "state": sources.state_backup(SOURCES)}
     sources.vault_repo(SOURCES, fetched["repo"])
     fetched["newest"] = sources.newest_copy(fetched["repo"], fetched["password"])
     return fetched
@@ -95,6 +96,7 @@ def _compose(export, items, password, fetched):
             "vault-guide.md": {"label": "the restore guide", "text": guide},
             "vault-copy-password.txt": {"label": "the password of the server’s copy", "text": copy_password},
             "zao-master-key.age": {"label": "Simon’s locked main key", "base64": base64.b64encode(fetched["key"]).decode()},
+            **{name: {"label": "for the other backups", "text": data.decode()} for name, data in fetched["state"].items()},
         },
     }
     small_files = {
@@ -105,6 +107,7 @@ def _compose(export, items, password, fetched):
         "vault-guide.md": guide.encode(),
         "vault-copy-password.txt": copy_password.encode(),
         "zao-master-key.age": fetched["key"],
+        **fetched["state"],
     }
     return payload, small_files
 

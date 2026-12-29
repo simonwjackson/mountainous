@@ -2,6 +2,7 @@
 the folder `sources`; HELPERS.md says what each must do."""
 
 import base64
+import io
 import json
 import os
 import subprocess
@@ -10,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 REPO_PARTS = {"config", "keys", "snapshots", "index", "data"}
+STATE_BACKUP = {"state-backup.md", "yari.yaml", "rakku.yaml"}
 
 
 class KitError(Exception):
@@ -61,6 +63,18 @@ def vault_password(sources):
     if len(lines) != 1:
         raise _broken("vault-password")
     return lines[0]
+
+
+def state_backup(sources):
+    """The guide and the locked passwords of the other backups. The main key opens them."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(_read(sources, "state-backup"))) as tar:
+            files = {member.name: tar.extractfile(member).read() for member in tar if member.isreg()}
+    except tarfile.TarError:
+        raise _broken("state-backup") from None
+    if set(files) != STATE_BACKUP or any(b"ENC[AES256_GCM" not in files[n] for n in files if n.endswith(".yaml")):
+        raise _broken("state-backup: not locked, or not whole")
+    return {n if n.endswith(".md") else f"state-backup-{n}": data for n, data in files.items()}
 
 
 def vault_repo(sources, target):

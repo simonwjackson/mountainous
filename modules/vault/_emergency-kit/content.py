@@ -35,6 +35,9 @@ fetch the programs.
 
 zao-master-key.age is Simon's main key. It has a passphrase of its own. It opens
 the other secrets of the machines at home (the project mountainous on GitHub).
+
+state-backup.md says how the data of the other servers comes back. Its passwords
+are in state-backup-yari.yaml and state-backup-rakku.yaml, which the main key opens.
 """
 
 

@@ -1,6 +1,6 @@
 # What a helper sets up on aka
 
-The tool runs as `simon` and fetches four things by itself, besides the vault itself (`bw`). Each comes from one small
+The tool runs as `simon` and fetches five things by itself, besides the vault itself (`bw`). Each comes from one small
 program in the folder `sources`, next to `kit.py`. It gets no input and no arguments, writes
 the thing to stdout, and ends with 0. When it cannot, it ends with another number. The tool
 throws its stderr away. None of them may write a secret to a file or print one to stderr.
@@ -14,6 +14,7 @@ When one fails, the window names it and offers to try again.
 | `sources/vault-password` | the password of the copy, one line | root on aka: it is a secret of the system there |
 | `sources/main-key` | `~/keys/zao-master-key.age`, as it is | nothing |
 | `sources/vault-guide` | `docs/operations/vault.md` | a copy of the file |
+| `sources/state-backup` | a tar of `state-backup.md`, `yari.yaml` and `rakku.yaml` | a copy of `docs/operations/state-backup.md` and `secrets/state-backup` |
 
 ## vault-repo
 

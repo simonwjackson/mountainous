@@ -1,0 +1,4 @@
+#!/bin/sh
+# How the services' data comes back, and the locked passwords for it. No secret in clear.
+cd "$(dirname "$0")/../from-mountainous" || exit 1
+exec tar -cf - -C docs/operations state-backup.md -C ../../secrets/state-backup yari.yaml rakku.yaml

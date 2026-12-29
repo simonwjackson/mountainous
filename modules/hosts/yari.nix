@@ -47,8 +47,39 @@ in
       # Who runs the vault: a vote, and a try-out with made-up logins.
       "vault-voter"
       "vault-test"
+      # Its assistants' state goes to Aka, and it keeps Rakku's
+      # (modules/storage/backup/state-backup.nix).
+      "state-backup"
+      "state-backup-store"
     ];
-    module = {
+    module = { config, lib, ... }: {
+      mountainous.features.state-backup =
+        let
+          gateways = lib.filterAttrs (_: c: c.config.systemd.services ? openclaw-gateway) config.containers;
+          inside = map (name: "/var/lib/nixos-containers/${name}/var/lib") (lib.attrNames gateways);
+          each = lib.concatMap (what: map (dir: "${dir}/${what}") inside);
+        in
+        {
+          store = "aka";
+          onCalendar = "03/6:50:00";
+          keepLast = 4;
+          files = each [
+            "openclaw"
+            "tailscale" # the front door knows each gateway by its node
+          ];
+          # Made again, or signed in again.
+          leaveOut = each [
+            "openclaw/browser"
+            "openclaw/logs"
+            "openclaw/tmp"
+          ];
+        };
+      mountainous.features.state-backup-store = {
+        client = "rakku";
+        clientKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA3jARrheLM/MCNjPqnz9Xzj8ukaKmYRLMvwSTWryyLR";
+        hours = 30;
+      };
+
       # The Oracle boot volume. The id is the volume's WWN, which stays the
       # same in the RAM installer and the installed system.
       mountainous.permafrost.device = "/dev/disk/by-id/scsi-3600746698fac4cdbbc994001bebb9e91";

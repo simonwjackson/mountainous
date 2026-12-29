@@ -1,5 +1,6 @@
 # The two ends of a backup that one host sends to another, encrypted: restic
-# over SFTP. modules/matrix/matrix-backup.nix and modules/storage/backup/texts-backup.nix use it.
+# over SFTP. modules/matrix/matrix-backup.nix, modules/storage/backup/texts-backup.nix and
+# modules/storage/backup/state-backup.nix use it.
 #
 # The sender encrypts before it sends, and the store never gets the password.
 # The sender signs in with its own SSH host key, as the build federation does,
@@ -26,10 +27,24 @@ let
   serveOrReadOf =
     pkgs: account:
     "case $SSH_ORIGINAL_COMMAND in rsync\\ *) exec ${readOf pkgs account};; *) exec ${serveOf pkgs account};; esac";
+  # ssh's options for the way there, for sftp too.
+  optionsOf =
+    hostKey: hostKeyAlias:
+    lib.concatStringsSep " " [
+      "-F /dev/null"
+      "-i ${hostKey}"
+      "-o IdentitiesOnly=yes"
+      "-o BatchMode=yes"
+      "-o StrictHostKeyChecking=yes"
+      "-o HostKeyAlias=${hostKeyAlias}"
+      "-o ConnectTimeout=20"
+      "-o ServerAliveInterval=30"
+    ];
 in
 {
   inherit
     homeOf
+    optionsOf
     serveOf
     readOf
     serveOrReadOf
@@ -45,14 +60,7 @@ in
     }:
     let
       ssh = lib.concatStringsSep " " [
-        "ssh -F /dev/null"
-        "-i ${hostKey}"
-        "-o IdentitiesOnly=yes"
-        "-o BatchMode=yes"
-        "-o StrictHostKeyChecking=yes"
-        "-o HostKeyAlias=${hostKeyAlias}"
-        "-o ConnectTimeout=20"
-        "-o ServerAliveInterval=30"
+        "ssh ${optionsOf hostKey hostKeyAlias}"
         "${account}@${store}"
         "-s sftp"
       ];
@@ -69,14 +77,7 @@ in
     }:
     let
       ssh = lib.concatStringsSep " " [
-        "ssh -F /dev/null"
-        "-i ${hostKey}"
-        "-o IdentitiesOnly=yes"
-        "-o BatchMode=yes"
-        "-o StrictHostKeyChecking=yes"
-        "-o HostKeyAlias=${hostKeyAlias}"
-        "-o ConnectTimeout=20"
-        "-o ServerAliveInterval=30"
+        "ssh ${optionsOf hostKey hostKeyAlias}"
         "${account}@${store}"
       ];
     in

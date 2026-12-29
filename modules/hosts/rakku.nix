@@ -47,6 +47,8 @@ in
       "vela"
       "vela-car"
       "no-builds"
+      # What its services keep goes to Yari (modules/storage/backup/state-backup.nix).
+      "state-backup"
     ];
     module =
       {
@@ -89,6 +91,23 @@ in
         mountainous.serviceApps.pace.enable = false;
         mountainous.serviceApps.storia.enable = false;
         mountainous.serviceApps.synth.enable = false;
+        mountainous.features.state-backup = {
+          store = "yari";
+          onCalendar = "09:20";
+          files = [
+            "/var/lib/ai-gateway"
+            "/var/lib/beszel-hub"
+            "/var/lib/hass"
+            "/var/lib/ntfy-sh"
+            "/var/lib/sparkyfitness"
+          ];
+          leaveOut = [
+            "/var/lib/hass/home-assistant.log*"
+            "/var/lib/hass/tts"
+            "/var/lib/sparkyfitness/backups-manual"
+          ];
+          postgres = [ "sparkyfitness_db" ];
+        };
         mountainous.features.ai-gateway-staging.enable = true;
         mountainous.features.ai-gateway.enable = true;
         mountainous.features.notify-server.enable = true;

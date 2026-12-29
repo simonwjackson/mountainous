@@ -88,6 +88,24 @@ creation_rules:
           - *agents
           - *rakku
 
+  # The password of the host's state backup (modules/storage/backup/state-backup.nix),
+  # apart from its other secrets: the emergency kit takes this file along.
+  - path_regex: secrets/state-backup/yari\.yaml$
+    key_groups:
+      - age:
+          - *master
+          - *agents
+          - *yari
+
+  # The password of the host's state backup (modules/storage/backup/state-backup.nix),
+  # apart from its other secrets: the emergency kit takes this file along.
+  - path_regex: secrets/state-backup/rakku\.yaml$
+    key_groups:
+      - age:
+          - *master
+          - *agents
+          - *rakku
+
   - path_regex: secrets/hosts/hiyori\.yaml$
     key_groups:
       - age:
