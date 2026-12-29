@@ -99,7 +99,7 @@ these in the same single restart as the completed in-place change.
 Simon explicitly released the no-touch hold after Laure stopped for the evening.
 Before that go, no restart, stop or reconfiguration of `openclaw` was allowed.
 Reaching 22:00 alone was never permission. The legacy container's system, host config and restart-trigger
-store paths remain frozen real dependencies. Before every pre-handoff Yari
+store paths stayed frozen real dependencies until 2026-12-29; since then roots on Yari hold them. Before every pre-handoff Yari
 switch, rebase on current origin/main-candidate, build on Yari, check origin and the running
 system did not change, and run `scripts/openclaw-safe-switch` on Yari. It compares
 unit bytes, container-config bytes **and store path**, the system closure and
@@ -130,17 +130,27 @@ nix build --no-link -L .#checks.aarch64-linux.openclaw-config             # has 
 `app-update-openclaw` (exit 1, 02:15) and `app-update-pyxis` (exit 1, Dec 26 at 22:15) failed on Unzen. A switch of Unzen that day
 cleared both marks; nothing was repaired. OpenClaw's stops at the settings check or the lock. Pyxis's cause is still open.
 
-The old container's three frozen files (3.9 GB with all they need) are for the pinned rollback only. Any machine evaluates and
-builds Yari without them. Yari holds its own with the roots `/nix/var/nix/gcroots/openclaw-legacy-*`. No public cache has them, so
-a newly installed Yari does not get them with its system. Copy them from aka, on the new Yari as root, before the first switch
-that is to keep the rollback:
+The pinned rollback (`scripts/openclaw-rollback-in-place`) goes back to one system, the one that Yari had before the handoff:
+`/nix/store/kd7ywni4svbyiyvsw7jwcx9y6lvykbwk-nixos-system-yari-26.11.20260923.4975466`. It finds it by the root
+`/nix/var/nix/gcroots/openclaw-before-in-place-handoff`. That system holds the old container's three frozen files too. Any machine
+evaluates and builds Yari without them.
+
+No public cache has that system. A new Yari does not get it with its own one: copy it from aka, on the new Yari as root, and set
+the root:
 
 ```sh
-nix copy --from http://aka:5097 \
-  /nix/store/j5gwnqw7sw5gbs5fbr19dmvrrvalj335-nixos-system-claw-26.11pre-git \
-  /nix/store/30qbz85w5qhckyl8dmj9m294ifyv7f07-etc-nixos-containers-openclaw.conf \
-  /nix/store/n63mxcv1saygx0b0ypkd01cl6h02nknh-X-Restart-Triggers-container-openclaw
+P=/nix/store/kd7ywni4svbyiyvsw7jwcx9y6lvykbwk-nixos-system-yari-26.11.20260923.4975466
+nix copy --from http://aka:5097 $P
+nix-store --realise $P --add-root /nix/var/nix/gcroots/openclaw-before-in-place-handoff
 ```
+
+The rollback also needs the backups in `/permafrost/openclaw-migration-backups` (313 MB: Simon's retired workspace and agents, and
+the script itself). They are on Yari's disk only: Yari's one backup, Matrix, does not hold them (looked on 2026-12-29). Without them the script stops before
+it changes anything.
+
+aka holds its copy with a root of the same name (`modules/hosts/aka.nix`). A root copies nothing: a new aka has to get the system
+from Yari first. Until aka has been switched to a system with that root, simon's link `~/keep/openclaw-before-in-place-handoff` on
+aka holds it (made by hand on 2026-12-29). After that switch, and a look that the root is there, the link can go.
 
 ## Verified before handoff
 

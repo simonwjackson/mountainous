@@ -180,6 +180,12 @@ in
 
         mountainous.launch.builds = true;
 
+        # A copy of the system that Yari had before the handoff of the assistants: its pinned rollback needs exactly this one, and
+        # no cache has it. A root only holds what is in the store, it copies nothing (docs/operations/openclaw-yari.md).
+        systemd.tmpfiles.rules = [
+          "L+ /nix/var/nix/gcroots/openclaw-before-in-place-handoff - - - - /nix/store/kd7ywni4svbyiyvsw7jwcx9y6lvykbwk-nixos-system-yari-26.11.20260923.4975466"
+        ];
+
         # Nobody works at this machine, so it carries no coding agent and
         # needs no AI gateway key.
         mountainous.appProfiles.pi.enable = false;

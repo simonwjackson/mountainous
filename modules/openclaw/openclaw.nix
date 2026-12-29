@@ -1,5 +1,5 @@
-# Placement and rollback live together. Even after handoff the legacy
-# system remains a closure dependency; retire it only with the rollback path.
+# Placement and rollback live together. Since the handoff the legacy system is
+# no dependency any more: roots on Yari hold it. Retire them only with the rollback path.
 { inputs, ... }:
 {
   nixos.modules.openclaw =
