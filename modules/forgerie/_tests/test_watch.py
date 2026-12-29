@@ -92,9 +92,21 @@ class Watch(unittest.TestCase):
         self.begin()
         self.says("active\n" + FROM)
         self.ports["server"].set(None)
-        code, _ = self.end()
-        self.assertEqual(code, 1)
+        time.sleep(5)  # past the limit, but the update may still put the version before back
+        self.assertEqual((self.p.poll(), self.calls()), (None, ""))
+        self.says("failed\n" + FROM)
+        code, out = self.end()
+        self.assertEqual((code, out.count("pi waits")), (1, 1))
         self.assertIn("Forgerie does not answer for 1 minutes (off)", self.calls())
+        self.assertNotIn("STILL RUNS", self.calls())
+
+        self.asked.unlink()
+        self.says("active\n" + FROM)
+        self.ports["server"].set("answers")
+        self.begin("--hold", "0.1")
+        self.ports["server"].set(None)
+        self.assertEqual(self.end()[0], 1)
+        self.assertIn("The unit STILL RUNS: only look and write what you see, change nothing", self.calls())
 
     def test_a_slow_start_calls_nobody(self):
         self.begin()

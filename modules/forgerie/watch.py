@@ -78,6 +78,7 @@ def watch(args) -> int:
     before = ""
     quiet = None  # since when nothing runs although no line says how it ended
     told = time.monotonic()
+    held = False
     while time.time() - start < args.hours * 3600:
         turn = time.monotonic()
         found = alarm.look(args)
@@ -96,8 +97,14 @@ def watch(args) -> int:
         why = ""
         if "ALARM" in end and not runs:
             why = "the update says ALARM"
+        elif news == "lost" and (runs or not active and found != "gone") and now - state["since"] < args.hold * 60:
+            if not held:
+                say(f"Forgerie does not answer ({found}), but the update still runs, or fuji does not say: pi waits")
+            held = True
         elif news == "lost":
             why = f"Forgerie does not answer for {max(1, (now - state['since']) // 60)} minutes ({found})"
+        if why and runs:
+            why += ". The unit STILL RUNS: only look and write what you see, change nothing"
         if why:
             call(args, why, lines)
             say("afterwards, Forgerie:", alarm.look(args))
@@ -153,6 +160,7 @@ def main() -> int:
     parser.add_argument("--after", type=float, default=alarm.AFTER, help="minutes off or gone")
     parser.add_argument("--slow", type=float, default=alarm.SLOW, help="minutes silent")
     parser.add_argument("--wait", type=float, default=30, help="minutes for the update to begin")
+    parser.add_argument("--hold", type=float, default=25, help="minutes that pi waits while the update still runs")
     parser.add_argument("--hours", type=float, default=2.5)
     parser.add_argument("--every", type=float, default=20, help="seconds")
     parser.add_argument("--since", type=int, default=0, help="lines of the unit from this time on; 0: from the start of the watch")
