@@ -37,6 +37,24 @@ Every step is given over ssh from another machine (zao, as `simonwjackson`, `ssh
 
 fuji is away from step 3 to 11: about 15 to 25 minutes. Nobody waits for it: Forgerie runs on zao.
 
+## Who fuji is: the encrypted copy
+
+The nightly copy leaves out what makes fuji fuji: its SSH host key, machine-id, user and group numbers, and Tailscale's state. Without the host key a new fuji cannot open its secrets (`secrets/hosts/fuji.yaml`).
+
+One file has them: `/root/fuji-identity/fuji-identity-20261229.tar.age`, on aka and the same one on zao, for root only. It was made on Dec 29, 2026, and opened once with each key. When zao is wiped its copy goes: put one on unzen first.
+
+It is locked to two keys, and either opens it: the key of zao's copy (`/root/keys/zao-lean-20261228.key` on aka and `/permafrost/state/keys` on fuji), or zao's own SSH key. The key and the file lie on the same machine there, so the lock only helps when the file goes somewhere else.
+
+- Look, on aka: `age -d -i /root/keys/zao-lean-20261228.key /root/fuji-identity/fuji-identity-20261229.tar.age | tar -tv`
+- Use it in step 8, in place of the three files named there, straight into the mounted new disk and never into a file on the way. From aka:
+  `age -d -i <key> <file> | ssh root@<installer> 'cd /mnt && tar -xp --numeric-owner'`
+- The paths in it are `permafrost/etc/ssh`, `permafrost/etc/machine-id`, `var/lib/nixos` and `var/lib/tailscale`. `var/lib/nixos` belongs below `/mnt/permafrost`: move it there. `var/lib/tailscale` belongs into its own subvolume, so mount that first.
+- Make it again after a change of the host key, after new accounts, and after a new sign-in to Tailscale.
+
+**Tailscale's state only when the old fuji can never run again:** its disk is wiped, or the instance is deleted. Two machines with one state are one machine to Tailscale: they take the connection from each other, and neither can be reached reliably.
+
+**A new sign-in is better** when the old one may still start, when somebody else may have seen the state, or when it does not connect with it. Then leave `var/lib/tailscale` out of the copy, remove the old fuji in Tailscale's admin page so that the name is free, and let the new one join by itself (`modules/fleet/access/secrets.nix`). It gets another address: change `mountainous.forgerie.listen` in `modules/hosts/fuji.nix`.
+
 ## Traps
 
 - **The old server must not start.** The saved `~/.config/systemd/user` has `forgerie-rs-server`, `forgerie-back` and `forgerie-launch` switched on. In step 14 leave out `default.target.wants/forgerie-*` and `timers.target.wants/code-mirror.timer`, and look: `systemctl --user -M simonwjackson@ list-unit-files 'forgerie*'`. The chats come back later, by a move of their own.
