@@ -1,6 +1,6 @@
 # Install the permafrost layout in a VM, boot it twice, and prove that:
 #
-#   - Tailscale's identity, the SSH host key and machine-id survive a reboot
+#   - Tailscale's identity, the SSH host key, machine-id and the state of a DynamicUser service survive a reboot
 #   - files written elsewhere in the system root do not
 #   - tailscaled cannot run on the empty tmpfs under its mount point
 {
@@ -21,6 +21,17 @@ inputs.disko.lib.testLib.makeDiskoTest {
     services.openssh.enable = true;
     services.tailscale.enable = true;
     environment.systemPackages = [ pkgs.jq ];
+    # As beszel-agent: a user of its own, and one file that has to stay.
+    systemd.services.keeps = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        DynamicUser = true;
+        StateDirectory = "keeps";
+      };
+      script = "test -e $STATE_DIRECTORY/id || cat /proc/sys/kernel/random/uuid > $STATE_DIRECTORY/id";
+    };
   };
   extraTestScript = ''
     import base64
@@ -30,6 +41,7 @@ inputs.disko.lib.testLib.makeDiskoTest {
         machine.wait_for_unit("multi-user.target")
         machine.wait_for_unit("sshd.service")
         machine.wait_for_unit("tailscaled.service")
+        machine.wait_for_unit("keeps.service")
         machine.wait_until_succeeds("jq -e '._machinekey' /var/lib/tailscale/tailscaled.state")
 
     # An offline tailscaled makes no machine key until it logs in, so give it
@@ -45,6 +57,7 @@ inputs.disko.lib.testLib.makeDiskoTest {
             "tailscale": machine.succeed("jq -r '._machinekey' /var/lib/tailscale/tailscaled.state | sha256sum").strip(),
             "host-key": machine.succeed("ssh-keygen -lf /permafrost/etc/ssh/ssh_host_ed25519_key.pub").strip(),
             "machine-id": machine.succeed("cat /etc/machine-id").strip(),
+            "service-state": machine.succeed("cat /var/lib/keeps/id").strip(),
         }
 
     settle()

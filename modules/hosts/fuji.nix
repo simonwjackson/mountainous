@@ -87,6 +87,8 @@ in
         "d /var/lib/forgerie/landing-checkouts 0755 forgerie users -"
         "f /var/lib/forgerie/landing-checkouts/CACHEDIR.TAG 0644 forgerie users - Signature: 8a477f597d28d172789f06886806bc55"
       ];
+      # store-room's marks and what it knows of the lock files, for 14 days. / is in memory.
+      environment.persistence."/permafrost".directories = [ "/var/lib/store-room" ];
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
       mountainous.forgerie.launch = inputs.forgerie-rs.cross.aarch64-linux.launch;

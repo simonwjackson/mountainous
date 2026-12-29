@@ -80,6 +80,12 @@ let
               "/var/log"
               "/var/lib/systemd/timers"
               "/var/lib/systemd/coredump"
+              # The state of services with a user of their own (DynamicUser): Beszel's fingerprint, which tells its hub that this is the
+              # same machine. systemd refuses the folder with any other mode.
+              {
+                directory = "/var/lib/private";
+                mode = "0700";
+              }
             ];
             # Keeps journal continuity: journals live under /var/log/journal/<machine-id>.
             files = [ "/etc/machine-id" ];
