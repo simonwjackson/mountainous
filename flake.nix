@@ -18,6 +18,15 @@
     nixos-nx809j = {
       url = "github:simonwjackson/nixos-nx809j/b5b980d319f0dea1e2c4b59b734873921b3ed4a1";
       inputs.nixpkgs.follows = "korri/nixpkgs";
+      inputs.nx809j-perpetua.follows = "nx809j-perpetua";
+    };
+    # asama's kernel: denialwm/linux-perpetua, branch perpetua/v7.4, its tip on
+    # 2026-12-28. Our three fixes that nixos-nx809j's own pin (the fork
+    # recompithecus/perpetuum, 7.3.7) carried are in it, all but the heat caps
+    # (modules/devices/asama/_kernel).
+    nx809j-perpetua = {
+      url = "github:denialwm/linux-perpetua/bdc940b883a5bd2cdf11ffcbb0ca7bb5fea84801";
+      flake = false;
     };
     # Phonewave through Simon's integration fork, for every Denial device: tag
     # integration/2026-12-26-dde88ac9fba6, upstream 193ee39 with the fork's 13

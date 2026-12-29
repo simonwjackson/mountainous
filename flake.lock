@@ -2178,7 +2178,9 @@
         "nx809j-linux": "nx809j-linux",
         "nx809j-minkipc": "nx809j-minkipc",
         "nx809j-mu-silicium": "nx809j-mu-silicium",
-        "nx809j-perpetua": "nx809j-perpetua",
+        "nx809j-perpetua": [
+          "nx809j-perpetua"
+        ],
         "nx809j-phonewave": "nx809j-phonewave",
         "nx809j-phonewave-camera": "nx809j-phonewave-camera",
         "nx809j-phonewave-npud": "nx809j-phonewave-npud",
@@ -3052,17 +3054,17 @@
     "nx809j-perpetua": {
       "flake": false,
       "locked": {
-        "lastModified": 1797675034,
-        "narHash": "sha256-8FYa49cgaFDMnnrRCwr997uEYxhgroT7otX6HFCYAsA=",
-        "owner": "recompithecus",
-        "repo": "perpetuum",
-        "rev": "86aaf6d01cf0958128df1aae92baed101938cbc3",
+        "lastModified": 1798494593,
+        "narHash": "sha256-T93gJ1NT0ujhOCZM5fJ/Wj+JmnGsxUjay2bQYOi/fqo=",
+        "owner": "denialwm",
+        "repo": "linux-perpetua",
+        "rev": "bdc940b883a5bd2cdf11ffcbb0ca7bb5fea84801",
         "type": "github"
       },
       "original": {
-        "owner": "recompithecus",
-        "ref": "integration/2026-12-19-86aaf6d01cf0",
-        "repo": "perpetuum",
+        "owner": "denialwm",
+        "repo": "linux-perpetua",
+        "rev": "bdc940b883a5bd2cdf11ffcbb0ca7bb5fea84801",
         "type": "github"
       }
     },
@@ -3886,6 +3888,7 @@
         "nixpkgs-vaultwarden": "nixpkgs-vaultwarden",
         "nx809j-denial-apps-upstream": "nx809j-denial-apps-upstream",
         "nx809j-gpui-touch": "nx809j-gpui-touch",
+        "nx809j-perpetua": "nx809j-perpetua",
         "nx809j-phonewave": "nx809j-phonewave_2",
         "nx809j-phonewave-camera": [
           "nixos-nx809j",

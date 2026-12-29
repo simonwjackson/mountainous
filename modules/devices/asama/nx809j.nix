@@ -33,6 +33,17 @@ in
 
     hardware.nx809j = {
       enable = true;
+      # linux-perpetua 7.4 (the flake input nx809j-perpetua).
+      kernel = {
+        # The CPU and GPU caps by case temperature, which 7.4 left out.
+        patches = [ ./_kernel/0001-nx809j-case-temperature-caps.patch ];
+        configFragments = [
+          # devices/nx809j/device says hardening=yes; nixos-nx809j's list of
+          # fragments is from before that.
+          "${inputs.nx809j-perpetua}/arch/arm64/configs/mobile-hardening.config"
+          ./_kernel/console.config
+        ];
+      };
       # The NPU as a native part of the phone (docs/asama.md, "NPU"): the
       # QNN runtime system-wide (Qualcomm's licence accepted; unfree, never
       # in a cache), npud for games, and the NPU for Simon and for Korri's

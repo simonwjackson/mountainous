@@ -144,7 +144,7 @@
         # Wi-Fi only (modules/service-apps/pyxis.nix, checks.pyxis). resolved keeps
         # answering for asama.local; this Avahi only browses.
         mountainous.features.pyxis.sonos.discoveryInterfaces = [ "wlan0" ];
-        services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.3 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
+        services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.4 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
 
         mountainous.ungoogledChromium.webApps = {
           youtube = {

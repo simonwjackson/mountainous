@@ -1,0 +1,167 @@
+Subject: [PATCH] arm64: dts: qcom: kaanapali-nubia-nx809j: cap CPU and GPU by
+ case temperature
+
+Stock's CPU caps from a 43 C case and GPU caps from a 40 C case, as
+recompithecus/perpetuum pr/nx809j-case-thermal had them. Denial took the rest
+of that pull request (denialwm/linux-perpetua#211) and left these out: there
+the limits will come from a performance mode. asama keeps them;
+nx809j-fan-mode and heat-policy.json (nixos-nx809j) expect these trips.
+
+---
+--- a/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
++++ b/arch/arm64/boot/dts/qcom/kaanapali-nubia-nx809j.dts
+@@ -2476,8 +2476,13 @@
+ 	};
+ 
+ 	/*
+-	 * The fan follows the case, sampled every second: each trip asks for one
+-	 * pwm-fan cooling level, and the highest level any trip asks for wins.
++	 * The phone follows its case, as stock does: the [SKIN_CPU_MONITOR]
++	 * and [SKIN_GPU_MONITOR] steps of stock's thermal-engine.conf, sampled
++	 * every second as there, and the fan by case temperature. Each trip
++	 * asks for one exact cooling state; the highest state any trip asks
++	 * for wins. CPU states count down the cluster's frequency table from
++	 * its top, GPU states down the GPU's OPPs (1200 MHz = 0), fan states
++	 * are pwm-fan cooling levels.
+ 	 *
+ 	 * fan0 asks for level 3, which is heard only with an ear next to the
+ 	 * phone, from the same temperature as fan1. While fan1 is there it
+@@ -2486,10 +2491,71 @@
+ 	 */
+ 	skin-msm-thermal {
+ 		polling-delay = <1000>;
++		polling-delay-passive = <1000>;
+ 
+ 		thermal-sensors = <&skin_temp>;
+ 
+ 		trips {
++			skin_cpu1: cpu1 {
++				temperature = <43000>;
++				hysteresis = <1000>;
++				type = "passive";
++			};
++
++			skin_cpu2: cpu2 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_cpu3: cpu3 {
++				temperature = <47000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_cpu4: cpu4 {
++				temperature = <49000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_cpu5: cpu5 {
++				temperature = <51000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_cpu6: cpu6 {
++				temperature = <53000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_gpu1: gpu1 {
++				temperature = <40000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_gpu2: gpu2 {
++				temperature = <42000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_gpu3: gpu3 {
++				temperature = <44000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			skin_gpu4: gpu4 {
++				temperature = <48000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
+ 			skin_fan0: fan0 {
+ 				temperature = <35000>;
+ 				hysteresis = <2000>;
+@@ -2528,6 +2594,66 @@
+ 		};
+ 
+ 		cooling-maps {
++			cpu1 {
++				/* 3187200 + 3648000 kHz */
++				trip = <&skin_cpu1>;
++				cooling-device = <&cpu0 4 4>, <&cpu6 10 10>;
++			};
++
++			cpu2 {
++				/* 2496000 + 2668800 kHz */
++				trip = <&skin_cpu2>;
++				cooling-device = <&cpu0 9 9>, <&cpu6 14 14>;
++			};
++
++			cpu3 {
++				/* 2227200 + 2438400 kHz */
++				trip = <&skin_cpu3>;
++				cooling-device = <&cpu0 11 11>, <&cpu6 15 15>;
++			};
++
++			cpu4 {
++				/* 1996800 + 2227200 kHz */
++				trip = <&skin_cpu4>;
++				cooling-device = <&cpu0 13 13>, <&cpu6 16 16>;
++			};
++
++			cpu5 {
++				/* 1670400 + 1977600 kHz */
++				trip = <&skin_cpu5>;
++				cooling-device = <&cpu0 16 16>, <&cpu6 18 18>;
++			};
++
++			cpu6 {
++				/* 1440000 + 1632000 kHz */
++				trip = <&skin_cpu6>;
++				cooling-device = <&cpu0 18 18>, <&cpu6 21 21>;
++			};
++
++			gpu1 {
++				/* 826 MHz */
++				trip = <&skin_gpu1>;
++				cooling-device = <&gpu 4 4>;
++			};
++
++			gpu2 {
++				/* 646 MHz */
++				trip = <&skin_gpu2>;
++				cooling-device = <&gpu 6 6>;
++			};
++
++			gpu3 {
++				/* 578 MHz */
++				trip = <&skin_gpu3>;
++				cooling-device = <&gpu 7 7>;
++			};
++
++			gpu4 {
++				/* 382 MHz */
++				trip = <&skin_gpu4>;
++				cooling-device = <&gpu 12 12>;
++			};
++
+ 			fan0 {
+ 				trip = <&skin_fan0>;
+ 				cooling-device = <&fan 3 3>;
