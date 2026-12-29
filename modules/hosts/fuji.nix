@@ -30,6 +30,7 @@ in
       "forgerie"
       "forgerie-falls"
       "forgerie-launch-settings"
+      "forgerie-library"
       "areas"
       "areas-secrets"
       "user-manager"
