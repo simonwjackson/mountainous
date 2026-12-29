@@ -71,7 +71,7 @@ manager **before** anything is erased or encrypted with it.
 
    It refuses every other disk, a disk in use, one whose content is not clear, and one whose last
    self-test is not a long one that ended without error. A test that was interrupted does not
-   count: start it again (`smartctl -d sat -t long <disk>`) and leave the disk alone until it ends.
+   count: start it again (`smartctl -d sat -t long <disk>`) and wait until it ends.
 
    Then erase this one:
 
