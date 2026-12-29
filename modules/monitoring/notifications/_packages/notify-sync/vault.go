@@ -14,7 +14,7 @@ func vaultAlert(m Message) bool {
 		return false
 	}
 	meta := m.metadata()
-	return meta.Agent && (meta.Host == "vault-watch" || meta.Host == "vault-backup-unzen" || meta.Host == "vault-backup-yari")
+	return meta.Agent && (meta.Host == "vault-watch" || meta.Host == "vault-backup-unzen" || meta.Host == "vault-backup-yari" || meta.Host == "vault-pull-aka")
 }
 
 type vaultState struct {
