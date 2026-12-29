@@ -27,8 +27,8 @@ Zao, no sops and no SSH key from before.
    - **Oracle**: the sign-in for the Oracle Cloud account that owns Yari (account name, user,
      password, and the second factor's recovery code), and the login password of the machines
      (`root` and `simon` have the same one).
-   - **Tailscale**: the sign-in for the account that owns the tailnet (and the second factor's
-     recovery code), and an SSH private key that Yari accepts.
+   - **Tailscale**: the sign-in for the account that owns the tailnet (likely Simon’s Google account
+     **Simon to confirm**) and its second-factor recovery code, and an SSH private key that Yari accepts.
 3. Each person's email address and master password for the vault, and the recovery code of
    their two-step login if they use one.
 4. This page, on paper.
@@ -70,6 +70,17 @@ With SSH, `scp -r root@yari.hummingbird-lake.ts.net:/var/lib/vault-backup/repo .
 
 Work in the folder that holds `repo`. restic asks for the kit's password. These commands use
 nothing of this repository, because parts of it come from Zao.
+
+If `latest` is bad, list the snapshots first. Pick the ID from before the problem.
+Replace only `latest` in the restore command with that ID. Start in a fresh folder
+with the encrypted `repo`, so files from the bad restore cannot remain.
+
+```sh
+# Docker
+sudo docker run --rm -it -v "$PWD:/w" docker.io/restic/restic -r /w/repo --no-lock snapshots
+# Or Nix
+nix run github:NixOS/nixpkgs/nixos-unstable#restic -- -r ./repo --no-lock snapshots
+```
 
 With Docker on Linux, use a new, private working folder for each restore. Root owns
 the restored files. Use `sudo` throughout. Keep `$PWD` here: the shell expands it
