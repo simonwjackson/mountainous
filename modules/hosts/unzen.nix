@@ -32,6 +32,8 @@
       "youtube"
       "valhalla-routing"
       "storage-alerts-media"
+      # The pool's backups on two USB disks (modules/storage/backup/pool-backup.nix).
+      "pool-backup"
       # Every build goes to the fleet's builders (modules/fleet/builds/no-builds.nix).
       "send-builds"
     ];
@@ -96,6 +98,52 @@
           ];
           members = towadaMembers;
           legacy = towadaLegacy;
+        };
+        # What cannot be downloaded again, whole, on each of two USB disks:
+        # `twoCopies` above, and the rescued data and chats of zao.
+        # docs/operations/pool-backup.md says what stays out, and why.
+        mountainous.features.pool-backup = {
+          pool = { inherit (config.mountainous.features.towada) mountPoint uuid; };
+          sources = [
+            "photos"
+            "backups"
+            "books"
+            "comics"
+            "code"
+            "knowledge"
+            "PLEASE-SORT-SOON"
+            "zao-rescue-20261224"
+            "zao-chats"
+            "zao-copy"
+            "gaming/profiles"
+            "gaming/profiles-backup-20251219.tar.gz"
+            "gaming/devices"
+            ".resession.json"
+            # Files saved from the old hdd_00 file system. The backup disks carry
+            # that name, so formatting them ends any second try. Without the raw
+            # scan, which the sorted files come from.
+            "recovery"
+          ];
+          exclude = [ "pp:recovery/hdd_00-sdg1" ];
+          idPrefix = "ata-WDC_WD40NDZW-11BCSS0_";
+          bytes = 4000752599040;
+          disks = {
+            c6e9 = {
+              serial = "WD-WXB2D910C6E9";
+              uuid = "2a011a06-87bd-4e46-b4b4-39678039fd2a";
+              checkDay = "Sat";
+            };
+            cuv9 = {
+              serial = "WD-WXB2D91HCUV9";
+              uuid = "299b8f59-77c3-4f49-90eb-ae803cd8d587";
+              checkDay = "Tue";
+            };
+          };
+          passphraseFile = config.sops.secrets.pool-backup-passphrase.path;
+        };
+        sops.secrets.pool-backup-passphrase = {
+          sopsFile = ../../secrets/hosts/unzen.yaml;
+          mode = "0400";
         };
         mountainous.features.media-runtime = lib.mkIf towadaHere {
           libraryLocalRoot = "/srv/lakes/towada/media";

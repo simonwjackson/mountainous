@@ -40,6 +40,7 @@ class Fixture:
             STORAGE_HEALTH_NOW=str(NOW),
             STORAGE_HEALTH_STATE=str(self.root / "state"),
             STORAGE_HEALTH_RUN=str(self.root / "run"),
+            STORAGE_HEALTH_POOL_BACKUP=str(self.root / "pool-backup"),
             FAILED="",
             FAILED_EXIT="0",
             UNMOUNTED="",
@@ -444,6 +445,53 @@ class Probe(unittest.TestCase):
         self.assertIn(
             ("bad", "towada bcachefs scrub: last success 960 h ago"),
             self.fx.probe("unzen", HISTORY=str(NOW - 40 * 86400 - 1)),
+        )
+
+
+class PoolBackup(unittest.TestCase):
+    def setUp(self):
+        self.fx = Fixture()
+        self.addCleanup(self.fx.tmp.cleanup)
+        (self.fx.etc / "pool-backup").mkdir()
+        (self.fx.etc / "pool-backup" / "disks").write_text("one S1\n")
+        self.state = self.fx.root / "pool-backup" / "one"
+        self.state.mkdir(parents=True)
+
+    def found(self, **env):
+        return [f for f in self.fx.probe("fixture", **env) if "S1" in f[1] or "pool-backup" in f[1]]
+
+    def test_a_fresh_backup_is_quiet(self):
+        (self.state / "last-good").write_text(f"{NOW - 172800}\n")
+        self.assertEqual(self.found(), [])
+
+    def test_48_hours_without_a_good_backup_is_bad(self):
+        (self.state / "last-good").write_text(f"{NOW - 180000}\n")
+        self.assertEqual(self.found(), [("bad", "disk S1: last good backup 50 h ago")])
+
+    def test_a_disk_that_never_had_one_counts_from_its_set_up(self):
+        self.assertEqual(self.found(), [("warn", "disk S1: not set up for backups yet")])
+        (self.state / "since").write_text(f"{NOW - 180000}\n")
+        self.assertEqual(self.found(), [("bad", "disk S1: no good backup yet, set up 50 h ago")])
+
+    def test_a_failed_unit_says_why_once(self):
+        (self.state / "last-good").write_text(f"{NOW}\n")
+        failed = "pool-backup-run-one.service loaded failed failed\n"
+        self.assertEqual(self.found(FAILED=failed), [("bad", "pool-backup-run-one.service failed")])
+        (self.state / "problem-run").write_text("the disk\tis not attached\n")
+        self.assertEqual(self.found(FAILED=failed), [("bad", "backup on disk S1: the disk is not attached")])
+
+    def test_each_state_speaks_for_itself(self):
+        (self.state / "last-good").write_text(f"{NOW}\n")
+        (self.state / "problem-upkeep").write_text("no space\n")
+        (self.state / "problem-data").write_text("part 3 is damaged\n")
+        (self.state / "unsettled-count").write_text("4\n")
+        self.assertEqual(
+            self.found(FAILED="pool-backup-check-one.service loaded failed failed\n"),
+            [
+                ("bad", "backup upkeep on disk S1: no space"),
+                ("bad", "backup check (data) on disk S1: part 3 is damaged"),
+                ("warn", "backup on disk S1: 4 files changed while they were read"),
+            ],
         )
 
 

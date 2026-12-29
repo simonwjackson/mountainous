@@ -11,6 +11,7 @@ profile=${1:-unknown}
 profile=${profile%%.*}
 state_root=${STORAGE_HEALTH_STATE:-/var/lib/disk-array}
 run_root=${STORAGE_HEALTH_RUN:-/run}
+pool_backup=${STORAGE_HEALTH_POOL_BACKUP:-/var/lib/pool-backup}
 # Both deployed scrub timers are monthly. Allow a 31-day month plus nine
 # days of scheduling/maintenance grace; sync remains a separate 36h policy.
 scrub_max_hours=$((40 * 24))
@@ -23,6 +24,13 @@ if failed=$(systemctl --failed --no-legend --plain 2>/dev/null); then
     case "$unit" in
       *snapraid* | *-cache-mover* | *-mergerfs-* | bcachefs* | media-* | srv-*.mount | net-*.mount)
         say bad "$unit failed" ;;
+      # The backup says why itself, below. A failure without a reason is one here.
+      pool-backup-run-* | pool-backup-check-*)
+        disk=${unit#pool-backup-*-}; disk=${disk%.service}
+        case "$unit" in *-run-*) kinds='run upkeep' ;; *) kinds='repository data restore' ;; esac
+        said=
+        for kind in $kinds; do [ ! -s "$pool_backup/$disk/problem-$kind" ] || said=1; done
+        [ -n "$said" ] || say bad "$unit failed" ;;
       *) say warn "$unit failed" ;;
     esac
   done <<<"$failed"
@@ -133,6 +141,30 @@ for conf in "$etc"/snapraid-*.conf; do
   say warn "$pool automatic source release held; cache can fill"
 
 done
+
+# The backup disks of modules/storage/backup/pool-backup.nix: what the last backup,
+# upkeep and each check found, every one by itself, and whether each had a good backup in the last 48 hours.
+if [ -e "$etc/pool-backup/disks" ]; then
+  while read -r disk serial; do
+    [ -n "$disk" ] || continue
+    for kind in run upkeep repository data restore; do
+      problem=$(head -c 400 "$pool_backup/$disk/problem-$kind" 2>/dev/null | tr '\t\n' '  ') || problem=
+      case "$kind" in run) what=backup ;; upkeep) what='backup upkeep' ;; *) what="backup check ($kind)" ;; esac
+      [ -z "${problem// /}" ] || say bad "$what on disk $serial: ${problem%% }"
+    done
+    moved=$(cat "$pool_backup/$disk/unsettled-count" 2>/dev/null) || moved=
+    [[ ! "$moved" =~ ^[1-9][0-9]*$ ]] || say warn "backup on disk $serial: $moved files changed while they were read"
+    last=$(cat "$pool_backup/$disk/last-good" 2>/dev/null) || last=
+    since=$(cat "$pool_backup/$disk/since" 2>/dev/null) || since=
+    if [[ "$last" =~ ^[0-9]+$ ]]; then
+      [ "$((now - last))" -le 172800 ] || say bad "disk $serial: last good backup $(((now - last) / 3600)) h ago"
+    elif [[ "$since" =~ ^[0-9]+$ ]]; then
+      [ "$((now - since))" -le 172800 ] || say bad "disk $serial: no good backup yet, set up $(((now - since) / 3600)) h ago"
+    else
+      say warn "disk $serial: not set up for backups yet"
+    fi
+  done <"$etc/pool-backup/disks"
+fi
 
 # findmnt leaves UUID empty for a multi-device bcachefs source (dev1:dev2:dev3),
 # so detect mounts by target. The kernel publishes /sys/fs/bcachefs/<uuid> only

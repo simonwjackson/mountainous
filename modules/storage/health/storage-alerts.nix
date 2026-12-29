@@ -180,6 +180,8 @@ in
       };
     };
 
+  # By itself for a VM test (../backup/pool-backup.nix).
+  nixos.modules.storage-alerts = alerts;
   nixos.modules.server = {
     imports = [ alerts ];
   };
