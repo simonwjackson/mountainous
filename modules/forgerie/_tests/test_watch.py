@@ -53,6 +53,12 @@ class Watch(unittest.TestCase):
         self.assertNotIn("Traceback", out)
         return self.p.returncode, out
 
+    def wait_calls(self, n):
+        end = time.time() + 30
+        while self.calls().count("THE TASK") < n and time.time() < end:
+            time.sleep(0.1)
+        self.assertEqual(self.calls().count("THE TASK"), n)
+
     def calls(self):
         return self.asked.read_text() if self.asked.exists() else ""
 
@@ -95,18 +101,41 @@ class Watch(unittest.TestCase):
         time.sleep(5)  # past the limit, but the update may still put the version before back
         self.assertEqual((self.p.poll(), self.calls()), (None, ""))
         self.says("failed\n" + FROM)
+        self.wait_calls(1)
+        self.ports["server"].set("answers")
         code, out = self.end()
         self.assertEqual((code, out.count("pi waits")), (1, 1))
         self.assertIn("Forgerie does not answer for 1 minutes (off)", self.calls())
         self.assertNotIn("STILL RUNS", self.calls())
 
-        self.asked.unlink()
+    def test_after_the_call_that_only_looks_it_goes_on(self):
+        (self.dir / "pi").write_text(f'echo "$*" >>{self.asked}; case $* in *"STILL RUNS"*) sleep 60; echo late >>{self.asked};; esac\n')
+        self.begin("--hold", "0.1", "--look-time", "1")
         self.says("active\n" + FROM)
-        self.ports["server"].set("answers")
-        self.begin("--hold", "0.1")
         self.ports["server"].set(None)
-        self.assertEqual(self.end()[0], 1)
+        self.wait_calls(1)
         self.assertIn("The unit STILL RUNS: only look and write what you see, change nothing", self.calls())
+        time.sleep(4)  # no second one while the unit runs
+        self.assertEqual((self.p.poll(), self.calls().count("THE TASK")), (None, 1))
+        self.says("failed\n" + FROM + "3:59:00 PM ALARM: the version before is not good either\n")
+        self.wait_calls(2)
+        self.assertEqual(self.calls().count("change nothing"), 1)
+        self.ports["server"].set("answers")
+        code, out = self.end()
+        self.assertEqual((code, self.calls().count("THE TASK")), (1, 2))
+        self.assertIn("PI DID NOT END in its time, and was stopped", out)
+
+    def test_three_calls_are_the_most(self):
+        self.begin()
+        self.says("failed\n" + FROM)
+        self.ports["server"].set(None)
+        self.wait_calls(3)
+        time.sleep(5)
+        self.assertEqual((self.p.poll(), self.calls().count("THE TASK")), (None, 3))
+        self.ports["server"].set("answers")
+        code, out = self.end()
+        self.assertEqual(code, 1)
+        self.assertIn("that was the last call", out)
 
     def test_a_slow_start_calls_nobody(self):
         self.begin()

@@ -8,8 +8,11 @@
 Begin it before `forgerie-update go`. Every 20 s it reads the lines of the unit forgerie-update and asks Forgerie itself. How it asks, and
 for how long an answer may stay out, is alarm.py's, the same as in the alarm on aka: 5 min off, 12 min silent.
 
-It ends by itself: 0 when the update came to its end (GOOD, BACK, STOP, stopped) and Forgerie answers; 1 after `pi` was called; 2 when the
-update did not begin, or ended without a word; 3 when its time was over.
+While the unit still runs, `pi` waits --hold minutes, and then may only look, once. The watch goes on after each call: `pi` is called again
+at ALARM, or when the unit has ended and nothing answers for the limit. One call at a time, --calls in all.
+
+It ends by itself: 0 when the update came to its end (GOOD, BACK, STOP, stopped) and Forgerie answers; 1 the same, but `pi` was called; 2 when
+the update did not begin, or ended without a word; 3 when its time was over.
 """
 
 import argparse
@@ -17,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -54,21 +58,35 @@ def verdict(lines: list[str]) -> str:
     return found
 
 
-def call(args, why: str, lines: list[str]) -> None:
-    say(f"calls pi: {why}")
+def call(args, why: str, lines: list[str], look_only: bool) -> None:
+    say(f"calls pi{', only to look' if look_only else ''}: {why}")
     facts = "\n".join(lines[-15:]) or "none"
-    begin = (
-        "The watching is over: a program did it, and you are called because something has to be done NOW. Do not wait for the update "
-        f"and do not watch it. What the program found: {why}.\nThe last lines of the update:\n{facts}\n\n"
-        "The task of the watch follows. Go to its part about the repair, and stay until that is done or its rules say stop.\n\n"
-    )
+    if look_only:
+        order = (
+            "The unit STILL RUNS: only look and write what you see, change nothing. It may be putting the version before back. The program "
+            "goes on watching and calls again when a repair is needed. The task of the watch follows, only so that you know what this is about."
+        )
+    else:
+        order = (
+            "You are called because something has to be done NOW. Do not wait for the update and do not watch it: the program does. The task "
+            "of the watch follows. Go to its part about the repair, and stay until that is done or its rules say stop."
+        )
+    task = f"A program watches an update. What it found: {why}.\nThe last lines of the update:\n{facts}\n\n{order}\n\n{(HOME / 'task.md').read_text()}"
     try:
-        done = subprocess.run(
-            [*shlex.split(args.pi), "-p", "--no-session", "--no-mcp", begin + (HOME / "task.md").read_text()],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=45 * 60)  # fmt: skip
-        say(f"pi ended with {done.returncode}:\n{done.stdout.strip()[-4000:]}")
-    except (OSError, subprocess.TimeoutExpired) as error:
-        say(f"PI DID NOT DO IT: {type(error).__name__} {str(error)[-200:]}")
+        # A group of its own: when its time is over, what it started ends too, so that never two are at work.
+        pi = subprocess.Popen(
+            [*shlex.split(args.pi), "-p", "--no-session", "--no-mcp", task],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)  # fmt: skip
+    except OSError as error:
+        say(f"PI DID NOT DO IT: {error}")
+        return
+    try:
+        said, _ = pi.communicate(timeout=args.look_time if look_only else 45 * 60)
+        say(f"pi ended with {pi.returncode}:\n{said.strip()[-4000:]}")
+    except subprocess.TimeoutExpired:
+        os.killpg(pi.pid, signal.SIGKILL)
+        pi.wait()
+        say("PI DID NOT END in its time, and was stopped")
 
 
 def watch(args) -> int:
@@ -78,7 +96,9 @@ def watch(args) -> int:
     before = ""
     quiet = None  # since when nothing runs although no line says how it ended
     told = time.monotonic()
-    held = False
+    held = looked = False
+    calls = 0
+    answered = ""  # the ALARM that `pi` was called for already
     while time.time() - start < args.hours * 3600:
         turn = time.monotonic()
         found = alarm.look(args)
@@ -95,24 +115,29 @@ def watch(args) -> int:
         runs = active in ("active", "activating", "deactivating")
         end = verdict(lines)
         why = ""
-        if "ALARM" in end and not runs:
+        if "ALARM" in end and end != answered and not runs:
             why = "the update says ALARM"
-        elif news == "lost" and (runs or not active and found != "gone") and now - state["since"] < args.hold * 60:
+        elif news == "lost" and (runs and looked or (runs or not active and found != "gone") and now - state["since"] < args.hold * 60):
             if not held:
                 say(f"Forgerie does not answer ({found}), but the update still runs, or fuji does not say: pi waits")
             held = True
         elif news == "lost":
             why = f"Forgerie does not answer for {max(1, (now - state['since']) // 60)} minutes ({found})"
-        if why and runs:
-            why += ". The unit STILL RUNS: only look and write what you see, change nothing"
-        if why:
-            call(args, why, lines)
-            say("afterwards, Forgerie:", alarm.look(args))
-            return 1
+        if why and calls < args.calls:
+            calls += 1
+            call(args, why, lines, look_only=runs)
+            told = 0  # says at the next look how it is
+            if runs:
+                looked = True  # what was counted stays: when the unit ends and nothing answers, the next call comes at once
+            else:
+                answered, state = end, {}  # the limit begins anew
+            if calls == args.calls:
+                say("that was the last call; I only watch now")
+            continue
         if active and not runs and found == "up":
-            if end:
-                say("the update came to its end, and Forgerie answers")
-                return 0
+            if (end and not calls) or (calls and state["good"] > 1):
+                say(f"{'the update came to its end' if end else 'nothing runs any more'}, and Forgerie answers")
+                return 1 if calls else 0
             quiet = quiet or now
             if now - quiet > (args.wait if not begun else 10) * 60:
                 say("the update did not begin" if not begun else "the update ended without a word; Forgerie answers")
@@ -161,6 +186,8 @@ def main() -> int:
     parser.add_argument("--slow", type=float, default=alarm.SLOW, help="minutes silent")
     parser.add_argument("--wait", type=float, default=30, help="minutes for the update to begin")
     parser.add_argument("--hold", type=float, default=25, help="minutes that pi waits while the update still runs")
+    parser.add_argument("--calls", type=int, default=3, help="calls of pi in all")
+    parser.add_argument("--look-time", type=float, default=600, help="seconds for the call that may only look")
     parser.add_argument("--hours", type=float, default=2.5)
     parser.add_argument("--every", type=float, default=20, help="seconds")
     parser.add_argument("--since", type=int, default=0, help="lines of the unit from this time on; 0: from the start of the watch")
