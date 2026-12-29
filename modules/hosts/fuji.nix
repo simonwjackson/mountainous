@@ -29,6 +29,7 @@ in
       "store-room"
       "forgerie"
       "forgerie-falls"
+      "forgerie-launch-settings"
       "areas"
       "areas-secrets"
       "user-manager"
