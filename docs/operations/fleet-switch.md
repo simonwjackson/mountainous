@@ -14,12 +14,12 @@ These run from a checkout and build nothing on the caller. Give `--repo`, or set
 
 ## How it goes
 
-1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs.
+1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs. What runs now and is not to run in the new system is named there: after the switch nobody would miss it.
    It refuses, with the numbers, when `/`, `/nix` or `/boot` has too little room: 1 GiB for `/`, what the system takes and 256 MiB more for `/nix`, other boot files and 50 MiB for `/boot`.
 2. The machine writes down what it has: `/var/lib/fleet-switch/record`, and a line in `log` beside it.
 3. The machine arms a timer of its own, 10 minutes, and a watchdog.
 4. Only then does it run the new system, **without entering it**: neither the boot loader nor the system profile knows it (`switch-to-configuration test`).
-5. The caller looks from outside, by the machine's address in the tailnet, every time with a new ssh connection. Well is: the right system runs, no unit failed that had not failed before, nothing that ran before has just stopped (unless the new system does not have it, its dry run stops it, or it is a one-shot or started by a timer, socket or path), the units and answers of `mountainous.switch` are there, and no service starts again and again; all that for 60 s without a break.
+5. The caller looks from outside, by the machine's address in the tailnet, every time with a new ssh connection. Well is: the right system runs, no unit failed that had not failed before, nothing that ran before has just stopped (what a target starts, and had run for 2 minutes; unless the new system does not start it by itself, or its dry run stops it), the units and answers of `mountainous.switch` are there, and no service starts again and again (one that did so before the switch is named, and does not count); all that for 60 s without a break.
 6. The caller confirms. The machine enters the system for its next start, reads that back, and takes the timer away.
 
 Not well for 90 s, or no confirmation in 10 minutes: the machine goes back. It needs no caller and no network for that.

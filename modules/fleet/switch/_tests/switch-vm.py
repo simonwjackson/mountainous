@@ -119,11 +119,28 @@ with subtest("not well: it goes back"):
 
 with subtest("a unit has only stopped"):
     went_back("quiet-ends", "quiet.service ran before and has stopped")
+    # It was started again a moment ago, on the way back.
+    out, began = switch("quiet-ends", 0)
+    target.succeed("! systemctl is-active quiet.service", "! grep -x quiet.service /run/fleet-switch/ran")
+    switch(old, 0)
+    case("the same, but it ran only since a moment ago: GOOD", began)
+    time.sleep(125)
     target.succeed("systemctl is-active quiet.service; systemctl start on-demand.service; systemctl is-active dropped.service")
     out, began = switch("fewer", 0)
-    target.succeed("! systemctl is-active dropped.service", "! systemctl is-active on-demand.service", "grep -x quiet.service /run/fleet-switch/ran", "! grep -E 'dropped|on-demand.service' /run/fleet-switch/ran")
+    assert re.search(r"does NOT have it any more:.* dropped\.service", out), out
+    target.succeed("! systemctl is-active dropped.service", "! systemctl is-active on-demand.service", "! grep -E 'dropped|on-demand.service' /run/fleet-switch/ran")
+    target.succeed("grep -x quiet.service /run/fleet-switch/ran", "grep -x with-socket.service /run/fleet-switch/ran")
     switch(old, 0)
-    case("what the new system drops, or a socket starts when needed, may stop: GOOD", began)
+    case("what the new system drops, or a socket starts when needed, may stop: GOOD, and it was named before", began)
+
+with subtest("a unit that starts again and again already"):
+    target.succeed("systemctl start loops-already.service")
+    target.wait_until_succeeds("systemctl show loops-already.service -p NRestarts | grep -vx NRestarts=0", timeout=30)
+    out, began = switch("good", 0)
+    assert re.search(r"starts again and again already.*loops-already\.service", out), out
+    target.succeed("systemctl stop loops-already.service")
+    switch(old, 0)
+    case("a unit that kept starting again before the switch: named, and GOOD", began)
 
 with subtest("the caller is killed in the middle"):
     began = time.monotonic()

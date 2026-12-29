@@ -143,6 +143,25 @@ pkgs.testers.runNixOSTest {
         wantedBy = [ "multi-user.target" ];
         serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       };
+      # Has a socket, and is started without it too, as systemd-resolved is.
+      systemd.sockets.with-socket = {
+        wantedBy = [ "sockets.target" ];
+        listenStreams = [ "7778" ];
+      };
+      systemd.services.with-socket = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      };
+      # Starts again and again, once a test starts it.
+      systemd.services.loops-already = {
+        unitConfig.StartLimitIntervalSec = 0;
+        serviceConfig = {
+          ExecStart = "${sh} -c 'sleep 3; exit 1'";
+          Restart = "always";
+          RestartSec = 2;
+        };
+        path = [ pkgs.coreutils ];
+      };
       # Runs only when somebody asks its socket.
       systemd.sockets.on-demand = {
         wantedBy = [ "sockets.target" ];

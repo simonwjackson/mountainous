@@ -205,17 +205,40 @@ settle() {
 }
 
 failed() { systemctl list-units --state=failed --all --plain --no-legend --full | awk '$2 != "not-found" { print $1 }' | sort -u; }
-newly_failed() { failed | comm -13 $R/failed -; }
-# units_of SYSTEM: the services and sockets that run and have to go on: the system itself starts them (a target wants them), and
-# they stay. So not a one-shot, nor what a timer, socket or path starts when it is needed.
-units_of() {
-  systemctl show '*.service' '*.socket' -p Id,Type,ActiveState,SubState,TriggeredBy,WantedBy,RequiredBy,FragmentPath | awk -F= '
-    function out() { if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && v["TriggeredBy"] == "" && (v["WantedBy"] " " v["RequiredBy"]) ~ /\.target/ \
-      && v["ActiveState"] == "active" && (v["Id"] ~ /\.socket$/ || v["SubState"] == "running")) print v["Id"]; split("", v) }
-    $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | while read -r u; do
-      # The other system has it too: the unit, or what an instance is made of. One that is masked is a link to nothing.
-      for f in "$u" "${u%%@*}@.${u##*.}"; do [ -s "$1/etc/systemd/system/$f" ] && { echo "$u"; break; }; done
-    done | sort -u
+newly_failed() { failed | comm -13 <(sort -u $R/failed $R/looping) -; }
+# lasting SECONDS: the services and sockets that a target starts and that run for so long at least. So not a one-shot, nor what
+# only a timer, a socket, a path or a person started.
+lasting() {
+  systemctl show '*.service' '*.socket' -p Id,Type,ActiveState,SubState,WantedBy,RequiredBy,FragmentPath,ActiveEnterTimestampMonotonic | awk -F= -v now="$(now_s)" -v for_s="$1" '
+    function out() { if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && (v["WantedBy"] " " v["RequiredBy"]) ~ /\.target/ \
+      && v["ActiveState"] == "active" && (v["Id"] ~ /\.socket$/ || v["SubState"] == "running") \
+      && now - v["ActiveEnterTimestampMonotonic"] / 1000000 >= for_s) print v["Id"]; split("", v) }
+    $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | sort -u
+}
+# has SYSTEM UNIT: 0: it has it, and a target there starts it to stay. 1: it does not have it (a masked one is a link to nothing).
+# 2: it has it, but as a one-shot, or nothing there starts it by itself.
+has() {
+  local d=$1/etc/systemd/system f file=
+  for f in "$2" "${2%%@*}@.${2##*.}"; do [ -z "$file" ] && [ -s "$d/$f" ] && file=$f; done
+  [ -n "$file" ] || return 1
+  ! cat "$d/$file" "$d/$file".d/*.conf 2>/dev/null | grep -q '^Type=oneshot' || return 2
+  for f in "$d"/*.target.wants/"$2" "$d"/*.target.requires/"$2"; do [ ! -e "$f" ] || return 0; done
+  sed -nE 's/^(Wants|Requires)=//p' "$d"/*.target "$d"/*.target.d/*.conf 2>/dev/null | tr ' ' '\n' | grep -qxF "$2" || return 2
+}
+# units_of SYSTEM: what has to go on in it. What began only just now may be about to end.
+units_of() { lasting 120 | while read -r u; do has "$1" "$u" && echo "$u"; done; }
+# dropped SYSTEM: what runs now and is not to run there. Said before the switch: afterwards it would be no sign of trouble.
+dropped() {
+  local u gone='' idle=''
+  while read -r u; do has "$1" "$u"; case $? in 1) gone+=" $u" ;; 2) ! has "$(running)" "$u" || idle+=" $u" ;; esac; done < <(lasting 0)
+  [ -z "$gone" ] || echo "runs now, and the new system does NOT have it any more:$gone"
+  [ -z "$idle" ] || echo "runs now, and the new system has it but does not start it by itself:$idle"
+}
+# looping: what starts again and again already: it waits for its next start, or began anew within the last two minutes.
+looping() {
+  systemctl show '*.service' -p Id,NRestarts,SubState,ActiveEnterTimestampMonotonic | awk -F= -v now="$(now_s)" '
+    function out() { if (v["SubState"] == "auto-restart" || (v["NRestarts"] > 0 && now - v["ActiveEnterTimestampMonotonic"] / 1000000 < 120)) print v["Id"]; split("", v) }
+    $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | grep . | sort -u
 }
 # ends_with SYSTEM: what its dry run stops and does not start again.
 ends_with() {
@@ -315,7 +338,8 @@ fetch() {
   from=$(nix --extra-experimental-features nix-command config show trusted-substituters)
   if [ ! -e "$1" ]; then
     size=$(nix-store --realise --dry-run "$1" --option extra-substituters "$from" --option connect-timeout 5 2>&1 |
-      awk '{ if (match($0, /[0-9.]+ [KMGT]?i?B unpacked/)) { split(substr($0, RSTART, RLENGTH), a, " "); u = index("KMGT", substr(a[2], 1, 1)); s += a[1] * 1024 ^ u } } END { printf "%.0f", s }')
+      awk '{ if (match($0, /[0-9.]+ [KMGT]?i?B unpacked/)) { split(substr($0, RSTART, RLENGTH), a, " "); u = index("KMGT", substr(a[2], 1, 1)); s += a[1] * 1024 ^ u; known = 1 } } END { if (known) printf "%.0f", s }')
+    [ -n "$size" ] || echo "size unknown: only 256 MiB on /nix are made sure of"
     why=$(room "/:$GIB:the machine itself" "/nix:$((size + 268435456)):the new system")
     [ -z "$why" ] || refuse "${why}Nothing was fetched"
   fi
@@ -338,6 +362,7 @@ compare() { # it takes the lock of every switch, so not while one is under way
   enough_room "$1"
   nix --extra-experimental-features nix-command store diff-closures "$(running)" "$1" | sed 's/\x1b\[[0-9;]*m//g' | head -n 40
   timeout 120 "$1/bin/switch-to-configuration" dry-activate 2>&1 | grep -E '^would ' || true
+  dropped "$1"
 }
 
 start_parts() { # what only a start tries
@@ -367,6 +392,8 @@ begin() {
   readlink $P | grep -o '[0-9]*' >$R/generation
   date -u +%FT%TZ >$R/began; cp /proc/sys/kernel/random/boot_id $R/boot
   failed >$R/failed
+  looping >$R/looping
+  [ ! -s $R/looping ] || echo "starts again and again already, so it does not count against the new system: $(paste -sd' ' $R/looping)"
   for u; do ! is_active "$u" >/dev/null || echo "$u"; done >$R/units
   units_of "$new" | comm -23 - <(ends_with "$new") >$R/ran
   neighbours >$R/neighbours
@@ -414,7 +441,8 @@ look() {
   newly_failed | sed 's/^/failed /'
   [ -z "$(cat $R/code 2>/dev/null)" ] || gone | sed 's/^/gone /'
   systemctl show '*.service' -p Id,NRestarts,SubState | awk -F= '$1 == "Id" { i = $2 } $1 == "NRestarts" { n = $2 } $1 == "SubState" { s = $2 }
-    $0 == "" { if (n > 0 || s == "auto-restart") print "restarts", i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print "restarts", i, n }'
+    $0 == "" { if (n > 0 || s == "auto-restart") print i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print i, n }' |
+    awk 'NR == FNR { known[$1] = 1; next } !($1 in known) { print "restarts", $0 }' $R/looping -
   shift
   for u; do echo "unit $u $(is_active "$u")"; done
 }

@@ -130,7 +130,9 @@ def built(machine, commit, repo):
 
 def bring(machine, system):
     """The machine fetches it from the builder. It never passes through the caller's own store."""
-    code, _, err = machine.ask("fetch", system, timeout=3600)
+    code, out, err = machine.ask("fetch", system, timeout=3600)
+    if out:
+        say(out)
     if code:
         stop(f"{machine.name} does not get the system: {err[-400:]}")
 
