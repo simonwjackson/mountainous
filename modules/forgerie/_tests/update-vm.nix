@@ -4,6 +4,7 @@
   lib,
   pkgs,
   forgerie,
+  falls,
 }:
 let
   # What the unit starts: the server of the system that is in.
@@ -34,6 +35,7 @@ pkgs.testers.runNixOSTest {
   nodes.chat = {
     imports = [
       forgerie
+      falls
       (
         { lib, ... }:
         {
@@ -80,6 +82,12 @@ pkgs.testers.runNixOSTest {
     ];
     users.groups.github = { };
     mountainous.forgerie.package = server;
+    mountainous.forgerieFalls = {
+      url = "https://hub";
+      notify = pkgs.writeShellScriptBin "notify" ''echo "$(cat "$NOTIFY_TOKEN_FILE") $NOTIFY_URL $*" >>"$STATE_DIRECTORY/told"'';
+      tokenFile = "${pkgs.writeText "token" "a-token"}";
+      buttonTokenFile = "${pkgs.writeText "button" "b"}";
+    };
     # Real: 5 min.
     systemd.services.forgerie-falls.environment.APART = lib.mkForce "40";
     environment.systemPackages = [
@@ -151,6 +159,10 @@ pkgs.testers.runNixOSTest {
         time.sleep(40); chat.succeed("systemctl start forgerie-falls")
         time.sleep(60); chat.succeed("systemctl --user -M forgerie@ is-active forgerie-rs-server")
         chat.fail("systemctl start forgerie-falls")
-        print(chat.succeed("journalctl -u forgerie-falls -o cat | grep 'the server fell [34] times in 30 min'"))
+        chat.succeed("journalctl -u forgerie-falls -o cat | grep 'the server fell [34] times in 30 min'")
+        chat.wait_until_succeeds("grep 'keeps falling' /var/lib/forgerie-falls/told", 30)
+        chat.fail("systemctl start forgerie-falls"); time.sleep(5)
+        told = chat.succeed("cat /var/lib/forgerie-falls/told").splitlines(); print(told)
+        assert len(told) == 1 and told[0].startswith("a-token https://hub send --name forgerie-falls-"), told
   '';
 }

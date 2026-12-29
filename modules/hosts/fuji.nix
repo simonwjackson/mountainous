@@ -28,6 +28,7 @@ in
       "send-builds"
       "store-room"
       "forgerie"
+      "forgerie-falls"
       "areas"
       "areas-secrets"
       "user-manager"

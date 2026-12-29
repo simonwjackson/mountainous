@@ -11,7 +11,7 @@
 #           stop, the snapshot and the switch.
 #
 # A server that keeps falling and answers in between is not noticed here: a look a minute misses falls of a few seconds. fuji counts them
-# itself (forgerie.nix, forgerie-falls).
+# itself (forgerie-falls.nix).
 #
 # It needs no secret of Forgerie's. For a message it takes the two tokens that every server has (notifications.nix).
 #
