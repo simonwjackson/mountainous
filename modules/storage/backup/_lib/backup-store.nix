@@ -78,7 +78,7 @@ in
       store,
       host,
       appendOnly ? false,
-      readerKey ? null,
+      readerKeys ? [ ],
     }:
     let
       keys = store.users.users.${account}.openssh.authorizedKeys.keys or [ ];
@@ -90,7 +90,7 @@ in
       if appendOnly then
         lib.all (k: lib.hasPrefix "restrict,command=\"" k && (
           (lib.hasSuffix senderKey k && lib.hasInfix "--append-only" k)
-          || (readerKey != null && lib.hasSuffix readerKey k && lib.hasInfix "/rrsync -ro ${homeOf account}\" " k)
+          || (lib.any (r: lib.hasSuffix r k) readerKeys && lib.hasInfix "/rrsync -ro ${homeOf account}\" " k)
         )) keys
       else
         lib.all (lib.hasPrefix "restrict ") keys

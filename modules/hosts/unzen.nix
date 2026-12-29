@@ -22,8 +22,8 @@
       "tailnet-names"
       "valhalla"
       "traccar"
-      # The household's passwords (modules/vault).
-      "vault"
+      # The household's passwords went to Aka on 2026-12-29 (modules/vault).
+      "vault-away"
       # A Pyxis core with peer federation on (modules/service-apps/pyxis.nix).
       "pyxis"
       "pyxis-sonos"

@@ -20,6 +20,13 @@
 # docs/operations/vault.md has the commands.
 #
 # Backups and the restore: vault-backup.nix.
+#
+# The host is the one with the `vault` layer; the backups, the watch and the
+# alerts follow it. On a host without the vault's files neither the server nor
+# the tailnet name starts: an empty server would look like a lost vault, and an
+# empty identity would join the tailnet as a second `vault`. Put the files there
+# first (the runbook, "Move the vault to another host"). The host it left gets
+# the layer `vault-away` (vault-away.nix).
 {
   config,
   inputs,
@@ -35,6 +42,8 @@ let
   address = "127.0.0.1";
   port = 8222;
   invite = "/run/vault-invite";
+  database = "/var/lib/vaultwarden/db.sqlite3";
+  identityFile = "/var/lib/tsnet-proxy-${name}/tailnet/tailscaled.state";
   newest = system: (import inputs.nixpkgs-vaultwarden { inherit system; }).vaultwarden;
 in
 {
@@ -73,6 +82,10 @@ in
           c.mountainous.tailnetNames.${name}.backend == "http://${address}:${toString env.ROCKET_PORT}"
         ) "the tailnet name does not lead to Vaultwarden"
         ++ want (!v.configureNginx) "nginx serves Vaultwarden too"
+        ++ want (
+          c.systemd.services."tsnet-proxy-${name}".unitConfig.ConditionPathExists == identityFile
+          && unit.unitConfig.ConditionPathExists == database
+        ) "a host without the vault's files starts an empty vault"
         # Closed.
         ++ want (env.SIGNUPS_ALLOWED == false) "anybody can sign up"
         ++ want (!(env ? SIGNUPS_DOMAINS_WHITELIST)) "a mail domain can sign up"
@@ -175,7 +188,11 @@ in
         };
       };
       # Only `vault-invite` makes this file, and it is gone after a restart.
-      systemd.services.vaultwarden.serviceConfig.EnvironmentFile = lib.mkAfter [ "-${invite}/env" ];
+      systemd.services.vaultwarden = {
+        serviceConfig.EnvironmentFile = lib.mkAfter [ "-${invite}/env" ];
+        unitConfig.ConditionPathExists = database;
+      };
+      systemd.services."tsnet-proxy-${name}".unitConfig.ConditionPathExists = identityFile;
 
       mountainous.tailnetNames.${name} = {
         description = "Password vault tailnet proxy";

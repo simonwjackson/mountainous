@@ -1,17 +1,19 @@
 # The password vault: restore, accounts, updates
 
-The vault is Vaultwarden on Unzen, at `https://vault.hummingbird-lake.ts.net`, on the tailnet
-only. Every three hours Unzen sends an encrypted copy to Yari, an Oracle server.
+The vault is Vaultwarden at `https://vault.hummingbird-lake.ts.net`, on the tailnet only. **It
+runs on Aka since 2026-12-29**, because Unzen's fan failed; before that it ran on Unzen. The host
+is the one with the layer `vault` in `modules/hosts/`. Every three hours it sends an encrypted
+copy to Yari, an Oracle server.
 `modules/vault/vault.nix`, `vault-backup.nix` and `vault-watch.nix` say how and why.
 
 | | |
 | --- | --- |
 | Copy | Yari, `/var/lib/vault-backup/repo`, a restic repository; this page lies beside it |
-| Second copy | Aka pulls from Yari daily at 04:15 UTC into `/var/lib/vault-pull/repo`; it never removes old files |
-| Runs | 00:35 UTC and every three hours: `restic-backups-vault.timer` on Unzen |
-| Password | the recovery kit; also sops, `secrets/hosts/unzen.yaml`, `vault-backup-password` |
+| Second copy | Yakushi and Aka each pull from Yari daily at 04:15 UTC into `/var/lib/vault-pull/repo`; it never removes old files |
+| Runs | 00:35 UTC and every three hours: `restic-backups-vault.timer` on Aka |
+| Password | the recovery kit; also sops, `vault-backup-password` in `secrets/hosts/aka.yaml` and `unzen.yaml` |
 | In it | logins, attachments, Sends, the server's keys and settings, the tailnet identity of `vault` |
-| Kept | every copy. Unzen can add one and never delete one |
+| Kept | every copy, those from Unzen too. The vault's host can add one and never delete one |
 
 The logins inside a copy are encrypted once more, with each person's master password. A
 restore without the master password shows nothing.
@@ -134,9 +136,58 @@ To run the vault for the household again, install a new host from this repositor
 before the first start. The apps then find it at the same address. Never run two servers with
 the same tailnet identity.
 
-## Only Unzen's vault is broken
+## Move the vault to another host
 
-As root on Unzen; `restic-vault` is restic with the repository and the password set.
+Two servers must never have the tailnet identity `vault` at the same time. So the old host is off,
+or its `tsnet-proxy-vault` is stopped, before the new one starts.
+
+1. Put `vault-backup-password` into `secrets/hosts/<new host>.yaml`. Give the new host the layer
+   `vault` and the old one `vault-away`. Deploy the store (Yari) first, then the new host.
+2. The server and the tailnet name do not start yet: there are no files. As root on the new host,
+   with a copy from `vault-pull`, or one that you brought from Yari:
+
+```sh
+set -eu; umask 077
+vault-restore /var/lib/vault-pull/repo /var/lib/vault-restore </run/secrets/vault-backup-password
+[ ! -e /var/lib/vaultwarden/db.sqlite3 ]
+mkdir -p /var/lib/vaultwarden /var/lib/tsnet-proxy-vault/tailnet
+cp -a /var/lib/vault-restore/data/. /var/lib/vaultwarden/
+cp -a /var/lib/vault-restore/tailnet-identity/. /var/lib/tsnet-proxy-vault/tailnet/
+chown -R vaultwarden:vaultwarden /var/lib/vaultwarden
+chown -R tsnet-proxy:tsnet-proxy /var/lib/tsnet-proxy-vault
+systemctl start vaultwarden tsnet-proxy-vault
+systemctl is-active vaultwarden tsnet-proxy-vault
+systemctl start restic-backups-vault
+```
+
+3. Look at the vault with an app, then remove `/var/lib/vault-restore`.
+
+## Unzen comes back
+
+Its disk still has the old server and the identity `vault`, and it boots the system from before the
+move. **Nobody may switch it on without the words below.** Else two servers answer at one address,
+and what somebody saves in the old one is lost. Pulling the network cable is not enough: it also
+has Wi-Fi.
+
+1. With a screen and a keyboard on Unzen: in the GRUB menu, which waits 5 seconds, press `e`. At the
+   end of the line that starts with `linux`, add this, then press Ctrl-X:
+
+```text
+systemd.mask=tsnet-proxy-vault.service systemd.mask=vaultwarden.service systemd.mask=restic-backups-vault.service systemd.mask=restic-backups-vault.timer
+```
+
+   This holds for one start only. Check, as root on Unzen: `systemctl is-active tsnet-proxy-vault
+   vaultwarden` says `inactive` twice.
+2. Switch Unzen to the current configuration before anything restarts it. Its layer `vault-away`
+   masks the four units in `/etc/systemd/system.control`, for the old generations too. Check:
+   `systemctl is-enabled tsnet-proxy-vault` says `masked`.
+3. The old files stay in `/var/lib/vaultwarden`. The copy that Aka started from is from 06:38 UTC on
+   2026-12-29 and Unzen was last seen at 06:50 UTC. Look there if something saved in those 12
+   minutes is missing.
+
+## Only the vault's files are broken
+
+As root on the vault's host; `restic-vault` is restic with the repository and the password set.
 
 ```sh
 restic-vault snapshots
@@ -175,7 +226,7 @@ the old tailnet identity.
 ## Accounts
 
 Sign-up is closed and there is no admin page. To let somebody make an account, as root on
-Unzen: `vault-invite <email>`. The vault is away for a few seconds, twice. The person opens
+the vault's host: `vault-invite <email>`. The vault is away for a few seconds, twice. The person opens
 the site, chooses "Create account" with that address, and sets a master password that nobody
 else sees. No mail goes out.
 
@@ -194,13 +245,13 @@ hours of a release, and again every week until it runs. In a checkout of this re
 
 ```sh
 nix flake update nixpkgs-vaultwarden
-nix eval --raw .#nixosConfigurations.unzen.config.services.vaultwarden.package.version
+nix eval --raw .#nixosConfigurations.aka.config.services.vaultwarden.package.version
 nix build .#checks.x86_64-linux.{vault,vault-backup}
 ```
 
 When the version is still the old one, nixpkgs does not have the new one yet; it took less
-than two days for 1.38.0. Land it and deploy Unzen and Yari. Before the deploy, make a copy on
-Unzen: `systemctl start restic-backups-vault`.
+than two days for 1.38.0. Land it and deploy Aka and Yari. Before the deploy, make a copy on
+Aka: `systemctl start restic-backups-vault`.
 
 An update can change the database so that the version before cannot read it. To go back, use
 the generation before **and** the copy from before the update.
@@ -212,14 +263,14 @@ the generation before **and** the copy from before the update.
 | The password vault is down | no answer over the tailnet for 15 minutes | Yari, `vault-watch` |
 | The password vault is open to strangers | sign-up is not refused | Yari, `vault-watch` |
 | The password vault needs an update | a newer release is out | Yari, `vault-watch` |
-| The password vault's backup failed | three tries failed | Unzen, `vault-backup-failed` |
-| No new vault backup from yari | Aka has no snapshot newer than 48 hours | Aka, `vault-pull-fresh` |
-| No new vault backup from unzen | the newest copy is older than 7 hours; asked at 03:30 and 15:30 UTC | Yari, `vault-backup-fresh` |
+| The password vault's backup failed | three tries failed | Aka, `vault-backup-failed` |
+| No new vault backup from yari | the second copy has no snapshot newer than 48 hours | Aka or Yakushi, `vault-pull-fresh` |
+| No new vault backup from aka | the newest copy is older than 7 hours; asked at 03:30 and 15:30 UTC | Yari, `vault-backup-fresh` |
 
 All of them go through ntfy on Rakku, at home. When the whole home is offline, no alert
 arrives until it is back.
 
-To test the one for a failed backup, as root on Unzen: `systemctl edit --runtime
+To test the one for a failed backup, as root on Aka: `systemctl edit --runtime
 vault-backup-failed`, add `[Service]` and `Environment="VAULT_ALERT_PREFIX=TEST: "`, then
 `systemctl start vault-backup-failed` and `systemctl revert vault-backup-failed`. The watch
 has `--prefix`, `--after 0` and `--state` for the same.
@@ -231,7 +282,7 @@ restic-backups-vault`. Without the reset, systemd refuses a fourth start in two 
 
 A run never makes it. When a run finds none, or cannot reach it, the run fails and the
 phone gets "The password vault's backup failed". First find out where the old one went. Only for a new machine that keeps the
-copy, as root on Unzen: `restic-vault init`.
+copy, as root on the vault's host: `restic-vault init`.
 
 On the first deploy of such a machine the folder `repo` can be missing, because its disk is
 mounted after the folders are made. As root on that machine, before the `init`:
@@ -239,16 +290,16 @@ mounted after the folders are made. As root on that machine, before the `init`:
 
 ## If Yari loses the repository
 
-As root on Aka, stop `vault-pull.timer` and wait for any `vault-pull.service` run to end.
+As root on Yakushi or Aka, stop `vault-pull.timer` and wait for any `vault-pull.service` run to end.
 Use `/var/lib/vault-pull/repo` in place of Yari’s repository in step 2. The kit password
-works for both. Aka has no password for the copy. Check it with `restic --no-cache
+works for both. Yakushi has no password for the copy. Check it with `restic --no-cache
 --no-lock -r /var/lib/vault-pull/repo check --read-data` before you rely on it.
-Aka keeps old files even after a prune on Yari. Allow for extra space and duplicate packs.
+Both keep old files even after a prune on Yari. Allow for extra space and duplicate packs.
 When Yari works again, start `vault-pull.timer`.
 
 ## Thin out old copies
 
-Nothing does this by itself: Unzen must not be able to delete, and Yari does not have the
+Nothing does this by itself: the vault's host must not be able to delete, and Yari does not have the
 password. Once a year is enough; `du -sh /var/lib/vault-backup/repo` on Yari shows the size.
 As root on Yari, not within five minutes of a run, type this, then the password and Enter:
 
@@ -258,7 +309,7 @@ vault-thin
 
 It keeps every copy of the last 30 days, one a day for a year, and one a month from before
 that. It only shows what would go, until `--really` is added. **Never use `restic forget`
-directly.** Somebody who took over Unzen could give a new copy a false date to replace a good one.
+directly.** Somebody who took over the vault's host could give a new copy a false date to replace a good one.
 `vault-thin` stops if a snapshot’s date differs from its arrival on Yari by more than
 20 minutes, the time allowed for a backup. A smaller change can still pass. Investigate
 the clock and the upload before proceeding. Do not change the files’ times to bypass the check.
@@ -267,6 +318,6 @@ Copying or restoring a repository can reset its file times. If the original arri
 are lost, `vault-thin` can keep refusing to run. This is expected and safe. Leave the
 copies in place and watch the disk space.
 
-Someone who controls Unzen can still send bad copies with honest dates. When thinning
-keeps one copy per day, a bad one can replace a good one on a day they controlled Unzen.
+Someone who controls the vault's host can still send bad copies with honest dates. When thinning
+keeps one copy per day, a bad one can replace a good one on a day they controlled that host.
 The date check cannot tell whether the contents are good.

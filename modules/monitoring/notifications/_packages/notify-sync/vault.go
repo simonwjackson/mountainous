@@ -5,16 +5,27 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 )
+
+// checks.vault-alerts wants every host of the vault in it.
+var vaultSenders = []string{
+	"vault-watch",
+	"vault-backup-aka",
+	"vault-backup-unzen",
+	"vault-backup-yari",
+	"vault-pull-aka",
+	"vault-pull-yakushi",
+}
 
 func vaultAlert(m Message) bool {
 	if m.Topic != Topic || m.Event != "message" || m.ID == "" {
 		return false
 	}
 	meta := m.metadata()
-	return meta.Agent && (meta.Host == "vault-watch" || meta.Host == "vault-backup-unzen" || meta.Host == "vault-backup-yari" || meta.Host == "vault-pull-aka")
+	return meta.Agent && slices.Contains(vaultSenders, meta.Host)
 }
 
 type vaultState struct {

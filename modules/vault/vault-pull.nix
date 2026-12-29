@@ -1,11 +1,15 @@
-# No key on Yari or Unzen grants a write to this backup account.
-{ config, self, ... }:
+# Copies of the vault's repository on machines at home, for a day when the store
+# is gone. Every host with this layer pulls. One of them can be the vault's own
+# host, so checks.vault-backup wants another one too.
+#
+# No key on the store or on the vault's host grants a write to this account.
+{ config, lib, self, ... }:
 let
   inherit (config.fleet) hostKeys;
   account = "vault-pull";
   remote = "vault-backup";
   store = "yari";
-  client = "aka";
+  clients = lib.attrNames (lib.filterAttrs (_: h: lib.elem account h.layers) config.nixos.hosts);
   alias = "vault-pull-store";
   pull = pkgs: pkgs.writeShellApplication {
     name = account;
@@ -15,9 +19,9 @@ let
 in
 {
   nixos.modules.vault-store = { pkgs, ... }: {
-    users.users.${remote}.openssh.authorizedKeys.keys = [
-      ''restrict,command="${pkgs.rrsync}/bin/rrsync -ro /var/lib/${remote}" ${hostKeys.${client}}''
-    ];
+    users.users.${remote}.openssh.authorizedKeys.keys = map (
+      client: ''restrict,command="${pkgs.rrsync}/bin/rrsync -ro /var/lib/${remote}" ${hostKeys.${client}}''
+    ) clients;
   };
 
   nixos.modules.vault-pull = { config, pkgs, lib, ... }@args:

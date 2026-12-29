@@ -47,6 +47,9 @@ func TestVaultReconnect(t *testing.T) {
 	if !errors.Is(err, unavailable) {
 		t.Fatal(err)
 	}
+	send("vault-backup-aka")
+	send("vault-pull-yakushi")
+	send("vault-pull-other")
 	send("vault-backup-yari")
 	_ = c.ForwardVault(ctx, state, func(i ns.Item) error {
 		got = append(got, i.Host)
@@ -55,7 +58,7 @@ func TestVaultReconnect(t *testing.T) {
 		}
 		return nil
 	})
-	if !slices.Equal(got, []string{"vault-watch", "vault-backup-unzen", "vault-backup-yari"}) {
+	if !slices.Equal(got, []string{"vault-watch", "vault-backup-unzen", "vault-backup-aka", "vault-pull-yakushi", "vault-backup-yari"}) {
 		t.Fatalf("delivered %v", got)
 	}
 }

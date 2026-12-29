@@ -40,12 +40,16 @@
 {
   config,
   inputs,
+  lib,
   self,
   ...
 }:
 let
   fleet = config.fleet;
   hosts = config.nixos.hosts;
+  withLayer = layer: lib.attrNames (lib.filterAttrs (_: h: lib.elem layer h.layers) hosts);
+  # They keep a copy of the store's repository (vault-pull.nix).
+  pullers = withLayer "vault-pull";
   backups = lib: import ../storage/backup/_lib/backup-store.nix { inherit lib; };
   # The account on the store.
   account = "vault-backup";
@@ -160,8 +164,9 @@ in
               inherit account host store;
               appendOnly = true;
               senderKey = fleet.hostKeys.${host};
-              readerKey = fleet.hostKeys.aka;
+              readerKeys = map (h: fleet.hostKeys.${h}) pullers;
             }
+            ++ want (lib.any (h: h != host) pullers) "no other machine than ${host} and ${name} has a copy"
           )
         ) self.nixosConfigurations
       );
@@ -245,6 +250,8 @@ in
       };
 
       config = {
+        # To put the vault's files on a new host.
+        environment.systemPackages = [ (scripts pkgs).restore ];
         sops.secrets.vault-backup-password = {
           sopsFile = ../../secrets/hosts/${config.networking.hostName}.yaml;
           mode = "0400";
@@ -341,7 +348,8 @@ in
     {
       options.mountainous.features.vault-store.client = lib.mkOption {
         type = lib.types.str;
-        default = "unzen";
+        default = lib.head (withLayer "vault");
+        defaultText = "the host with the vault layer";
         description = "The vault's host, which may store backups here.";
       };
 

@@ -42,7 +42,7 @@ in
       "matrix-instagram"
       # Link previews for Whomever, behind the Matrix name.
       "whomever-proxy"
-      # The encrypted copy of the password vault on Unzen, and its watch.
+      # The encrypted copy of the password vault, and its watch.
       "vault-store"
     ];
     module = {

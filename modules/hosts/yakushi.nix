@@ -10,6 +10,8 @@
       "launch"
       "launch-behind-services"
       "store-room"
+      # A second copy at home of the password vault's encrypted backups.
+      "vault-pull"
     ];
 
     module = {
