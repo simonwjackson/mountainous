@@ -1,16 +1,13 @@
-// The kit's page. It holds a small locked part (sign-ins, guide, main key) and
-// can open kit.age, which also holds the copy of the vault. It never asks the network.
+// The kit's page. It holds everything a person needs, locked, and can open kit.age, which
+// also holds the copy of the server. It never asks the network.
 import { Decrypter } from "age-encryption";
+import { hiddenRow, make, textRow } from "./dom.js";
+import { emailFirst, indexItems, itemList, search } from "./items.js";
 
 const $ = (id) => document.getElementById(id);
-const make = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-};
 const day = (iso) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 const dayAndTime = (iso) => new Date(iso).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
-
+const count = (number) => number.toLocaleString("en-US");
 const bytes = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 const tidy = (typed) => typed.normalize("NFC").trim().replace(/\s+/g, " ");
 
@@ -42,63 +39,6 @@ function save(name, blob) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-async function copy(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const area = make("textarea", { value: text });
-    document.body.append(area);
-    area.select();
-    document.execCommand("copy");
-    area.remove();
-  }
-}
-
-function copyButton(label, text) {
-  const button = make("button", { type: "button", className: "quiet", textContent: "Copy" });
-  button.setAttribute("aria-label", `Copy ${label}`);
-  button.onclick = async () => {
-    await copy(text);
-    button.textContent = "Copied";
-    setTimeout(() => (button.textContent = "Copy"), 2000);
-  };
-  return button;
-}
-
-function fieldRow(group, field) {
-  const empty = field.value.length === 0;
-  const dd = make("dd");
-  if (empty) {
-    dd.className = "none";
-    dd.textContent = "Not filled in";
-  } else if (field.kind === "codes") {
-    dd.className = "exact codes";
-    dd.append(...field.value.map((code) => make("span", { textContent: code })));
-  } else {
-    dd.className = "exact";
-    dd.textContent = field.value;
-  }
-  const row = make("div", { className: "row" }, make("div", {}, make("dt", { textContent: field.label }), dd));
-  if (!empty) row.append(copyButton(`${group.title}: ${field.label}`, [].concat(field.value).join("\n")));
-  return row;
-}
-
-function groupSection(group) {
-  return make("section", {},
-    make("h2", { textContent: group.title }),
-    make("p", { className: "note", textContent: group.note }),
-    make("dl", {}, ...group.fields.map((field) => fieldRow(group, field))));
-}
-
-function firstSection(first) {
-  const steps = first.steps.map((step) =>
-    make("li", {}, make("h3", { textContent: step.title }), make("p", { textContent: step.text })));
-  return make("section", {},
-    make("h2", { textContent: first.title }),
-    make("p", { className: "note", textContent: first.intro }),
-    make("ol", { className: "steps" }, ...steps));
-}
-
 async function unlockWholeKit(file, passphrase, report) {
   const plain = await decrypter(passphrase).decrypt(file.stream());
   const reader = plain.getReader();
@@ -123,7 +63,7 @@ async function unlockWholeKit(file, passphrase, report) {
   }
 }
 
-function helperSection(kit, passphrase) {
+function wholeKitPicker(passphrase) {
   const status = make("p", { className: "status" });
   status.setAttribute("role", "status");
   const input = make("input", { type: "file" });
@@ -140,22 +80,44 @@ function helperSection(kit, passphrase) {
     }
     input.value = "";
   };
+  return [make("div", { className: "actions" }, make("label", { className: "pick" }, "Choose kit.age", input)), status];
+}
+
+function helperParts(kit, passphrase) {
+  const { bitwarden } = kit;
   const saves = Object.entries(kit.files).map(([name, file]) => {
     const button = make("button", { type: "button", className: "quiet", textContent: `Save ${file.label}` });
     button.onclick = () => save(name, new Blob([file.text ?? bytes(file.base64)], { type: "application/octet-stream" }));
     return button;
   });
-  return make("section", {},
-    make("h2", { textContent: "For the helper" }),
-    make("p", { className: "note", textContent: "This part is for the person who brings the vault back." }),
-    make("details", {}, make("summary", { textContent: "Read what to do" }), make("pre", { textContent: kit.helperText })),
-    make("details", {}, make("summary", { textContent: "Read the restore guide" }), make("pre", { textContent: kit.files["vault-guide.md"].text })),
-    make("h3", { textContent: "Save the whole kit, with the copy of the vault" }),
+  return [
+    make("pre", { textContent: kit.helperText }),
+    make("h3", { textContent: "Simon’s sign-in for Bitwarden" }),
+    make("dl", {}, textRow("Website", bitwarden.server), textRow("Email", bitwarden.email), hiddenRow("Master password", bitwarden.password)),
+    make("h3", { textContent: "Save the whole kit, with the copy of the server" }),
     make("p", { className: "note", textContent: `Choose the file kit.age on the stick. The newest copy in it is from ${dayAndTime(kit.vaultCopy)}.` }),
-    make("div", { className: "actions" }, make("label", { className: "pick" }, "Choose kit.age", input)),
-    status,
+    ...wholeKitPicker(passphrase),
     make("h3", { textContent: "Save one file" }),
-    make("div", { className: "actions" }, ...saves));
+    make("div", { className: "actions" }, ...saves),
+    make("details", {}, make("summary", { textContent: "Read the restore guide" }), make("pre", { textContent: kit.files["vault-guide.md"].text })),
+  ];
+}
+
+function section(title, note, entries) {
+  return make("section", {}, make("h2", { textContent: title }),
+    ...(note ? [make("p", { className: "note", textContent: note })] : []), itemList(entries));
+}
+
+function showResults(index, mail) {
+  const typed = $("search").value.trim();
+  if (!typed) {
+    const first = mail.length ? [section("Email first", "Most websites send a new password to the email.", mail)] : [];
+    $("results").replaceChildren(...first, section(`All ${count(index.length)} items`, "", index));
+    return;
+  }
+  const found = search(index, typed);
+  $("results").replaceChildren(found.length ? section(`${count(found.length)} found`, "", found)
+    : make("p", { className: "nothing", textContent: "Nothing found. Try a shorter word, or only the name of the website." }));
 }
 
 function showLocked(text, bad) {
@@ -166,12 +128,18 @@ function showLocked(text, bad) {
 function showOpen({ kit, passphrase }) {
   $("made").textContent = day(kit.made);
   $("passphrase").value = "";
+  $("sealed").remove();
   $("locked").hidden = true;
-  $("kit").replaceChildren(firstSection(kit.first), ...kit.groups.map(groupSection), helperSection(kit, passphrase));
+  const index = indexItems(kit.items);
+  const mail = emailFirst(index, kit.bitwarden.email);
+  $("search").oninput = () => showResults(index, mail);
+  showResults(index, mail);
+  $("helper").append(...helperParts(kit, passphrase));
   $("kit").hidden = false;
   $("close").hidden = false;
-  $("title").focus();
   scrollTo(0, 0);
+  // On a phone the keyboard would hide what is below, so there the title gets the focus.
+  (matchMedia("(pointer: fine)").matches ? $("search") : $("title")).focus();
 }
 
 $("show").onchange = () => ($("passphrase").type = $("show").checked ? "text" : "password");

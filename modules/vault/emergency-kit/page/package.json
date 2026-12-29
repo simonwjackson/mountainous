@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@noble/hashes": "2.5.0",
     "@scure/bip39": "2.0.1",
     "age-encryption": "0.4.0",
     "esbuild": "0.27.2"

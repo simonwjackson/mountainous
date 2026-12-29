@@ -34,7 +34,7 @@ button:disabled { opacity: .65; cursor: default; }
 
 #locked { padding-block: var(--s4) var(--s5); }
 #locked > label:not(.check) { display: block; margin-top: var(--s3); font-weight: 700; }
-#passphrase { width: 100%; margin-top: .9rem; padding: .8rem 1rem; border: 2px solid var(--soft); border-radius: .4rem; font: inherit; color: inherit; background: var(--paper); }
+#passphrase, #search { width: 100%; margin-top: .9rem; padding: .8rem 1rem; border: 2px solid var(--soft); border-radius: .4rem; font: inherit; color: inherit; background: var(--paper); }
 .check { display: flex; align-items: center; gap: .7rem; min-height: 3rem; margin-block: var(--s1); }
 .check input { width: 1.4rem; height: 1.4rem; margin: 0; accent-color: var(--green); }
 #message:not(:empty) { margin-top: var(--s2); font-weight: 700; }
@@ -42,11 +42,25 @@ button:disabled { opacity: .65; cursor: default; }
 .hint { margin-top: var(--s4); color: var(--soft); }
 
 #kit { padding-block: var(--s4) var(--s5); }
-#kit section + section { margin-top: var(--s5); }
+#kit > .lead { display: block; font-size: 1.2rem; font-weight: 700; }
+/* It stays in reach while the list goes by. The shadow of paper colour keeps rows from touching it. */
+#search { position: sticky; top: .7rem; z-index: 1; box-shadow: 0 0 0 .8rem var(--paper); -webkit-appearance: none; appearance: none; }
+#results section { margin-top: var(--s4); }
+.nothing { margin-top: var(--s4); }
+.items { list-style: none; margin: var(--s2) 0; padding: 0; border-top: 1px solid var(--line); }
+.items li { border-bottom: 1px solid var(--line); }
+.items dl { margin: 0 0 var(--s3); padding-left: var(--s2); border-top: 0; }
+.items dl .row:last-child { border-bottom: 0; }
+button.item { display: block; width: calc(100% + 1.6rem); margin-inline: -.8rem; padding: .85rem 3rem .85rem .8rem; border: 0; border-radius: 0; background: none; color: inherit; font-weight: 400; text-align: left; position: relative; }
+button.item:hover { background: var(--tint); }
+/* A plus says that a tap opens it, a minus that it closes. */
+button.item::after { content: "+"; position: absolute; right: 1rem; top: 50%; translate: 0 -50%; font-size: 1.6rem; line-height: 1; color: var(--green); }
+button.item[aria-expanded="true"]::after { content: "−"; }
+.name, .under { display: block; overflow-wrap: anywhere; }
+.name { font-size: 1.1rem; font-weight: 700; }
+.under { color: var(--soft); }
+#helper { margin-top: var(--s5); }
 .note { margin-top: var(--s1); color: var(--soft); }
-.steps { margin-top: var(--s3); padding-left: 1.7rem; display: grid; gap: var(--s3); }
-.steps li::marker { color: var(--green); font-weight: 700; }
-.steps p { margin-top: .25rem; }
 
 dl { margin-top: var(--s2); border-top: 1px solid var(--line); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem var(--s2); padding-block: 1rem; border-bottom: 1px solid var(--line); }
@@ -55,8 +69,13 @@ dt { color: var(--soft); }
 dd { font-size: 1.15rem; overflow-wrap: anywhere; }
 /* Slashed zeros and distinct l, 1 and I: these are read and typed by hand. */
 dd.exact { font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace; font-feature-settings: "zero"; white-space: pre-wrap; }
-dd.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); gap: .25rem var(--s2); }
-dd.none { color: var(--soft); font-size: 1rem; }
+dd a { color: var(--green); }
+.code { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); font-variant-numeric: tabular-nums; }
+.left { color: var(--soft); font-size: .95rem; font-family: system-ui, sans-serif; }
+.small { color: var(--soft); font-size: .9rem; }
+.row > .buttons { display: flex; flex: 0 0 auto; gap: .6rem; }
+.row > .buttons:empty { display: none; }
+.buttons button { min-width: 5.4rem; padding-inline: .9rem; }
 
 .actions { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin-top: var(--s2); }
 .pick { position: relative; overflow: hidden; }

@@ -1,9 +1,6 @@
 #!/bin/sh
-# Gets the four programs the tool uses, from one pinned nixpkgs, as links in ./tools.
+# Gets the programs the tool uses (programs.nix) and links them as ./tools.
 set -eu
 cd "$(dirname "$0")"
-pin=github:NixOS/nixpkgs/4c7870105e7f1fdf9c48688c8d7efc21abf0688a
-mkdir -p tools
-for program in ${*:-age python3 restic foot}; do
-  nix build "$pin#$program" --out-link "tools/$program"
-done
+rm -rf tools
+nix build --impure --file ./programs.nix --out-link tools

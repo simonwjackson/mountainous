@@ -12,7 +12,6 @@ from pathlib import Path
 from sources import KitError
 
 PAGE, KIT, READ_ME = "OPEN-ME.html", "kit.age", "READ-ME.txt"
-FILES = {PAGE, KIT, READ_ME}
 TOP = "emergency-kit"
 SEALED = re.compile(r'<script id="sealed" type="text/plain">([A-Za-z0-9+/=]+)</script>')
 
@@ -39,7 +38,7 @@ def _through_age(mode, passphrase, data):
 def write_page(folder, template, payload, passphrase, made_text):
     sealed = _through_age("-e", passphrase, json.dumps(payload).encode())
     if not sealed:
-        raise KitError("age could not lock the page.")
+        raise KitError("The kit could not be locked. Try again; if it happens twice, tell the chat “age”.")
     page = (template.replace("{{MADE_ISO}}", payload["made"]).replace("{{MADE_TEXT}}", made_text)
             .replace("{{SEALED}}", base64.b64encode(sealed).decode()))
     _store(folder / PAGE, page.encode())
@@ -80,7 +79,7 @@ def write_kit(folder, small_files, repo, passphrase):
         except BrokenPipeError:
             pass
         if process.wait():
-            raise KitError("The kit could not be written. Is the stick full?")
+            raise KitError("The kit could not be locked. Try again; if it happens twice, tell the chat “age”.")
         os.fsync(out.fileno())
 
 
@@ -109,10 +108,10 @@ def open_kit(folder, passphrase, target):
                         small[str(name)] = tar.extractfile(member).read()
             process.stdout.read()
         except tarfile.TarError:
-            raise KitError("The finished kit does not open.") from None
+            raise KitError("The kit could not be locked. Try again; if it happens twice, tell the chat “age”.") from None
         finally:
             process.stdout.close()
             code = process.wait()
     if code:
-        raise KitError("The finished kit does not open.")
+        raise KitError("The kit could not be locked. Try again; if it happens twice, tell the chat “age”.")
     return small, target / "repo"

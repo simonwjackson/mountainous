@@ -1,12 +1,12 @@
 # What a helper sets up on aka
 
-The tool runs as `simon` and fetches four things by itself. Each comes from one small
+The tool runs as `simon` and fetches four things by itself, besides the vault itself (`bw`). Each comes from one small
 program in the folder `sources`, next to `kit.py`. It gets no input and no arguments, writes
 the thing to stdout, and ends with 0. When it cannot, it ends with another number. The tool
 throws its stderr away. None of them may write a secret to a file or print one to stderr.
-The tool stops before the first question when one fails.
+When one fails, the window names it and offers to try again.
 
-`KIT_SOURCES=/other/folder` uses another folder. `test/sources` is a made-up set.
+`KIT_SOURCES=/other/folder` uses another folder.
 
 | Program | Writes to stdout | Needs |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ last, so when they are read first, all that they need is there.
 exec /run/wrappers/bin/sudo -n -u vault-pull /run/current-system/sw/bin/vault-kit-repo
 ```
 
-It needs this in aka's configuration (I have not evaluated it):
+It needs this in aka's configuration (`modules/vault/vault-pull.nix` has it):
 
 ```nix
 environment.systemPackages = [ (pkgs.writeShellScriptBin "vault-kit-repo" ''
@@ -75,3 +75,8 @@ is found:
 cd <a checkout of mountainous, main-candidate>
 rsync -aR docs/operations/vault.md scripts/secret-value secrets/hosts/unzen.yaml simon@aka:.local/share/emergency-kit/from-mountainous/
 ```
+
+## The computer
+
+`./setup` needs Nix. The window needs a Wayland display: `waypipe ssh simon@aka` gives one.
+`bw` needs user namespaces and the tailnet, to reach the vault.

@@ -13,7 +13,7 @@
   <div class="column">
     <h1 id="title" tabindex="-1">Emergency kit</h1>
     <p>Made on <time id="made" datetime="{{MADE_ISO}}">{{MADE_TEXT}}</time></p>
-    <button id="close" class="quiet" type="button" hidden>Lock this page</button>
+    <button id="close" class="quiet" type="button" hidden>Lock</button>
   </div>
 </header>
 <main class="column">
@@ -27,7 +27,12 @@
     <p class="hint">You don’t remember it? It is on paper too, with somebody you both trust.</p>
     <noscript><p>This browser does not run the page. Try another browser, or read READ-ME.txt on the stick.</p></noscript>
   </form>
-  <div id="kit" hidden></div>
+  <div id="kit" hidden>
+    <label class="lead" for="search">Search for a website or a name</label>
+    <input id="search" type="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <div id="results"></div>
+    <details id="helper"><summary>For a technical person: bring the server back</summary></details>
+  </div>
 </main>
 <script id="sealed" type="text/plain">{{SEALED}}</script>
 <script type="module">{{SCRIPT}}</script>

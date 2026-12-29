@@ -1,5 +1,7 @@
 #!/bin/sh
-# The tool in this terminal.
+# The tool's window, on this display.
 here=$(cd "$(dirname "$0")" && pwd)
-export PATH="$here/tools/age/bin:$here/tools/restic/bin:$PATH" TZ="${KIT_TZ:-America/Denver}" TZDIR="${TZDIR:-/etc/zoneinfo}"
-exec "$here/tools/python3/bin/python3" -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); sys.dont_write_bytecode = True; import kit; sys.exit(kit.main())' "$here"
+export PATH="$here/tools/bin:$PATH" TZ="${KIT_TZ:-America/Denver}" TZDIR="${TZDIR:-/etc/zoneinfo}"
+# Drawn by the processor: it runs over waypipe and needs no graphics card. No a11y bus, no settings store.
+export GDK_BACKEND=wayland GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
+exec kit-python -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); sys.dont_write_bytecode = True; import window; sys.exit(window.main())' "$here"

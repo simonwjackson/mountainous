@@ -1,5 +1,4 @@
 #!/bin/sh
-# The tool in a small window of its own. MemorySwapMax=0: nothing it holds goes to the swap disk.
+# The tool. MemorySwapMax=0: nothing it holds goes to the swap disk, bw's folder in memory too.
 here=$(cd "$(dirname "$0")" && pwd)
-exec systemd-run --user --scope --quiet --property=MemorySwapMax=0 \
-  "$here/tools/foot/bin/foot" --hold --font=monospace:size=14 --window-size-chars=80x34 --title="Emergency kit" "$here/make-kit"
+exec systemd-run --user --scope --quiet --property=MemorySwapMax=0 "$here/make-kit"

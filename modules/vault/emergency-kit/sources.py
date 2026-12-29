@@ -16,11 +16,15 @@ class KitError(Exception):
     """Something Simon must read, in plain words."""
 
 
+def _broken(what):
+    return KitError(f"The copy of your server did not come. Try again; if it happens twice, tell the chat “{what}”.")
+
+
 def _start(sources, name, **options):
     try:
         return subprocess.Popen([sources / name], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, **options)
-    except OSError as error:
-        raise KitError(f"The program sources/{name} does not start ({error.strerror}). HELPERS.md says what it must do.") from None
+    except OSError:
+        raise _broken(name) from None
 
 
 def _read(sources, name):
@@ -29,9 +33,9 @@ def _read(sources, name):
         out, _ = process.communicate(timeout=180)
     except subprocess.TimeoutExpired:
         process.kill()
-        raise KitError(f"sources/{name} gave no answer in 3 minutes.") from None
+        raise _broken(name) from None
     if process.returncode or not out.strip():
-        raise KitError(f"sources/{name} gave nothing (it ended with {process.returncode}).")
+        raise _broken(name)
     return out
 
 
@@ -41,21 +45,21 @@ def main_key(sources):
     if key.startswith(b"-----BEGIN AGE ENCRYPTED FILE-----"):
         raw = base64.b64decode(key.split(b"\n")[1])
     if not raw.startswith(b"age-encryption.org/v1\n-> scrypt "):
-        raise KitError("The main key that came is not locked with a passphrase, so it does not go into the kit.")
+        raise _broken("main-key: not locked")
     return key
 
 
 def guide(sources):
     text = _read(sources, "vault-guide").decode()
     if "restic" not in text:
-        raise KitError("What came is not the restore guide.")
+        raise _broken("vault-guide")
     return text
 
 
 def vault_password(sources):
     lines = _read(sources, "vault-password").decode().strip("\n").split("\n")
     if len(lines) != 1:
-        raise KitError("The password of the vault's copy must be one line.")
+        raise _broken("vault-password")
     return lines[0]
 
 
@@ -70,16 +74,16 @@ def vault_repo(sources, target):
                 if not parts:
                     continue
                 if parts[0] not in REPO_PARTS or not (member.isreg() or member.isdir()):
-                    raise KitError(f"sources/vault-repo sent something that is not part of a vault copy: {member.name}")
+                    raise _broken("vault-repo: a strange file")
                 tar.extract(member, target, filter="data")
         process.stdout.read()
     except tarfile.TarError:
-        raise KitError("The copy of the vault did not come through (sources/vault-repo).") from None
+        raise _broken("vault-repo") from None
     finally:
         process.stdout.close()
         code = process.wait()
     if code:
-        raise KitError(f"The copy of the vault did not come through whole (sources/vault-repo ended with {code}).")
+        raise _broken("vault-repo")
 
 
 def restic(repo, password, *args):
@@ -98,8 +102,8 @@ def restic(repo, password, *args):
 def newest_copy(repo, password):
     result = restic(repo, password, "snapshots", "--json")
     if result.returncode:
-        raise KitError("The password does not open the copy of the vault, or the copy is damaged.")
+        raise _broken("restic: does not open")
     times = [datetime.fromisoformat(s["time"]) for s in json.loads(result.stdout) or []]
     if not times:
-        raise KitError("The copy of the vault is empty.")
+        raise _broken("restic: empty")
     return max(times)

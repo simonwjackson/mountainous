@@ -1,35 +1,42 @@
 # Emergency kit
 
-Makes one folder for a USB stick. With it and its passphrase, Simon or Laure get back into
-their passwords after a fire at home. Any computer with a web browser is enough to read them.
+Makes one folder for a USB stick. With it and its passphrase, Simon or Laure read every
+password in Simon's Bitwarden after a fire at home. Any computer with a web browser is enough.
 
-    ./setup      once: links the pinned programs (age, python3, restic, foot) into ./tools
-    ./run        the tool in its own window; also renews a kit
-    ./make-kit   the same in the terminal you are in
+    ./setup      once, and after a change of programs.nix: links the pinned programs as ./tools
+    ./run        the tool's window; also renews a kit. Over waypipe: waypipe ssh simon@aka .../run
 
-First set up `sources`, as HELPERS.md says.
+First set up `sources`, as HELPERS.md says. The kit goes to `~/kit`. The window asks for the
+Bitwarden master password and a new passphrase, and for a two-step code only when one is needed.
+An older kit stays until the new one has passed its check.
 
 ## What it makes
 
 | File | What it is |
 | --- | --- |
-| `OPEN-ME.html` | the page. It holds a small locked part: sign-ins, guide, main key, password of the vault's copy |
-| `kit.age` | everything, also the restic repository: one tar, locked with `age` and the same passphrase |
+| `OPEN-ME.html` | the page, with every item of the vault, locked. Search, passwords, one-time codes |
+| `kit.age` | the whole export, the master password, and the server's restic repository with its password, guide and the locked main key: one tar, locked with `age` and the same passphrase |
 | `READ-ME.txt` | how to open it, also without the page. No secret in it |
 
-The small part is there twice, because a page opened from a stick may not read the file beside
-it, and because the page must stay small enough for a phone while the vault's copy grows.
+Not in the page: files attached to items (they are in the server's copy) and the trash.
+
+## Where the secrets go
+
+- `bw` runs in a user, mount and process namespace of its own (`vault.py`, `vault_inside.py`). Its
+  data folder, home and temp folder are a tmpfs there. The kernel removes it with the last
+  process, and that ends when the tool does, also when it is killed.
+- Three of its outputs hold secrets: `login --raw` prints the session key, `export --raw` and
+  `list items --raw` print the vault. All go to pipes. Without `--raw`, `export` writes a plain
+  file into the current folder; that folder is the tmpfs too. stderr is read to tell errors
+  apart, never shown.
+- The master password goes to `bw` through a pipe (`--passwordfile /dev/fd/N`), the session key in
+  its environment. A two-step code is an argument: `bw` takes it no other way. It works once.
+- `run` forbids swap for the tool and all it starts. Crash dumps are off.
 
 ## Where things are
 
-`kit.py` the flow, `terminal.py` questions, `content.py` all texts and the list of sign-ins,
-`sources.py` fetching and restic, `sealed.py` writing and opening the kit. `page/` is the source
+`window.py` the window, `kit.py` the steps, `vault.py` the export, `sources.py` the server's
+copy, `sealed.py` writing and opening the kit, `content.py` the text files. `page/` is the source
 of `page.html`; after a change: `cd page && npm ci --ignore-scripts && node build.mjs`.
-Pinned: age-encryption 0.4.0, esbuild 0.27.2, @scure/bip39 2.0.1 (the word list) by
-`page/package-lock.json`; the programs by one nixpkgs commit in `setup`.
 
-## Try it with made-up data
-
-    test/made-up                     # a made-up vault, needs the internet once
-    python3 test/drive.py make renew # runs the tool in a pty and looks for leaks
-    test/restore                     # restores from kit.age alone, with the guide's commands
+For a try with a made-up account: `KIT_SERVER`, `KIT_EMAIL`, `KIT_SOURCES` and another `HOME`.
