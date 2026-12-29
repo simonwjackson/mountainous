@@ -336,7 +336,7 @@ pkgs.testers.runNixOSTest {
         # Nobody touched the files since, but what comes back is not the same.
         machine.fail(with_borg("""
           borg.real "$@"; code=$?
-          case " $* " in *" extract "*) for f in folder/many/*.bin; do printf X | dd of=$f conv=notrunc status=none; done ;; esac
+          case " $* " in *" extract "*) for f in folder/many/*.bin; do printf Y | dd of=$f conv=notrunc status=none; done ;; esac
           exit $code
         """, "check two restore"))
         assert "a restored file differs" in problem("two", "restore"), problem("two", "restore")
@@ -489,8 +489,9 @@ pkgs.testers.runNixOSTest {
     with subtest("on a full disk all but the newest of them go, below Borg's reserve too"):
         assert len(names("one", "pending-*")) > 2
         before = names("one")
-        machine.succeed("mount /dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_SERIAL-ONE-0:0-part1 /mnt/used; f=$(($(df --output=avail -B1 /mnt/used | tail -1) - 6000000)); fallocate -l $f /mnt/used/ballast; umount /mnt/used")
-        machine.fail("systemctl start pool-backup-run-one")
+        # Borg itself needs up to 545 MB to compact; the real reserve is 20 GB.
+        raw("SERIAL-ONE", "borg config :: additional_free_space 700M; fallocate -l $(($(df --output=avail -B1 /mnt/used | tail -1) - 600000000)) /mnt/used/ballast")
+        machine.fail(with_setting("minFreePercent", 60, "run one"))
         assert "broke off" in problem("one"), problem("one")
         assert "almost full" in problem("one", "space"), problem("one", "space")
         assert len(names("one", "pending-*")) <= 1 and names("one") == before
@@ -501,6 +502,8 @@ pkgs.testers.runNixOSTest {
         assert problem("one", "space") == ""
 
     with subtest("a run that is out of memory leaves a failure"):
+        # The test driver lets the kernel panic instead; Unzen does not.
+        machine.succeed("sysctl vm.panic_on_oom=0")
         last = good("one")
         machine.succeed("systemctl set-property --runtime pool-backup-run-one MemoryHigh=infinity MemoryMax=45M")
         machine.fail("systemctl start pool-backup-run-one")

@@ -209,6 +209,7 @@ purpose: `fuji-rescue-20261227` (383 GB, mostly about 200 near-identical archive
 the raw scan `recovery/hdd_00-sdg1` (128 GB; its sorted result is in) and `.severance-rollback-94`
 (25 GB).
 
-`sdc1_backup.tar.gz` and `sdc_backup.img.gz` are in the pool's `twoCopies` but were nowhere on the
-pool on 2026-12-28, not in `zao-copy` either, whose copy still ran. **They are not in this backup
-until they are in `zao-copy`.** Check that before anything erases their other copy; once there, they need no line of their own.
+`sdc1_backup.tar.gz` and `sdc_backup.img.gz` are in the pool's `twoCopies`, but on 2026-12-28 they
+were in none of the folders that are backed up. They were to come back inside `zao-copy`, which had
+only its `code` folder then. **They are not in this backup until they are there.** Check that before
+anything erases their other copy; once there, they need no line of their own.
