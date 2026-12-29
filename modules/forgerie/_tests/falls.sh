@@ -21,5 +21,9 @@ $F"
 new; touch "$t/away"; ! run 1; [ ! -e "$t/state/said-count" ]; rm "$t/away"; run; is "the second try names the reason of the first" "$C"
 run 3; is "and falls after it are told too" "$C
 $F"
-new; mkdir "$t/state/seen-falls"; chmod 0500 "$t/state"
-if [ "$(id -u)" != 0 ]; then ! run 3 2>/dev/null; is "no mark, no message" ""; fi
+new; chmod 0500 "$t/state"
+printf '#!%s\necho "$minute"\n' "$(command -v bash)" >"$t/bin/date"; chmod +x "$t/bin/date"
+if [ "$(id -u)" != 0 ]; then
+  for minute in 30 35 40 45 50 55 00 05 08 10 15 20 25 30; do export minute; run 3 2>/dev/null; done
+  is "no mark can be written: told once an hour, by the clock" "$F"
+fi
