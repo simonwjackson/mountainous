@@ -12,8 +12,10 @@ repository in it, or with files that git tracks. Two at once never work on the s
 """
 import contextlib,csv,fcntl,hashlib,io,json,os,re,shutil,sqlite3,stat,subprocess,sys,tarfile,time
 DATA=os.environ.get('AWAY_DATA','/var/lib/forgerie'); W=DATA+'/workspaces'; HOST=os.environ.get('AWAY_HOST','root@unzen'); THERE=os.environ.get('AWAY_THERE','/srv/lakes/towada/forgerie-away')
+SECOND=os.environ.get('AWAY_SECOND','')   # HOST:FOLDER of a second copy, on another machine: written and compared too, before anything is taken away here
 SSH='ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none'.split(); DAYS=3; ME='/run/current-system/sw/bin/forgerie-away'
 AT=HOST.split('@')[-1]
+if SECOND and (not re.fullmatch(r'[\w@.-]+:/[\w./-]+',SECOND) or SECOND.split(':')[0].split('@')[-1]==AT): sys.exit('STOP AWAY_SECOND is HOST:FOLDER on another machine')
 if (HOST,THERE)!=('root@unzen','/srv/lakes/towada/forgerie-away'): ME=f'env AWAY_HOST={HOST} AWAY_THERE={THERE} '+ME   # the note says where the folder went, so `back` asks there
 BOOK=re.compile(r'(/\.git|\.git|/worktrees/[^/]+)/((.*/)?index(\.lock)?|objects/.*|gc\.log|packed-refs|gitdir|commondir|config)$')
 def die(m): sys.exit('STOP '+m)
@@ -22,6 +24,7 @@ def git(r,*a,check=False):
     if check and p.returncode: die(f'git {a[:2]} in {r}: {p.stderr.strip()[-200:]}')
     return p
 def there(script,**k): return subprocess.run([*SSH,HOST,script],**k)
+def places(): return [(HOST,THERE)]+([tuple(SECOND.split(':',1))] if SECOND else [])
 PY='$(for p in /run/current-system/sw/bin/python3 /nix/store/*-python3-3.1[34]*/bin/python3; do "$p" -c 1 2>/dev/null && echo "$p" && break; done)'
 def walk(top):
     """Every file, link and folder that goes, and the folders left out."""
@@ -140,11 +143,11 @@ def check(top,m):
     ns={}; src=TAKE[TAKE.index('def check'):TAKE.index('os.sync(); m=')]; exec('import os,hashlib\n'+src,ns); return ns['check'](top,m)
 def note(name): return f'''# This folder is on {AT}, not here
 
-The worker of this folder was done, and nobody had used it for {DAYS} days, so all of it was copied to {AT}, compared, and taken away here ({time.strftime('%Y-%m-%d')}).
+The worker of this folder was done, and nobody had used it for {DAYS} days, so all of it was copied to {AT}, compared, and taken away here ({time.strftime('%Y-%m-%d')}).{f' A second copy, compared too, lies on {SECOND}.' if SECOND else ''}
 **Before you do anything in this folder, fetch it back** (as it was, to this same path):
 
     {ME} back {name}
-
+{chr(10)+'When '+AT+' does not answer, from the second copy:'+chr(10)+chr(10)+'    env AWAY_HOST='+SECOND.split(':')[0]+' AWAY_THERE='+SECOND.split(':',1)[1]+' '+ME.split()[-1]+' back '+name+chr(10) if SECOND else ''}
 Left out, because they are made again: node_modules and Cargo's target folders. Do not make files here before that: then it is not fetched.
 '''
 def wipe(d):
@@ -201,18 +204,19 @@ def send(name):
                 finally: git(c,'update-ref','-d','refs/away/now')
                 extra[f'bundles/{i}.bundle']=b
         text=note(name); info={'name':name,'note':text,'sent':time.time(),'left_out':[os.path.relpath(x,top) for x in left],'worktrees':[[os.path.relpath(d,top),a,h] for a,c,d,h in locks]}
-        t=subprocess.Popen([*SSH,HOST,f"umask 077; cd {THERE} && mkdir -p {name.split('/')[0]} && exec {PY} -c '{TAKE.replace(chr(39),chr(39)+chr(92)+chr(39)+chr(39))}' {THERE}/{name}"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=False)
-        with tarfile.open(fileobj=t.stdin,mode='w|',format=tarfile.PAX_FORMAT,errors='surrogateescape',bufsize=1<<20) as o:
-            def add(n,b): i=tarfile.TarInfo(n); i.size=len(b); i.mode=0o600; o.addfile(i,io.BytesIO(b))
-            add('manifest.json',json.dumps(m).encode()); add('about.json',json.dumps(info,indent=1).encode())
-            for n,f in extra.items(): o.add(f,n)
-            for p,s in sorted(e,key=lambda x:x[0]):
-                i=o.gettarinfo(p,'files/'+os.path.relpath(p,top)); 
-                if i.islnk(): i.type=tarfile.REGTYPE; i.size=s.st_size
-                if i.isdir(): i.mode|=0o700
-                o.addfile(i,open(p,'rb') if i.isreg() else None)
-        t.stdin.close(); said=t.stdout.read().decode().strip(); 
-        if t.wait() or not said.startswith('SAME') or said.split()[-1]!=hashlib.sha256(json.dumps(m).encode()).hexdigest(): die(f'{name}: the copy there is not good: {said}')
+        for host,place in places():   # each copy is read from the disk here and compared there by itself
+            t=subprocess.Popen([*SSH,host,f"umask 077; cd {place} && mkdir -p {name.split('/')[0]} && exec {PY} -c '{TAKE.replace(chr(39),chr(39)+chr(92)+chr(39)+chr(39))}' {place}/{name}"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=False)
+            with tarfile.open(fileobj=t.stdin,mode='w|',format=tarfile.PAX_FORMAT,errors='surrogateescape',bufsize=1<<20) as o:
+                def add(n,b): i=tarfile.TarInfo(n); i.size=len(b); i.mode=0o600; o.addfile(i,io.BytesIO(b))
+                add('manifest.json',json.dumps(m).encode()); add('about.json',json.dumps(info,indent=1).encode())
+                for n,f in extra.items(): o.add(f,n)
+                for p,s in sorted(e,key=lambda x:x[0]):
+                    i=o.gettarinfo(p,'files/'+os.path.relpath(p,top)); 
+                    if i.islnk(): i.type=tarfile.REGTYPE; i.size=s.st_size
+                    if i.isdir(): i.mode|=0o700
+                    o.addfile(i,open(p,'rb') if i.isreg() else None)
+            t.stdin.close(); said=t.stdout.read().decode().strip(); 
+            if t.wait() or not said.startswith('SAME') or said.split()[-1]!=hashlib.sha256(json.dumps(m).encode()).hexdigest(): die(f'{name}: the copy on {host} is not good: {said}')
         # Compared there. Here nothing may have changed meanwhile, and nobody may be in it.
         LENT=None
         if mark(walk(top)[0])!=before or open_in(top) or [x[2] for x in rule(name)]!=['goes']: die(f'{name}: somebody used it meanwhile; it stays here, and the copy there is of before')
@@ -224,7 +228,7 @@ def send(name):
         try: os.mkdir(top,0o755)
         except FileExistsError: die(f'{name}: somebody made it anew at the last moment. All of the old one is in {gone}, and there')
         open(top+'/AGENTS.md','w').write(text); os.sync()
-        wipe(gone); print('AWAY',name,said,f'{len(extra)} bundles, {len(locks)} worktrees locked, {len(left)} left out',flush=True)
+        wipe(gone); print('AWAY',name,said,f'{len(extra)} bundles, {len(locks)} worktrees locked, {len(left)} left out, on','and'.join(' '+h+' ' for h,_ in places()).strip(),flush=True)
     finally: shutil.rmtree(tmp,ignore_errors=True)
 def back(name):
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
