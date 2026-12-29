@@ -25,9 +25,9 @@ if failed=$(systemctl --failed --no-legend --plain 2>/dev/null); then
       *snapraid* | *-cache-mover* | *-mergerfs-* | bcachefs* | media-* | srv-*.mount | net-*.mount)
         say bad "$unit failed" ;;
       # The backup says why itself, below. A failure without a reason is one here.
-      pool-backup-run-* | pool-backup-check-*)
+      pool-backup-run-* | pool-backup-check-* | pool-backup-selftest-*)
         disk=${unit#pool-backup-*-}; disk=${disk%.service}
-        case "$unit" in *-run-*) kinds='run upkeep space' ;; *) kinds='repository data restore' ;; esac
+        case "$unit" in *-run-*) kinds='run upkeep space heat' ;; *-selftest-*) kinds='selftest heat' ;; *) kinds='repository data restore heat' ;; esac
         said=
         for kind in $kinds; do [ ! -s "$pool_backup/$disk/problem-$kind" ] || said=1; done
         [ -n "$said" ] || say bad "$unit failed" ;;
@@ -147,9 +147,9 @@ done
 if [ -e "$etc/pool-backup/disks" ]; then
   while read -r disk serial; do
     [ -n "$disk" ] || continue
-    for kind in run upkeep space repository data restore; do
+    for kind in run upkeep space repository data restore selftest heat; do
       problem=$(head -c 400 "$pool_backup/$disk/problem-$kind" 2>/dev/null | tr '\t\n' '  ') || problem=
-      case "$kind" in run) what=backup ;; upkeep) what='backup upkeep' ;; space) what='space for backups' ;; *) what="backup check ($kind)" ;; esac
+      case "$kind" in run) what=backup ;; upkeep) what='backup upkeep' ;; space) what='space for backups' ;; selftest) what=self-test ;; heat) what='long work' ;; *) what="backup check ($kind)" ;; esac
       [ -z "${problem// /}" ] || say bad "$what on disk $serial: ${problem%% }"
     done
     last=$(cat "$pool_backup/$disk/last-good" 2>/dev/null) || last=

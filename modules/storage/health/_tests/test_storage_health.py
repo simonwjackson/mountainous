@@ -490,12 +490,14 @@ class PoolBackup(unittest.TestCase):
         (self.state / "problem-upkeep").write_text("no space\n")
         (self.state / "problem-data").write_text("part 3 is damaged\n")
         (self.state / "problem-space").write_text("almost full\n")
+        (self.state / "problem-heat").write_text("stopped: the processor is hot\n")
         self.assertEqual(
             self.found(FAILED="pool-backup-check-one.service loaded failed failed\n"),
             [
                 ("bad", "backup upkeep on disk S1: no space"),
                 ("bad", "space for backups on disk S1: almost full"),
                 ("bad", "backup check (data) on disk S1: part 3 is damaged"),
+                ("bad", "long work on disk S1: stopped: the processor is hot"),
             ],
         )
 

@@ -65,6 +65,7 @@ let
     fileset = pkgs.lib.fileset.unions [
       ../pool-backup-format.py
       ../pool_backup_disk.py
+      ../pool_backup_smart.py
     ];
   };
 in
@@ -258,6 +259,8 @@ pkgs.testers.runNixOSTest {
         machine.succeed(f"smartctl -d sat -t long {ata}")
         said = machine.succeed(ask)
         assert "WD-ATA1: ${toString bytes} bytes, holds no file system" in said, said
+        warm = machine.succeed(f"cd ${source}; python3 -c 'import pool_backup_smart as s; print(s.of_disk(\"{ata}\", True), s.of_disk(\"/dev/vda\"))'")
+        assert warm.split()[0].isdigit() and warm.split()[1] == "None", warm
         machine.succeed("ln -s ata-QEMU_HARDDISK_WD-ATA1 /dev/disk/by-id/ata-QEMU_HARDDISK_WD-ATA2")
         said = machine.fail("POOL_BACKUP_CONFIG=${ataConfig} python3 ${source}/pool-backup-format.py WD-ATA2 2>&1")
         assert "says its serial number is WD-ATA1, not WD-ATA2" in said, said

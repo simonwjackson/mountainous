@@ -5,7 +5,7 @@
 
 It takes only the serial numbers in the configuration, only at their exact size,
 and no disk that something uses. The disk has to have passed a long self-test
-(smartctl -t long): one that still runs, was interrupted or found an error is not
+(pool-backup-selftest-DISK.service): one that still runs, was interrupted or found an error is not
 enough. A disk that already holds this backup's file system needs
 --confirm erase-backup-SERIAL.
 
@@ -19,41 +19,13 @@ import sys
 from pathlib import Path
 
 import pool_backup_disk as disks
+from pool_backup_smart import report, self_test
 
 CONFIG = json.loads(Path(os.environ["POOL_BACKUP_CONFIG"]).read_text())
 
 
 def refuse(why):
     sys.exit(f"refused, nothing was changed: {why}")
-
-
-def self_test(report):
-    """Why a disk's SMART report does not allow formatting; None when it does."""
-    try:
-        status = report["ata_smart_data"]["self_test"]["status"]["value"]
-    except (KeyError, TypeError):
-        return "the disk does not say whether a self-test runs"
-    # The high four bits are the state, the low four what is left in tens of
-    # percent. A test in its last part has nothing left and still runs.
-    if status >> 4 == 15:
-        return f"the disk still runs a self-test, {(status & 15) * 10} % to go"
-    if status >> 4 != 0:
-        return f"the last self-test did not end well: {report['ata_smart_data']['self_test']['status'].get('string', status)}"
-    try:
-        last = report["ata_smart_self_test_log"]["standard"]["table"][0]
-        long, ended = last["type"]["value"] & 0x7F == 2, last["status"]["value"] >> 4 == 0
-    except (KeyError, IndexError, TypeError):
-        return "the disk has no finished long self-test in its log"
-    return None if long and ended else "the last self-test in the disk's log is not a long one that ended without error"
-
-
-def smart(disk):
-    """The disk's own report, through the handle. Reading it disturbs no self-test."""
-    drive = disk.tool("smartctl", "--json", "--capabilities", "--log=selftest", "-d", "sat", disk.path, capture_output=True)
-    try:
-        return json.loads(drive.stdout)
-    except ValueError:
-        return {}
 
 
 def main(args):
@@ -71,7 +43,7 @@ def main(args):
     try:
         with disks.hold(CONFIG, serial, exclusive=True) as disk:
             if CONFIG["idPrefix"].startswith("ata-"):
-                if reason := self_test(smart(disk)):
+                if reason := self_test(report(disk)):
                     refuse(reason)
             if len(disk.ranges()) > 1:
                 with disk.partition() as part:

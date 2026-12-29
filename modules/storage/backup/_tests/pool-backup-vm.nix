@@ -20,6 +20,19 @@ let
   poolUuid = "0b7e9a52-6b1d-4c1e-9f0a-7a0c6b1e0002";
   # Exact size of the two good disks; the third is one sector too large.
   bytes = 1610612736;
+  # Virtual disks have no temperature and no self-test, so these files say it.
+  fakeSmartctl =
+    pkgs:
+    pkgs.writeShellScriptBin "smartctl" ''
+      f=/run/fake; last="''${@: -1}"; read -r s 2>/dev/null <$f/test || s=0
+      case " $* " in
+        *" -A "*) t=$f/temp; [ ! -e "$t-''${last##*/}" ] || t="$t-''${last##*/}"
+          [ -e "$t" ] && echo "{\"temperature\":{\"current\":$(<"$t")}}" || { echo '{}'; exit 2; } ;;
+        *" -t long "*) echo 249 >$f/test ;;
+        *" -X "*) echo 25 >$f/test ;;
+        *) echo "{\"ata_smart_data\":{\"self_test\":{\"status\":{\"value\":$s}}},\"ata_smart_self_test_log\":{\"standard\":{\"table\":[{\"type\":{\"value\":2},\"status\":{\"value\":$s}}]}}}" ;;
+      esac
+    '';
 in
 pkgs.testers.runNixOSTest {
   name = "pool-backup";
@@ -95,6 +108,9 @@ pkgs.testers.runNixOSTest {
         reserve = "10M";
         dataParts = 2;
         restoreBytes = 50000000;
+        hwmon = "/run/fake/hwmon";
+        smartctl = fakeSmartctl pkgs;
+        watchSeconds = 2;
         disks = {
           one = {
             serial = "SERIAL-ONE";
@@ -174,6 +190,11 @@ pkgs.testers.runNixOSTest {
     machine.start()
     machine.wait_for_unit("ntfy-sh.service")
     machine.wait_for_open_port(2586)
+
+    def warm(cpu=50, disk=40):
+        machine.succeed(f"mkdir -p /run/fake/hwmon/hwmon0; echo coretemp > /run/fake/hwmon/hwmon0/name; echo {cpu}000 > /run/fake/hwmon/hwmon0/temp1_input; echo {disk} > /run/fake/temp")
+
+    warm()
     machine.succeed(
         "bcachefs format --uuid=${poolUuid} /dev/vdb /dev/vdc && udevadm settle && systemctl start srv-pool.mount",
         "mkdir -p /srv/pool/folder/many /srv/pool/other",
@@ -566,6 +587,77 @@ pkgs.testers.runNixOSTest {
             machine.fail(f"{borg} BORG_PASSPHRASE=${passphrase} borg list /tmp/copy")
         counted()
 
+    def too_hot(unit, why):
+        machine.wait_until_succeeds(f"systemctl is-failed {unit}", timeout=120)
+        assert why in problem("one", "heat"), problem("one", "heat")
+        assert any("long work on disk SERIAL-ONE" in t and why in t for t in titles())
+        system_disk_is_clean()
+
+    with subtest("nothing begins when it is too hot, or when a temperature is not known"):
+        before, last = names("one", "*"), good("one")
+        for make, why in (
+            (lambda: warm(cpu=95), "the processor is 95 °C, over 90"),
+            (lambda: machine.succeed("rm /run/fake/hwmon/hwmon0/temp1_input"), "the processor cannot be read"),
+            (lambda: warm(disk=56), "the disk SERIAL-ONE is 56 °C, over 55"),
+            (lambda: machine.succeed("rm /run/fake/temp"), "the disk SERIAL-ONE cannot be read"),
+            (lambda: machine.succeed("echo 71 > /run/fake/temp-vdb"), "the pool's disk vdb is 71 °C"),
+        ):
+            make()
+            for unit in ("run", "check", "selftest"):
+                machine.fail(f"systemctl start pool-backup-{unit}-one")
+                too_hot(f"pool-backup-{unit}-one", why)
+            machine.succeed("systemctl reset-failed")
+            warm()
+        machine.succeed("rm /run/fake/temp-vdb")
+        assert names("one", "*") == before and good("one") == last
+        assert machine.succeed("cat /run/fake/test 2>/dev/null || echo none").strip() == "none", "a self-test began"
+        counted()
+        assert problem("one", "heat") == ""
+
+    with subtest("a backup stops when it gets too hot, and does not count"):
+        unplug(machine, "one", "SERIAL-ONE")
+        machine.succeed("sleep 2; head -c 400000000 /dev/urandom > /srv/pool/folder/warm.bin")
+        images["warm"] = images["one"]
+        plug(machine, "warm", "SERIAL-ONE", slow=True)
+        before, last = names("one"), good("one")
+        machine.succeed("systemctl start --no-block pool-backup-run-one")
+        machine.wait_until_succeeds("pgrep -f '[b]org.*create'", timeout=120)
+        warm(disk=60)
+        too_hot("pool-backup-run-one", "stopped: the temperature of the disk SERIAL-ONE is 60 °C")
+        machine.fail("pgrep -f '[b]org.*create'")
+        warm()
+        assert names("one") == before and good("one") == last
+        unplug(machine, "warm", "SERIAL-ONE")
+        machine.succeed("sleep 2; rm /srv/pool/folder/warm.bin")
+        images["cool"] = images["one"]
+        plug(machine, "cool", "SERIAL-ONE")
+        counted()
+
+    with subtest("a self-test runs to its end, and stops in the disk when it is hot or killed"):
+        def test_begins():
+            machine.succeed("rm -f /run/fake/test; systemctl reset-failed; systemctl start --no-block pool-backup-selftest-one")
+            machine.wait_until_succeeds("grep -qx 249 /run/fake/test", timeout=30)
+        for ends, why in ((0, ""), (41, "did not end well")):
+            test_begins()
+            machine.succeed(f"echo {ends} > /run/fake/test")
+            machine.wait_until_succeeds("systemctl show -p ActiveState pool-backup-selftest-one | grep -qE 'inactive|failed'", timeout=30)
+            assert why in problem("one", "selftest") and bool(why) == bool(problem("one", "selftest"))
+        test_begins()
+        warm(cpu=99)
+        too_hot("pool-backup-selftest-one", "self-test stopped: the temperature of the processor is 99 °C")
+        assert machine.succeed("cat /run/fake/test").strip() == "25", "the disk goes on with it"
+        warm()
+        for stop in ("systemctl stop", "systemctl kill --kill-whom=main -s KILL"):
+            test_begins()
+            machine.succeed(f"{stop} pool-backup-selftest-one")
+            machine.wait_until_succeeds("grep -qx 25 /run/fake/test", timeout=30)
+            machine.wait_until_succeeds("test -s /var/lib/pool-backup/one/problem-selftest", timeout=30)
+            assert "stopped before it was done" in problem("one", "selftest"), problem("one", "selftest")
+        test_begins()
+        machine.succeed("echo 0 > /run/fake/test")
+        machine.wait_until_succeeds("systemctl show -p ActiveState pool-backup-selftest-one | grep -q inactive", timeout=30)
+        assert problem("one", "selftest") == ""
+
     with subtest("the right serial with another file system is refused"):
         unplug(machine, "foreign", "SERIAL-FOREIGN")
         unplug(machine, "two", "SERIAL-TWO")
@@ -581,7 +673,7 @@ pkgs.testers.runNixOSTest {
         plug(machine, "two", "SERIAL-TWO")
 
     with subtest("disk one is pulled out during its run; the run on disk two is good"):
-        unplug(machine, "one", "SERIAL-ONE")
+        unplug(machine, "cool", "SERIAL-ONE")
         machine.succeed("sleep 2")
         images["slow"] = images["one"]
         plug(machine, "slow", "SERIAL-ONE", slow=True)

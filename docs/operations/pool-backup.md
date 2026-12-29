@@ -26,7 +26,7 @@ mkdir back && cd back
 sudo -E borg --bypass-lock extract --sparse /mnt/disk/borg::<backup> <folder>
 ```
 
-Without `<folder>` it restores everything, about 1.8 TB. `--sparse` keeps the holes in disk
+Without `<folder>` it restores everything, about 2.3 TB. `--sparse` keeps the holes in disk
 images; without it they take their full size. `nix shell nixpkgs#borgbackup` or the package
 `borgbackup` of any distribution brings Borg.
 
@@ -46,6 +46,19 @@ pool-backup borg c6e9 list ::<backup> <folder>
 cd /srv/lakes/towada && mkdir restored && cd restored
 pool-backup borg c6e9 extract --sparse ::<backup> <folder>
 ```
+
+## What came from Zao is locked once more
+
+`zao-lean-20261228` is the proven copy of Zao: packs, their lists and `leave-out.txt`. **When Borg
+has restored that folder, you have the packs, not yet the files.** Each pack is locked with `age`,
+and the backup's passphrase does not open it. One of two keys does, each by itself: the key made for
+that copy, or Zao's old master key, which is itself locked with a passphrase of its owner. No key is
+in the folder. `README.txt` in it is readable; it names both keys, where they are, and the commands.
+
+So keep one of the two keys outside of Unzen and beside the backup's passphrase. Without either, the
+packs are lost, also when every backup is sound. `borg check` and the monthly restore compare the
+packs as they are locked; they do not prove that a key still opens them. To prove that, restore one
+pack and take a file out of it as `README.txt` says.
 
 ## Set up the disks
 
@@ -71,7 +84,15 @@ manager **before** anything is erased or encrypted with it.
 
    It refuses every other disk, a disk in use, one whose content is not clear, and one whose last
    self-test is not a long one that ended without error. A test that was interrupted does not
-   count: start it again (`smartctl -d sat -t long <disk>`) and wait until it ends.
+   count. Start it like this, not with `smartctl` by itself, which watches no temperature:
+
+   ```sh
+   pool-backup temperatures c6e9                       # each line needs a number
+   systemctl start --no-block pool-backup-selftest-c6e9
+   systemctl status pool-backup-selftest-c6e9          # "ended without error" when done
+   ```
+
+   It takes up to 11 hours. See "Heat".
 
    Then erase this one:
 
@@ -168,6 +189,22 @@ the same one each night, it is a live database: do not back up its files, but a 
 copy from its own backup command. On 2026-12-28 no source had one: no file in them was open, and
 the databases in `backups` and `zao-chats` are copies.
 
+## Heat
+
+On 2026-12-28 Unzen was found with a processor fan that did not turn. So a backup, a check and a
+self-test look at the processor, the backup disk and every disk of the pool before they begin and
+every 30 s. They do not begin, or they stop, and the phone gets a message, when two looks 5 s apart
+say either of these:
+
+- too hot: over 90 °C for the processor, 55 °C for a hard disk, 70 °C for an SSD;
+- not known: the temperature cannot be read.
+
+A stopped backup does not count and the next night goes on from there. A stopped self-test is ended
+in the disk too, and has to start from the beginning. Nothing starts again by itself before the next
+night. `pool-backup temperatures c6e9` shows what is watched. The limits are `maxCelsius` in
+`modules/storage/backup/pool-backup.nix`. This protects against the heat of this work only: it does
+not watch the fan, and it does not stop anything else that runs on Unzen.
+
 ## Messages
 ## Messages
 
@@ -179,6 +216,8 @@ the databases in `backups` and `zao-chats` are copies.
 | backup on disk … : not counted as good | see "When a backup does not count" |
 | backup upkeep on disk … | the backup is good; thinning out the old ones failed |
 | space for backups on disk … | the disk is almost full, or old pending backups could not be removed |
+| long work on disk … : the temperature of … | see "Heat"; look at the fans before you start anything again |
+| self-test on disk … | the disk's own long test found an error or was interrupted: do not format it |
 | disk … : last good backup N h ago | two nights without a good backup |
 | backup check (…) on disk … | the weekly check or the monthly restore found something: do not trust this disk alone |
 
@@ -209,7 +248,14 @@ purpose: `fuji-rescue-20261227` (383 GB, mostly about 200 near-identical archive
 the raw scan `recovery/hdd_00-sdg1` (128 GB; its sorted result is in) and `.severance-rollback-94`
 (25 GB).
 
-`sdc1_backup.tar.gz` and `sdc_backup.img.gz` are in the pool's `twoCopies`, but on 2026-12-28 they
-were in none of the folders that are backed up. They were to come back inside `zao-copy`, which had
-only its `code` folder then. **They are not in this backup until they are there.** Check that before
-anything erases their other copy; once there, they need no line of their own.
+`sdc1_backup.tar.gz`, `sdc_backup.img.gz` and three photo archives are not on the pool as files. They
+are inside the locked packs of `zao-lean-20261228` (the first two in `pack-0179` and `pack-0180`), so
+they are in this backup and open only with one of the two keys. `zao-copy` is an older, partial copy
+of Zao's `code` folder; it stays in because nobody has proven that all of it is somewhere else.
+
+## Room
+
+Each disk has about 3.9 TB for the repository. The first backup is at most about 2.3 TB: 1.84 TB of
+files as measured on 2026-12-28, and 0.46 TB of locked packs, which Borg cannot make smaller. That
+leaves about 1.6 TB for older versions; the message about space comes at 8 % free, 0.3 TB. The packs
+do not change, so they take their room once, however many versions are kept.

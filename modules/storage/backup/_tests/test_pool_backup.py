@@ -182,6 +182,46 @@ class SelfTest(unittest.TestCase):
             self.assertTrue(formatter.self_test(report), report)
 
 
+class Heat(unittest.TestCase):
+    """What a run may not go on with. Each list is what one sensor says, look by look."""
+
+    def why(self, *looks, limit=90, gone=False):
+        said, asked = list(looks), []
+        def watched(*_):
+            asked.append(1)
+            return [] if gone and len(asked) > 1 else [("it", lambda: said.pop(0), limit)]
+        smart.watched, real = watched, smart.watched
+        self.addCleanup(setattr, smart, "watched", real)
+        return smart.heat({}, "x", lambda _: None)
+
+    def test_two_looks_decide(self):
+        self.assertIsNone(self.why(90))
+        self.assertIsNone(self.why(99, 80), "one peak")
+        self.assertIsNone(self.why(None, 80), "one lost answer")
+        self.assertIn("is 91 °C, over 90", self.why(99, 91))
+        self.assertIn("cannot be read", self.why(None, None))
+        self.assertIsNone(self.why(None, gone=True), "a disk that dropped off is not hot")
+
+    def test_a_processor_without_a_sensor_or_with_a_broken_one_is_not_known(self):
+        with tempfile.TemporaryDirectory() as folder:
+            chip = Path(folder, "hwmon3")
+            chip.mkdir()
+            (chip / "name").write_text("nvme\n")
+            (chip / "temp1_input").write_text("30000\n")
+            self.assertIsNone(smart.cpu({"hwmon": folder}))
+            (chip / "name").write_text("coretemp\n")
+            (chip / "temp2_input").write_text("71000\n")
+            self.assertEqual(smart.cpu({"hwmon": folder}), 71)
+            (chip / "temp1_input").write_text("\n")
+            self.assertIsNone(smart.cpu({"hwmon": folder}))
+
+    def test_a_disk_that_gives_no_number_is_not_known(self):
+        for said, now in (({"temperature": {"current": 41}}, 41), ({"temperature": {"current": 0}}, None), ({}, None)):
+            smart.smart, real = (lambda *_, **__: said), smart.smart
+            self.assertEqual(smart.of_disk("/x"), now)
+            smart.smart = real
+
+
 class Holds(unittest.TestCase):
     def ask(self, code, said="", readable=True):
         with tempfile.TemporaryFile() as disk:
@@ -225,4 +265,5 @@ class Names(unittest.TestCase):
 if __name__ == "__main__":
     backup, formatter = load(sys.argv[1]), load(sys.argv[1], "pool-backup-format")
     import pool_backup_disk as disks
+    import pool_backup_smart as smart
     unittest.main(argv=sys.argv[:1], verbosity=2)

@@ -12,6 +12,9 @@
 # really mounted, no source lost much, and the clock did not jump. Until then its
 # name begins with pending-, and nothing is thinned out.
 #
+# All of it stops when the processor or a disk is too hot, or does not say how hot
+# it is (pool_backup_smart.py).
+#
 # After the backups, the checks that are due: `borg check --repository-only` once a
 # week, on another weekday for each disk; one of `dataParts` parts of the newest
 # backup read back and decrypted, also weekly; and once a month a few random files
@@ -59,6 +62,9 @@ let
             minFreePercent
             maxShrinkPercent
             restoreBytes
+            maxCelsius
+            hwmon
+            watchSeconds
             reserve
             passphraseFile
             ;
@@ -73,6 +79,7 @@ let
           ./pool-backup.py
           ./pool-backup-format.py
           ./pool_backup_disk.py
+          ./pool_backup_smart.py
         ];
       };
       tool =
@@ -96,14 +103,20 @@ let
       backup = tool "pool-backup" "pool-backup.py" [
         pkgs.borgbackup
         pkgs.diffutils
+        cfg.smartctl
       ];
-      format = tool "pool-backup-format" "pool-backup-format.py" [ pkgs.smartmontools ];
+      format = tool "pool-backup-format" "pool-backup-format.py" [ cfg.smartctl ];
 
       mountUnit = "${utils.escapeSystemdPath cfg.pool.mountPoint}.mount";
       unit = kind: disk: "pool-backup-${kind}-${disk}";
       work = kind: disk: timeout: {
         description = "${
-          if kind == "run" then "Back up the pool to" else "Check the pool's backup on"
+          {
+            run = "Back up the pool to";
+            check = "Check the pool's backup on";
+            selftest = "Long self-test of";
+          }
+          .${kind}
         } disk ${disk}";
         # A deploy neither stops nor starts a backup.
         restartIfChanged = false;
@@ -244,6 +257,38 @@ let
             nothing is thinned out, until `pool-backup accept`.
           '';
         };
+        maxCelsius = lib.mkOption {
+          type = lib.types.submodule {
+            options = lib.genAttrs [ "cpu" "disk" "ssd" ] (
+              _: lib.mkOption { type = lib.types.ints.between 30 100; }
+            );
+          };
+          default = {
+            cpu = 90;
+            disk = 55;
+            ssd = 70;
+          };
+          description = ''
+            A run, a check or a self-test does not start, or stops, with a message, when
+            the processor, the backup disk or a disk of the pool is hotter in two looks 5 s
+            apart, or when a temperature cannot be read.
+          '';
+        };
+        watchSeconds = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 30;
+          description = "Seconds between two looks at the temperatures.";
+        };
+        hwmon = lib.mkOption {
+          type = lib.types.str;
+          default = "/sys/class/hwmon";
+          internal = true;
+        };
+        smartctl = lib.mkOption {
+          type = lib.types.package;
+          default = pkgs.smartmontools;
+          internal = true;
+        };
         minFreePercent = lib.mkOption {
           type = lib.types.ints.positive;
           default = 8;
@@ -288,14 +333,17 @@ let
         mountainous.features.storage-alerts.units = lib.concatMap (disk: [
           "${unit "run" disk}.service"
           "${unit "check" disk}.service"
+          "${unit "selftest" disk}.service"
         ]) names;
 
         systemd.services =
           lib.listToAttrs (
             lib.concatMap (disk: [
-              # The first run writes everything, about 13 hours at worst on USB 2.
+              # The first run writes everything, about 16 hours at worst on USB 2.
               (lib.nameValuePair (unit "run" disk) (work "run" disk "30h"))
               (lib.nameValuePair (unit "check" disk) (work "check" disk "40h"))
+              # By hand, before formatting. The slower disk says 11 hours.
+              (lib.nameValuePair (unit "selftest" disk) (work "selftest" disk "30h"))
             ]) names
           )
           // {

@@ -2,6 +2,8 @@
 
   run DISK                  one backup, then the upkeep (the nightly unit)
   check DISK [WHAT...]      the checks that are due, or repository, data, restore
+  selftest DISK             a long self-test of the disk itself (its unit, before formatting)
+  temperatures DISK         what the runs watch, and the limits
   init DISK                 make the repository on a new disk, once, by hand
   accept DISK               allow, once, the losses that the last run was rejected for
   accept-clock DISK         allow, once, the clock that the last run was rejected for
@@ -19,6 +21,9 @@ A backup has the name pending-HOST-TIME until all that is asked of it holds. Onl
 then it becomes HOST-TIME and counts, and only then old ones are thinned out. What
 Borg says is not enough for that: `prove` compares the backup with the pool, file
 by file. Everything later trusts only that name.
+
+A run, a check and a self-test go on only while the processor and the disks are
+cool (pool_backup_smart.py).
 
 Backup, upkeep and each check have a state of their own in STATE/DISK, as plain
 files; storage-health-probe.sh reads them, and storage-alert.py tells the phone.
@@ -44,6 +49,7 @@ import time
 from pathlib import Path
 
 import pool_backup_disk as disks
+import pool_backup_smart as smart
 from pool_backup_disk import Problem
 
 CONFIG = json.loads(Path(os.environ["POOL_BACKUP_CONFIG"]).read_text())
@@ -55,7 +61,7 @@ RUN = Path("/run/pool-backup")
 DAY = 86400
 CHECKS = ("repository", "data", "restore")
 # What each unit works on; every one of these has a problem file of its own.
-UNITS = {"run": ("run", "upkeep", "space"), "check": CHECKS}
+UNITS = {"run": ("run", "upkeep", "space"), "check": CHECKS, "selftest": ("selftest",)}
 # A pool in use changes under a pass. What did gets another one.
 PASSES = 3
 # An approval is for one run, and not for long.
@@ -941,7 +947,7 @@ def show_status():
             print(f"  {'used':20}{int(room[0]) / 1e9:.0f} of {int(room[1]) / 1e9:.0f} GB")
         if moved := get(disk, "unsettled"):
             print(f"  {'files in motion':20}{len(moved.splitlines())}, named in {state(disk, 'unsettled')}")
-        for kinds in UNITS.values():
+        for kinds in (*UNITS.values(), ("heat",)):
             for kind in kinds:
                 if problem := get(disk, f"problem-{kind}"):
                     print(f"  PROBLEM ({kind}): {problem}")
@@ -956,6 +962,9 @@ def recorded(disk, kind, work):
     try:
         work()
     except Exception as error:  # noqa: BLE001 - a crash must reach the phone too
+        if isinstance(error, smart.Hot):
+            drop(disk, f"running-{kind}")
+            raise
         text = str(error) if isinstance(error, Problem) else f"it crashed: {type(error).__name__}: {error}"
         put(disk, f"problem-{kind}", " ".join(text.split()))
         drop(disk, f"running-{kind}")
@@ -966,7 +975,45 @@ def recorded(disk, kind, work):
     return 0
 
 
+def cooled(disk, work):
+    """Runs a unit's work while it is cool. Heat has a message of its own, so that
+    it hides nothing that a check found."""
+    try:
+        with smart.kept_cool(CONFIG, CONFIG["disks"][disk]["serial"]):
+            done = work()
+    except smart.Hot as error:
+        put(disk, "problem-heat", str(error))
+        log(f"{disk}: {error}")
+        return 1
+    drop(disk, "problem-heat")
+    return done
+
+
+def self_test(disk):
+    def work():
+        with locked(disk, wait=0):
+            smart.long_test(CONFIG, CONFIG["disks"][disk]["serial"], time.sleep)
+        log("the long self-test ended without error")
+
+    def end(*_):
+        raise Problem("it was stopped before it was done")
+
+    signal.signal(signal.SIGTERM, end)
+    try:
+        done = recorded(disk, "selftest", work)
+    except smart.Hot as error:
+        put(disk, "problem-heat", str(error))
+        log(f"{disk}: {error}")
+        return 1
+    drop(disk, "problem-heat")
+    return done
+
+
 def stopped(unit, disk):
+    if unit == "selftest" and state(disk, "running-selftest").exists():
+        # Whatever killed us did not stop the disk.
+        with contextlib.suppress(Problem, OSError), disks.hold(CONFIG, CONFIG["disks"][disk]["serial"]) as held:
+            held.tool("smartctl", "-X", "-d", "sat", held.path, capture_output=True)
     for kind in UNITS[unit]:
         if state(disk, f"running-{kind}").exists():
             put(disk, f"problem-{kind}", "it was stopped before it was done")
@@ -979,7 +1026,7 @@ def main(args):
     command, rest = (args[0], args[1:]) if args else ("help", [])
     if command == "status":
         return show_status()
-    if command not in ("run", "check", "stopped", "init", "accept", "accept-clock", "borg", "key", "change-passphrase") or not rest:
+    if command not in ("run", "check", "stopped", "selftest", "temperatures", "init", "accept", "accept-clock", "borg", "key", "change-passphrase") or not rest:
         sys.exit(__doc__)
     if command == "stopped":
         return stopped(*rest)
@@ -987,9 +1034,16 @@ def main(args):
     if unknown := [d for d in (rest if command == "change-passphrase" else [disk]) if d not in CONFIG["disks"]]:
         sys.exit(f"pool-backup: no disk {unknown[0]}; there are {', '.join(CONFIG['disks'])}")
     if command == "run":
-        return night(disk)
+        return cooled(disk, lambda: night(disk))
     if command == "check":
-        return check(disk, more)
+        return cooled(disk, lambda: check(disk, more))
+    if command == "selftest":
+        return self_test(disk)
+    if command == "temperatures":
+        for name, read, limit in smart.watched(CONFIG, CONFIG["disks"][disk]["serial"]):
+            now = read()
+            print(f"{name}: {'CANNOT BE READ' if now is None else f'{now:.0f} °C'}, stops over {limit}")
+        return 0
     try:
         if command == "init":
             return init(disk)

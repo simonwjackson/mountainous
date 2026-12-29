@@ -115,6 +115,8 @@
             "zao-rescue-20261224"
             "zao-chats"
             "zao-copy"
+            # The proven copy of zao, in locked packs with their lists.
+            "zao-lean-20261228"
             "gaming/profiles"
             "gaming/profiles-backup-20251219.tar.gz"
             "gaming/devices"
