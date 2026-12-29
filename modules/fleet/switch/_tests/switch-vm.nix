@@ -78,7 +78,6 @@ pkgs.testers.runNixOSTest {
       virtualisation = {
         useBootLoader = true;
         useEFIBoot = true;
-        diskSize = 12288;
         memorySize = 2048;
         qemu.options = [
           "-device i6300esb"
@@ -129,6 +128,11 @@ pkgs.testers.runNixOSTest {
           TimeoutStopSec = 100;
         };
       };
+      # The image is made just large enough for its files; the test gives it a real machine's room.
+      environment.systemPackages = [
+        pkgs.cloud-utils
+        pkgs.e2fsprogs
+      ];
       # Runs, and in one new system it ends by itself, without failing.
       systemd.services.quiet = {
         wantedBy = [ "multi-user.target" ];
