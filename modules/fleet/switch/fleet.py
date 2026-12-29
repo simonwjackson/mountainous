@@ -40,7 +40,6 @@ NOT_HERE = {
     "zao": "zao is not on main-candidate; it is never switched from here",
 }
 BUILDER = "aka"
-NIX = ["nix", "--extra-experimental-features", "nix-command flakes"]
 ALWAYS = ["sshd.service", "tailscaled.service"]
 SYSTEM = r"/nix/store/[a-z0-9]{32}-nixos-system-[0-9A-Za-z._+-]+"
 GOOD, WENT_BACK, UNCHANGED, LOOK = 0, 1, 2, 3
@@ -55,9 +54,9 @@ def stop(words, code=UNCHANGED):
     sys.exit(code)
 
 
-def local(*argv, timeout, capture=True, cwd=None):
+def local(*argv, timeout, cwd=None):
     try:
-        done = subprocess.run(argv, stdout=subprocess.PIPE if capture else None, text=True, timeout=timeout, cwd=cwd)
+        done = subprocess.run(argv, stdout=subprocess.PIPE, text=True, timeout=timeout, cwd=cwd)
     except subprocess.TimeoutExpired:
         stop(f"no answer within {timeout} s: {' '.join(argv)[:120]}")
     if done.returncode:
@@ -130,10 +129,8 @@ def built(machine, commit, repo):
 
 
 def bring(machine, system):
+    """The machine fetches it from the builder. It never passes through the caller's own store."""
     code, _, err = machine.ask("fetch", system, timeout=3600)
-    if code and Path(system).exists():  # built here, as on a machine that builds itself
-        local(*NIX, "copy", "--no-check-sigs", "--to", f"ssh-ng://root@{machine.address}", system, timeout=3600, capture=False)
-        code, _, err = machine.ask("fetch", system, timeout=600)
     if code:
         stop(f"{machine.name} does not get the system: {err[-400:]}")
 
