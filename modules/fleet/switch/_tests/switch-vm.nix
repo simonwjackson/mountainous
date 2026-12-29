@@ -28,6 +28,8 @@ pkgs.testers.runNixOSTest {
   name = "fleet-switch";
   skipLint = true;
   skipTypeCheck = true;
+  # All cases together take 45 min to an hour; the usual end is after one hour.
+  globalTimeout = 7200;
 
   nodes.hub = {
     imports = [ tailnet ];

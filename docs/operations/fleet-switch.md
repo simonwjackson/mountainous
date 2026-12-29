@@ -56,4 +56,4 @@ It deletes nothing: no system, no generation, no snapshot, no data. A system tha
 
 ## Its test
 
-`forgerie-launch place --kind job -- nix build --no-link .#checks.x86_64-linux.fleet-switch-vm`, about 45 minutes: two machines in a tailnet of their own, a real boot loader, and every row of the table above.
+`forgerie-launch place --kind job -- nix build --no-link .#checks.x86_64-linux.fleet-switch-vm`, about an hour: two machines in a tailnet of their own, a real boot loader, and every row of the table above.
