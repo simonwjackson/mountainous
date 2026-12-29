@@ -25,18 +25,22 @@ Zao, no sops and no SSH key from before.
 1. The password of the copy (`vault-backup-password`).
 2. The way into Yari, at least one of:
    - **Oracle**: the sign-in for the Oracle Cloud account that owns Yari (account name, user,
-     password, second factor or its recovery code), and the login password of the machines
+     password, and the second factor's recovery code), and the login password of the machines
      (`root` and `simon` have the same one).
-   - **Tailscale**: the sign-in for the account that owns the tailnet (with its second factor
-     or recovery code), and an SSH private key that Yari accepts.
+   - **Tailscale**: the sign-in for the account that owns the tailnet (and the second factor's
+     recovery code), and an SSH private key that Yari accepts.
 3. Each person's email address and master password for the vault, and the recovery code of
    their two-step login if they use one.
 4. This page, on paper.
 
+Items 1 and 3 have to come from the kit. The vault itself is what is lost.
+
 ### 1. Get into Yari
 
 **With Oracle.** This is the only way when Tailscale and every SSH key are lost: Yari answers
-SSH on the tailnet only.
+SSH on the tailnet only. Nobody has tried this way with nothing but the kit yet. What is known:
+Yari has a login on its serial console, `root` has a password there, and in October 2026 the
+console was reached from Zao with an API key.
 
 1. Sign in at <https://cloud.oracle.com>. Open Compute, Instances, the instance `yari`, and
    under "Console connection" launch the Cloud Shell connection. It is a serial console.
@@ -62,25 +66,36 @@ nix run nixpkgs#magic-wormhole -- receive <code>
 
 With SSH, `scp -r root@yari.hummingbird-lake.ts.net:/var/lib/vault-backup/repo .` does the same.
 
-### 3. Restore it
+### 3. Restore it and start it
 
-With Nix. The first command asks for nothing: type the kit's password and press Enter.
-
-```sh
-nix run github:simonwjackson/mountainous/main-candidate#vault-restore -- ./repo ./vault
-nix run github:simonwjackson/mountainous/main-candidate#vault-serve -- ./vault
-```
+Work in the folder that holds `repo`. restic asks for the kit's password. These commands use
+nothing of this repository, because parts of it come from Zao.
 
 With Docker:
 
 ```sh
-docker run --rm -it -v "$PWD:/w" restic/restic -r /w/repo --no-lock \
+docker run --rm -it -v "$PWD:/w" docker.io/restic/restic -r /w/repo --no-lock \
   restore latest:/var/lib/vault-backup-dump --target /w/vault
 docker run --rm -p 127.0.0.1:8222:80 -v "$PWD/vault/data:/data" \
-  -e SIGNUPS_ALLOWED=false vaultwarden/server:$(cat vault/vaultwarden-version)
+  -e DOMAIN=http://localhost:8222 -e SIGNUPS_ALLOWED=false \
+  docker.io/vaultwarden/server:$(cat vault/vaultwarden-version)
 ```
 
-Yari has `vault-restore` and `vault-serve` installed, so both also work there with no download.
+With Nix. Name the branch as here: a computer's own `nixpkgs` can hold a Vaultwarden that is
+older than the copy.
+
+```sh
+N=github:NixOS/nixpkgs/nixos-unstable
+nix run $N#restic -- -r ./repo --no-lock \
+  restore latest:/var/lib/vault-backup-dump --target ./vault
+export WEB_VAULT_FOLDER=$(nix build --no-link --print-out-paths $N#vaultwarden.webvault)/share/vaultwarden/vault
+export DATA_FOLDER=$PWD/vault/data ROCKET_ADDRESS=127.0.0.1 ROCKET_PORT=8222
+export DOMAIN=http://localhost:8222 SIGNUPS_ALLOWED=false
+nix run $N#vaultwarden
+```
+
+When Nix says that `nix-command` or `flakes` is off, first run
+`export NIX_CONFIG="experimental-features = nix-command flakes"`.
 
 ### 4. Read the passwords
 
@@ -160,7 +175,7 @@ the generation before **and** the copy from before the update.
 | The password vault is down | no answer over the tailnet for 15 minutes | Yari, `vault-watch` |
 | The password vault is open to strangers | sign-up is not refused | Yari, `vault-watch` |
 | The password vault needs an update | a newer release is out | Yari, `vault-watch` |
-| Failed services on unzen | a backup failed three times, if it names `restic-backups-vault` | Beszel |
+| The password vault's backup failed | three tries failed | Unzen, `vault-backup-failed` |
 | No new vault backup from unzen | the newest copy is older than 7 hours; asked at 03:30 and 15:30 UTC | Yari, `vault-backup-fresh` |
 
 All of them go through ntfy on Rakku, at home. When the whole home is offline, no alert

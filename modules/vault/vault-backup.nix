@@ -28,7 +28,9 @@
 # computer: no sops, no master key, no machine at home.
 #
 # Three alerts to the phone:
-#   - a backup failed three times: Beszel, "Failed services on <host>"
+#   - a backup failed three times: the vault's host says so itself. Beszel
+#     alone is not enough: it tells only the first failed unit of a host, and
+#     any other one would hide this
 #   - the store has no snapshot of the last 7 hours, two runs: it says so
 #     itself, twice a day
 #   - the vault does not answer: vault-watch.nix
@@ -143,6 +145,7 @@ in
             ++ want (
               (unit.serviceConfig.TimeoutStartSec or "infinity") != "infinity"
             ) "a hung backup never fails, so nobody hears of it"
+            ++ want (lib.elem "${account}-failed.service" unit.onFailure) "a failed backup is told to nobody"
             ++ want (lib.elem "oracle-vm" hosts.${name}.layers) "the backup stays at home, on ${name}"
             ++ want (
               lib.elem "/var/lib/${account}" persisted || store.fileSystems."/".fsType != "tmpfs"
@@ -198,6 +201,18 @@ in
     let
       cfg = config.mountainous.features.vault-backup;
       vaultwarden = config.services.vaultwarden;
+      secrets = config.sops.secrets;
+      host = config.networking.hostName;
+      failed = pkgs.writeShellApplication {
+        name = "${account}-failed";
+        runtimeInputs = [ self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync ];
+        # VAULT_ALERT_PREFIX: "TEST: " for a test (docs/operations/vault.md).
+        text = ''
+          notify send --name ${account}-${host} \
+            --summary "''${VAULT_ALERT_PREFIX:-}The password vault's backup failed" \
+            --body "''${VAULT_ALERT_PREFIX:-}Three tries failed. The copies from before are still on ${cfg.store}. On ${host}: journalctl -u restic-backups-vault."
+        '';
+      };
       way = lib.escapeShellArg (
         (backups lib).appendOnly {
           inherit account hostKeyAlias;
@@ -257,7 +272,30 @@ in
         # Upstream's timer waits for a reboot after the deploy that adds it.
         systemd.timers.restic-backups-vault.unitConfig.X-OnlyManualStart = lib.mkForce false;
 
+        systemd.services."${account}-failed" = {
+          description = "Tell Simon that the vault's backup failed";
+          environment = {
+            NOTIFY_URL = config.mountainous.notifications.server;
+            NOTIFY_TOKEN_FILE = "%d/token";
+            NOTIFY_BUTTON_TOKEN_FILE = "%d/button";
+          };
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe failed;
+            DynamicUser = true;
+            LoadCredential = [
+              "token:${secrets.notify-agent-token.path}"
+              "button:${secrets.notify-button-token.path}"
+            ];
+            # The hub can be away for a moment too.
+            Restart = "on-failure";
+            RestartSec = "5min";
+            TimeoutStartSec = "2min";
+          };
+        };
+
         systemd.services.restic-backups-vault = {
+          onFailure = [ "${account}-failed.service" ];
           after = [
             "tailscaled.service"
             "vaultwarden.service"
