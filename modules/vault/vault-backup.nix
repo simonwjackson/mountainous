@@ -1,6 +1,6 @@
 # Backups of the password vault (vault.nix), away from home.
 #
-# Every three hours the vault's host sends one encrypted restic snapshot to an
+# Every 30 minutes the vault's host sends one encrypted restic snapshot to an
 # Oracle server, so that the passwords survive the loss of the whole home:
 #   - data/: a folder that Vaultwarden starts from as it is. The database in it
 #     comes from SQLite's online backup, never from a copy of the live file;
@@ -31,7 +31,7 @@
 #   - a backup failed three times: the vault's host says so itself. Beszel
 #     alone is not enough: it tells only the first failed unit of a host, and
 #     any other one would hide this
-#   - the store has no snapshot of the last 7 hours, two runs: it says so
+#   - the store has no snapshot of the last 7 hours: it says so
 #     itself, twice a day
 #   - the vault does not answer: vault-watch.nix
 #
@@ -87,7 +87,7 @@ let
         pkgs.diffutils
         pkgs.restic
       ];
-      # Eight copies a day are normal here, so it does not stop at two on one
+      # 48 copies a day are normal here, so it does not stop at two on one
       # day. It does stop at a date in the future, which would push good
       # copies out.
       thin = pkgs.writeShellApplication {
@@ -283,8 +283,10 @@ in
           runCheck = true;
           checkOpts = [ "--read-data-subset=5%" ];
           timerConfig = {
-            OnCalendar = "00/3:35:00";
-            RandomizedDelaySec = "5min";
+            # So often because Aka's disks are a RAID0, until other machines follow
+            # the vault within seconds. It was every three hours on Unzen.
+            OnCalendar = "*:05/30";
+            RandomizedDelaySec = "2min";
             Persistent = true;
           };
         };
@@ -319,15 +321,17 @@ in
             "tailscaled.service"
             "vaultwarden.service"
           ];
-          # Three tries, so a store that restarts is not an alert.
+          # Three tries, so a store that restarts is not an alert. systemd counts
+          # the good runs too: the time must be shorter than three runs of the
+          # timer, and longer than three tries that hang.
           unitConfig = {
             StartLimitBurst = 3;
-            StartLimitIntervalSec = "2h";
+            StartLimitIntervalSec = "80min";
           };
           serviceConfig = {
             Restart = "on-failure";
             RestartMode = "direct";
-            RestartSec = "10min";
+            RestartSec = "5min";
             TimeoutStartSec = "${toString backupMinutes}min";
             Nice = 10;
           };
@@ -365,7 +369,7 @@ in
           title = "vault";
           clientKey = fleet.hostKeys.${cfg.client};
           unit = "restic-backups-vault";
-          # Two runs and a bit.
+          # Many runs; a run that fails says so itself, and at once.
           hours = 7;
           # Morning and evening in Denver.
           onCalendar = "03,15:30";
