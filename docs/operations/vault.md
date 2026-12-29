@@ -151,6 +151,12 @@ rm -r /permafrost/vault-drill
 `vault-serve` runs: `ssh -L 8333:127.0.0.1:8333 root@yari`, then <https://localhost:8333>. The
 port must be the same on both sides.
 
+On 2026-12-28 this worked with a test account: two logins, an attachment and a one-time code
+came back equal, read with `bw` and in the browser. The commands of step 3 worked too, those
+with Nix on the real copy and those with Docker on a made-up one (run with podman). Not tried
+yet: the Oracle console, sending the copy with magic-wormhole, and starting a new host with
+the old tailnet identity.
+
 ## Accounts
 
 Sign-up is closed and there is no admin page. To let somebody make an account, as root on
@@ -197,14 +203,23 @@ the generation before **and** the copy from before the update.
 All of them go through ntfy on Rakku, at home. When the whole home is offline, no alert
 arrives until it is back.
 
+To test the one for a failed backup, as root on Unzen: `systemctl edit --runtime
+vault-backup-failed`, add `[Service]` and `Environment="VAULT_ALERT_PREFIX=TEST: "`, then
+`systemctl start vault-backup-failed` and `systemctl revert vault-backup-failed`. The watch
+has `--prefix`, `--after 0` and `--state` for the same.
+
 To back up now: `systemctl reset-failed restic-backups-vault; systemctl start
 restic-backups-vault`. Without the reset, systemd refuses a fourth start in two hours.
 
 ## The repository is made once, by hand
 
-A run never makes it. When a run finds none, or cannot reach it, the run fails and Beszel
-reports it. First find out where the old one went. Only for a new machine that keeps the
+A run never makes it. When a run finds none, or cannot reach it, the run fails and the
+phone gets "The password vault's backup failed". First find out where the old one went. Only for a new machine that keeps the
 copy, as root on Unzen: `restic-vault init`.
+
+On the first deploy of such a machine the folder `repo` can be missing, because its disk is
+mounted after the folders are made. As root on that machine, before the `init`:
+`systemd-tmpfiles --create --prefix=/var/lib/vault-backup`.
 
 ## Thin out old copies
 
