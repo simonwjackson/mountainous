@@ -96,17 +96,46 @@ in
           onCalendar = "09:20";
           files = [
             "/var/lib/ai-gateway"
+            "/var/lib/atlas"
             "/var/lib/beszel-hub"
             "/var/lib/hass"
+            "/var/lib/logbook"
             "/var/lib/ntfy-sh"
+            "/var/lib/pi-household-notebook"
             "/var/lib/sparkyfitness"
-          ];
+          ]
+          ++ map (name: "/var/lib/pi-assistant-${name}") (
+            [ "household" ] ++ lib.attrNames config.mountainous.features.pi-assistant.people
+          );
           leaveOut = [
             "/var/lib/hass/home-assistant.log*"
             "/var/lib/hass/tts"
             "/var/lib/sparkyfitness/backups-manual"
           ];
           postgres = [ "sparkyfitness_db" ];
+          notHere = [
+            "/var/lib/postgresql" # dumped, above
+            "/var/lib/cliproxyapi" # sign in again
+            # Made again, or joined again.
+            "/var/lib/NetworkManager"
+            "/var/lib/ai-gateway-staging"
+            "/var/lib/assistant-tsgo"
+            "/var/lib/beszel-notify"
+            "/var/lib/containers"
+            "/var/lib/etcd"
+            "/var/lib/service-app-canary"
+            "/var/lib/service-app-single-canary"
+            "/var/lib/signal-responder"
+            "/var/lib/tailscale"
+            "/var/lib/zwave-js"
+          ]
+          ++ map (name: "/var/lib/tsnet-proxy-${name}") (lib.attrNames config.mountainous.tailnetNames)
+          # Off, and copied by hand (docs/operations/apps-off.md). One that comes back has
+          # to go into `files`.
+          ++ lib.optional (!import ../pace/_on.nix) "/var/lib/pace2"
+          ++ map (name: "/var/lib/${name}") (
+            lib.attrNames (lib.filterAttrs (_: app: !app.enable) config.mountainous.serviceApps)
+          );
         };
         mountainous.features.ai-gateway-staging.enable = true;
         mountainous.features.ai-gateway.enable = true;

@@ -69,11 +69,12 @@ The tool refuses a key that is not locked with a passphrase.
 exec cat "$(dirname "$0")/../from-mountainous/docs/operations/vault.md"
 ```
 
-Refresh `from-mountainous` before each renewal, so the guide is today's:
+Refresh `from-mountainous` before each renewal, so the guides and the locked passwords are today's.
+Without the last three files the source `state-backup` fails, and no kit is made:
 
 ```sh
 cd <a checkout of mountainous, main-candidate>
-rsync -aR docs/operations/vault.md simon@aka:.local/share/emergency-kit/from-mountainous/
+rsync -aR docs/operations/vault.md docs/operations/state-backup.md secrets/state-backup/yari.yaml secrets/state-backup/rakku.yaml simon@aka:.local/share/emergency-kit/from-mountainous/
 ```
 
 ## The computer

@@ -73,6 +73,22 @@ in
             "openclaw/logs"
             "openclaw/tmp"
           ];
+          notHere = [
+            # In Matrix's own backup (modules/matrix/matrix-backup.nix).
+            "/var/lib/matrix-backup-dump"
+            "/var/lib/matrix-synapse"
+            "/var/lib/postgresql"
+            "/var/lib/tsnet-proxy-matrix"
+            # A vote and copies that other machines hold too (modules/vault).
+            "/var/lib/etcd"
+            "/var/lib/vault-backup"
+            "/var/lib/vault-keeper-vault-test"
+            # What a watch has said last.
+            "/var/lib/matrix-bridge-watch"
+            "/var/lib/vault-watch"
+            # State of services with a passing account.
+            "/var/lib/private"
+          ];
         };
       mountainous.features.state-backup-store = {
         client = "rakku";

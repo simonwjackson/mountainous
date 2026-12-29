@@ -11,10 +11,16 @@
 The repository is `/var/lib/state-backup/repo` on the store. Kept: 7 daily, 4 weekly and
 6 monthly copies, and of Yari the last 4 runs. Databases are in
 `/var/lib/state-backup-dump` of a copy, all else at its own path. Not in it: browsers,
-logs, and what a new sign-in makes again.
+logs, and what a new sign-in makes again. Of Rakku that is `/var/lib/cliproxyapi`: after a
+loss sign in to each AI provider again. Each host's `notHere` names the rest;
+`checks.state-backup` fails for a persisted folder that no list names.
 
 Before each run the sender asks the store for its room. With less than 15 GB left it
 sends nothing, deletes nothing, and says so.
+
+Every alarm of the fleet goes through ntfy on Rakku. So **"No new state backup from rakku"
+cannot arrive when Rakku itself is dead**; then all other messages stop too. On Yari
+`systemctl status state-backup-fresh` still shows it.
 
 ## Look, and back up now
 
@@ -54,7 +60,9 @@ rm main-key
 4. Move the service's folder aside, and put the restored one in its place. For each
    database, copy `/var/lib/state-backup-dump/sqlite/<path>` of the copy to `<path>`,
    without old `-wal` and `-shm` files, with the owner of the folder. For PostgreSQL:
-   `runuser -u postgres -- pg_restore --clean --if-exists -d <database> <file>`.
+   `runuser -u postgres -- pg_restore --clean --if-exists -d <database> < <file>`: root's shell
+   opens the file, since postgres may not. The dump holds no accounts. On a fresh host start the
+   service once, so that it makes its database and accounts, and stop it again before this step.
 5. Start the service and look at it. Then delete `/var/lib/restore-of-state` and the old folder.
 
 An assistant's gateway on Yari is a node of the tailnet. Never run the old and the

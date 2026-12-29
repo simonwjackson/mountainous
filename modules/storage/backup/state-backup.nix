@@ -8,6 +8,9 @@
 # Databases go as proper dumps, never as copies of the live file
 # (state-backup-dump.sh). Nothing stops for it.
 #
+# A persisted folder below /var/lib that is neither in `files` nor in `notHere` fails
+# the check, so that nobody forgets one.
+#
 # Before each run the host asks the store for its room. When less than `floorGB`
 # would stay free it sends nothing and says so (state-backup-room.sh).
 #
@@ -76,10 +79,17 @@ in
             store = self.nixosConfigurations.${cfg.store}.config;
             persisted =
               c: lib.concatMap (root: map (d: d.directory) root.directories) (lib.attrValues (c.environment.persistence or { }));
+            # On purpose or not at all: a folder that somebody adds must be in one of the lists.
+            named = cfg.files ++ cfg.notHere;
+            isBelow = dir: other: dir == other || lib.hasPrefix "${other}/" dir;
+            forgotten = lib.filter (
+              dir: lib.hasPrefix "/var/lib/" dir && !(lib.any (n: isBelow dir n || isBelow n dir) named)
+            ) (persisted c);
             kept = c: dir: lib.elem dir (persisted c) || c.fileSystems."/".fsType != "tmpfs";
             want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
           in
           want (cfg.files != [ ]) "the backup holds no files"
+          ++ want (forgotten == [ ]) "neither in the backup nor left out on purpose: ${toString forgotten}"
           ++ want (cfg.store != host) "the backup stays on the machine it protects"
           ++ want (
             store.mountainous.features.state-backup-store.client or null == host
@@ -168,6 +178,11 @@ in
           default = [ ];
           description = "What below `files` stays out: whole paths, `*` within a name.";
         };
+        notHere = lib.mkOption {
+          type = paths;
+          default = [ ];
+          description = "Persisted folders that are not in the backup on purpose. checks.state-backup wants each one named here or in `files`.";
+        };
         postgres = lib.mkOption {
           type = paths;
           default = [ ];
@@ -194,6 +209,19 @@ in
           };
           programs.ssh.knownHosts.${hostKeyAlias}.publicKey = fleet.hostKeys.${cfg.store};
           systemd.tmpfiles.rules = [ "d ${staging} 0700 root root -" ];
+
+          mountainous.features.state-backup = {
+            # Which number belongs to which account: a restore needs it.
+            files = [ "/var/lib/nixos" ];
+            # The backups themselves, what systemd and a deploy make again, and keys that sops brings.
+            notHere = [
+              "/var/lib/app-deploy"
+              "/var/lib/${account}"
+              staging
+              "/var/lib/systemd"
+              "/var/lib/vault-keys"
+            ];
+          };
 
           # Also makes `restic-state`, restic with this repository and password.
           services.restic.backups.state = {
