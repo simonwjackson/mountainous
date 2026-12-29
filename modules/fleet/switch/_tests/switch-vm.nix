@@ -195,6 +195,16 @@ pkgs.testers.runNixOSTest {
           Restart = "always";
           RestartSec = 1;
         };
+        # Nobody asks for it by name, and it answers nobody.
+        other-loops.systemd.services.restless = {
+          wantedBy = [ "multi-user.target" ];
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig = {
+            ExecStart = "${sh} -c '${pkgs.coreutils}/bin/sleep 4; exit 1'";
+            Restart = "always";
+            RestartSec = 1;
+          };
+        };
         web-silent.systemd.services.web.serviceConfig.ExecStart =
           lib.mkForce "${pkgs.python3}/bin/python3 -m http.server 8081";
         start-hangs.systemd.services.hangs = {

@@ -109,6 +109,10 @@ with subtest("too little room: refused before anything changes"):
     case("too little room on / or /boot: refused, with the numbers", began)
 
 with subtest("not well: it goes back"):
+    # What restarted while the machine started has to be long ago: the case is a machine with nothing on that list.
+    time.sleep(125)
+    went_back("other-loops", "restless.service started again")
+    target.succeed("[ -e /run/fleet-switch/looping ] && [ ! -s /run/fleet-switch/looping ]")
     went_back("no-ssh", "not reached over the tailnet by ssh")
     went_back("no-tailnet", "not reached over the tailnet by ssh")
     went_back("web-fails", "web.service failed")
