@@ -109,6 +109,7 @@ in
             FORGERIE_GLOBAL_INSTRUCTIONS = "%h/.local/share/forgerie/agent/AGENTS.md";
             FORGERIE_PI_PROFILE = "%h/.local/share/forgerie/agent";
             FORGERIE_REPORTS = "on";
+            FORGERIE_REPORT_DRAWINGS = "on";
             FORGERIE_REPAIR = "on";
             # The machine runs in UTC. Simon's day, his automations and the agents' times are Denver's.
             TZ = "America/Denver";
