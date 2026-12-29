@@ -180,9 +180,19 @@ func (c *Client) Poll(ctx context.Context, topic, cursor string) ([]Message, err
 // Watch treats the live JSON stream only as a wake-up source. Ordered polls
 // remain authoritative; a live event can precede its cache insert.
 func (c *Client) Watch(ctx context.Context, wake func(Message)) error {
+	return c.stream(ctx, Topic+","+ControlTopic, func(m Message) error {
+		switch m.Event {
+		case "open", "message", "message_clear", "message_delete":
+			wake(m)
+		}
+		return nil
+	})
+}
+
+func (c *Client) stream(ctx context.Context, topics string, receive func(Message) error) error {
 	client := *c.HTTP
 	client.Timeout = 0
-	response, err := c.requestUsing(ctx, &client, "GET", "/"+Topic+","+ControlTopic+"/json?since=none", nil)
+	response, err := c.requestUsing(ctx, &client, "GET", "/"+topics+"/json?since=none", nil)
 	if err != nil {
 		return err
 	}
@@ -194,9 +204,8 @@ func (c *Client) Watch(ctx context.Context, wake func(Message)) error {
 		if err = json.Unmarshal(scanner.Bytes(), &m); err != nil {
 			return err
 		}
-		switch m.Event {
-		case "open", "message", "message_clear", "message_delete":
-			wake(m)
+		if err := receive(m); err != nil {
+			return err
 		}
 	}
 	if err = scanner.Err(); err != nil {
