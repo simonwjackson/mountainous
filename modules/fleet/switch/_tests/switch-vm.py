@@ -171,7 +171,7 @@ def by_hand():
     """The system before again, whatever a case left."""
     hub.execute("pkill -9 -f [f]leet.py")
     target.execute(f"systemctl stop fleet-switch-back.timer || true; mount -o remount,rw /boot; nix-env -p /nix/var/nix/profiles/system --set {old}; {old}/bin/switch-to-configuration switch")
-    target.succeed("rm -rf /run/fleet-switch /var/lib/fleet-switch /run/slow")
+    target.succeed("rm -rf /run/fleet-switch /var/lib/fleet-switch /run/slow /run/systemd/system/web.service.d")
     assert there() == starts() == old
 
 
@@ -267,7 +267,8 @@ for name in ("good2", "good"):
         hub.succeed("pkill -9 -f [f]leet.py")
         choose(name)
         target.wait_until_succeeds("grep -x state=left /var/lib/fleet-switch/record", timeout=150)
-        assert "which somebody chose meanwhile" in hub.succeed("fleet status target")
+        out = hub.succeed("fleet status target")
+        assert "which somebody chose meanwhile" in out and "was checked: its units run, and a neighbour" in out
         assert there() == old and starts() == new[name]
         nothing_left()
         case(f"somebody chose {name} for the next start: it goes back, and leaves that", began)
@@ -283,9 +284,40 @@ with subtest("somebody chooses the next start after a restart in the middle"):
     choose("good2")
     reached()
     out = hub.succeed("fleet status target")
-    assert "state: left" in out and "which somebody chose meanwhile" in out
+    assert "state: left" in out and "which somebody chose meanwhile" in out and "NOT checked" in out
     assert there() == old and starts() == new["good2"]
     case("the same after a restart in the middle: left alone too", began)
+    by_hand()
+
+with subtest("the system before is not well, another one was chosen, and the machine can be reached"):
+    began, boot = time.monotonic(), boot_id()
+    begin("good", "--minutes 1 --calm 100")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    choose("good2")
+    target.succeed("mkdir -p /run/systemd/system/web.service.d; printf '[Service]\\nExecStartPre=/run/current-system/sw/bin/false\\n' >/run/systemd/system/web.service.d/broken.conf; systemctl daemon-reload")
+    target.wait_until_succeeds("grep -x state=alarm /var/lib/fleet-switch/record", timeout=300)
+    assert "It can still be reached, so it does not restart" in hub.succeed("fleet status target")
+    assert boot_id() == boot and there() == old and starts() == new["good2"]
+    nothing_left()
+    case("the system before is not well, another is chosen, the machine is reached: an alarm, no restart", began)
+    by_hand()
+
+with subtest("the same, but nobody reaches the machine"):
+    began, boot = time.monotonic(), boot_id()
+    begin("network-stays-broken", "--minutes 1 --calm 100")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    choose("good2")
+    # The network of the test goes; its own shell does not.
+    target.wait_until_succeeds("grep -x state=going-back /var/lib/fleet-switch/record", timeout=100)
+    hub.wait_until_succeeds("ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=5 -o HostKeyAlias=target root@$(tailscale ip -4 target) 'grep -x state=alarm /var/lib/fleet-switch/record'", timeout=500)
+    restarted()
+    second = boot_id()
+    assert second != boot and there() == starts() == new["good2"]
+    out = hub.succeed("fleet status target")
+    assert "restarted, once, into" in out and "NOT checked" in out and "started anew" in out
+    time.sleep(100)
+    assert boot_id() == second, "it restarted again"
+    case("the same, but nobody reaches the machine: one restart into the chosen one, and no second", began)
     by_hand()
 
 HOLD = "systemd-run --unit=holder -E PATH=/run/current-system/sw/bin flock /run/nixos/switch-to-configuration.lock sleep"

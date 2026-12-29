@@ -26,8 +26,9 @@ P=/nix/var/nix/profiles/system
 ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
 # What systemd gives the two steps before it ends them, and in it what they give themselves: they end first, and in order.
-CONFIRM=600 CONFIRM_ITSELF=500
-BACK=1560 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest
+CONFIRM=600 CONFIRM_ITSELF=440
+BACK=1680 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest
+UNCHECKED="What runs was NOT checked"
 HANG=120 # seconds without a sign of life from systemd, and the machine is restarted
 
 refuse() { echo "$*" >&2; exit 2; }
@@ -46,7 +47,10 @@ record() {
     echo "state=$1"
     echo "why=$2"
     echo "at=$(date -u +%FT%TZ)"
-  } >$L/record.new && sync $L/record.new && mv $L/record.new $L/record && sync $L
+  } >$L/record.new || return 1
+  timeout 20 sync $L/record.new # a slow disk holds nothing up
+  mv $L/record.new $L/record || return 1
+  timeout 20 sync $L || true
 }
 
 # is_active UNIT, or ACCOUNT:UNIT for one of an account's own.
@@ -165,22 +169,22 @@ settle() {
   if [ "$(of_record boot)" = "$(cat /proc/sys/kernel/random/boot_id)" ]; then
     # Its state is still in /run: `fleet back` can end it.
     pending && [ "$(cat $R/id)" = "$(of_record id)" ] && return 0
-    end left "the switch to ${to##*/} was cut without a restart; ${now##*/} runs"
+    end left "the switch to ${to##*/} was cut without a restart; ${now##*/} runs. $UNCHECKED"
   elif [ "$now" = "$from" ]; then
     within 240
     why=$(enter_before "$from" "$(of_record generation)")
     case $? in
       0) end back "the machine restarted before the switch was confirmed: it has the system before" ;;
-      3) end left "the machine restarted before the switch was confirmed: it has the system before, and the next start brings $why: I leave that" ;;
+      3) end left "the machine restarted before the switch was confirmed: it has the system before, and the next start brings $why: I leave that. $UNCHECKED" ;;
       *) end alarm "the machine restarted and has the system before, but the next start would bring another one: $why" ;;
     esac
   elif [ "$now" = "$to" ] && [ "$s" != confirming ]; then
     end alarm "the machine restarted with the new system, which nobody has confirmed. A person has to look"
   elif [ "$now" = "$to" ] && ! why=$(entered "$to"); then
-    end left "the machine restarted in the very last step and has the new system, but $why: I leave that"
+    end left "the machine restarted in the very last step and has the new system, but $why: I leave that. The caller had found it well; since the restart nobody checked it"
   elif [ "$now" = "$to" ]; then
     end good "the machine restarted in the very last step, after it was found well: it has the new system"
-  else end left "the machine restarted, and somebody installed another system: ${now##*/}"; fi
+  else end left "the machine restarted, and somebody installed another system: ${now##*/}. $UNCHECKED"; fi
 }
 
 failed() { systemctl list-units --state=failed --all --plain --no-legend --full | awk '$2 != "not-found" { print $1 }' | sort -u; }
@@ -295,7 +299,7 @@ begin() {
   EXTRA=(--on-active="${seconds}s" --timer-property=AccuracySec=1s -p TimeoutStartSec=$BACK)
   [ "$restart" = no ] || EXTRA+=(-p FailureAction=reboot)
   echo "not confirmed within $seconds s" >$R/why
-  if ! unit back back || ! armed; then finish left "the timer could not be armed, nothing was changed"; exit 2; fi
+  if ! unit back back || ! armed; then finish left "the timer could not be armed, nothing was changed. $UNCHECKED"; exit 2; fi
   note "from ${old##*/} to ${new##*/}, commit $commit, by $by; back in $seconds s unless confirmed"
   [ "$restart" = no ] || guard
   if [ "$(readlink -f /run/booted-system/kernel)" != "$(readlink -f "$old/kernel")" ]; then echo "this machine waits for a restart since before: a restart as the last way back would start a kernel that it has not tried"; fi
@@ -365,13 +369,31 @@ well() { # the machine's own view of the system before
   on_tailnet || { echo "it is not on the tailnet"; return 1; }
 }
 
+# reachable: whether a person can still get in from outside, as far as the machine itself can tell. Else it says why not.
+reachable() {
+  local u
+  for u in sshd.service tailscaled.service; do
+    ! grep -qx "$u" $R/units || is_active "$u" >/dev/null || { echo "$u does not run"; return 1; }
+  done
+  on_tailnet || { echo "no neighbour in the tailnet answers"; return 1; }
+}
+# restart_into: the system that a restart would bring, when that is sure and it is there. Else it says why not.
+restart_into() {
+  local it
+  it=$(loader_starts "$old") || { echo "the next start brings $it"; return 1; }
+  # Another kind of boot loader may have come with the other system: both have to read the same.
+  [ "$(loader_starts "$(starts)")" = "$it" ] || { echo "it is not sure what the next start brings"; return 1; }
+  [ -e "$it/init" ] || { echo "the next start names $it, which is not there"; return 1; }
+  echo "$it"
+}
+
 back() {
-  local old why code bad next it # `well` reads `old`
+  local old why code bad next it cut # `well` reads `old`
   exec 9>$R/step
   flock -w $CONFIRM 9 || { note "ALARM: the confirmation hangs"; exit 1; }
   [ "$(state)" = trying ] || return 0
   old=$(cat $R/from) why=$(cat $R/why)
-  if it=$(third test); then finish left "ALARM: $why, but somebody installed another system meanwhile, $it: I leave it"; return 0; fi
+  if it=$(third test); then finish left "ALARM: $why, but somebody installed another system meanwhile, $it: I leave it. $UNCHECKED"; return 0; fi
   record going-back "$why"
   note "goes back: $why"
   systemctl kill -s KILL fleet-switch-try.service 2>/dev/null
@@ -380,7 +402,7 @@ back() {
   within 360
   act "$old" test $R/output.back
   code=$?
-  if [ $code = 12 ]; then finish left "ALARM: $why, but somebody installed another system meanwhile, $(third test): I leave it"; return 0; fi
+  if [ $code = 12 ]; then finish left "ALARM: $why, but somebody installed another system meanwhile, $(third test): I leave it. $UNCHECKED"; return 0; fi
   bad="its switch ended with $code"
   within 120
   case $code in 0 | 4) while ! bad=$(well) && [ "$(left)" -gt 0 ]; do sleep 5; done ;; esac
@@ -388,12 +410,21 @@ back() {
   within 180
   next=$(enter_before "$old" "$(cat $R/generation)"); code=$?
   if [ $code = 3 ] && [ -z "$bad" ]; then
-    finish left "$why. The system before is back and well, and the next start brings $next: I leave that"
+    bad=$(newly_failed | paste -sd' ')
+    it="its units run$([ -s $R/neighbours ] && echo ", and a neighbour in the tailnet answers" || echo "; whether its network works, it cannot tell")"
+    finish left "$why. The system before runs again and was checked: $it${bad:+. These units failed since: $bad}. The next start brings $next: I leave that"
     return 0
   fi
   if [ $code != 0 ]; then
-    finish alarm "$why. The system before is $([ -z "$bad" ] && echo "back and well" || echo "not well, $bad"), and the next start would bring another one: $next. Do not restart; a person has to look"
-    return 0
+    if [ -z "$bad" ]; then finish alarm "$why. The system before is back and well, but the next start would bring another one: $next. Do not restart; a person has to look"; return 0; fi
+    why="$why. The system before is not well: $bad. The next start would bring another one: $next"
+    if cut=$(reachable); then finish alarm "$why. $([ -s $R/neighbours ] && echo "It can still be reached" || echo "sshd and tailscaled run, but whether it can be reached it cannot tell"), so it does not restart; a person has to look"; return 0; fi
+    if [ "$(cat $R/restart)" = no ]; then finish alarm "$why. It cannot be reached: $cut. This machine never restarts by itself: a person has to look"; return 0; fi
+    if ! it=$(restart_into); then finish alarm "$why. It cannot be reached: $cut. A restart would not help for sure: $it. A person has to look"; return 0; fi
+    # Better another system than a machine that nobody reaches. Only once: the switch ends here, before the restart, and nothing
+    # of this command runs by itself after a start.
+    finish alarm "$why. It could not be reached: $cut. So the machine restarted, once, into $it. What runs since then was NOT checked: a person has to look"
+    exit 1
   fi
   if [ -z "$bad" ]; then
     bad=$(newly_failed | paste -sd' ')
@@ -412,6 +443,7 @@ status() {
   sed 's/=/: /' $L/record
   if under_way; then echo "goes back by itself: $(systemctl list-timers fleet-switch-back.timer --no-legend | awk '{ print $1, $2, $3, $4 }')"; fi
   echo "runs: $(running)"
+  [ "$(of_record boot)" = "$(cat /proc/sys/kernel/random/boot_id)" ] || echo "the machine has started anew since that switch began"
   pending && ! under_way && echo "NOTHING brings it back by itself any more: fleet back"
   echo "starts with: $(loader_starts "$(running)")"
   echo "profile: $(starts)"

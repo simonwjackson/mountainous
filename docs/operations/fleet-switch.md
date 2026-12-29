@@ -33,6 +33,7 @@ Not well for 90 s, or no confirmation in 10 minutes: the machine goes back. It n
 | The kernel itself hangs | a hardware watchdog. **Without one, somebody has to press the button**; then the start itself. The command says so when it begins |
 | Somebody installs a third system meanwhile | nothing: it is left alone, and reported |
 | Somebody chooses another system for the next start meanwhile (`nixos-rebuild boot`) | the timer takes the running system back; their choice stays, and is reported |
+| The same, and the system before is not well either | reached over the tailnet: an alarm, no restart. Not reached: one restart into the system they chose, and an alarm |
 
 What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`) and `mountainous.switch.units`. The module of a service adds its own. A machine that names nothing is only asked for ssh, the tailnet and failed units.
 
@@ -43,7 +44,9 @@ What a machine is there for stands in its configuration: `mountainous.switch.ans
 - **The first start of any system.** It has run, but it has not started the machine. If it does not come up, choose the one before in the boot menu.
 - **What happened meanwhile:** mail that was sent, builds that a restart cut, files that a service wrote.
 
-When the system before cannot be entered for the next start again (a `/boot` that turned read-only), it says so as an alarm. Then do not restart the machine before somebody has looked.
+When the system before cannot be entered for the next start again (a `/boot` that turned read-only), it says so as an alarm. Then do not restart the machine before somebody has looked. The machine does so itself in one case only: nobody can reach it any more, and it is sure what the next start brings.
+
+Each `left` and each such alarm says whether what runs was checked.
 
 It deletes nothing: no system, no generation, no snapshot, no data. A system that was not confirmed is in no list of generations; it is held in the store until the next switch, and may go with the garbage after that.
 
