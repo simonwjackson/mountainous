@@ -71,19 +71,24 @@ next_start() {
   for d in /sys/firmware/efi/efivars/LoaderEntryDefault-* /sys/firmware/efi/efivars/LoaderEntryOneShot-*; do
     [ -e "$d" ] && { echo "the firmware holds a choice of its own for the next start: ${d##*/}"; return 1; }
   done
-  for d in /boot /efi /boot/efi; do
-    [ -f $d/loader/loader.conf ] || continue
-    entry=$(awk '$1 == "default" { print $2 }' $d/loader/loader.conf)
-    if [ -f "$d/loader/entries/$entry" ] && grep -qF "init=$1/init" "$d/loader/entries/$entry"; then return 0; fi
-    echo "the boot loader starts another system: $(grep -o 'init=[^ ]*' "$d/loader/entries/$entry" 2>/dev/null || echo "$entry")"
-    return 1
-  done
-  if [ -f /boot/grub/grub.cfg ]; then
-    entry=$(grep -o -m1 'init=[^ ]*' /boot/grub/grub.cfg | head -n 1)
-    [ "$entry" = "init=$1/init" ] && return 0
-    echo "GRUB starts another system: $entry"
-    return 1
-  fi
+  # The system itself says which one it uses: a disk can still hold the files of another.
+  case $(grep -o 'INSTALL_BOOTLOADER=.*' "$1/bin/switch-to-configuration") in
+    *systemd-boot*)
+      for d in /boot /efi /boot/efi; do
+        [ -f $d/loader/loader.conf ] || continue
+        entry=$(awk '$1 == "default" { print $2 }' $d/loader/loader.conf)
+        if [ -f "$d/loader/entries/$entry" ] && grep -qF "init=$1/init" "$d/loader/entries/$entry"; then return 0; fi
+        echo "the boot loader starts another system: $(grep -o 'init=[^ ]*' "$d/loader/entries/$entry" 2>/dev/null || echo "$entry")"
+        return 1
+      done ;;
+    *grub*)
+      if [ -f /boot/grub/grub.cfg ]; then
+        entry=$(grep -o -m1 'init=[^ ]*' /boot/grub/grub.cfg | head -n 1)
+        [ "$entry" = "init=$1/init" ] && return 0
+        echo "GRUB starts another system: $entry"
+        return 1
+      fi ;;
+  esac
   echo "I cannot read what the boot loader starts"
   return 2
 }
