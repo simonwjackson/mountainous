@@ -26,8 +26,10 @@ fail() {
 }
 
 # The far end, as the store's sshd starts it.
-printf '#!%s\nexec rclone serve restic --stdio --append-only %s/repo\n' "$(command -v bash)" "$root" >"$root/far"
-chmod +x "$root/far"
+# It is the one command of a host that both sends and reads.
+printf '#!%s\nexport SSH_ORIGINAL_COMMAND="$*"\n%s\n' "$(command -v bash)" "${ANSWER//"$ANSWER_HOME"/$root}" >"$root/far"
+printf '#!%s\nshift\nexec %s/far "$@"\n' "$(command -v bash)" "$root" >"$root/far-ssh"
+chmod +x "$root/far" "$root/far-ssh"
 echo "a test password" >"$root/password"
 sender() { restic -r rclone: -o rclone.program="$root/far" -o rclone.timeout=5m --password-file "$root/password" --no-cache --quiet "$@"; }
 restore() { vault-restore "$root/repo" "$1" <"$root/password" >"$root/out" 2>&1; }
@@ -56,6 +58,13 @@ cmp "$data/attachments/login-1/file-1" "$root/good/data/attachments/login-1/file
 # The sender cannot take a backup away.
 if sender forget latest 2>/dev/null; then fail "the vault's host can delete a backup"; fi
 [ "$(find "$root/repo/snapshots" -type f | wc -l)" = 1 ] || fail "a backup is gone"
+
+# The same key reads the repository with rsync, and writes nothing with it.
+rsync -r -e "$root/far-ssh" store:repo/ "$root/pulled/"
+diff -r "$root/repo" "$root/pulled"
+echo bad >"$root/bad"
+if rsync -e "$root/far-ssh" "$root/bad" store:repo/bad 2>/dev/null; then fail "the reader can write"; fi
+[ ! -e "$root/repo/bad" ] || fail "the reader wrote a file"
 
 # A row that the backup lost.
 sqlite3 "$dump/data/db.sqlite3" "delete from ciphers where uuid = 'login-1'"

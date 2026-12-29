@@ -195,10 +195,13 @@ in
                 pkgs.jq
                 pkgs.rclone
                 pkgs.restic
+                pkgs.rsync
                 pkgs.sqlite
               ];
             }
             ''
+              export ANSWER=${lib.escapeShellArg ((backups lib).serveOrReadOf pkgs account)}
+              export ANSWER_HOME=/var/lib/${account}
               bash ${./_tests/vault-backup.sh}
               touch $out
             '';
@@ -358,6 +361,7 @@ in
           inherit account;
           inherit (cfg) client;
           appendOnly = true;
+          readToo = lib.elem cfg.client pullers;
           title = "vault";
           clientKey = fleet.hostKeys.${cfg.client};
           unit = "restic-backups-vault";

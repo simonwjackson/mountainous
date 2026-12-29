@@ -19,9 +19,21 @@ let
   serveOf =
     pkgs: account:
     "${lib.getExe pkgs.rclone} serve restic --stdio --append-only ${homeOf account}/repo";
+  # What an account answers with to somebody who only copies the repository away.
+  readOf = pkgs: account: "${pkgs.rrsync}/bin/rrsync -ro ${homeOf account}";
+  # Both, for a sender that also copies the repository away. sshd takes the first
+  # line with a key, so one key cannot have two lines with a command each.
+  serveOrReadOf =
+    pkgs: account:
+    "case $SSH_ORIGINAL_COMMAND in rsync\\ *) exec ${readOf pkgs account};; *) exec ${serveOf pkgs account};; esac";
 in
 {
-  inherit homeOf serveOf;
+  inherit
+    homeOf
+    serveOf
+    readOf
+    serveOrReadOf
+    ;
 
   # restic's option for the way from the sender to its account on `store`.
   sftp =
@@ -86,6 +98,11 @@ in
       name = store.networking.hostName;
     in
     want (lib.any (lib.hasSuffix senderKey) keys) "${name} does not let ${host} in"
+    # sshd takes the first line with the key and never looks at a second one.
+    ++ want (lib.allUnique (
+      # The key itself, whatever stands before and after it.
+      map (line: lib.head (builtins.match ".*(ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+).*" line)) keys
+    )) "a key stands on two lines of ${account} on ${name}, and only the first counts"
     ++ want (
       if appendOnly then
         lib.all (k: lib.hasPrefix "restrict,command=\"" k && (
@@ -116,6 +133,8 @@ in
       onCalendar,
       notify,
       appendOnly ? false,
+      # With `appendOnly`: the sender also copies the repository away, with the same key.
+      readToo ? false,
     }:
     {
       config,
@@ -124,7 +143,7 @@ in
     }:
     let
       home = homeOf account;
-      serve = serveOf pkgs account;
+      serve = (if readToo then serveOrReadOf else serveOf) pkgs account;
       host = config.networking.hostName;
       secrets = config.sops.secrets;
       fresh = pkgs.writeShellApplication {

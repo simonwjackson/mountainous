@@ -18,10 +18,15 @@ let
   };
 in
 {
-  nixos.modules.vault-store = { pkgs, ... }: {
+  nixos.modules.vault-store = { config, lib, pkgs, ... }:
+  let
+    backups = import ../storage/backup/_lib/backup-store.nix { inherit lib; };
+    # The vault's host has a line already, which lets it read too (vault-backup.nix).
+    readers = lib.remove config.mountainous.features.vault-store.client clients;
+  in {
     users.users.${remote}.openssh.authorizedKeys.keys = map (
-      client: ''restrict,command="${pkgs.rrsync}/bin/rrsync -ro /var/lib/${remote}" ${hostKeys.${client}}''
-    ) clients;
+      client: ''restrict,command="${backups.readOf pkgs remote}" ${hostKeys.${client}}''
+    ) readers;
   };
 
   nixos.modules.vault-pull = { config, pkgs, lib, ... }@args:
