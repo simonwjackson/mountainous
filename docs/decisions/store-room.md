@@ -1,7 +1,7 @@
 # Room on the disk of machines whose Nix store grows
 
 Decided 2026-12-26. Code: `modules/fleet/store-room/`. Test:
-`checks.x86_64-linux.store-room-vm`. Hosts: Fuji, Yari, Yakushi, Myoko.
+`checks.x86_64-linux.store-room-vm`. Hosts: Fuji, Yari, Yakushi, Myoko, Zao.
 
 ## Problem
 

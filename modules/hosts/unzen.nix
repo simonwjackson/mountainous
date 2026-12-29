@@ -32,6 +32,8 @@
       "youtube"
       "valhalla-routing"
       "storage-alerts-media"
+      # Keeps the copy of zao's Korri saves, once zao sends one.
+      "korri-saves-store"
       # Every build goes to the fleet's builders (modules/fleet/builds/no-builds.nix).
       "send-builds"
     ];

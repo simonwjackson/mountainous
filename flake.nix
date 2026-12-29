@@ -261,6 +261,8 @@
       flake = false;
     };
     # eBay seller tools for Simon's assistant on Rakku.
+    # Speech on zao's graphics card (modules/ai/voice-gateway). Its own nixpkgs: Kokoro's CUDA stack is pinned there.
+    voice-gateway.url = "git+ssh://git@github.com/simonwjackson/voice-gateway?ref=rust-port&rev=cf59efc4e87f4e1a33030bd09aa2df3663adee0a";
     ebay.url = "git+ssh://git@github.com/simonwjackson/ebay?ref=main&rev=aae1854bf09c1f2eee375287e29c1533f00aeb2c";
     pi-ebay-seller = {
       url = "git+ssh://git@github.com/simonwjackson/pi-ebay-seller?ref=main";
@@ -372,6 +374,11 @@
     # it moves with the image, not with nixpkgs.
     zwave-js-server-src = {
       url = "github:zwave-js/zwave-js-server/3.12.0";
+      flake = false;
+    };
+    # Dictation's speech model, for the host with the graphics card (modules/ai/dictation-backend).
+    whisper-large-v3-turbo-model = {
+      url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin";
       flake = false;
     };
     # Read-only MCP server for the Beszel hub. Bun app; see modules/monitoring/beszel/beszel-mcp.nix.

@@ -71,7 +71,7 @@ freshness() {
 
 pools=0
 # Zao declares the move with /etc/towada-moved; before that, its array is expected.
-[ "$profile" != zao ] || [ -e "$etc/towada-moved" ] || [ -r "$etc/snapraid-towada.conf" ] || say bad 'expected towada SnapRAID configuration missing or unreadable'
+[ "$profile" != zao ] || [ -e "$etc/storage-health/root-members" ] || [ -e "$etc/towada-moved" ] || [ -r "$etc/snapraid-towada.conf" ] || say bad 'expected towada SnapRAID configuration missing or unreadable'
 for conf in "$etc"/snapraid-*.conf; do
   [ -e "$conf" ] || continue
   pools=$((pools + 1))
@@ -154,6 +154,29 @@ if [ -e "$etc/towada/members" ]; then
   else
     mountpoint -q "$srv/lakes/towada" || say bad 'towada pool is not mounted'
     freshness bcachefs-scrub-srv-lakes-towada.service 'towada bcachefs scrub' "$scrub_max_hours"
+  fi
+fi
+# A host that starts without a missing disk of its root pool lists the labels it should have. The kernel keeps the folder
+# of a missing member, without the link to a disk.
+if [ -e "$etc/storage-health/root-members" ]; then
+  root_uuid=$(findmnt -rn -M / -o UUID 2>/dev/null) || root_uuid=
+  root_fs="$bcachefs_root/$root_uuid"
+  # Without a UUID from findmnt, the one filesystem there is.
+  if [ -z "$root_uuid" ] || [ ! -d "$root_fs" ]; then
+    set -- "$bcachefs_root"/*/
+    root_fs=
+    [ "$#" -ne 1 ] || [ ! -d "$1" ] || root_fs=${1%/}
+  fi
+  if [ -z "$root_fs" ]; then say bad 'the root pool cannot be read'
+  else
+    while read -r label; do
+      [ -n "$label" ] || continue
+      found=
+      for dev in "$root_fs"/dev-*/; do
+        [ -e "${dev}block" ] && [ "$(cat "${dev}label" 2>/dev/null)" = "$label" ] && found=1
+      done
+      [ -n "$found" ] || say bad "SSD $label of the root pool is missing"
+    done <"$etc/storage-health/root-members"
   fi
 fi
 towada_seen=0

@@ -1,15 +1,10 @@
 # ~/.agents (shared agent skills) follows pi: every host that syncs pi
-# settings, plus Zao, where the folder's Git repository lives. Git history
-# stays on Zao; the other hosts receive the working tree only.
+# settings. Only the working tree is shared, never its Git repository. That one
+# lay on the old Zao, which was a peer until its new installation.
 { config, ... }:
 {
-  mountainous.fleetSync.externalDevices.zao = {
-    deviceId = "V5O2ENZ-7SH3MJ3-SXSRIHV-LPLQPRF-WHEDIUA-DXBG2HA-O64K72V-ZURSEQI";
-    tailnetName = "zao.hummingbird-lake.ts.net";
-  };
-
   mountainous.fleetSync.folders.agents = {
-    hosts = config.mountainous.fleetSync.folders.pi.hosts ++ [ "zao" ];
+    inherit (config.mountainous.fleetSync.folders.pi) hosts;
     path = ".agents";
     ignore = [
       # Every Git file and directory at any depth: .git, .gitignore,

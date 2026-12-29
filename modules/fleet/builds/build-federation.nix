@@ -30,11 +30,8 @@ let
   inherit (lib) mkOption types;
   fleet = config.fleet;
 
-  # Overriding the builder's SSH pin must not authorize a new build client.
-  zaoHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuVfNwnDbfncfJn0rmxnpbuI4AuwwTINc864esSjmqv";
-
-  # Zao's remote-build key from before the federation. Zao still runs
-  # `unified`, where root signs in with it; drop it when Zao moves to cairn.
+  # Zao's remote-build key from before the federation. The old Zao runs
+  # `unified`, where root signs in with it; drop it when the new one is installed.
   zaoLegacyKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAW4YRgdrxZjOPks6Jy8q4txJ4LZTVUFhNadApat21AG root@zao for remote builders";
 
   # The gate runs the relay that lies beside it.
@@ -173,9 +170,10 @@ let
           boot.binfmt.preferStaticEmulators = true;
         })
         (lib.mkIf serving {
-          users.users.${me.sshUser}.openssh.authorizedKeys.keys = map (
-            key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}''
-          ) clientKeys;
+          # A builder that rests lets nobody in either.
+          users.users.${me.sshUser}.openssh.authorizedKeys.keys = lib.optionals (!me.rests) (
+            map (key: ''restrict,command="${gate}/bin/nix-builder-gate serve" ${key}'') clientKeys
+          );
 
           nix.settings.max-jobs = me.maxJobs;
           nix.settings.cores = lib.min 4 me.cpus;
@@ -338,12 +336,12 @@ let
         rests = mkOption {
           type = types.bool;
           default = false;
-          description = "Takes no builds for now: nobody lists it. A builder that is listed and refuses costs every build a try, and its sshd shuts out the whole sender for a while after each.";
+          description = "Takes no builds for now: nobody lists it, and it accepts no build key. A builder that is listed and refuses costs every build a try, and its sshd shuts out the whole sender for a while after each.";
         };
         managed = mkOption {
           type = types.bool;
           default = true;
-          description = "Configured by this flake. False for Zao, which still runs `unified`.";
+          description = "Configured by this flake.";
         };
       };
     }
@@ -369,27 +367,6 @@ in
   };
 
   config = {
-    # Zao runs `unified`. It is listed here so cairn hosts can use it;
-    # `unified` keeps a copy of this registry (features/nix-builders).
-    fleet.builders.zao = {
-      # Until Zao joins this flake (2026-12-27): it knows none of the other machines' keys, so it refused every build, and its sshd then
-      # refused all of Fuji for seconds. When it joins, this line goes, and the keys come with `managed`: both in one change.
-      rests = true;
-      # The chats run here and come first: one build at a time.
-      cpus = 16;
-      maxJobs = 1;
-      speedFactor = 1;
-      sshUser = "simonwjackson";
-      features = [
-        "big-parallel"
-        "benchmark"
-        "kvm"
-        "nixos-test"
-      ];
-      hostKey = zaoHostKey;
-      managed = false;
-    };
-    fleet.hostKeys.zao = zaoHostKey;
     fleet.homeMacs = [ "14:21:03:fe:01:37" ];
 
     # One registry for `unified` to copy: nix eval --json .#fleet

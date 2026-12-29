@@ -77,11 +77,12 @@ in
     };
 
   # Fuji and Aka (a builder and Korri source) run without
-  # Syncthing. Their pi settings stay local.
+  # Syncthing. Their pi settings stay local. Zao has no agent.
   mountainous.fleetSync.folders.pi = {
     hosts = lib.subtractLists [
       "fuji"
       "aka"
+      "zao"
     ] (lib.attrNames flake.nixos.enrolledHosts);
     files = [ "settings.json" ];
   };
