@@ -76,9 +76,13 @@ With Docker:
 ```sh
 docker run --rm -it -v "$PWD:/w" docker.io/restic/restic -r /w/repo --no-lock \
   restore latest:/var/lib/vault-backup-dump --target /w/vault
+V=docker.io/vaultwarden/server:$(cat vault/vaultwarden-version)
+docker run --rm -v "$PWD/vault/data:/data" --entrypoint openssl $V \
+  req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost \
+  -addext subjectAltName=DNS:localhost -keyout /data/local-key.pem -out /data/local-cert.pem
 docker run --rm -p 127.0.0.1:8222:80 -v "$PWD/vault/data:/data" \
-  -e DOMAIN=http://localhost:8222 -e SIGNUPS_ALLOWED=false \
-  docker.io/vaultwarden/server:$(cat vault/vaultwarden-version)
+  -e DOMAIN=https://localhost:8222 -e SIGNUPS_ALLOWED=false \
+  -e ROCKET_TLS='{certs="/data/local-cert.pem",key="/data/local-key.pem"}' $V
 ```
 
 With Nix. Name the branch as here: a computer's own `nixpkgs` can hold a Vaultwarden that is
@@ -90,7 +94,11 @@ nix run $N#restic -- -r ./repo --no-lock \
   restore latest:/var/lib/vault-backup-dump --target ./vault
 export WEB_VAULT_FOLDER=$(nix build --no-link --print-out-paths $N#vaultwarden.webvault)/share/vaultwarden/vault
 export DATA_FOLDER=$PWD/vault/data ROCKET_ADDRESS=127.0.0.1 ROCKET_PORT=8222
-export DOMAIN=http://localhost:8222 SIGNUPS_ALLOWED=false
+nix run $N#openssl -- req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost \
+  -addext subjectAltName=DNS:localhost \
+  -keyout $DATA_FOLDER/local-key.pem -out $DATA_FOLDER/local-cert.pem
+export ROCKET_TLS="{certs=\"$DATA_FOLDER/local-cert.pem\",key=\"$DATA_FOLDER/local-key.pem\"}"
+export DOMAIN=https://localhost:8222 SIGNUPS_ALLOWED=false
 nix run $N#vaultwarden
 ```
 
@@ -99,8 +107,12 @@ When Nix says that `nix-command` or `flakes` is off, first run
 
 ### 4. Read the passwords
 
-Open <http://localhost:8222> on the same computer and sign in with the email address and the
-master password. To take everything out: Tools, Export vault. Do that for each person.
+Open <https://localhost:8222> on the same computer. The browser warns that it does not know
+the certificate; that is the one you just made, so go on (Advanced, Proceed). Sign in with
+the email address and the master password. Use exactly this address: over `http` the vault
+opens but refuses to sign in, and at another port attachments do not load.
+
+To take everything out: Tools, Export vault. Do that for each person.
 
 To run the vault for the household again, install a new host from this repository with the
 `vault` layer, put `vault/data/` in `/var/lib/vaultwarden` (owner `vaultwarden`) and
@@ -134,6 +146,10 @@ vault-restore /var/lib/vault-backup/repo /permafrost/vault-drill
 vault-serve /permafrost/vault-drill 8333
 rm -r /permafrost/vault-drill
 ```
+
+`vault-restore` reads the password from its input. To sign in from another computer, while
+`vault-serve` runs: `ssh -L 8333:127.0.0.1:8333 root@yari`, then <https://localhost:8333>. The
+port must be the same on both sides.
 
 ## Accounts
 

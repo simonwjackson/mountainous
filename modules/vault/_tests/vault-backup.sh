@@ -74,6 +74,22 @@ grep -q "no file for the attachment login-1/file-1" "$root/out" || fail "the res
 # With the wrong password there is nothing.
 if vault-restore "$root/repo" "$root/wrong" <<<"another password" >/dev/null 2>&1; then fail "any password opens it"; fi
 
+# A restored vault starts from a unit too, where PATH holds nothing. It must
+# speak https: over http the web vault loads and then refuses to sign in.
+served_answers() { curl -fsS -m 2 -o /dev/null --cacert "$root/served/data/local-cert.pem" https://localhost:8333/api/version; }
+mkdir -p "$root/served/data"
+touch "$root/served/data/db.sqlite3"
+env -i HOME="$root" "$(command -v vault-serve)" "$root/served" 8333 >"$root/served/log" 2>&1 &
+served=$!
+for _ in $(seq 60); do
+  if served_answers 2>/dev/null; then break; fi
+  kill -0 "$served" 2>/dev/null || break
+  sleep 0.5
+done
+served_answers || { cat "$root/served/log"; fail "vault-serve does not start"; }
+kill "$served"
+wait "$served" || true
+
 # Thinning looks at the copies of the timer, shows first, and stops at a date
 # in the future.
 export REPO=$root/thin OWNER=$(id -un)

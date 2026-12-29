@@ -110,7 +110,11 @@ let
         in
         pkgs.writeShellApplication {
           name = "vault-serve";
-          runtimeInputs = [ vaultwarden ];
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.openssl
+            vaultwarden
+          ];
           runtimeEnv.WEB_VAULT_FOLDER = "${vaultwarden.webvault}/share/vaultwarden/vault";
           text = builtins.readFile ./vault-serve.sh;
         };
@@ -177,7 +181,9 @@ in
                 tools.dump
                 tools.manifest
                 tools.restore
+                tools.serve
                 tools.thin
+                pkgs.curl
                 pkgs.jq
                 pkgs.rclone
                 pkgs.restic
