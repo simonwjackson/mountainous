@@ -332,6 +332,18 @@ func (f *Front) Listen(ctx context.Context) (net.Listener, error) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+	status, err := f.local.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Now, and not when the first person comes.
+	go func() {
+		wait, done := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer done()
+		if _, _, err := f.local.CertPair(wait, strings.TrimSuffix(status.Self.DNSName, ".")); err != nil {
+			say("no certificate for the name yet: %v", err)
+		}
+	}()
 	return f.node.ListenTLS("tcp", ":443")
 }
 

@@ -67,6 +67,7 @@ func main() {
 	case "run":
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
+		http.DefaultClient.Transport = &patient{next: http.DefaultTransport}
 		if err := NewKeeper(c).Run(ctx); err != nil {
 			log.Fatal(err)
 		}
