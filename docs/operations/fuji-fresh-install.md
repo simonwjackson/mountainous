@@ -49,6 +49,7 @@ It is locked to two keys, and either opens it: the key of zao's copy (`/root/key
 - Use it in step 8, in place of the three files named there, straight into the mounted new disk and never into a file on the way. From aka:
   `age -d -i <key> <file> | ssh root@<installer> 'cd /mnt && tar -xp --numeric-owner'`
 - The paths in it are `permafrost/etc/ssh`, `permafrost/etc/machine-id`, `var/lib/nixos` and `var/lib/tailscale`. `var/lib/nixos` belongs below `/mnt/permafrost`: move it there. `var/lib/tailscale` belongs into its own subvolume, so mount that first.
+- The three older files of step 8 are locked to the same two keys on aka since Dec 29: `rest/permafrost-rest.tar.zst.age`, `rest/permafrost-var-lib-nixos.tar.age` and `tailscale/tailscale.tar.age`, in `/home/fuji-rescue-20261227`.
 - Make it again after a change of the host key, after new accounts, and after a new sign-in to Tailscale.
 
 **Tailscale's state only when the old fuji can never run again:** its disk is wiped, or the instance is deleted. Two machines with one state are one machine to Tailscale: they take the connection from each other, and neither can be reached reliably.
