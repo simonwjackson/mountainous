@@ -13,6 +13,8 @@ repository in it, or with files that git tracks. Two at once never work on the s
 import contextlib,csv,fcntl,hashlib,io,json,os,re,shutil,sqlite3,stat,subprocess,sys,tarfile,time
 DATA=os.environ.get('AWAY_DATA','/var/lib/forgerie'); W=DATA+'/workspaces'; HOST=os.environ.get('AWAY_HOST','root@unzen'); THERE=os.environ.get('AWAY_THERE','/srv/lakes/towada/forgerie-away')
 SSH='ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none'.split(); DAYS=3; ME='/run/current-system/sw/bin/forgerie-away'
+AT=HOST.split('@')[-1]
+if (HOST,THERE)!=('root@unzen','/srv/lakes/towada/forgerie-away'): ME=f'env AWAY_HOST={HOST} AWAY_THERE={THERE} '+ME   # the note says where the folder went, so `back` asks there
 BOOK=re.compile(r'(/\.git|\.git|/worktrees/[^/]+)/((.*/)?index(\.lock)?|objects/.*|gc\.log|packed-refs|gitdir|commondir|config)$')
 def die(m): sys.exit('STOP '+m)
 def git(r,*a,check=False):
@@ -136,9 +138,9 @@ os.path.lexists(d) and os.rename(d,d+'.'+str(time.time_ns())); os.rename(n,d); o
 '''
 def check(top,m):
     ns={}; src=TAKE[TAKE.index('def check'):TAKE.index('os.sync(); m=')]; exec('import os,hashlib\n'+src,ns); return ns['check'](top,m)
-def note(name): return f'''# This folder is on unzen, not here
+def note(name): return f'''# This folder is on {AT}, not here
 
-The worker of this folder was done, and nobody had used it for {DAYS} days, so all of it was copied to unzen, compared, and taken away here ({time.strftime('%Y-%m-%d')}).
+The worker of this folder was done, and nobody had used it for {DAYS} days, so all of it was copied to {AT}, compared, and taken away here ({time.strftime('%Y-%m-%d')}).
 **Before you do anything in this folder, fetch it back** (as it was, to this same path):
 
     {ME} back {name}
