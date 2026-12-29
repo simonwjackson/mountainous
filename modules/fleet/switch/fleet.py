@@ -187,6 +187,7 @@ class Watch:
         bad = [f"{first['running']} runs"] if first["running"] != self.system else []
         bad += [f"{line[1]} failed" for line in lines if line[0] == "failed"]
         bad += [f"{line[1]} is {(line + ['not to be asked'])[2]}" for line in lines if line[0] == "unit" and line[2:] != ["active"]]
+        bad += ["the machine's timer is gone: it would not go back by itself" for line in lines if line[0] == "timer"]
         now = {line[1]: int(line[2]) for line in lines if line[0] == "restarts"}
         if self.restarts is not None:
             bad += [f"{unit} started again" for unit, count in now.items() if count > self.restarts.get(unit, 0)]
@@ -278,11 +279,13 @@ def switch(args):
     machine.send_half()
     commit, system = ("none", args.system) if args.system else built(args.machine, args.commit, args.repo)
     bring(machine, system)
+    # A system that runs is only there to stay when nobody still tries it.
+    already = machine.must("free", system, timeout=400)
     code, before, err = machine.ssh("readlink -f /run/current-system", 30)
     if code:
         stop(f"{args.machine}: {err[-200:]}")
-    if before == system:
-        say("it runs that system already")
+    if already == "already":
+        say("it runs that system already, and starts with it")
         return GOOD
     was, wants = told(machine, before), told(machine, system)
     print(machine.must("compare", system, timeout=200))
@@ -301,7 +304,7 @@ def switch(args):
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
     code, out, err = machine.ask(
-        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, *ALWAYS, *wants["units"], timeout=300
+        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, *dict.fromkeys([*ALWAYS, *was["units"], *wants["units"]]), timeout=300
     )
     if out:
         print(out, flush=True)

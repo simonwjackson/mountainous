@@ -65,11 +65,14 @@ under_way() {
   return 1
 }
 
-# next_start SYSTEM: whether the boot loader takes that one. 1: another one. 2: it cannot be read.
-next_start() {
-  local d entry
+# pending: a switch that has not come to its end, whether or not something still brings it there.
+pending() { case $(state) in trying | confirming | going-back) ;; *) return 1 ;; esac; }
+
+# loader_starts SYSTEM: what the boot loader starts next, read the way that system's own loader is. 1: something else decides. 2: it cannot be read.
+loader_starts() {
+  local d entry found
   for d in /sys/firmware/efi/efivars/LoaderEntryDefault-* /sys/firmware/efi/efivars/LoaderEntryOneShot-*; do
-    [ -e "$d" ] && { echo "the firmware holds a choice of its own for the next start: ${d##*/}"; return 1; }
+    [ -e "$d" ] && { echo "a choice that the firmware holds, ${d##*/}"; return 1; }
   done
   # The system itself says which one it uses: a disk can still hold the files of another.
   case $(grep -o 'INSTALL_BOOTLOADER=.*' "$1/bin/switch-to-configuration") in
@@ -77,25 +80,43 @@ next_start() {
       for d in /boot /efi /boot/efi; do
         [ -f $d/loader/loader.conf ] || continue
         entry=$(awk '$1 == "default" { print $2 }' $d/loader/loader.conf)
-        if [ -f "$d/loader/entries/$entry" ] && grep -qF "init=$1/init" "$d/loader/entries/$entry"; then return 0; fi
-        echo "the boot loader starts another system: $(grep -o 'init=[^ ]*' "$d/loader/entries/$entry" 2>/dev/null || echo "$entry")"
-        return 1
+        found=$(grep -o -m1 'init=[^ ]*/init' "$d/loader/entries/$entry" 2>/dev/null) || { echo "an entry that is not there, $entry"; return 1; }
+        break
       done ;;
-    *grub*)
-      if [ -f /boot/grub/grub.cfg ]; then
-        entry=$(grep -o -m1 'init=[^ ]*' /boot/grub/grub.cfg | head -n 1)
-        [ "$entry" = "init=$1/init" ] && return 0
-        echo "GRUB starts another system: $entry"
-        return 1
-      fi ;;
+    *grub*) found=$(grep -o -m1 'init=[^ ]*/init' /boot/grub/grub.cfg 2>/dev/null | head -n 1) ;;
   esac
-  echo "I cannot read what the boot loader starts"
-  return 2
+  [ -n "${found:-}" ] || { echo "something that I cannot read"; return 2; }
+  found=${found#init=}
+  echo "${found%/init}"
+}
+# entered SYSTEM: the profile and the boot loader both name it, so the next start brings it. Else it says what they name.
+entered() {
+  local loader
+  loader=$(loader_starts "$1")
+  [ "$loader" = "$1" ] && [ "$(starts)" = "$1" ] && return 0
+  echo "the boot loader starts $loader, the profile names $(starts)"
+  return 1
+}
+
+# act SYSTEM ACTION SECONDS OUTPUT: its switch-to-configuration. Code 11: somebody else holds its lock, if only to compare. That passes.
+act() {
+  local code n
+  for ((n = 0; n < 60; n++)); do
+    timeout -k 10 "$3" "$1/bin/switch-to-configuration" "$2" </dev/null >"$4" 2>&1 9>&-
+    code=$?
+    cat "$4" >>$L/output
+    [ $code = 11 ] || break
+    sleep 3
+  done
+  return $code
 }
 
 # The generation from before is taken again, and the boot loader told. The new generation stays in the list.
 enter_before() { # OLD GENERATION
-  nix-env -p $P --switch-generation "$2" && timeout -k 10 240 "$1/bin/switch-to-configuration" boot && sync && next_start "$1"
+  entered "$1" >/dev/null && return 0
+  nix-env -p $P --switch-generation "$2" 2>>$L/output && act "$1" boot 240 $L/output.boot
+  sync
+  entered "$1"
 }
 
 # What the last switch left when the machine restarted, or was killed, in the middle.
@@ -107,12 +128,14 @@ settle() {
   from=$(of_record from) to=$(of_record to) now=$(running)
   end() { note "$2"; sed -i "s/^state=.*/state=$1/; s/^why=.*/why=$2/" $L/record; [ ! -d $R ] || echo "$1" >$R/state; }
   if [ "$(of_record boot)" = "$(cat /proc/sys/kernel/random/boot_id)" ]; then
+    # Its state is still in /run: `fleet back` can end it.
+    pending && [ "$(cat $R/id)" = "$(of_record id)" ] && return 0
     end left "the switch to ${to##*/} was cut without a restart; ${now##*/} runs"
   elif [ "$now" = "$from" ]; then
-    if [ "$(starts)" = "$to" ]; then
-      enter_before "$from" "$(of_record generation)" >>$L/output 2>&1 || { end alarm "the machine restarted, and the system before is not entered for the next start"; return 0; }
-    fi
+    enter_before "$from" "$(of_record generation)" >>$L/output || { end alarm "the machine restarted and has the system before, but the next start would bring another one"; return 0; }
     end back "the machine restarted before the switch was confirmed: it has the system before"
+  elif [ "$now" = "$to" ] && [ "$s" != confirming ]; then
+    end alarm "the machine restarted with the new system, which nobody has confirmed. A person has to look"
   elif [ "$now" = "$to" ]; then
     end good "the machine restarted in the very last step, after it was found well: it has the new system"
   else end left "the machine restarted, and somebody installed another system: ${now##*/}"; fi
@@ -178,7 +201,19 @@ fetch() {
   nix-store --realise "$1" --add-root "$ROOTS/${1##*/}" --option extra-substituters "$from" --option connect-timeout 5 >/dev/null
 }
 
-compare() {
+# free SYSTEM: whether a switch may begin at all. Prints "already" when that system runs, and is entered.
+free() {
+  local why
+  under_way && refuse "another switch is under way: $(cat $R/by), to $(cat $R/to)"
+  settle >&2
+  pending && refuse "the last switch, to $(cat $R/to), was cut, and nothing brings the machine back by itself: fleet back"
+  [ "$(running)" = "$1" ] || return 0
+  why=$(entered "$1") || refuse "it runs that system already, but the next start brings another one: $why"
+  echo already
+}
+
+compare() { # it takes the lock of every switch, so not while one is under way
+  pending && refuse "another switch is under way: $(cat $R/by), to $(cat $R/to)"
   nix --extra-experimental-features nix-command store diff-closures "$(running)" "$1" | sed 's/\x1b\[[0-9;]*m//g' | head -n 40
   timeout 120 "$1/bin/switch-to-configuration" dry-activate 2>&1 | grep -E '^would ' || true
 }
@@ -190,20 +225,17 @@ start_parts() { # what only a start tries
 }
 
 begin() {
-  local id=$1 new=$2 seconds=$3 restart=$4 start=$5 by=$6 commit=$7 old why code other
+  local id=$1 new=$2 seconds=$3 restart=$4 start=$5 by=$6 commit=$7 old why other
   shift 7
   old=$(running)
   [ -x "$new/bin/switch-to-configuration" ] || refuse "$new is no system on this machine"
   [ "$(cat "$new/etc/hostname" 2>/dev/null)" = "$(cat /proc/sys/kernel/hostname)" ] || refuse "that system is for $(cat "$new/etc/hostname"), not for this machine"
-  under_way && refuse "another switch is under way: $(cat $R/by), to $(cat $R/to)"
-  settle
+  why=$(free "$new" 2>&1) || refuse "$why"
   [ "$old" != "$new" ] || refuse "it runs that system already"
-  [ "$(starts)" = "$old" ] || refuse "the system that runs is not the one the machine starts with ($(starts)): there would be no sure way back. A restart, or a switch by hand to the one you want, settles that"
-  why=$(next_start "$old"); code=$?
-  if [ $code = 1 ] || { [ $code = 2 ] && [ "$start" != any ]; }; then refuse "there would be no sure way back: $why"; fi
+  why=$(entered "$old") || refuse "the system that runs is not the one the machine starts with: $why. There would be no sure way back. A restart, or a switch by hand to the one you want, settles that"
   other=$(diff <(start_parts "$old") <(start_parts "$new") | awk '/^>/ { print $2 }' | paste -sd' ')
   if [ -n "$other" ] && [ "$start" != any ]; then refuse "that system changes what only a start of the machine can try: $other. This command cannot take that back (--untried-start takes it all the same)"; fi
-  if [ -e /run/nixos/switch-to-configuration.lock ] && ! flock -n /run/nixos/switch-to-configuration.lock true; then refuse "somebody else switches this machine right now"; fi
+  if [ -e /run/nixos/switch-to-configuration.lock ] && ! flock -w 30 /run/nixos/switch-to-configuration.lock true; then refuse "somebody else switches this machine right now"; fi
 
   rm -rf $R; mkdir -m 700 $R
   cp "$0" $R/machine.sh
@@ -232,21 +264,27 @@ begin() {
 
 try() {
   local code
-  timeout -k 10 $(($1 * 2 / 3)) "$(cat $R/to)/bin/switch-to-configuration" test </dev/null >$R/output 2>&1
+  act "$(cat $R/to)" test $(($1 * 2 / 3)) $R/output
   code=$?
   echo $code >$R/code
-  cat $R/output >>$L/output
   # 4: some unit did not start. Whether it did before, `look` says.
   case $code in 0 | 4) ;; *) go_back "the switch itself ended with $code: $(tail -n 3 $R/output | tr '\n' ' ')" ;; esac
 }
 
-go_back() { echo "$1" >$R/why; systemctl start --no-block fleet-switch-back.service; }
+go_back() { # when the timer is gone, its unit is too, and is made anew
+  echo "$1" >$R/why
+  systemctl start --no-block fleet-switch-back.service 2>/dev/null && return 0
+  EXTRA=(--no-block -p TimeoutStartSec=20min)
+  [ "$(cat $R/restart)" = no ] || EXTRA+=(-p FailureAction=reboot)
+  unit back back
+}
 
 look() {
   [ "$(cat $R/id 2>/dev/null)" = "$1" ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
   echo "state $(state)"
   echo "running $(running)"
   echo "code $(cat $R/code 2>/dev/null)"
+  [ "$(state)" != trying ] || armed || under_way || echo "timer gone"
   newly_failed | sed 's/^/failed /'
   systemctl show '*.service' -p Id,NRestarts,SubState | awk -F= '$1 == "Id" { i = $2 } $1 == "NRestarts" { n = $2 } $1 == "SubState" { s = $2 }
     $0 == "" { if (n > 0 || s == "auto-restart") print "restarts", i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print "restarts", i, n }'
@@ -255,27 +293,22 @@ look() {
 }
 
 confirm() {
-  local old new code
+  local old new why
   exec 9>$R/step; flock -n 9 || refuse "it goes back already"
   [ "$(cat $R/id)" = "$1" ] && [ "$(state)" = trying ] || refuse "there is nothing to confirm: $(state)"
   old=$(cat $R/from) new=$(cat $R/to)
   [ "$(running)" = "$new" ] || refuse "another system runs: $(running)"
-  [ "$(starts)" = "$old" ] || refuse "somebody entered another system meanwhile: $(starts)"
+  why=$(entered "$old") || refuse "somebody entered another system meanwhile: $why"
   [ -s $R/code ] || refuse "the switch has not ended yet"
   record confirming "found well, and entered now"
-  code=1
-  if nix-env -p $P --set "$new" && timeout -k 10 240 "$new/bin/switch-to-configuration" boot; then
-    sync
-    next_start "$new"; code=$?
+  if nix-env -p $P --set "$new" && act "$new" boot 240 $L/output.boot && sync && why=$(entered "$new"); then
+    finish good "confirmed; the machine starts with it too"
+    return 0
   fi
-  case $code in
-    0) finish good "confirmed; the machine starts with it too"; return 0 ;;
-    2) finish good "confirmed and entered; what the boot loader starts cannot be read here"; return 0 ;;
-  esac
-  echo "the new system could not be entered for the next start" >$R/why
+  echo "the new system could not be entered for the next start${why:+: $why}" >$R/why
   enter_before "$old" "$(cat $R/generation)" || note "ALARM: the system before is not entered for the next start"
   record trying "$(cat $R/why)"
-  systemctl start --no-block fleet-switch-back.service
+  go_back "$(cat $R/why)"
   return 1
 }
 
@@ -287,7 +320,7 @@ well() { # the machine's own view of the system before
 }
 
 back() {
-  local old new why now code bad n # `well` reads `old`
+  local old new why now code bad next n # `well` reads `old`
   exec 9>$R/step
   flock -w 500 9 || { note "ALARM: the confirmation hangs"; exit 1; }
   [ "$(state)" = trying ] || return 0
@@ -296,20 +329,22 @@ back() {
   record going-back "$why"
   note "goes back: $why"
   systemctl kill -s KILL fleet-switch-try.service 2>/dev/null
-  if [ "$(starts)" = "$new" ]; then enter_before "$old" "$(cat $R/generation)" || note "ALARM: the system before is not entered for the next start"; fi
-  timeout -k 10 300 "$old/bin/switch-to-configuration" test </dev/null >$R/output.back 2>&1 9>&-
+  enter_before "$old" "$(cat $R/generation)" >>$L/output
+  act "$old" test 300 $R/output.back
   code=$?
-  cat $R/output.back >>$L/output
   bad="its switch ended with $code"
   case $code in 0 | 4) for ((n = 0; n < 24; n++)); do bad=$(well) && break; sleep 5; done ;; esac
+  # What the next start brings counts as much as what runs. A restart would only make it worse.
+  if ! next=$(enter_before "$old" "$(cat $R/generation)"); then
+    finish alarm "$why. The system before is $([ -z "$bad" ] && echo "back and well" || echo "not well, $bad"), and the next start would bring another one: $next. Do not restart; a person has to look"
+    return 0
+  fi
   if [ -z "$bad" ]; then
     bad=$(newly_failed | paste -sd' ')
     finish back "$why${bad:+. These units failed since: $bad}"
     return 0
   fi
   if [ "$(cat $R/restart)" = no ]; then finish alarm "$why, and the system before is not well: $bad. This machine never restarts by itself: a person has to look"; exit 1; fi
-  next_start "$old" >/dev/null; code=$?
-  if [ $code = 1 ]; then finish alarm "$why, the system before is not well: $bad, and a restart would not bring it. A person has to look"; systemctl stop fleet-switch-back.timer; exit 0; fi
   # FailureAction of this unit restarts the machine, and the boot loader knows only the system before.
   note "the system before is not well: $bad. The machine restarts, and starts with it"
   exit 1
@@ -321,7 +356,9 @@ status() {
   sed 's/=/: /' $L/record
   if under_way; then echo "goes back by itself: $(systemctl list-timers fleet-switch-back.timer --no-legend | awk '{ print $1, $2, $3, $4 }')"; fi
   echo "runs: $(running)"
-  echo "starts with: $(starts)"
+  pending && ! under_way && echo "NOTHING brings it back by itself any more: fleet back"
+  echo "starts with: $(loader_starts "$(running)")"
+  echo "profile: $(starts)"
   tail -n 8 $L/log
 }
 
@@ -329,7 +366,7 @@ main() {
   local what=$1 id
   shift
   case $what in
-    fetch | compare | begin | try | back | look | status) ;;
+    fetch | free | compare | begin | try | back | look | status) ;;
     confirm) ;;
     ask-confirm) # the caller's word; the work is a unit, so that it ends also when the caller is gone
       [ "$(cat $R/id 2>/dev/null)" = "$1" ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
@@ -337,7 +374,8 @@ main() {
     ask-back)
       id=$1; shift
       [ "$(cat $R/id 2>/dev/null)" = "$id" ] || [ "$id" = any ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
-      under_way || refuse "nothing is under way: $(of_record state): $(of_record why)"
+      pending || refuse "nothing is under way: $(of_record state): $(of_record why)"
+      if ! under_way && [ "$(state)" != trying ]; then record trying "$*"; fi # cut in a step that nobody goes on with
       go_back "$*"; return ;;
     ask-begin) # two at once: systemd lets only one unit of that name run
       systemd-run --quiet --collect --wait --pipe --unit=fleet-switch-begin -E PATH="$PATH" -E CALLER="$(set -- ${SSH_CLIENT:-}; echo "${1:-}")" -p TimeoutStartSec=10min "$(readlink -f /run/current-system)/sw/bin/bash" "$0" begin "$@"

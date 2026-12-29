@@ -42,6 +42,8 @@ What a machine is there for stands in its configuration: `mountainous.switch.ans
 - **The first start of any system.** It has run, but it has not started the machine. If it does not come up, choose the one before in the boot menu.
 - **What happened meanwhile:** mail that was sent, builds that a restart cut, files that a service wrote.
 
+When the system before cannot be entered for the next start again (a `/boot` that turned read-only), it says so as an alarm. Then do not restart the machine before somebody has looked.
+
 It deletes nothing: no system, no generation, no snapshot, no data. A system that was not confirmed is in no list of generations; it is held in the store until the next switch, and may go with the garbage after that.
 
 ## Why not something ready made

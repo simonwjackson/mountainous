@@ -162,9 +162,99 @@ with subtest("somebody installs another system meanwhile: it is left"):
     assert "somebody installed another system meanwhile" in out and there() == new["good2"] and starts() == old
     nothing_left()
     out, _ = switch("good", 2)
-    assert "there would be no sure way back" in out
+    assert "no sure way back" in out
     target.succeed(f"{old}/bin/switch-to-configuration test || [ $? = 4 ]")
     case("another system meanwhile: it is left alone, and the next switch is refused", began)
+
+# From here to the next mark: the cases of the review of 5fe8d1e6.
+def by_hand():
+    """The system before again, whatever a case left."""
+    hub.execute("pkill -9 -f [f]leet.py")
+    target.execute(f"systemctl stop fleet-switch-back.timer || true; mount -o remount,rw /boot; nix-env -p /nix/var/nix/profiles/system --set {old}; {old}/bin/switch-to-configuration switch")
+    target.succeed("rm -rf /run/fleet-switch /var/lib/fleet-switch /run/slow")
+    assert there() == starts() == old
+
+
+def boot_id():
+    return target.succeed("cat /proc/sys/kernel/random/boot_id").strip()
+
+
+with subtest("a second caller names the system that is still tried"):
+    began = time.monotonic()
+    begin("good", "--minutes 4 --calm 100")
+    for more in ("", "--prepare"):
+        out, _ = switch("good", 2, more=more)
+        assert "another switch is under way" in out
+    hub.succeed("fleet back target")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=100)
+    assert there() == starts() == old
+    case("the same system by a second caller: refused, not GOOD", began)
+    by_hand()
+
+with subtest("the timer is gone"):
+    began = time.monotonic()
+    begin("good", "--minutes 4 --calm 100")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.succeed("systemctl stop fleet-switch-back.timer")
+    assert "NOTHING brings it back by itself" in hub.succeed("fleet status target")
+    out, _ = switch("good2", 2)
+    assert "fleet back" in out
+    hub.succeed("fleet back target")
+    target.wait_until_succeeds("grep -x state=back /var/lib/fleet-switch/record", timeout=100)
+    assert there() == starts() == old
+    begin("good", "--minutes 4 --calm 100")
+    target.succeed("systemctl stop fleet-switch-back.timer")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=100)
+    assert "timer is gone" in hub.succeed("cat /tmp/out") and there() == starts() == old
+    case("the timer is gone: `fleet back` works, and a caller notices", began)
+    by_hand()
+
+with subtest("cut while it stops units"):
+    target.succeed("touch /run/slow")
+    out, began = switch("stop-hangs", 1, minutes="1")
+    assert there() == starts() == old
+    target.succeed("systemctl is-active web.service slow.service")
+    case("cut while it stops units: it goes back", began)
+    by_hand()
+
+with subtest("a boot loader that cannot be read"):
+    out, began = switch("other-loader", 1)
+    assert "GOOD:" not in out and there() == starts() == old
+    case("a boot loader that cannot be read: it goes back", began)
+    by_hand()
+
+with subtest("somebody compares while it goes back"):
+    began, boot = time.monotonic(), boot_id()
+    begin("good", "--minutes 1")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.succeed("systemd-run --unit=holder -E PATH=/run/current-system/sw/bin sh -c 'flock /run/nixos/switch-to-configuration.lock sleep 80'")
+    out, _ = switch("good2", 2, more="--prepare")
+    assert "another switch is under way" in out
+    target.wait_until_succeeds("grep -x state=back /var/lib/fleet-switch/record", timeout=150)
+    assert boot_id() == boot and there() == starts() == old
+    case("somebody holds the lock when it goes back: it waits, and does not restart", began)
+    by_hand()
+
+with subtest("/boot turns read-only in the confirmation"):
+    out, began = switch("boot-read-only", 3)
+    assert "the next start would bring another one" in out and there() == old
+    assert f"starts with: {new['boot-read-only']}" in hub.succeed("fleet status target")
+    case("/boot turns read-only in the confirmation: an alarm, not 'back'", began)
+    by_hand()
+
+with subtest("a start with a system that nobody confirmed"):
+    began = time.monotonic()
+    begin("good", "--minutes 4 --calm 100")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {new['good']}; {new['good']}/bin/switch-to-configuration boot; sync")
+    target.crash()
+    target.start(allow_reboot=True)
+    target.wait_for_unit("multi-user.target")
+    reached()
+    assert "state: alarm" in hub.succeed("fleet status target") and there() == new["good"]
+    case("a start with a system that nobody confirmed: an alarm, not 'found well'", began)
+    by_hand()
+# The end of the review's cases.
 
 with subtest("the system before does not get well: the machine restarts"):
     out, began = switch("network-stays-broken", 1, restarts=True)

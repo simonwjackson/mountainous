@@ -118,6 +118,15 @@ pkgs.testers.runNixOSTest {
         unitConfig.ConditionUser = "ann";
         serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       };
+      # When a test asks for it, it takes 90 s to stop: a switch that has to stop it is cut half way.
+      systemd.services.slow = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+          ExecStop = "${sh} -c '[ ! -e /run/slow ] || ${pkgs.coreutils}/bin/sleep 90'";
+          TimeoutStopSec = 100;
+        };
+      };
       # Fails today already: it must not count against a new system.
       systemd.services.bad-since-long = {
         wantedBy = [ "multi-user.target" ];
@@ -164,6 +173,18 @@ pkgs.testers.runNixOSTest {
         # Without `panic`, the kernel stands still for ever.
         kernel-hangs.systemd.services.breaks = soon "echo 0 >/proc/sys/kernel/panic; echo c >/proc/sysrq-trigger";
         systemd-hangs.systemd.services.breaks = soon "kill -SEGV 1";
+        stop-hangs = {
+          systemd.services.slow.serviceConfig.Environment = "NEW=1";
+          systemd.services.web.serviceConfig.Environment = "NEW=2";
+        };
+        other-loader.boot.loader = {
+          systemd-boot.enable = lib.mkForce false;
+          grub.enable = lib.mkForce false;
+          external.enable = true;
+          external.installHook = pkgs.writeShellScript "nothing" "exit 0";
+        };
+        # As the kernel does with a FAT that has an error: errors=remount-ro.
+        boot-read-only.boot.loader.systemd-boot.extraInstallCommands = "${pkgs.util-linux}/bin/mount -o remount,ro /boot; exit 1";
         other-start.boot.kernelParams = [ "quiet" ];
         no-entry.boot.loader.systemd-boot.extraInstallCommands = "exit 1";
       };
