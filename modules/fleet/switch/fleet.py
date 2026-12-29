@@ -29,6 +29,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +39,7 @@ NOT_HERE = {
     "fuji": "fuji has a command of its own: forgerie-update (modules/forgerie/update.py)",
     "zao": "zao is not on main-candidate; it is never switched from here",
 }
+BUILDER = "aka"
 NIX = ["nix", "--extra-experimental-features", "nix-command flakes"]
 ALWAYS = ["sshd.service", "tailscaled.service"]
 SYSTEM = r"/nix/store/[a-z0-9]{32}-nixos-system-[0-9A-Za-z._+-]+"
@@ -53,9 +55,9 @@ def stop(words, code=UNCHANGED):
     sys.exit(code)
 
 
-def local(*argv, timeout, capture=True):
+def local(*argv, timeout, capture=True, cwd=None):
     try:
-        done = subprocess.run(argv, stdout=subprocess.PIPE if capture else None, text=True, timeout=timeout)
+        done = subprocess.run(argv, stdout=subprocess.PIPE if capture else None, text=True, timeout=timeout, cwd=cwd)
     except subprocess.TimeoutExpired:
         stop(f"no answer within {timeout} s: {' '.join(argv)[:120]}")
     if done.returncode:
@@ -108,13 +110,21 @@ def built(machine, commit, repo):
     commit = local("git", "-C", repo, "rev-parse", "--verify", commit + "^{commit}", timeout=20)
     if subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", commit, "origin/main-candidate"], stderr=subprocess.DEVNULL).returncode:
         say(f"note: {commit[:12]} is not on main-candidate")
-    top = f"git+file://{repo}?rev={commit}&allRefs=1#nixosConfigurations.{machine}.config.system.build.toplevel"
-    say(f"builds {machine} at {commit}")
-    path = local(*NIX, "eval", "--raw", top + ".outPath", timeout=900)
-    if not re.fullmatch(SYSTEM, path):
-        stop(f"that is no system: {path[:200]}")
+    say(f"builds {machine} at {commit} on {BUILDER}")
     started = time.time()
-    local("nix", "build", "--no-link", top, timeout=3 * 3600, capture=False)
+    # Through the builders' line, and on one whose signed store every machine trusts: the machine fetches it from there.
+    with tempfile.TemporaryDirectory(prefix="fleet-") as folder:
+        tree = f"{folder}/mountainous"
+        local("git", "-C", repo, "worktree", "add", "-q", "--detach", tree, commit, timeout=300)
+        try:
+            top = f".#nixosConfigurations.{machine}.config.system.build.toplevel"
+            place = ["forgerie-launch", "place", "--kind", "job", "--on", BUILDER, "--"]
+            out = local(*place, "nix", "build", "--no-link", "--print-out-paths", top, timeout=3 * 3600, cwd=tree)
+        finally:
+            subprocess.run(["git", "-C", repo, "worktree", "remove", "--force", tree])
+    path = next((line for line in reversed(out.split()) if re.fullmatch(SYSTEM, line)), None)
+    if not path:
+        stop(f"the build names no system: {out[-300:]}")
     say(f"built in {time.time() - started:.0f} s: {path}")
     return commit, path
 

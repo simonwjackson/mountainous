@@ -3,18 +3,18 @@
 Step 2 of the `fleet` role. For every NixOS machine but fuji (it has `forgerie-update`) and zao. It signs in as root over the tailnet, as today's switches do; whose key that may be is a later step.
 
 ```sh
-nix run .#fleet -- switch yakushi COMMIT --prepare   # builds, brings, compares; changes nothing
-nix run .#fleet -- switch yakushi COMMIT             # the switch
-nix run .#fleet -- status yakushi                    # the last one, and what the next start takes
-nix run .#fleet -- back yakushi                      # back now, while it is not confirmed
-nix run .#fleet -- switch yakushi --system /nix/store/…-nixos-system-yakushi-…   # to one that is there already
+python3 modules/fleet/switch/fleet.py switch yakushi COMMIT --prepare   # builds, brings, compares; changes nothing
+python3 modules/fleet/switch/fleet.py switch yakushi COMMIT             # the switch
+python3 modules/fleet/switch/fleet.py status yakushi                    # the last one, and what the next start takes
+python3 modules/fleet/switch/fleet.py back yakushi                      # back now, while it is not confirmed
+python3 modules/fleet/switch/fleet.py switch yakushi --system /nix/store/…-nixos-system-yakushi-…   # to one that is there already
 ```
 
-From a checkout without a build: `python3 modules/fleet/switch/fleet.py …`. Give `--repo`, or set `MOUNTAINOUS`, when the commit is in another checkout. Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
+These run from a checkout and build nothing on the caller. Give `--repo`, or set `MOUNTAINOUS`, when the commit is in another checkout. Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
 
 ## How it goes
 
-1. The system is built on a builder from the commit. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs.
+1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs.
 2. The machine writes down what it has: `/var/lib/fleet-switch/record`, and a line in `log` beside it.
 3. The machine arms a timer of its own, 10 minutes, and a watchdog.
 4. Only then does it run the new system, **without entering it**: neither the boot loader nor the system profile knows it (`switch-to-configuration test`).
@@ -50,4 +50,4 @@ It deletes nothing: no system, no generation, no snapshot, no data. A system tha
 
 ## Its test
 
-`nix build .#checks.x86_64-linux.fleet-switch-vm`: two machines in a tailnet of their own, a real boot loader, and every row of the table above.
+`forgerie-launch place --kind job -- nix build --no-link .#checks.x86_64-linux.fleet-switch-vm`, about 45 minutes: two machines in a tailnet of their own, a real boot loader, and every row of the table above.
