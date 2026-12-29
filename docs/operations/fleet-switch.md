@@ -33,7 +33,7 @@ Not well for 90 s, or no confirmation in 10 minutes: the machine goes back. It n
 | The kernel itself hangs | a hardware watchdog. **Without one, somebody has to press the button**; then the start itself. The command says so when it begins |
 | Somebody installs a third system meanwhile | nothing: it is left alone, and reported |
 | Somebody chooses another system for the next start meanwhile (`nixos-rebuild boot`) | the timer takes the running system back; their choice stays, and is reported |
-| The same, and the system before is not well either | reached over the tailnet: an alarm, no restart. Not reached: one restart into the system they chose, and an alarm |
+| The same, and the system before is not well either | reached over the tailnet: an alarm, no restart. Not reached for 2 minutes: one restart into the system they chose, and an alarm |
 
 What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`) and `mountainous.switch.units`. The module of a service adds its own. A machine that names nothing is only asked for ssh, the tailnet and failed units.
 

@@ -27,7 +27,7 @@ ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
 # What systemd gives the two steps before it ends them, and in it what they give themselves: they end first, and in order.
 CONFIRM=600 CONFIRM_ITSELF=440
-BACK=1680 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest
+BACK=1860 # as long as a confirmation can take, then 16 min of its own (`back`), and a rest
 UNCHECKED="What runs was NOT checked"
 HANG=120 # seconds without a sign of life from systemd, and the machine is restarted
 
@@ -230,11 +230,14 @@ unguard() { # only what is still as `guard` set it
   [ ! -e $R/softdog ] || { modprobe -r softdog 2>/dev/null; rm $R/softdog; }
 }
 
-finish() { # STATE WHY
+ended() { # STATE WHY
   record "$1" "$2"
   note "$1: $2"
-  unguard
   systemctl stop fleet-switch-back.timer 2>/dev/null
+}
+finish() { # STATE WHY
+  ended "$1" "$2"
+  unguard
 }
 
 fetch() {
@@ -350,7 +353,7 @@ confirm() {
   record confirming "found well, and entered now" || { echo no >$R/entered; echo trying >$R/state; refuse "I cannot write down what a restart would need: $L"; }
   limit=$(cat $R/limit 2>/dev/null || echo $CONFIRM_ITSELF) # the file: for the test
   within $((limit / 2)) # the other half is for taking it back
-  if profile --set "$new" && act "$new" boot $L/output.boot && timeout 20 sync && why=$(entered "$new"); then
+  if profile --set "$new" && act "$new" boot $L/output.boot && { timeout 20 sync || true; } && why=$(entered "$new"); then
     finish good "confirmed; the machine starts with it too"
     return 0
   fi
@@ -418,12 +421,15 @@ back() {
   if [ $code != 0 ]; then
     if [ -z "$bad" ]; then finish alarm "$why. The system before is back and well, but the next start would bring another one: $next. Do not restart; a person has to look"; return 0; fi
     why="$why. The system before is not well: $bad. The next start would bring another one: $next"
-    if cut=$(reachable); then finish alarm "$why. $([ -s $R/neighbours ] && echo "It can still be reached" || echo "sshd and tailscaled run, but whether it can be reached it cannot tell"), so it does not restart; a person has to look"; return 0; fi
+    # One lost round of pings is no reason to restart: only when nobody answers for the whole time.
+    within 120
+    while ! cut=$(reachable) && [ "$(left)" -gt 0 ]; do sleep 5; done
+    if [ -z "$cut" ]; then finish alarm "$why. $([ -s $R/neighbours ] && echo "It can still be reached" || echo "sshd and tailscaled run, but whether it can be reached it cannot tell"), so it does not restart; a person has to look"; return 0; fi
     if [ "$(cat $R/restart)" = no ]; then finish alarm "$why. It cannot be reached: $cut. This machine never restarts by itself: a person has to look"; return 0; fi
     if ! it=$(restart_into); then finish alarm "$why. It cannot be reached: $cut. A restart would not help for sure: $it. A person has to look"; return 0; fi
     # Better another system than a machine that nobody reaches. Only once: the switch ends here, before the restart, and nothing
-    # of this command runs by itself after a start.
-    finish alarm "$why. It could not be reached: $cut. So the machine restarted, once, into $it. What runs since then was NOT checked: a person has to look"
+    # of this command runs by itself after a start. The watchdog stays on, for a shutdown that hangs.
+    ended alarm "$why. It could not be reached: $cut. So the machine restarted, once, into $it. What runs since then was NOT checked: a person has to look"
     exit 1
   fi
   if [ -z "$bad" ]; then

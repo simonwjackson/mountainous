@@ -325,7 +325,7 @@ def switch(args):
     except KeyboardInterrupt:
         say("stopped by hand: it goes back")
         machine.ask("ask-back", switch_id, "stopped by hand")
-    # The way back: up to 28 min at the very worst (machine.sh, BACK), and a restart after that.
+    # The way back: up to 31 min at the very worst (machine.sh, BACK), and a restart after that.
     return report_back(machine, switch_id, was, max(time.time(), end) + args.after)
 
 
@@ -343,7 +343,7 @@ def main():
     # For the tests: seconds it has to stay well, seconds until not well counts, seconds to wait for the way back.
     parser.add_argument("--calm", type=float, default=60, help=argparse.SUPPRESS)
     parser.add_argument("--patience", type=float, default=90, help=argparse.SUPPRESS)
-    parser.add_argument("--after", type=float, default=1920, help=argparse.SUPPRESS)
+    parser.add_argument("--after", type=float, default=2100, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.machine):
         stop("that is no machine's name")
