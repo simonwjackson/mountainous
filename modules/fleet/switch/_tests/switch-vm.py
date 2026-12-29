@@ -195,8 +195,10 @@ for name in ("panics", "kernel-hangs", "systemd-hangs"):
 
 with subtest("a good one, and back to the one before"):
     before = generations()
+    target.succeed("rmmod i6300esb")  # so the kernel's own watchdog is used, and has to go again
     out, began = switch("good", 0)
     assert "GOOD" in out and there() == starts() == new["good"]
+    target.succeed("journalctl -b -g \"Using hardware watchdog.*Software Watchdog\"", "! lsmod | grep softdog")
     nothing_left()
     target.shutdown()
     target.start(allow_reboot=True)

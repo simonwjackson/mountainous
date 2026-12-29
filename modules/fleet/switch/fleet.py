@@ -164,6 +164,8 @@ class Watch:
         code, out, err = self.machine.ask("look", self.switch, *ALWAYS, *self.wants["units"])
         if code == 255:
             return "away", [f"not reached over the tailnet by ssh: {err[-120:]}"]
+        if code == 127:  # /run is new
+            return "gone", ["the machine has restarted"]
         if code:
             return "gone", [err[-300:]]
         lines = [line.split() for line in out.splitlines()]

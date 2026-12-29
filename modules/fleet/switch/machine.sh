@@ -36,17 +36,14 @@ of_record() { sed -n "s/^$1=//p" $L/record 2>/dev/null; }
 
 # record STATE WHY: on the disk, so that a person finds it after a restart.
 record() {
+  echo "$1" >$R/state
   mkdir -p $L
   {
     for k in id from to generation commit by began boot; do echo "$k=$(cat $R/$k)"; done
     echo "state=$1"
     echo "why=$2"
     echo "at=$(date -u +%FT%TZ)"
-  } >$L/record.new
-  sync $L/record.new
-  mv $L/record.new $L/record
-  sync $L
-  echo "$1" >$R/state
+  } >$L/record.new && sync $L/record.new && mv $L/record.new $L/record && sync $L
 }
 
 # is_active UNIT, or ACCOUNT:UNIT for one of an account's own.
@@ -214,7 +211,7 @@ begin() {
   [ -s $R/neighbours ] || echo "no neighbour in the tailnet answers: after going back, the machine cannot tell by itself whether its network works"
   mkdir -p $ROOTS; ln -sfn "$new" "$ROOTS/${new##*/}"; ln -sfn "$old" "$ROOTS/${old##*/}"
   for f in "$ROOTS"/*; do case ${f##*/} in "${new##*/}" | "${old##*/}") ;; *) rm "$f" ;; esac; done # the links, not the systems
-  record trying "not confirmed yet"
+  record trying "not confirmed yet" || { echo left >$R/state; refuse "I cannot write down what a person would need later: $L"; }
 
   # First the way back, then the switch.
   EXTRA=(--on-active="${seconds}s" --timer-property=AccuracySec=1s -p TimeoutStartSec=20min)
