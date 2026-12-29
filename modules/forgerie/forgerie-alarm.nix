@@ -10,6 +10,9 @@
 #           memory had run out; forgerie-update itself waits up to 10 min for one before it goes back (update.py). 2 min on top for the
 #           stop, the snapshot and the switch.
 #
+# A server that keeps falling and answers in between is not noticed here: a look a minute misses falls of a few seconds. fuji counts them
+# itself (forgerie.nix, forgerie-falls).
+#
 # It needs no secret of Forgerie's. For a message it takes the two tokens that every server has (notifications.nix).
 #
 # An outage is no failed unit here: Beszel would report it a second time. The unit fails when this machine cannot ask, or cannot tell;

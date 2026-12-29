@@ -147,6 +147,30 @@ in
           };
         };
 
+        # A server that keeps falling answers in between, so another machine that asks once a minute can miss it (forgerie-alarm.nix). systemd
+        # here counts each fall. Three in 30 min fail this unit, and Beszel reports that. Not when all came within 5 min: that is a start
+        # of the machine before Tailscale has its address, or a new version that forgerie-update takes back.
+        systemd.services.forgerie-falls = lib.mkIf (cfg.package != null) {
+          description = "Fails when Forgerie's server keeps falling";
+          path = [ pkgs.gawk ];
+          environment.APART = "300";
+          script = ''
+            journalctl -q -o short-unix --no-pager --since=-30min USER_UNIT=forgerie-rs-server.service \
+              MESSAGE_ID=5eb03494b6584870a536b337290809b3 | awk '
+                { if (!n++) first = $1; last = $1 }
+                END { if (n >= 3 && last - first >= ENVIRON["APART"]) { print "the server fell " n " times in 30 min"; exit 1 } }'
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            DynamicUser = true;
+            SupplementaryGroups = [ "systemd-journal" ];
+          };
+        };
+        systemd.timers.forgerie-falls = lib.mkIf (cfg.package != null) {
+          wantedBy = [ "timers.target" ];
+          timerConfig.OnCalendar = "*:0/5";
+        };
+
         # An update that a restart of the machine cut, or a kill: checks the new version, and goes back if needed (update.py, `finish`). The
         # work itself is in the unit forgerie-update, which no switch knows and so none stops. While an update runs it does nothing.
         systemd.services.forgerie-update-finish = lib.mkIf (cfg.package != null) {

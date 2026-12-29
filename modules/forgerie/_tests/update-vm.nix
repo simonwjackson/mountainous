@@ -80,6 +80,8 @@ pkgs.testers.runNixOSTest {
     ];
     users.groups.github = { };
     mountainous.forgerie.package = server;
+    # Real: 5 min.
+    systemd.services.forgerie-falls.environment.APART = lib.mkForce "40";
     environment.systemPackages = [
       begin
       (lib.hiPrio (
@@ -139,5 +141,16 @@ pkgs.testers.runNixOSTest {
         chat.start(); up()
         chat.succeed("journalctl -b -1 -u forgerie-update -o cat | grep -F 'I start nothing more'")
         says("an update was cut"); says("GOOD:"); ends("good")
+
+    with subtest("a server that keeps falling and answers in between is noticed, a restart by hand is not"):
+        chat.succeed("systemctl stop forgerie-falls.timer; journalctl --rotate; journalctl --vacuum-time=1s")
+        for _ in range(4):
+            chat.succeed("systemctl --user -M forgerie@ restart forgerie-rs-server")
+        chat.succeed("systemctl start forgerie-falls")
+        chat.succeed("ln -sfn /var/t/falls /var/t/now; systemctl --user -M forgerie@ restart forgerie-rs-server")
+        time.sleep(40); chat.succeed("systemctl start forgerie-falls")
+        time.sleep(60); chat.succeed("systemctl --user -M forgerie@ is-active forgerie-rs-server")
+        chat.fail("systemctl start forgerie-falls")
+        print(chat.succeed("journalctl -u forgerie-falls -o cat | grep 'the server fell [34] times in 30 min'"))
   '';
 }
