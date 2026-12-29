@@ -42,8 +42,9 @@ A new version of Pyxis reaches the nightly update by a push to its branch there:
     git push ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/pyxis.git service-apps-unzen
 
 The updater runs on Unzen as root. Its key may only read these repositories
-(`modules/service-apps/app-sources.nix`). It reads `flake.nix` from its own
-checkout, which nothing moves by itself. After this change lands:
+(`modules/service-apps/app-sources.nix`): every one in that folder, also one that
+belongs to no app here. It reads `flake.nix` from its own checkout, which nothing
+moves by itself. After this change lands, and before Zao goes:
 
     git -C /var/lib/app-updater/repository fetch origin main-candidate
     git -C /var/lib/app-updater/repository checkout --detach FETCH_HEAD
@@ -57,5 +58,6 @@ stopped, take the last one:
     scripts/service-apps-copy-state after-stop rakku groceries knowledge meetings storia synth pace pace2
     scripts/service-apps-copy-state after-stop unzen ossicle youtube
 
-It fails unless source and copy are the same. Pyxis's import reads a copy of
+It fails unless source and copy are the same and each database is whole. After a
+failed run take a new label, such as `after-stop-2`: a label is never written twice. Pyxis's import reads a copy of
 Ossicle's data folder.
