@@ -2,7 +2,7 @@
 
 The vault is Vaultwarden at `https://vault.hummingbird-lake.ts.net`, on the tailnet only. **It
 runs on Aka since 2026-12-29**, because Unzen's fan failed; before that it ran on Unzen. The host
-is the one with the layer `vault` in `modules/hosts/`. Every three hours it sends an encrypted
+is the one with the layer `vault` in `modules/hosts/`. Every 30 minutes it sends an encrypted
 copy to Yari, an Oracle server.
 `modules/vault/vault.nix`, `vault-backup.nix` and `vault-watch.nix` say how and why.
 
@@ -10,7 +10,7 @@ copy to Yari, an Oracle server.
 | --- | --- |
 | Copy | Yari, `/var/lib/vault-backup/repo`, a restic repository; this page lies beside it |
 | Second copy | Yakushi and Aka each pull from Yari daily at 04:15 UTC into `/var/lib/vault-pull/repo`; it never removes old files |
-| Runs | 00:35 UTC and every three hours: `restic-backups-vault.timer` on Aka |
+| Runs | at :05 and :35: `restic-backups-vault.timer` on Aka |
 | Password | the recovery kit; also sops, `vault-backup-password` in `secrets/hosts/aka.yaml` and `unzen.yaml` |
 | In it | logins, attachments, Sends, the server's keys and settings, the tailnet identity of `vault` |
 | Kept | every copy, those from Unzen too. The vault's host can add one and never delete one |
@@ -276,7 +276,7 @@ vault-backup-failed`, add `[Service]` and `Environment="VAULT_ALERT_PREFIX=TEST:
 has `--prefix`, `--after 0` and `--state` for the same.
 
 To back up now: `systemctl reset-failed restic-backups-vault; systemctl start
-restic-backups-vault`. Without the reset, systemd refuses a fourth start in two hours.
+restic-backups-vault`. Without the reset, systemd refuses a fourth start in 80 minutes.
 
 ## The repository is made once, by hand
 
@@ -301,7 +301,8 @@ When Yari works again, start `vault-pull.timer`.
 
 Nothing does this by itself: the vault's host must not be able to delete, and Yari does not have the
 password. Once a year is enough; `du -sh /var/lib/vault-backup/repo` on Yari shows the size.
-As root on Yari, not within five minutes of a run, type this, then the password and Enter:
+First stop `restic-backups-vault.timer` on Aka, and start it again at the end. As root on Yari,
+type this, then the password and Enter:
 
 ```sh
 vault-thin
