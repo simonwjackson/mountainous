@@ -183,6 +183,7 @@ class Watch:
             return "switching", []
         bad = [f"{first['running']} runs"] if first["running"] != self.system else []
         bad += [f"{line[1]} failed" for line in lines if line[0] == "failed"]
+        bad += [f"{line[1]} ran before and has stopped" for line in lines if line[0] == "gone"]
         bad += [f"{line[1]} is {(line + ['not to be asked'])[2]}" for line in lines if line[0] == "unit" and line[2:] != ["active"]]
         bad += ["the machine's timer is gone: it would not go back by itself" for line in lines if line[0] == "timer"]
         now = {line[1]: int(line[2]) for line in lines if line[0] == "restarts"}

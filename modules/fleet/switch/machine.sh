@@ -192,6 +192,30 @@ settle() {
 
 failed() { systemctl list-units --state=failed --all --plain --no-legend --full | awk '$2 != "not-found" { print $1 }' | sort -u; }
 newly_failed() { failed | comm -13 $R/failed -; }
+# units_of SYSTEM: the services and sockets that run and have to go on: the system itself starts them (a target wants them), and
+# they stay. So not a one-shot, nor what a timer, socket or path starts when it is needed.
+units_of() {
+  systemctl show '*.service' '*.socket' -p Id,Type,ActiveState,SubState,TriggeredBy,WantedBy,RequiredBy,FragmentPath | awk -F= '
+    function out() { if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && v["TriggeredBy"] == "" && (v["WantedBy"] " " v["RequiredBy"]) ~ /\.target/ \
+      && v["ActiveState"] == "active" && (v["Id"] ~ /\.socket$/ || v["SubState"] == "running")) print v["Id"]; split("", v) }
+    $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | while read -r u; do
+      # The other system has it too: the unit, or what an instance is made of. One that is masked is a link to nothing.
+      for f in "$u" "${u%%@*}@.${u##*.}"; do [ -s "$1/etc/systemd/system/$f" ] && { echo "$u"; break; }; done
+    done | sort -u
+}
+# ends_with SYSTEM: what its dry run stops and does not start again.
+ends_with() {
+  timeout 120 "$1/bin/switch-to-configuration" dry-activate </dev/null 2>&1 | awk '
+    sub(/^would stop the following units: /, "") { n = split($0, a, ", "); for (i = 1; i <= n; i++) stops[a[i]] = 1 }
+    sub(/^would (re)?start the following units: /, "") { n = split($0, a, ", "); for (i = 1; i <= n; i++) starts[a[i]] = 1 }
+    END { for (u in stops) if (!(u in starts)) print u }' | sort -u
+}
+# gone: what ran before, should still run, and has only stopped. What failed is told by `newly_failed`.
+gone() {
+  [ -s $R/ran ] || return 0
+  systemctl show $(cat $R/ran) -p Id,ActiveState | awk -F= '$1 == "Id" { i = $2 } $1 == "ActiveState" { s = $2 }
+    function out() { if (i != "" && (s == "inactive" || s == "deactivating")) print i; i = "" } $0 == "" { out() } END { out() }'
+}
 # Asked of others, by the kernel's own way: tailscaled says "online" for minutes after the network is gone, and its own ping
 # goes past a firewall that lets nothing in. That others reach THIS machine it cannot see; the caller does.
 reached() { timeout 6 ping -c 1 -W 4 "$1" >/dev/null 2>&1; }
@@ -294,6 +318,7 @@ begin() {
   date -u +%FT%TZ >$R/began; cp /proc/sys/kernel/random/boot_id $R/boot
   failed >$R/failed
   for u; do ! is_active "$u" >/dev/null || echo "$u"; done >$R/units
+  units_of "$new" | comm -23 - <(ends_with "$new") >$R/ran
   neighbours >$R/neighbours
   [ -s $R/neighbours ] || echo "no neighbour in the tailnet answers: after going back, the machine cannot tell by itself whether its network works"
   mkdir -p $ROOTS; ln -sfn "$new" "$ROOTS/${new##*/}"; ln -sfn "$old" "$ROOTS/${old##*/}"
@@ -337,6 +362,7 @@ look() {
   echo "code $(cat $R/code 2>/dev/null)"
   [ "$(state)" != trying ] || armed || under_way || echo "timer gone"
   newly_failed | sed 's/^/failed /'
+  [ -z "$(cat $R/code 2>/dev/null)" ] || gone | sed 's/^/gone /'
   systemctl show '*.service' -p Id,NRestarts,SubState | awk -F= '$1 == "Id" { i = $2 } $1 == "NRestarts" { n = $2 } $1 == "SubState" { s = $2 }
     $0 == "" { if (n > 0 || s == "auto-restart") print "restarts", i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print "restarts", i, n }'
   shift

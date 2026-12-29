@@ -100,6 +100,14 @@ with subtest("not well: it goes back"):
     went_back("start-hangs", "the switch itself ended with 124")
     went_back("no-entry", "could not be entered for the next start")
 
+with subtest("a unit has only stopped"):
+    went_back("quiet-ends", "quiet.service ran before and has stopped")
+    target.succeed("systemctl is-active quiet.service; systemctl start on-demand.service; systemctl is-active dropped.service")
+    out, began = switch("fewer", 0)
+    target.succeed("! systemctl is-active dropped.service", "! systemctl is-active on-demand.service", "grep -x quiet.service /run/fleet-switch/ran", "! grep -E 'dropped|on-demand.service' /run/fleet-switch/ran")
+    switch(old, 0)
+    case("what the new system drops, or a socket starts when needed, may stop: GOOD", began)
+
 with subtest("the caller is killed in the middle"):
     began = time.monotonic()
     begin("good", "--minutes 1")

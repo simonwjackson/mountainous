@@ -129,6 +129,22 @@ pkgs.testers.runNixOSTest {
           TimeoutStopSec = 100;
         };
       };
+      # Runs, and in one new system it ends by itself, without failing.
+      systemd.services.quiet = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      };
+      # Runs, and one new system does not have it.
+      systemd.services.dropped = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      };
+      # Runs only when somebody asks its socket.
+      systemd.sockets.on-demand = {
+        wantedBy = [ "sockets.target" ];
+        listenStreams = [ "7777" ];
+      };
+      systemd.services.on-demand.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       # Fails today already: it must not count against a new system.
       systemd.services.bad-since-long = {
         wantedBy = [ "multi-user.target" ];
@@ -187,6 +203,11 @@ pkgs.testers.runNixOSTest {
         };
         # As the kernel does with a FAT that has an error: errors=remount-ro.
         boot-read-only.boot.loader.systemd-boot.extraInstallCommands = "${pkgs.util-linux}/bin/mount -o remount,ro /boot; exit 1";
+        quiet-ends.systemd.services.quiet.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/sleep 3";
+        fewer = {
+          systemd.services.dropped.enable = false;
+          systemd.services.on-demand.serviceConfig.Environment = "NEW=1";
+        };
         other-start.boot.kernelParams = [ "quiet" ];
         no-entry.boot.loader.systemd-boot.extraInstallCommands = "exit 1";
       };
