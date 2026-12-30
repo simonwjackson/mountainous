@@ -24,9 +24,10 @@ let
     let
       cfg = config.mountainous.storeRoom;
       gib = 1024 * 1024 * 1024;
-      weight =
-        n:
-        "${pkgs.systemd}/bin/systemctl set-property --runtime housekeeping.slice CPUWeight=${toString n} IOWeight=${toString n}";
+      weights =
+        cpu: io:
+        "${pkgs.systemd}/bin/systemctl set-property --runtime housekeeping.slice CPUWeight=${toString cpu} IOWeight=${toString io}";
+      usual = config.systemd.slices.housekeeping.sliceConfig;
     in
     {
       imports = [ slices ];
@@ -68,7 +69,7 @@ let
                 "--repair"
                 "${pkgs.systemd}/bin/systemctl start btrfs-room.service"
                 "--urgent"
-                (weight 100)
+                (weights 100 100)
               ]
               ++ lib.optionals (cfg.oldGenerations != null) [
                 "--generations"
@@ -76,7 +77,7 @@ let
               ]
             );
             # However it ended.
-            ExecStopPost = weight 20;
+            ExecStopPost = weights usual.CPUWeight usual.IOWeight;
             # It ends by itself after 20 minutes (--minutes), between two batches; this is for one that hangs. systemd has no
             # RuntimeMaxSec for a oneshot.
             TimeoutStartSec = "45min";

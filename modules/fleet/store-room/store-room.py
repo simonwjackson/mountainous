@@ -559,8 +559,11 @@ def main():
         if has(low, meta_low):
             return 0
 
-    if args.urgent and not args.dry_run and not has(young_low, meta_young):
-        subprocess.run(args.urgent, shell=True)
+    def press():
+        if args.urgent and not args.dry_run and not has(young_low, meta_young):
+            subprocess.run(args.urgent, shell=True)
+
+    press()
     if args.generations and not args.dry_run:
         nix("nix-env", "-p", "/nix/var/nix/profiles/system", "--delete-generations", args.generations)
 
@@ -579,6 +582,7 @@ def main():
                 taken.update((p, time.time()) for p in batch if not os.path.lexists(p))
                 attempt(lambda: write(beside("taken.json"), taken))
             free = look()[1]
+            press()  # others fill the disk meanwhile
             pause = min(PAUSE, time.monotonic() - started) if has(young_low, meta_young) else 0
 
     def clean():

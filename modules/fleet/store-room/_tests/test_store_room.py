@@ -182,6 +182,23 @@ with case("it pauses for as long as a batch took, a minute at most, and not when
     # 16 are free, then 19, 22, 25: from `young` on it pauses again.
     assert d.pauses == [0, 0, 0, 60] and os.path.exists(f"{folder}/urgent"), d.pauses
 
+with case("somebody fills the disk during a run: it asks for the full weight then, not only at its start") as folder:
+    d = Disk(folder, 150, low=70)
+    for n in range(4):
+        d.add(f"old{n}", 40 - n, 3)
+    delete, d.takes = d.delete, 1
+
+    def fill(batch):
+        delete(batch)
+        if len(d.store) == 2:
+            d.used += 25  # from 44 GiB free to 19
+
+    d.delete = fill
+    assert d.free() == 38
+    d.run("--urgent", f"echo x >> {folder}/urgent")
+    # After the second batch 19 are free, then 22, and 25 are `young`.
+    assert Path(folder, "urgent").read_text().split() == ["x"] * 2 and d.free() == 25, d.free()
+
 with case("a dry run writes nothing") as folder:
     d = Disk(folder, 175)
     d.add("old", 30, 5)

@@ -248,6 +248,7 @@ in
         };
 
         systemd.services.restic-backups-texts = {
+          restartIfChanged = false;
           after = [ "tailscaled.service" ];
           # A way that breaks in the middle is no alert (Beszel reports failed
           # units). About 40 minutes of failures with the store in reach are:
