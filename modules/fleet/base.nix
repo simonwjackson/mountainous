@@ -81,6 +81,11 @@
           # Key-only root. "no" blocks remote deploys entirely, which is how
           # hiyori ended up reachable only as simon with an interactive sudo.
           PermitRootLogin = "prohibit-password";
+          # sshd punishes a whole address for each sign-in that breaks off or is refused, and drops all that comes from it for
+          # 15 s and more. On fuji that is every chat at once: its launcher broke off its own when fuji was full, and the copies
+          # to aka went with them (2026-12-29); a script that looked too often shut fuji out of yakushi (2026-12-30). Only the
+          # tailnet's own addresses; the key is asked for as ever, and a password is not taken anyway.
+          PerSourcePenaltyExemptList = "100.64.0.0/10,fd7a:115c:a1e0::/48";
         };
         # SSH only over Tailscale. Every machine is on the tailnet, so nothing
         # needs port 22 on a LAN or the internet. If tailscaled fails, use the
