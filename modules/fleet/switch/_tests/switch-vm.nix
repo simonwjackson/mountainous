@@ -132,7 +132,17 @@ pkgs.testers.runNixOSTest {
       environment.systemPackages = [
         pkgs.cloud-utils
         pkgs.e2fsprogs
+        # Stands for the votes of the vault: all are there, until a test says that one is not.
+        (pkgs.writeShellScriptBin "vault-voters" ''
+          [ "$*" = "endpoint health --cluster" ] || exit 9
+          echo "https://100.64.0.1:2379 is healthy: successfully committed proposal: took = 1ms"
+          [ ! -e /run/vote-away ] || { echo "https://100.64.0.9:2379 is unhealthy: failed to commit proposal: context deadline exceeded"; exit 1; }
+        '')
       ];
+      systemd.services.etcd = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      };
       # Runs, and in one new system it ends by itself, without failing.
       systemd.services.quiet = {
         wantedBy = [ "multi-user.target" ];
