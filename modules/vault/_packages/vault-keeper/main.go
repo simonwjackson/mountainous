@@ -34,6 +34,8 @@ type Config struct {
 	Peers      map[string]string
 	PeerListen string
 	Voters     []string
+	// Their names, in the same order.
+	VoterNames []string
 	CA         string
 	Cert       string
 	Key        string

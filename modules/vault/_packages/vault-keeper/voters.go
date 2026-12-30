@@ -50,6 +50,18 @@ type View struct {
 	termAt int64
 }
 
+// top is the highest term that any machine is known to have.
+func (v *View) top() int64 {
+	top := v.term
+	if v.Head != nil {
+		top = max(top, v.Head.Term)
+	}
+	for _, r := range v.Ready {
+		top = max(top, r.Term)
+	}
+	return top
+}
+
 type Voters struct {
 	client *clientv3.Client
 	prefix string
@@ -132,14 +144,16 @@ func (v *Voters) Claim(ctx context.Context, view *View, lease clientv3.LeaseID, 
 	if view.Head != nil {
 		headAt = view.Head.rev
 	}
-	holder := &Holder{Host: v.host, Term: max(view.term+1, least)}
+	holder := &Holder{Host: v.host, Term: max(view.top()+1, least)}
 	then := []clientv3.Op{
 		clientv3.OpPut(v.key("holder"), text(holder), clientv3.WithLease(lease)),
 		clientv3.OpPut(v.key("term"), text(holder.Term)),
 		clientv3.OpDelete(v.key("want")),
 	}
 	if head != nil {
-		head.Term = holder.Term
+		if head.Term != holder.Term {
+			head.Term, head.Seq = holder.Term, 0
+		}
 		then = append(then, clientv3.OpPut(v.key("head"), text(head)))
 	}
 	response, err := v.commit(ctx, []clientv3.Cmp{
@@ -181,6 +195,20 @@ func (v *Voters) Renew(ctx context.Context, lease clientv3.LeaseID) error {
 func (v *Voters) SetReady(ctx context.Context, lease clientv3.LeaseID, ready Ready) error {
 	_, err := v.commit(ctx, nil, clientv3.OpPut(v.key("ready/"+v.host), text(ready), clientv3.WithLease(lease)))
 	return err
+}
+
+// Unready takes the note back: this machine could not take the vault now.
+func (v *Voters) Unready(ctx context.Context) error {
+	_, err := v.commit(ctx, nil, clientv3.OpDelete(v.key("ready/"+v.host)))
+	return err
+}
+
+// Answers asks each voter for itself. A majority hides one that is gone.
+func (v *Voters) Answers(ctx context.Context, endpoint string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, err := v.client.Status(ctx, endpoint)
+	return err == nil
 }
 
 // SetWant asks for a move. It is forgotten after a while, so that a machine

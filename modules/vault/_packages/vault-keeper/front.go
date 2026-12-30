@@ -46,6 +46,8 @@ type Device struct {
 	Hostname   string `json:"hostname"`
 	Authorized bool   `json:"authorized"`
 	Online     bool   `json:"connectedToControl"`
+	// When Tailscale last heard of a node that is away.
+	LastSeen time.Time `json:"lastSeen"`
 }
 
 func (d Device) short() string { name, _, _ := strings.Cut(d.Name, "."); return name }
@@ -281,6 +283,24 @@ func (f *Front) Mine(ctx context.Context) (bool, error) {
 		}
 	}
 	return ours[f.host].short() == f.config.Name, nil
+}
+
+// After names a machine that was in Tailscale later than `last`.
+func (f *Front) After(ctx context.Context, last time.Time) (string, error) {
+	token, err := f.token(ctx)
+	if err != nil {
+		return "", err
+	}
+	ours, err := f.devices(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	for host, d := range ours {
+		if host != f.host && (d.Online || d.LastSeen.After(last)) {
+			return host, nil
+		}
+	}
+	return "", nil
 }
 
 // Elsewhere names the machine that has the name now and is connected.

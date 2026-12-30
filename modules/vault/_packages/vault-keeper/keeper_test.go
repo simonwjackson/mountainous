@@ -9,6 +9,8 @@ import (
 	"testing"
 )
 
+func pos(term, seq int64) Position { return Position{Term: term, Seq: seq} }
+
 func TestDifferenceBringsTheSameFile(t *testing.T) {
 	old := bytes.Repeat([]byte("a"), 3*pageSize)
 	for name, data := range map[string][]byte{
@@ -35,12 +37,12 @@ func TestOnlyAWholeCopyMayStart(t *testing.T) {
 		have Ready
 		ok   bool
 	}{
-		{"whole", Ready{Position{3, 7}, "1.38.0"}, true},
-		{"more than was told", Ready{Position{3, 8}, "1.38.0"}, true},
-		{"one change short", Ready{Position{3, 6}, "1.38.0"}, false},
-		{"another line of states", Ready{Position{4, 1}, "1.38.0"}, false},
-		{"older server", Ready{Position{3, 7}, "1.37.2"}, false},
-		{"newer server", Ready{Position{3, 7}, "1.40.0"}, true},
+		{"whole", Ready{pos(3, 7), "1.38.0"}, true},
+		{"more than was told", Ready{pos(3, 8), "1.38.0"}, true},
+		{"one change short", Ready{pos(3, 6), "1.38.0"}, false},
+		{"another line of states", Ready{pos(4, 1), "1.38.0"}, false},
+		{"older server", Ready{pos(3, 7), "1.37.2"}, false},
+		{"newer server", Ready{pos(3, 7), "1.40.0"}, true},
 	} {
 		if able(c.have, head) != c.ok {
 			t.Error(c.name)
@@ -49,8 +51,8 @@ func TestOnlyAWholeCopyMayStart(t *testing.T) {
 }
 
 func TestTurn(t *testing.T) {
-	head := &Head{Position: Position{1, 5}, Version: "1.38.0"}
-	whole, behind := Ready{Position{1, 5}, "1.38.0"}, Ready{Position{1, 4}, "1.38.0"}
+	head := &Head{Position: pos(1, 5), Version: "1.38.0"}
+	whole, behind := Ready{pos(1, 5), "1.38.0"}, Ready{pos(1, 4), "1.38.0"}
 	k := &Keeper{config: Config{Host: "yari", Order: []string{"aka", "yari", "fuji"}}}
 	for _, c := range []struct {
 		name string
@@ -64,6 +66,7 @@ func TestTurn(t *testing.T) {
 		{"asked for", View{Head: head, Want: &Want{To: "yari"}, Ready: map[string]Ready{"aka": whole}}, whole, true},
 		{"fuji is asked for", View{Head: head, Want: &Want{To: "fuji"}}, whole, false},
 		{"asked for, but behind", View{Head: head, Want: &Want{To: "yari"}}, behind, false},
+		{"the voters know nothing", View{}, whole, false},
 	} {
 		if (k.turn(&c.view, c.mine) == "") != c.yes {
 			t.Error(c.name)
@@ -73,26 +76,26 @@ func TestTurn(t *testing.T) {
 
 func put(t *testing.T, s *Store, at, from Position, data string) error {
 	t.Helper()
-	return s.Put(State{Position: at, From: from, Hash: sum([]byte(data)), Files: map[string]string{}}, []byte(data))
+	return s.Put(State{Position: at, Line: []Position{from}, Hash: sum([]byte(data)), Files: map[string]string{}}, []byte(data))
 }
 
 func TestAnOldCopyNeverWinsAndLosesNothing(t *testing.T) {
 	s := NewStore(t.TempDir())
-	if err := put(t, s, Position{2, 9}, Position{1, 1}, "two"); err != nil {
+	if err := put(t, s, pos(2, 9), pos(1, 1), "two"); err != nil {
 		t.Fatal(err)
 	}
-	if put(t, s, Position{2, 8}, Position{1, 1}, "old") == nil || put(t, s, Position{1, 99}, Position{}, "old") == nil {
-		t.Error("an older state was taken")
+	if put(t, s, pos(2, 8), pos(1, 1), "old") == nil || put(t, s, pos(1, 1), Position{}, "old") == nil {
+		t.Error("a state that this copy comes from was taken")
 	}
 	// The next holder went on from 2.7: 2.8 and 2.9 are only here.
-	if err := put(t, s, Position{3, 1}, Position{2, 7}, "three"); err != nil {
+	if err := put(t, s, pos(3, 1), pos(2, 7), "three"); err != nil {
 		t.Fatal(err)
 	}
 	if kept, err := os.ReadFile(filepath.Join(s.dir, "aside/copy-2-9/db.sqlite3")); err != nil || string(kept) != "two" {
 		t.Error("the changes that only this machine has are gone")
 	}
 	again, data := NewStore(s.dir).Get()
-	if again.Position != (Position{3, 1}) || string(data) != "three" {
+	if again.Position != pos(3, 1) || string(data) != "three" {
 		t.Error("the copy does not survive a restart")
 	}
 	if err := os.WriteFile(filepath.Join(s.dir, "copy", again.DB), []byte("damaged"), 0o600); err != nil {
@@ -109,7 +112,7 @@ func TestExport(t *testing.T) {
 	if err := s.PutFile("rsa_key.pem", sum(key), key); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put(State{Position: Position{1, 1}, Hash: sum([]byte("db")), Files: map[string]string{"rsa_key.pem": sum(key)}}, []byte("db")); err != nil {
+	if err := s.Put(State{Position: pos(1, 1), Hash: sum([]byte("db")), Files: map[string]string{"rsa_key.pem": sum(key)}}, []byte("db")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Export(out); err != nil {

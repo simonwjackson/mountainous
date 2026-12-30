@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,6 +66,9 @@ func (k *Keeper) status(ctx context.Context, _ string, out io.Writer) error {
 		fmt.Fprintf(out, "Voters: %s holds the vault, term %d.\n", view.Holder.Host, view.Holder.Term)
 	} else {
 		fmt.Fprintln(out, "Voters: nobody holds the vault.")
+	}
+	if view.Head == nil {
+		fmt.Fprintf(out, "The voters have no record of the vault: it starts only by hand, where the newest copy is.\n")
 	}
 	if view.Head != nil {
 		fmt.Fprintf(out, "Newest saved state: %d.%d, %s, on %s.\n", view.Head.Term, view.Head.Seq, ago(view.Head.At), strings.Join(view.Head.On, " and "))
@@ -153,14 +157,31 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 		return k.move(ctx, k.config.Host, out)
 	}
 	head := k.seen().Head
-	if err == nil {
+	if err == nil && view.Head != nil {
 		head = view.Head
+	}
+	if why := k.outdated(state, head); why != "" {
+		return errors.New(why)
 	}
 	if !able(Ready{state.Position, k.config.Server.Version}, head) && !anyway {
 		return fmt.Errorf("%s lacks changes. Its copy is from %s; the newest change that it knows of was saved %s, on %s.\nTo start all the same: vault here anyway",
 			k.config.Host, ago(state.At), ago(head.At), strings.Join(head.On, " and "))
 	}
-	if err == nil && !anyway {
+	if err != nil && !anyway {
+		why, err := k.unheard(ctx)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return fmt.Errorf("%s\nThe copy on %s is from %s. To start with it all the same: vault here anyway", why, k.config.Host, ago(state.At))
+		}
+	}
+	if err == nil && view.Head == nil && !anyway {
+		if why := k.unknown(view, state); why != "" {
+			return fmt.Errorf("The voters have no record of the vault, and %s.\nThe copy on %s is from %s. To start with it all the same: vault here anyway", why, k.config.Host, ago(state.At))
+		}
+	}
+	if err == nil && view.Head != nil && !anyway {
 		// Nobody holds it, and this copy is whole: the usual way.
 		if away, err := k.front.Stopped(ctx); err != nil {
 			return err
@@ -189,6 +210,9 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 		if err := write(k.handFile(), []byte("new")); err != nil {
 			return err
 		}
+		k.mu.Lock()
+		k.ordered, k.rest = true, 0
+		k.mu.Unlock()
 	}
 	select {
 	case k.commands <- struct{}{}:
@@ -200,7 +224,59 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 			return nil
 		}
 	}
+	k.mu.Lock()
+	k.anyway = false // Not some day later, when nobody thinks of it.
+	k.mu.Unlock()
 	return fmt.Errorf("it did not start: journalctl -u vault-keeper-%s", k.config.Instance)
+}
+
+// How much later than the last word of the voters Tailscale may have heard of a
+// machine that went away at the same moment. It took up to 89 s to notice.
+const noticed = 2 * time.Minute
+
+// unheard says why other machines may have changes that this one has not heard
+// of, when the voters do not answer.
+func (k *Keeper) unheard(ctx context.Context) (string, error) {
+	k.mu.Lock()
+	view, at := k.view, k.viewAt
+	k.mu.Unlock()
+	if view == nil {
+		last := k.seen().At
+		if last.IsZero() {
+			return fmt.Sprintf("%s has never heard the voters, so others may have newer changes.", k.config.Host), nil
+		}
+		return fmt.Sprintf("%s has started again since it last heard the voters, about %s. Others may have saved changes since then.", k.config.Host, ago(last)), nil
+	}
+	silent := boot() - at
+	if view.Holder != nil && view.Holder.Host == k.config.Host && silent < time.Duration(k.config.Lease)*time.Second {
+		return "", nil // Its own time is not over: nobody else can have started.
+	}
+	host, err := k.front.After(ctx, time.Now().Add(noticed-silent))
+	if err != nil || host == "" {
+		return "", err
+	}
+	return fmt.Sprintf("%s last heard the voters %s ago, and %s was online after that. It may have newer changes. If it is only just gone, try again in two minutes.",
+		k.config.Host, silent.Round(time.Second), host), nil
+}
+
+// unknown says why this copy may not be the newest when the voters know nothing.
+func (k *Keeper) unknown(view *View, mine State) string {
+	if mine.Term == 0 && k.seen().Head == nil && len(view.Ready) <= 1 {
+		return "" // The first start of all, from an imported folder.
+	}
+	for _, host := range k.config.Order {
+		if host == k.config.Host {
+			continue
+		}
+		r, ok := view.Ready[host]
+		if !ok {
+			return host + " does not say what it has"
+		}
+		if r.After(mine.Position) {
+			return fmt.Sprintf("%s has a newer copy, %d.%d", host, r.Term, r.Seq)
+		}
+	}
+	return ""
 }
 
 // restart gives Vaultwarden new settings, for `vault-invite`.

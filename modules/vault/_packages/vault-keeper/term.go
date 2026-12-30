@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"net/http"
 	"os"
@@ -19,10 +18,10 @@ import (
 type Term struct {
 	k      *Keeper
 	number int64
+	id     string
 	byHand bool
 	holder *Holder
 	lease  clientv3.LeaseID
-	from   Position
 	live   *Live
 	server atomic.Pointer[Server]
 	gate   *Gate
@@ -32,7 +31,7 @@ type Term struct {
 	state      State
 	token      string
 	saved      Position
-	alone      time.Duration
+	failing    atomic.Int64 // since when no change can be made safe
 
 	mu      sync.Mutex
 	asked   int64
@@ -49,7 +48,7 @@ type Term struct {
 
 func newTerm(k *Keeper, state State, _ []byte) *Term {
 	t := &Term{
-		k: k, from: state.Position, state: state, news: make(chan struct{}),
+		k: k, id: newID(), state: state, news: make(chan struct{}),
 		wake: make(chan struct{}, 1), lost: make(chan struct{}),
 	}
 	t.gate = NewGate(k.config.Server.Port, k.config.Host, t.safe)
@@ -161,6 +160,7 @@ func (t *Term) start(ctx context.Context, stop bool) error {
 	go func() { _ = door.Serve(listener) }()
 	go func() { <-ctx.Done(); door.Close() }()
 	go t.publisher(ctx)
+	go t.watch(ctx)
 	t.mu.Lock()
 	t.started = true
 	t.mu.Unlock()
@@ -317,7 +317,7 @@ func (t *Term) vote(ctx context.Context) {
 		return
 	}
 	holder, err := k.voters.Claim(ctx, view, lease, t.number, &Head{
-		Position: Position{Seq: t.state.Seq}, Version: k.config.Server.Version, On: []string{k.config.Host}, At: time.Now(),
+		Position: Position{t.number, t.state.Seq, t.id}, Version: k.config.Server.Version, On: []string{k.config.Host}, At: time.Now(),
 	})
 	if err != nil {
 		return
@@ -349,6 +349,7 @@ func (t *Term) publisher(ctx context.Context) {
 			return
 		}
 		if err != nil {
+			t.failing.CompareAndSwap(0, int64(boot()))
 			if ctx.Err() == nil {
 				say("a change is not safe yet: %v", err)
 				time.Sleep(200 * time.Millisecond)
@@ -356,6 +357,7 @@ func (t *Term) publisher(ctx context.Context) {
 			}
 			continue
 		}
+		t.failing.Store(0)
 		if asked > done {
 			t.mu.Lock()
 			t.done = asked
@@ -401,7 +403,8 @@ func (t *Term) publish(ctx context.Context, asked bool) error {
 	if err != nil {
 		return err
 	}
-	if t.state.Term != t.number || token != t.token || !maps.Equal(files, t.state.Files) {
+	now := Position{Term: t.number, Seq: 1, ID: t.id}
+	if !t.state.same(now) || token != t.token || !maps.Equal(files, t.state.Files) {
 		data, err := t.live.Snapshot(ctx)
 		if err != nil {
 			return err
@@ -411,13 +414,15 @@ func (t *Term) publish(ctx context.Context, asked bool) error {
 			return err
 		}
 		hash := sum(data)
-		if t.state.Term != t.number || hash != t.state.Hash || !maps.Equal(files, t.state.Files) {
+		if !t.state.same(now) || hash != t.state.Hash || !maps.Equal(files, t.state.Files) {
 			next := State{
-				Position: Position{t.number, 1}, From: t.from, Version: k.config.Server.Version,
+				Position: now, Version: k.config.Server.Version,
 				Hash: hash, Files: files, At: time.Now(),
 			}
-			if t.state.Term == t.number {
-				next.Seq = t.state.Seq + 1
+			if t.state.same(now) {
+				next.Seq, next.Line = t.state.Seq+1, t.state.Line
+			} else {
+				next.Line = append(slices.Clone(t.state.Line), t.state.Position)
 			}
 			if err := k.store.Put(next, data); err != nil {
 				return err
@@ -449,16 +454,7 @@ func (t *Term) publish(ctx context.Context, asked bool) error {
 	}
 	t.saved = t.state.Position
 	if len(on) > 1 {
-		t.alone = 0
-		k.clear("alone")
 		return t.live.confirm()
-	}
-	if t.alone == 0 {
-		t.alone = boot()
-	}
-	if boot()-t.alone > 5*time.Minute {
-		k.once("alone", "New passwords are on one machine only",
-			fmt.Sprintf("No other machine takes %s's copies for 5 minutes. The vault works. `vault status` shows more.", k.config.Host))
 	}
 	return nil
 }

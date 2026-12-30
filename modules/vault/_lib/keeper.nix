@@ -27,6 +27,7 @@ let
         Peers = lib.genAttrs k.order (h: "${voters.machines.${h}}:${toString k.peerPort}");
         PeerListen = "${voters.machines.${host}}:${toString k.peerPort}";
         Voters = voters.urls;
+        VoterNames = voters.voters;
         CA = "${voters.bundle}";
         Cert = "${voters.certificates}/${host}.crt";
         Key = "/run/credentials/${unit name}.service/key";

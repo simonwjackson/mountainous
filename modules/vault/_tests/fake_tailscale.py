@@ -1,5 +1,5 @@
 """The part of Tailscale's API that the keepers use, for the VM test."""
-import http.server, json, sys, threading
+import http.server, json, sys, threading, time
 
 lock = threading.Lock()
 devices = {}
@@ -34,6 +34,7 @@ class API(http.server.BaseHTTPRequestHandler):
                 devices[host]["authorized"] = value["authorized"]
             elif what == "online":
                 devices[host]["connectedToControl"] = value["online"]
+                devices[host]["lastSeen"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             else:
                 name = value["name"] + ".test"
                 for other, d in devices.items():

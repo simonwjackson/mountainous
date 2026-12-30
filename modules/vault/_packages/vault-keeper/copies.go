@@ -101,7 +101,7 @@ func (k *Keeper) Receiver() http.Handler {
 		answer(w, err)
 	})
 	mux.HandleFunc("POST /copy", func(w http.ResponseWriter, r *http.Request) {
-		answer(w, k.receive(r))
+		answer(w, k.receive(r, r.TLS.PeerCertificates[0].Subject.CommonName))
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 ||
@@ -119,7 +119,17 @@ func answer(w http.ResponseWriter, err error) {
 	}
 }
 
-func (k *Keeper) receive(r *http.Request) error {
+// rightful says whether a line of states that lacks changes of this machine may
+// take their place (they go aside). Only the holder's may.
+func (k *Keeper) rightful(ctx context.Context, sender string, mine, theirs State) bool {
+	view, err := k.voters.Look(ctx)
+	if err != nil {
+		return theirs.Term > mine.Term
+	}
+	return view.Holder != nil && view.Holder.Host == sender && view.Holder.Term == theirs.Term
+}
+
+func (k *Keeper) receive(r *http.Request, sender string) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<30))
 	if err != nil {
 		return err
@@ -139,6 +149,10 @@ func (k *Keeper) receive(r *http.Request) error {
 		base = nil
 	} else if offer.Base != state.Hash {
 		return errors.New("another base")
+	}
+	if state.Hash != "" && !offer.State.Has(state.Position) && !state.Has(offer.State.Position) &&
+		!k.rightful(r.Context(), sender, state, offer.State) {
+		return errors.New("this machine has other changes, and the voters do not say that the sender holds the vault")
 	}
 	data, err := apply(base, offer.Size, pages)
 	if err != nil {
@@ -263,7 +277,7 @@ func (p *Peer) push(ctx context.Context, store *Store, state State, data []byte)
 		if have.Files[name] == want {
 			continue
 		}
-		content, err := os.ReadFile(store.file(name))
+		content, err := store.read(want)
 		if err != nil {
 			return err
 		}

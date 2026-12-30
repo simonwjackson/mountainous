@@ -10,6 +10,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -61,8 +62,13 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the vault is on its way to another machine", http.StatusServiceUnavailable)
 		return
 	}
+	live := r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/notifications/") && r.Header.Get("Upgrade") != ""
+	if !live {
+		// Nothing else may leave the way that the gate watches.
+		r.Header.Del("Upgrade")
+	}
 	switch {
-	case r.Header.Get("Upgrade") != "":
+	case live:
 		// Live messages. They tell a client to come and look, no more.
 		g.busy.Add(-1)
 		defer g.busy.Add(1)

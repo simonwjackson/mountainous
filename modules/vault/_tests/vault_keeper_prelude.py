@@ -101,6 +101,10 @@ with subtest("the first copy comes from a folder"):
     config = aka.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
     aka.succeed(f"runuser -u vault-keeper -- env PATH=$PATH {KEEPER} import {config} /tmp/seed")
     aka.succeed("systemctl start vault-keeper-vault")
+    # The voters do not know the vault yet, so nobody starts it unasked.
+    time.sleep(8)
+    assert holder() is None
+    print(aka.succeed("vault here"))
     wait_holder("aka")
     wait_ready("yari")
     wait_ready("fuji")

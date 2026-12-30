@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,11 +24,16 @@ import (
 // writer, so a higher Seq has everything that a lower one has.
 type Position struct {
 	Term, Seq int64
+	// Made up anew for every term. Two machines that were started by hand, or
+	// voters that lost their memory, can give one number twice.
+	ID string `json:",omitempty"`
 }
+
+func (p Position) same(o Position) bool { return p.Term == o.Term && p.ID == o.ID }
 
 // Covers says that nothing of `head` is missing here. A copy of another term
 // never covers it, also not one of a later term that somebody started by hand.
-func (p Position) Covers(head Position) bool { return p.Term == head.Term && p.Seq >= head.Seq }
+func (p Position) Covers(head Position) bool { return p.same(head) && p.Seq >= head.Seq }
 
 func (p Position) After(o Position) bool {
 	return p.Term > o.Term || p.Term == o.Term && p.Seq > o.Seq
@@ -36,8 +42,8 @@ func (p Position) After(o Position) bool {
 // State describes one copy of the vault: the database and the files beside it.
 type State struct {
 	Position
-	// The state that this term began with.
-	From    Position
+	// The terms that this state comes from, each with its last state in it.
+	Line    []Position
 	Version string
 	Hash    string
 	Files   map[string]string
@@ -45,9 +51,15 @@ type State struct {
 	DB      string
 }
 
+// Has says that everything of p is in this state: it is p, or was made from it.
+func (s State) Has(p Position) bool {
+	return s.Covers(p) || slices.ContainsFunc(s.Line, func(l Position) bool { return l.Covers(p) })
+}
+
 // Store keeps one machine's files:
 //
-//	copy.json, copy/    the newest complete state this machine knows
+//	copy.json, copy/    the newest complete state this machine knows; the files
+//	                    beside the database lie in copy/by-sum, by their contents
 //	live-TERM/          what Vaultwarden works on while this machine holds the vault
 //	aside/              data that differs from what the others have; never deleted
 type Store struct {
@@ -59,7 +71,7 @@ type Store struct {
 }
 
 func NewStore(dir string) *Store {
-	for _, sub := range []string{"copy/files", "aside"} {
+	for _, sub := range []string{"copy/by-sum", "aside"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
 			panic(err)
 		}
@@ -77,6 +89,12 @@ func NewStore(dir string) *Store {
 		}
 	}
 	return s
+}
+
+func newID() string {
+	raw := make([]byte, 8)
+	_, _ = rand.Read(raw)
+	return hex.EncodeToString(raw)
 }
 
 func sum(data []byte) string {
@@ -125,25 +143,23 @@ func write(path string, data []byte) error {
 
 var errOlder = errors.New("this machine has a newer copy")
 
-// Put replaces the copy. An older term is refused. A copy that has something
-// the new line of states never saw goes aside first.
+// Put replaces the copy. A state that this copy comes from is refused. A copy
+// that has something the new line of states never saw goes aside first.
 func (s *Store) Put(state State, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if sum(data) != state.Hash {
 		return errors.New("the copy is damaged")
 	}
-	if s.state.After(state.Position) {
+	if s.state.Hash != "" && s.state.Position != state.Position && s.state.Has(state.Position) {
 		return errOlder
 	}
-	for name, want := range state.Files {
-		if have, err := os.ReadFile(s.file(name)); err != nil || sum(have) != want {
-			return fmt.Errorf("the copy lacks the file %s", name)
-		}
+	if missing := s.Missing(state.Files); len(missing) > 0 {
+		return fmt.Errorf("the copy lacks the file %s", missing[0])
 	}
-	if s.state.Hash != "" && s.state.Term != state.Term && s.state.After(state.From) {
-		name := fmt.Sprintf("copy-%d-%d", s.state.Term, s.state.Seq)
-		if err := write(filepath.Join(s.dir, "aside", name, "db.sqlite3"), s.data); err != nil {
+	if s.state.Hash != "" && s.state.Hash != state.Hash && (!state.Has(s.state.Position) || s.state.Position == state.Position) {
+		name, err := s.setAside()
+		if err != nil {
 			return err
 		}
 		say("kept aside: aside/%s has changes that the vault does not have", name)
@@ -168,7 +184,55 @@ func (s *Store) Put(state State, data []byte) error {
 	return nil
 }
 
-func (s *Store) file(name string) string { return filepath.Join(s.dir, "copy/files", name) }
+// setAside keeps the present copy for good, as a folder that Vaultwarden could
+// start from. It never writes over one that is there.
+func (s *Store) setAside() (string, error) {
+	base := fmt.Sprintf("copy-%d-%d", s.state.Term, s.state.Seq)
+	name := base
+	for n := 2; ; n++ {
+		have, err := os.ReadFile(filepath.Join(s.dir, "aside", name, "db.sqlite3"))
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if sum(have) == s.state.Hash {
+			return name, nil
+		}
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	folder := filepath.Join(s.dir, "aside", name)
+	for file, want := range s.state.Files {
+		if strings.HasPrefix(file, "certs/") {
+			continue
+		}
+		content, err := s.read(want)
+		if err != nil {
+			say("aside/%s: the file %s is not there: %v", name, file, err)
+			continue
+		}
+		if err := write(filepath.Join(folder, file), content); err != nil {
+			return "", err
+		}
+	}
+	return name, write(filepath.Join(folder, "db.sqlite3"), s.data)
+}
+
+func (s *Store) file(want string) string { return filepath.Join(s.dir, "copy/by-sum", want) }
+
+// read gives the file with these contents. The contents are the name, so a file
+// that changes, such as a renewed certificate, never changes a copy from before.
+func (s *Store) read(want string) ([]byte, error) {
+	if len(want) != 2*sha256.Size || !filepath.IsLocal(want) {
+		return nil, errors.New("no sum")
+	}
+	content, err := os.ReadFile(s.file(want))
+	if err == nil && sum(content) != want {
+		err = errors.New("the file is damaged")
+	}
+	return content, err
+}
 
 // goodName lets through what Vaultwarden keeps beside the database, and no path out.
 func goodName(name string) bool {
@@ -181,13 +245,16 @@ func (s *Store) PutFile(name, want string, data []byte) error {
 	if !goodName(name) || sum(data) != want {
 		return errors.New("refused")
 	}
-	return write(s.file(name), data)
+	if _, err := s.read(want); err == nil {
+		return nil
+	}
+	return write(s.file(want), data)
 }
 
 func (s *Store) Missing(files map[string]string) []string {
 	var missing []string
 	for name, want := range files {
-		if have, err := os.ReadFile(s.file(name)); err != nil || sum(have) != want {
+		if _, err := s.read(want); err != nil {
 			missing = append(missing, name)
 		}
 	}
@@ -218,8 +285,8 @@ func (s *Store) Open(term int64, certs string) (*Live, error) {
 	if err := os.Mkdir(l.dir, 0o700); err != nil {
 		return nil, err
 	}
-	for name := range state.Files {
-		content, err := os.ReadFile(s.file(name))
+	for name, want := range state.Files {
+		content, err := s.read(want)
 		if err != nil {
 			return nil, err
 		}
@@ -389,6 +456,14 @@ func (s *Store) Tidy() {
 	if s.state.DB == "" {
 		return
 	}
+	// Until 2026-12-30 the files had their own names here.
+	for name, want := range s.state.Files {
+		if old, err := os.ReadFile(filepath.Join(s.dir, "copy/files", name)); err == nil && sum(old) == want {
+			if err := s.PutFile(name, want, old); err != nil {
+				say("old files: %v", err)
+			}
+		}
+	}
 	found, _ := filepath.Glob(filepath.Join(s.dir, "copy", "db-*"))
 	more, _ := filepath.Glob(filepath.Join(s.dir, "copy", ".new-*"))
 	for _, path := range append(found, more...) {
@@ -409,12 +484,9 @@ func (s *Store) Export(folder string) error {
 		if strings.HasPrefix(name, "certs/") {
 			continue
 		}
-		content, err := os.ReadFile(s.file(name))
+		content, err := s.read(want)
 		if err != nil {
-			return err
-		}
-		if sum(content) != want {
-			return fmt.Errorf("the file %s is damaged", name)
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		if err := write(filepath.Join(folder, name), content); err != nil {
 			return err
@@ -437,5 +509,5 @@ func (s *Store) Import(folder, version string) error {
 	if err != nil {
 		return err
 	}
-	return s.Put(State{Position: Position{0, 1}, Version: version, Hash: sum(data), Files: maps.Clone(files), At: time.Now()}, data)
+	return s.Put(State{Position: Position{0, 1, newID()}, Version: version, Hash: sum(data), Files: maps.Clone(files), At: time.Now()}, data)
 }

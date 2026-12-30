@@ -45,6 +45,9 @@ type Keeper struct {
 	term     *Term
 	view     *View
 	viewAt   time.Duration
+	wroteAt  time.Duration
+	entry    entry
+	ordered  bool // `vault here` without the voters, in this life of the keeper
 	joined   bool
 	rest     time.Duration
 	byHand   bool
@@ -107,10 +110,11 @@ func (k *Keeper) clear(key string) { k.mu.Lock(); delete(k.told, key); k.mu.Unlo
 func (k *Keeper) handFile() string { return filepath.Join(k.config.StateDir, "by-hand") }
 func (k *Keeper) seenFile() string { return filepath.Join(k.config.StateDir, "seen.json") }
 
-// Seen is what the voters last said, for a start without them.
+// Seen is what the voters last said and when, for a start without them.
 type Seen struct {
 	Term int64
 	Head *Head
+	At   time.Time
 }
 
 func (k *Keeper) seen() Seen {
@@ -123,14 +127,25 @@ func (k *Keeper) seen() Seen {
 
 func (k *Keeper) saw(view *View) {
 	k.mu.Lock()
-	old := k.view
+	old, since := k.view, boot()-k.wroteAt
 	k.view, k.viewAt = view, boot()
 	k.mu.Unlock()
-	if old == nil || old.term != view.term || (view.Head != nil && (old.Head == nil || old.Head.rev != view.Head.rev)) {
-		if err := write(k.seenFile(), []byte(text(Seen{view.term, view.Head}))); err != nil {
-			say("cannot write: %v", err)
-		}
+	if old != nil && old.term == view.term && since < time.Minute &&
+		(view.Head == nil || old.Head != nil && old.Head.rev == view.Head.rev) {
+		return
 	}
+	was := k.seen()
+	now := Seen{max(was.Term, view.term), view.Head, time.Now()}
+	if now.Head == nil {
+		now.Head = was.Head // Voters that lost their memory do not take this machine's.
+	}
+	if err := write(k.seenFile(), []byte(text(now))); err != nil {
+		say("cannot write: %v", err)
+		return
+	}
+	k.mu.Lock()
+	k.wroteAt = boot()
+	k.mu.Unlock()
 }
 
 func (k *Keeper) Run(ctx context.Context) error {
@@ -145,7 +160,7 @@ func (k *Keeper) Run(ctx context.Context) error {
 	}
 	k.store.kept = func(name string) {
 		k.alert("The password vault has changes that were set aside",
-			fmt.Sprintf("%s has changes that the running vault does not have, in %s/aside/%s. The app that made them was never told that they are saved. Nothing was deleted. The runbook says how to look at them.", k.config.Host, k.config.StateDir, name))
+			fmt.Sprintf("%s has changes that the running vault does not have, in %s/aside/%s. Somebody may have been told that they are saved. Nothing was deleted, and nothing brings them back by itself. The runbook says how to look at them: \"Changes were set aside\".", k.config.Host, k.config.StateDir, name))
 	}
 	k.store.Tidy()
 	k.sweep(ctx)
@@ -290,12 +305,28 @@ func older(a, b string) bool {
 	return false
 }
 
+// outdated says why this machine's Vaultwarden may not open the vault. No
+// command goes past this: an older one could damage what a newer one wrote.
+func (k *Keeper) outdated(state State, head *Head) string {
+	newest := state.Version
+	if head != nil && older(newest, head.Version) {
+		newest = head.Version
+	}
+	if older(k.config.Server.Version, newest) {
+		return fmt.Sprintf("Vaultwarden %s on %s is older than the vault, which %s has written. Update this machine first", k.config.Server.Version, k.config.Host, newest)
+	}
+	return ""
+}
+
 func able(r Ready, head *Head) bool {
 	return head == nil || r.Covers(head.Position) && !older(r.Version, head.Version)
 }
 
 // turn says whether it is this machine's turn, or why not.
 func (k *Keeper) turn(view *View, mine Ready) string {
+	if view.Head == nil {
+		return "the voters have no record of the vault, so nobody knows which copy is the newest. Type `vault here` on the machine that has it"
+	}
 	if !able(mine, view.Head) {
 		return "its copy lacks changes, or its Vaultwarden is older than the vault"
 	}
@@ -359,18 +390,32 @@ func (k *Keeper) wait(ctx context.Context) {
 	if !joined || resting || state.Hash == "" {
 		return
 	}
+	if view.Holder != nil && view.Holder.Host == k.config.Host {
+		// From an earlier life of this machine. The lock and the cgroup say
+		// that it is over.
+		k.runs()
+		_ = k.voters.Release(ctx, view.Holder)
+		return
+	}
 	mine := Ready{state.Position, k.config.Server.Version}
-	if err := k.ready(ctx, view, mine); err != nil {
+	// Only a machine that could take the name says that it is ready: the ones
+	// after it wait for it.
+	shut := k.shut(ctx, view.Holder == nil)
+	if shut != "" {
+		if _, ok := view.Ready[k.config.Host]; ok {
+			say("not ready: %s", shut)
+			_ = k.voters.Unready(ctx)
+		}
+	} else if err := k.ready(ctx, view, mine); err != nil {
 		say("cannot say that this machine is ready: %v", err)
 		return
 	}
 	if view.Holder != nil {
 		k.runs()
-		if view.Holder.Host == k.config.Host {
-			// From an earlier life of this machine. The lock and the cgroup say
-			// that it is over.
-			_ = k.voters.Release(ctx, view.Holder)
-		}
+		return
+	}
+	if shut != "" && !anyway {
+		k.standstill(shut)
 		return
 	}
 	why := k.turn(view, mine)
@@ -390,6 +435,34 @@ func (k *Keeper) wait(ctx context.Context) {
 		}
 	}
 	k.hold(ctx, view, false, anyway)
+}
+
+// entry is what Tailscale last said about this machine's way in.
+type entry struct {
+	at  time.Duration
+	why string
+}
+
+// shut says why this machine could not take the name in Tailscale. It asks once
+// a minute, and all the time while nobody holds the vault.
+func (k *Keeper) shut(ctx context.Context, now bool) string {
+	good := time.Minute
+	if now {
+		good = 3 * time.Second
+	} else if k.entry.why != "" {
+		good = 10 * time.Second
+	}
+	if k.entry.at != 0 && boot()-k.entry.at < good {
+		return k.entry.why
+	}
+	away, err := k.front.Stopped(ctx)
+	k.entry = entry{at: boot()}
+	if err != nil {
+		k.entry.why = err.Error()
+	} else if away {
+		k.entry.why = "somebody started the vault by hand on another machine"
+	}
+	return k.entry.why
 }
 
 // standstill tells Simon when nobody holds the vault for a while. The machine
@@ -430,6 +503,14 @@ func (k *Keeper) hold(ctx context.Context, view *View, byHand, anyway bool) {
 	t := newTerm(k, state, data)
 	t.byHand = byHand
 	sent := boot()
+	var known *Head
+	if view != nil {
+		known = view.Head
+	}
+	if why := k.outdated(state, known); why != "" {
+		say("%s", why)
+		return
+	}
 	if byHand {
 		t.number = max(k.seen().Term, state.Term) + 1000
 	} else {
@@ -443,9 +524,9 @@ func (k *Keeper) hold(ctx context.Context, view *View, byHand, anyway bool) {
 		}
 		var head *Head
 		if anyway {
-			head = &Head{Position: Position{Seq: 0}, Version: k.config.Server.Version, On: []string{k.config.Host}, At: time.Now()}
+			head = &Head{Position: Position{ID: t.id}, Version: k.config.Server.Version, On: []string{k.config.Host}, At: time.Now()}
 		}
-		holder, err := k.voters.Claim(ctx, view, lease, state.Term+1, head)
+		holder, err := k.voters.Claim(ctx, view, lease, max(state.Term, k.seen().Term)+1, head)
 		if err != nil {
 			say("another machine was faster, or the voters went away: %v", err)
 			return
@@ -476,13 +557,17 @@ func (k *Keeper) hold(ctx context.Context, view *View, byHand, anyway bool) {
 // `vault here` cut the others off there and gave this machine the name.
 func (k *Keeper) holdByHand(ctx context.Context) {
 	k.mu.Lock()
-	joined, resting := k.joined, boot() < k.rest
+	joined, resting, ordered := k.joined, boot() < k.rest, k.ordered
 	k.mu.Unlock()
 	if !joined || resting {
 		return
 	}
-	if raw, _ := os.ReadFile(k.handFile()); string(raw) != "new" {
-		// This keeper started again. Another machine may have the vault since.
+	k.mu.Lock()
+	k.ordered = false
+	k.mu.Unlock()
+	if !ordered {
+		// This keeper started again, perhaps before the order was carried out.
+		// Another machine may have the vault since.
 		mine, err := k.front.Mine(ctx)
 		if err != nil {
 			say("started by hand before, and Tailscale does not answer: %v", err)
