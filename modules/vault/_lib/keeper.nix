@@ -87,10 +87,24 @@ let
           SITE = lib.last (lib.splitString "://" k.settings.DOMAIN);
           KEEPER = lib.getExe package;
           SETTINGS = settings name k;
+          KEY = voters.keyFile;
         };
         text = builtins.readFile ../vault-keeper-import.sh;
       }
     );
+  # Past the keeper nothing is copied before it counts as saved. So on the machine
+  # itself only the keeper and root reach the server, for as long as it runs: a rule
+  # that stayed would shut out another server at this port.
+  port =
+    word: k:
+    let
+      rule = "OUTPUT -o lo -p tcp --dport ${toString k.port} -m owner ! --uid-owner vault-keeper -m owner ! --uid-owner root -j REJECT --reject-with tcp-reset";
+    in
+    # Without the rule the vault still runs.
+    "-+${pkgs.writeShellScript "vault-port-${word}" ''
+      while ${pkgs.iptables}/bin/iptables -w -D ${rule} 2>/dev/null; do :; done
+      ${lib.optionalString (word == "close") "${pkgs.iptables}/bin/iptables -w -I ${rule}"}
+    ''}";
   command =
     name: k:
     pkgs.writeShellScriptBin name ''
@@ -242,7 +256,9 @@ in
         serviceConfig = {
           Type = "notify";
           NotifyAccess = "main";
+          ExecStartPre = port "close" k;
           ExecStart = "${lib.getExe package} run ${settings name k}";
+          ExecStopPost = port "open" k;
           User = "vault-keeper";
           Group = "vault-keeper";
           StateDirectory = unit name;

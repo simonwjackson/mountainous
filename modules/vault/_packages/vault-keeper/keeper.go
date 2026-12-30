@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -396,7 +397,12 @@ func (k *Keeper) wait(ctx context.Context) {
 	// Only a machine that could take the name says that it is ready: the ones
 	// after it wait for it.
 	before := view.Holder != nil && view.Holder.Host == k.config.Host
-	shut := k.shut(ctx, before || view.Holder == nil)
+	shut := k.store.Refused()
+	if shut != "" {
+		anyway = false
+	} else {
+		shut = k.shut(ctx, before || view.Holder == nil)
+	}
 	if shut != "" {
 		if _, ok := view.Ready[k.config.Host]; ok {
 			say("not ready: %s", shut)
@@ -509,7 +515,7 @@ func (k *Keeper) hold(ctx context.Context, view *View, byHand, anyway bool) {
 	if view != nil {
 		known = view.Head
 	}
-	if why := k.outdated(state, known); why != "" {
+	if why := cmp.Or(k.store.Refused(), k.outdated(state, known)); why != "" {
 		say("%s", why)
 		return
 	}

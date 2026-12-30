@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,19 +41,22 @@ func leave(ctx context.Context, c Config) error {
 	if err := NewFront(c.Front, c.Host, c.Order).Remove(ctx, true); err != nil {
 		return err
 	}
-	name := "left-" + time.Now().UTC().Format("20060102-150405")
-	folder := filepath.Join(c.StateDir, name)
-	if err := os.Mkdir(folder, 0o700); err != nil {
-		return err
-	}
 	entries, err := os.ReadDir(c.StateDir)
 	if err != nil {
 		return err
 	}
+	entries = slices.DeleteFunc(entries, func(e os.DirEntry) bool {
+		return e.Name() == "lock" || strings.HasPrefix(e.Name(), "left-")
+	})
+	if len(entries) == 0 {
+		fmt.Printf("%s takes no part. No files of it were left to put aside.\n", c.Host)
+		return nil
+	}
+	folder := filepath.Join(c.StateDir, "left-"+time.Now().UTC().Format("20060102-150405"))
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		return err
+	}
 	for _, e := range entries {
-		if e.Name() == "lock" || strings.HasPrefix(e.Name(), "left-") {
-			continue
-		}
 		if err := os.Rename(filepath.Join(c.StateDir, e.Name()), filepath.Join(folder, e.Name())); err != nil {
 			return err
 		}

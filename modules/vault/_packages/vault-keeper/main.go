@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -51,7 +52,7 @@ type Config struct {
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) < 3 {
-		log.Fatal("usage: vault-keeper run|status|move|here|restart|new-key|import|export|copy|free|leave CONFIG [HOST|FOLDER]")
+		log.Fatal("usage: vault-keeper run|status|move|here|restart|new-key|may-import|import|refuse|export|copy|free|leave CONFIG [HOST|FOLDER]")
 	}
 	var c Config
 	data, err := os.ReadFile(os.Args[2])
@@ -82,6 +83,28 @@ func main() {
 		defer lock.Close()
 		if err := NewStore(c.StateDir).Import(argument, c.Server.Version); err != nil {
 			log.Fatal(err)
+		}
+	case "may-import":
+		// Before an import, as root, who can read the key. 3: the vault runs.
+		if len(os.Args) != 4 {
+			log.Fatal("usage: vault-keeper may-import CONFIG KEY-FILE")
+		}
+		c.Key = argument
+		if err := mayImport(context.Background(), c); err != nil {
+			log.Print(err)
+			if errors.Is(err, errHeld) {
+				os.Exit(3)
+			}
+			os.Exit(1)
+		}
+	case "refuse":
+		// An import did not happen: what is here may not start in its place.
+		marked, err := ReadStore(c.StateDir).Refuse()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if marked {
+			fmt.Println("The copy that is here will not start. First `leave`, then `import` again.")
 		}
 	case "export":
 		// The keeper says that the copy is whole and new; then it is read.

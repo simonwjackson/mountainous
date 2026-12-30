@@ -147,6 +147,9 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 	if state.Hash == "" {
 		return fmt.Errorf("%s has no copy of the vault", k.config.Host)
 	}
+	if why := k.store.Refused(); why != "" {
+		return errors.New(why)
+	}
 	k.mu.Lock()
 	joined := k.joined
 	k.mu.Unlock()
