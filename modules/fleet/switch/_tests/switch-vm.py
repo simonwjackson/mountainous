@@ -150,7 +150,7 @@ with subtest("the caller is killed in the middle"):
     began = time.monotonic()
     begin("good", "--minutes 1")
     hub.succeed("pkill -9 -f [f]leet.py")
-    target.wait_until_succeeds("grep -x state=back /var/lib/fleet-switch/record", timeout=120)
+    target.wait_until_succeeds("grep -x state=back /nix/var/fleet-switch/record", timeout=120)
     assert there() == old and starts() == old
     nothing_left()
     assert "not confirmed within 60 s" in hub.succeed("fleet status target")
@@ -174,7 +174,7 @@ with subtest("the power goes between the profile and the boot loader"):
     began = time.monotonic()
     begin("good", "--minutes 4")
     hub.succeed("pkill -9 -f [f]leet.py")
-    target.succeed(f"sed -i 's/^state=.*/state=confirming/; s/^entered=.*/entered=yes/' /var/lib/fleet-switch/record; nix-env -p /nix/var/nix/profiles/system --set {new['good']}; sync")
+    target.succeed(f"sed -i 's/^state=.*/state=confirming/; s/^entered=.*/entered=yes/' /nix/var/fleet-switch/record; nix-env -p /nix/var/nix/profiles/system --set {new['good']}; sync")
     target.crash()
     target.start(allow_reboot=True)
     target.wait_for_unit("multi-user.target")
@@ -219,7 +219,7 @@ def by_hand():
     """The system before again, whatever a case left."""
     hub.execute("pkill -9 -f [f]leet.py")
     target.execute(f"systemctl stop fleet-switch-back.timer || true; mount -o remount,rw /boot; nix-env -p /nix/var/nix/profiles/system --set {old}; {old}/bin/switch-to-configuration switch")
-    target.succeed("rm -rf /run/fleet-switch /var/lib/fleet-switch /run/slow /run/systemd/system/web.service.d")
+    target.succeed("rm -rf /run/fleet-switch /nix/var/fleet-switch /run/slow /run/systemd/system/web.service.d")
     assert there() == starts() == old
 
 
@@ -248,7 +248,7 @@ with subtest("the timer is gone"):
     out, _ = switch("good2", 2)
     assert "fleet back" in out
     hub.succeed("fleet back target")
-    target.wait_until_succeeds("grep -x state=back /var/lib/fleet-switch/record", timeout=100)
+    target.wait_until_succeeds("grep -x state=back /nix/var/fleet-switch/record", timeout=100)
     assert there() == starts() == old
     begin("good", "--minutes 4 --calm 100")
     target.succeed("systemctl stop fleet-switch-back.timer")
@@ -278,7 +278,7 @@ with subtest("somebody compares while it goes back"):
     target.succeed("systemd-run --unit=holder -E PATH=/run/current-system/sw/bin sh -c 'flock /run/nixos/switch-to-configuration.lock sleep 80'")
     out, _ = switch("good2", 2, more="--prepare")
     assert "another switch is under way" in out
-    target.wait_until_succeeds("grep -x state=back /var/lib/fleet-switch/record", timeout=150)
+    target.wait_until_succeeds("grep -x state=back /nix/var/fleet-switch/record", timeout=150)
     assert boot_id() == boot and there() == starts() == old
     case("somebody holds the lock when it goes back: it waits, and does not restart", began)
     by_hand()
@@ -314,7 +314,7 @@ for name in ("good2", "good"):
         begin("good", "--minutes 1 --calm 100")
         hub.succeed("pkill -9 -f [f]leet.py")
         choose(name)
-        target.wait_until_succeeds("grep -x state=left /var/lib/fleet-switch/record", timeout=150)
+        target.wait_until_succeeds("grep -x state=left /nix/var/fleet-switch/record", timeout=150)
         out = hub.succeed("fleet status target")
         assert "which somebody chose meanwhile" in out and "was checked: its units run, and a neighbour" in out
         assert there() == old and starts() == new[name]
@@ -343,7 +343,7 @@ with subtest("the system before is not well, another one was chosen, and the mac
     hub.succeed("pkill -9 -f [f]leet.py")
     choose("good2")
     target.succeed("mkdir -p /run/systemd/system/web.service.d; printf '[Service]\\nExecStartPre=/run/current-system/sw/bin/false\\n' >/run/systemd/system/web.service.d/broken.conf; systemctl daemon-reload")
-    target.wait_until_succeeds("grep -x state=alarm /var/lib/fleet-switch/record", timeout=300)
+    target.wait_until_succeeds("grep -x state=alarm /nix/var/fleet-switch/record", timeout=300)
     assert "It can still be reached, so it does not restart" in hub.succeed("fleet status target")
     assert boot_id() == boot and there() == old and starts() == new["good2"]
     nothing_left()
@@ -356,8 +356,8 @@ with subtest("the same, but nobody reaches the machine"):
     hub.succeed("pkill -9 -f [f]leet.py")
     choose("good2")
     # The network of the test goes; its own shell does not.
-    target.wait_until_succeeds("grep -x state=going-back /var/lib/fleet-switch/record", timeout=100)
-    hub.wait_until_succeeds("ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=5 -o HostKeyAlias=target root@$(tailscale ip -4 target) 'grep -x state=alarm /var/lib/fleet-switch/record'", timeout=500)
+    target.wait_until_succeeds("grep -x state=going-back /nix/var/fleet-switch/record", timeout=100)
+    hub.wait_until_succeeds("ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=5 -o HostKeyAlias=target root@$(tailscale ip -4 target) 'grep -x state=alarm /nix/var/fleet-switch/record'", timeout=500)
     restarted()
     second = boot_id()
     assert second != boot and there() == starts() == new["good2"]
@@ -393,11 +393,11 @@ with subtest("somebody chooses another system while the confirmation waits"):
     began = time.monotonic()
     begin("good", "--minutes 4")
     target.succeed(f"{HOLD} 300")
-    target.wait_until_succeeds("grep -x state=confirming /var/lib/fleet-switch/record", timeout=60)
+    target.wait_until_succeeds("grep -x state=confirming /nix/var/fleet-switch/record", timeout=60)
     target.succeed(f"sleep 2; nix-env -p /nix/var/nix/profiles/system --set {new['good2']}; systemctl stop holder")
     hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
     print(hub.succeed("cat /tmp/out"))
-    target.succeed("grep -x state=left /var/lib/fleet-switch/record")
+    target.succeed("grep -x state=left /nix/var/fleet-switch/record")
     assert there() == old and target.succeed("readlink -f /nix/var/nix/profiles/system").strip() == new["good2"]
     case("another system is chosen while the confirmation waits: left alone", began)
     by_hand()
@@ -406,7 +406,7 @@ with subtest("somebody asks for the way back while it is confirmed"):
     began = time.monotonic()
     begin("good", "--minutes 4")
     target.succeed(f"{HOLD} 300")
-    target.wait_until_succeeds("grep -x state=confirming /var/lib/fleet-switch/record", timeout=60)
+    target.wait_until_succeeds("grep -x state=confirming /nix/var/fleet-switch/record", timeout=60)
     no_way_back("it is being confirmed right now")
     target.succeed("systemctl stop holder")
     hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=100)
@@ -419,14 +419,14 @@ with subtest("the confirmation cannot get the lock"):
     began = time.monotonic()
     begin("good", "--minutes 4 --calm 15")
     target.succeed("echo 40 >/run/fleet-switch/limit", f"{HOLD} 120")
-    target.wait_until_succeeds("grep -x state=confirming /var/lib/fleet-switch/record", timeout=60)
+    target.wait_until_succeeds("grep -x state=confirming /nix/var/fleet-switch/record", timeout=60)
     waits = time.monotonic()
-    target.wait_until_succeeds("! grep -x state=confirming /var/lib/fleet-switch/record", timeout=100)
+    target.wait_until_succeeds("! grep -x state=confirming /nix/var/fleet-switch/record", timeout=100)
     waits = time.monotonic() - waits
     assert 25 < waits < 55, waits
     hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=250)
     print(hub.succeed("cat /tmp/out"))
-    target.succeed("grep -x state=back /var/lib/fleet-switch/record")
+    target.succeed("grep -x state=back /nix/var/fleet-switch/record")
     assert there() == starts() == old
     case(f"the lock is held for too long: the confirmation gives up in its own time ({waits:.0f} of 40 s), and it goes back", began)
     by_hand()
@@ -435,13 +435,13 @@ with subtest("the confirmation cannot get the lock"):
 with subtest("the system before does not get well: the machine restarts"):
     out, began = switch("network-stays-broken", 1, restarts=True)
     assert there() == old and starts() == old
-    assert "The machine restarts" in target.succeed("cat /var/lib/fleet-switch/log")
+    assert "The machine restarts" in target.succeed("cat /nix/var/fleet-switch/log")
     reached()
     case("the network stays broken after going back: the machine restarts", began)
 
 with subtest("a machine that never restarts by itself"):
     out, began = switch("never-restarts", 3)
-    target.succeed("grep -x state=alarm /var/lib/fleet-switch/record")
+    target.succeed("grep -x state=alarm /nix/var/fleet-switch/record")
     assert there() == old and starts() == old
     target.crash()
     target.start(allow_reboot=True)
@@ -478,4 +478,4 @@ with subtest("a good one, and back to the one before"):
     target.succeed(*[f"[ -e {path} ]" for path in new.values()])
     case("a good one stays, also after a restart; nothing was deleted", began)
 
-print(target.succeed("cat /var/lib/fleet-switch/log"))
+print(target.succeed("cat /nix/var/fleet-switch/log"))

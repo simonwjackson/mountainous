@@ -16,13 +16,13 @@ These run from a checkout and build nothing on the caller. Give `--repo`, or set
 
 1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs. What runs now and is not to run in the new system is named there: after the switch nobody would miss it.
    It refuses, with the numbers, when `/`, `/nix` or `/boot` has too little room: 1 GiB for `/`, what the system takes and 256 MiB more for `/nix`, other boot files and 50 MiB for `/boot`.
-2. The machine writes down what it has: `/var/lib/fleet-switch/record`, and a line in `log` beside it.
+2. The machine writes down what it has: `/nix/var/fleet-switch/record`, and a line in `log` beside it.
 3. The machine arms a timer of its own, 10 minutes, and a watchdog.
 4. Only then does it run the new system, **without entering it**: neither the boot loader nor the system profile knows it (`switch-to-configuration test`).
 5. The caller looks from outside, by the machine's address in the tailnet, every time with a new ssh connection. Well is: the right system runs, no unit failed that had not failed before, nothing that ran before has just stopped (what a target starts, and had run for 2 minutes; unless the new system does not start it by itself, or its dry run stops it), the units and answers of `mountainous.switch` are there, and no service starts again and again (one that did so before the switch is named, and does not count); all that for 60 s without a break.
 6. The caller confirms. The machine enters the system for its next start, reads that back, and takes the timer away.
 
-Not well for 90 s, or no confirmation in 10 minutes: the machine goes back. It needs no caller and no network for that.
+Not well for 90 s (`mountainous.switch.patience`, for a machine with slow services), or no confirmation in 10 minutes: the machine goes back. It needs no caller and no network for that.
 
 | What happens | What brings the system before back |
 | --- | --- |
@@ -36,7 +36,7 @@ Not well for 90 s, or no confirmation in 10 minutes: the machine goes back. It n
 | Somebody chooses another system for the next start meanwhile (`nixos-rebuild boot`) | the timer takes the running system back; their choice stays, and is reported |
 | The same, and the system before is not well either | reached over the tailnet: an alarm, no restart. Not reached for 2 minutes: one restart into the system they chose, and an alarm |
 
-What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`) and `mountainous.switch.units`. The module of a service adds its own. A machine that names nothing is only asked for ssh, the tailnet and failed units.
+What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`, or `https://name…/path` for a service with a name of its own) and `mountainous.switch.units`. The module of a service adds its own. A machine that names nothing is only asked for ssh, the tailnet and failed units.
 
 ## What it cannot undo
 

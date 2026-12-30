@@ -7,7 +7,7 @@
 # Only bash and what every NixOS has: the machine may be small, and the way back must not need anything new. The units run
 # with the programs of the system BEFORE. Nothing here deletes a system, a generation, a snapshot or data.
 #
-#   fetch NEW                        the system comes into the store, and is held there
+#   fetch NEW [STORE KEY]            the system comes into the store, and is held there
 #   compare NEW                      what changes
 #   begin ID NEW SECONDS RESTART START BY COMMIT [UNIT...]
 #                                    writes down what is here, arms the timer, and then switches, in a unit of the machine's own
@@ -21,7 +21,7 @@ set -u
 export LC_ALL=C
 [ -n "${PATH:-}" ] || export PATH=/run/current-system/sw/bin
 R=/run/fleet-switch # gone after a start, as the switch itself
-L=/var/lib/fleet-switch
+L=/nix/var/fleet-switch # beside the profiles: some machines have / in RAM, and what is needed after a start must not be there
 P=/nix/var/nix/profiles/system
 ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
@@ -84,7 +84,7 @@ pending() { case $(state) in trying | confirming | going-back) ;; *) return 1 ;;
 
 # loader_starts SYSTEM: what the boot loader starts next, read the way that system's own loader is. 1: an entry that is not there. 2: it cannot be read. 3: the firmware decides.
 loader_starts() {
-  local d entry found
+  local d f entry found
   for d in /sys/firmware/efi/efivars/LoaderEntryDefault-* /sys/firmware/efi/efivars/LoaderEntryOneShot-*; do
     [ -e "$d" ] && { echo "a choice that the firmware holds, ${d##*/}"; return 3; }
   done
@@ -95,6 +95,9 @@ loader_starts() {
         [ -f $d/loader/loader.conf ] || continue
         entry=$(awk '$1 == "default" { print $2 }' $d/loader/loader.conf)
         found=$(grep -o -m1 'init=[^ ]*/init' "$d/loader/entries/$entry" 2>/dev/null) || { echo "an entry that is not there, $entry"; return 1; }
+        for f in $(awk '$1 == "linux" || $1 == "initrd" { print $2 }' "$d/loader/entries/$entry"); do
+          [ -s "$d$f" ] || { echo "an entry whose file is not there, $f"; return 1; }
+        done
         break
       done ;;
     *grub*) found=$(grep -o -m1 'init=[^ ]*/init' /boot/grub/grub.cfg 2>/dev/null | head -n 1) ;;
@@ -332,19 +335,20 @@ enough_room() { # SYSTEM, which is there
 }
 
 fetch() {
-  local from size why
+  local from key=${3:-} size why
   mkdir -p $ROOTS
   [ -e "$1" ] || echo "fetches ${1##*/}"
   # The builders, which every machine of the fleet trusts already (modules/fleet/builds/build-results.nix).
-  from=$(nix --extra-experimental-features nix-command config show trusted-substituters)
+  # One that takes no part in the builds knows none, so the caller names the store it was built in, and its public key.
+  from="$(nix --extra-experimental-features nix-command config show trusted-substituters) ${2:-}"
   if [ ! -e "$1" ]; then
-    size=$(nix-store --realise --dry-run "$1" --option extra-substituters "$from" --option connect-timeout 5 2>&1 |
+    size=$(nix-store --realise --dry-run "$1" --option extra-substituters "$from" --option extra-trusted-public-keys "$key" --option connect-timeout 5 2>&1 |
       awk '{ if (match($0, /[0-9.]+ [KMGT]?i?B unpacked/)) { split(substr($0, RSTART, RLENGTH), a, " "); u = index("KMGT", substr(a[2], 1, 1)); s += a[1] * 1024 ^ u; known = 1 } } END { if (known) printf "%.0f", s }')
     [ -n "$size" ] || echo "size unknown: only 256 MiB on /nix are made sure of"
     why=$(room "/:$GIB:the machine itself" "/nix:$((size + 268435456)):the new system")
     [ -z "$why" ] || refuse "${why}Nothing was fetched"
   fi
-  nix-store --realise "$1" --add-root "$ROOTS/${1##*/}" --option extra-substituters "$from" --option connect-timeout 5 >/dev/null
+  nix-store --realise "$1" --add-root "$ROOTS/${1##*/}" --option extra-substituters "$from" --option extra-trusted-public-keys "$key" --option connect-timeout 5 >/dev/null
 }
 
 # free SYSTEM: whether a switch may begin at all. Prints "already" when that system runs, and is entered.
@@ -359,17 +363,30 @@ free() {
 }
 
 compare() { # it takes the lock of every switch, so not while one is under way
+  local it
   pending && refuse "another switch is under way: $(cat $R/by), to $(cat $R/to)"
   enough_room "$1"
   nix --extra-experimental-features nix-command store diff-closures "$(running)" "$1" | sed 's/\x1b\[[0-9;]*m//g' | head -n 40
   timeout 120 "$1/bin/switch-to-configuration" dry-activate 2>&1 | grep -E '^would ' || true
   dropped "$1"
+  it=$(start_changes "$(running)" "$1")
+  [ -z "$it" ] || echo "WILL BE REFUSED without --untried-start: it changes what only a start can try: $it"
+  untried
 }
 
 start_parts() { # what only a start tries
   local f
   for f in kernel initrd kernel-modules; do echo "$f $(readlink -f "$1/$f")"; done
   for f in kernel-params etc/fstab etc/crypttab; do echo "$f $(cat "$1/$f" 2>/dev/null | cksum)"; done
+}
+
+# start_changes FROM TO: the parts in which their starts differ.
+start_changes() { diff <(start_parts "$1") <(start_parts "$2") | awk '/^>/ { print $2 }' | paste -sd' '; }
+# Said by a machine whose last way back, a restart, would be the first start of its own system.
+untried() {
+  local parts
+  parts=$(start_changes "$(readlink -f /run/booted-system)" "$(running)")
+  [ -z "$parts" ] || echo "this machine has not started since its $parts changed: a restart as the last way back would be the first one with them"
 }
 
 begin() {
@@ -381,7 +398,7 @@ begin() {
   why=$(free "$new" 2>&1) || refuse "$why"
   [ "$old" != "$new" ] || refuse "it runs that system already"
   why=$(entered "$old") || refuse "the system that runs is not the one the machine starts with: $why. There would be no sure way back. A restart, or a switch by hand to the one you want, settles that"
-  other=$(diff <(start_parts "$old") <(start_parts "$new") | awk '/^>/ { print $2 }' | paste -sd' ')
+  other=$(start_changes "$old" "$new")
   if [ -n "$other" ] && [ "$start" != any ]; then refuse "that system changes what only a start of the machine can try: $other. This command cannot take that back (--untried-start takes it all the same)"; fi
   if [ -e /run/nixos/switch-to-configuration.lock ] && ! flock -w 30 /run/nixos/switch-to-configuration.lock true; then refuse "somebody else switches this machine right now"; fi
 
@@ -410,7 +427,7 @@ begin() {
   if ! unit back back || ! armed; then finish left "the timer could not be armed, nothing was changed. $UNCHECKED"; exit 2; fi
   note "from ${old##*/} to ${new##*/}, commit $commit, by $by; back in $seconds s unless confirmed"
   [ "$restart" = no ] || guard
-  if [ "$(readlink -f /run/booted-system/kernel)" != "$(readlink -f "$old/kernel")" ]; then echo "this machine waits for a restart since before: a restart as the last way back would start a kernel that it has not tried"; fi
+  untried
   EXTRA=(--no-block)
   unit try try "$seconds" || { go_back "the switch could not be started"; exit 2; }
 }

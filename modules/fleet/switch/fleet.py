@@ -40,6 +40,7 @@ NOT_HERE = {
     "zao": "zao is not on main-candidate; it is never switched from here",
 }
 BUILDER = "aka"
+STORE = f"http://{BUILDER}:5097"  # modules/fleet/builds/build-results.nix
 ALWAYS = ["sshd.service", "tailscaled.service"]
 SYSTEM = r"/nix/store/[a-z0-9]{32}-nixos-system-[0-9A-Za-z._+-]+"
 GOOD, WENT_BACK, UNCHANGED, LOOK = 0, 1, 2, 3
@@ -128,9 +129,17 @@ def built(machine, commit, repo):
     return commit, path
 
 
-def bring(machine, system):
+def store_key(repo, commit):
+    """The public key of the builder's store, for a machine that takes no part in the builds. "" when it cannot be read."""
+    where = f"{commit if commit != 'none' else 'HEAD'}:modules/hosts/{BUILDER}.nix"
+    text = subprocess.run(["git", "-C", repo, "show", where], capture_output=True, text=True).stdout
+    found = re.search(r'resultsKey = "([^"]+)"', text)
+    return found[1] if found else ""
+
+
+def bring(machine, system, key):
     """The machine fetches it from the builder. It never passes through the caller's own store."""
-    code, out, err = machine.ask("fetch", system, timeout=3600)
+    code, out, err = machine.ask("fetch", system, *([STORE, key] if key else []), timeout=3600)
     if out:
         say(out)
     if code:
@@ -140,19 +149,24 @@ def bring(machine, system):
 def told(machine, system):
     """What that system says it is there for (modules/fleet/switch/switch.nix)."""
     code, out, _ = machine.ssh(f"cat {system}/etc/fleet-switch.json", 30)
-    return {"answers": [], "units": [], "mayRestart": True, **(json.loads(out) if code == 0 else {})}
+    return {"answers": [], "units": [], "mayRestart": True, "patience": 90, **(json.loads(out) if code == 0 else {})}
 
 
 def silent(address, answers):
     """Of the services that have to answer from outside, those that do not."""
     out = []
     for word in answers:
+        # A name of its own in the tailnet, as a proxy has it. Else a port of the machine.
+        whole = word if word.startswith("https://") else None
         kind, rest = word.split(":", 1)
         port, _, path = rest.partition("/")
         try:
-            if kind == "http":
-                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://{address}:{port}/{path}", timeout=8):
-                    pass
+            if whole or kind == "http":
+                try:
+                    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(whole or f"http://{address}:{port}/{path}", timeout=8).close()
+                except urllib.error.HTTPError as error:
+                    if error.code >= 500:  # below, it is there and only refuses this question
+                        raise
             else:
                 socket.create_connection((address, int(port)), timeout=8).close()
         except (OSError, urllib.error.URLError, ValueError) as error:
@@ -242,7 +256,7 @@ def ending(machine, switch, end):
     return {}
 
 
-def report_back(machine, switch, wants_before, end):
+def report_back(machine, switch, wants_before, end, patience):
     record = ending(machine, switch, end)
     if not record:
         say(f"ALARM: {machine.name} cannot be asked how it ended. It goes back by itself, if it still runs; when it hangs, a person has to restart it: it then starts the system before. fleet status {machine.name}")
@@ -257,9 +271,8 @@ def report_back(machine, switch, wants_before, end):
         say("this command did not check what runs now; what the machine itself checked stands above")
         return LOOK
     bad = silent(machine.address, wants_before["answers"])
-    for _ in range(12):
-        if not bad:
-            break
+    until = time.time() + patience
+    while bad and time.time() < until:
         time.sleep(5)
         bad = silent(machine.address, wants_before["answers"])
     if bad:
@@ -279,7 +292,7 @@ def switch(args):
     machine = Machine(args.machine)
     machine.send_half()
     commit, system = ("none", args.system) if args.system else built(args.machine, args.commit, args.repo)
-    bring(machine, system)
+    bring(machine, system, store_key(args.repo, commit))
     # A system that runs is only there to stay when nobody still tries it.
     already = machine.must("free", system, timeout=400)
     code, before, err = machine.ssh("readlink -f /run/current-system", 30)
@@ -301,6 +314,7 @@ def switch(args):
 
     switch_id = f"{int(time.time())}-{os.urandom(3).hex()}"
     seconds = int(args.minutes * 60)
+    patience = wants["patience"] if args.patience is None else args.patience
     restart = "yes" if was["mayRestart"] and wants["mayRestart"] else "no"
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
@@ -313,7 +327,7 @@ def switch(args):
         stop("another switch begins right now" if "already loaded" in err else err[-600:])
     # 255: the switch may have cut the connection. What the machine says next tells.
     try:
-        bad = watch(Watch(machine, switch_id, system, wants), end - min(30, seconds / 6), args.calm, args.patience)
+        bad = watch(Watch(machine, switch_id, system, wants), end - min(30, seconds / 6), args.calm, patience)
         if bad is None:
             code, out, err = machine.ask("ask-confirm", switch_id, timeout=630)  # it ends itself after 600
             if code == 0:
@@ -329,7 +343,7 @@ def switch(args):
         say("stopped by hand: it goes back")
         machine.ask("ask-back", switch_id, "stopped by hand")
     # The way back: up to 31 min at the very worst (machine.sh, BACK), and a restart after that.
-    return report_back(machine, switch_id, was, max(time.time(), end) + args.after)
+    return report_back(machine, switch_id, was, max(time.time(), end) + args.after, patience)
 
 
 def main():
@@ -345,7 +359,7 @@ def main():
     parser.add_argument("--repo", default=os.environ.get("MOUNTAINOUS") or str(HERE.parents[2]), help=argparse.SUPPRESS)
     # For the tests: seconds it has to stay well, seconds until not well counts, seconds to wait for the way back.
     parser.add_argument("--calm", type=float, default=60, help=argparse.SUPPRESS)
-    parser.add_argument("--patience", type=float, default=90, help=argparse.SUPPRESS)
+    parser.add_argument("--patience", type=float, help=argparse.SUPPRESS)
     parser.add_argument("--after", type=float, default=2100, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.machine):
