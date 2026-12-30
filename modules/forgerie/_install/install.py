@@ -7,8 +7,8 @@
   forgerie-install on
   forgerie-install built SYSTEM MOUNTAINOUS FORGERIE   before a switch by hand: what that system is built from. When forgerie-update then says GOOD, it is
                                written down as the one that is to run. `forgerie-update COMMIT` does this by itself
-  forgerie-install long SYSTEM  the long trial of a system that `built` knows: all chats, read by what runs, by the new one, and both once more, on a
-                               snapshot. When it was good, it is written down with its log, and counts for each later commit that is short from it
+  forgerie-install long SYSTEM  the long trial of a system that `built` knows: what runs and the new one take turns
+                               on a snapshot of all chats; each writes, and has to find all words of the other. When it was good, it is written down with its log, and counts for each later commit that is short from it
   forgerie-install base SYSTEM MOUNTAINOUS FORGERIE    the same after the switch. While another system runs than was written down last, nothing goes
                                in, and it says so once: whoever put it in had a reason. Both look whether the system really comes from those commits
   forgerie-install turn [--look]   what the timer does; --look: up to the restart, and not further
@@ -126,7 +126,7 @@ def look(now,new):
     if more:=[l for l in out if l.strip() not in MAY]: raise Trouble('dry:'+new,'the dry run names more than Forgerie: '+' | '.join(more)[:600])
     say('the dry run names only Forgerie and D-Bus')
 def cage(program,now,new):
-    return subprocess.run([*U.ROOT,f'bash {HERE}/once.sh {U.package(now)} {U.package(new)}'],stdin=open(f'{HERE}/{program}'),capture_output=True,text=True,timeout=1800)
+    return subprocess.run([*U.ROOT,f'bash {HERE}/once.sh {U.package(now)} {U.package(new)}'],input=''.join(open(f'{HERE}/{x}').read() for x in('cage.py',program)),capture_output=True,text=True,timeout=3000)
 def once(now,new):
     p=cage('once.py',now,new)
     if p.returncode or 'ALL GOOD' not in p.stdout.splitlines(): raise Trouble('once:'+new,'the new version did not start well on a copy of the chats: '+' | '.join([l.strip() for l in p.stdout.splitlines() if 'FAILED' in l or 'NOT GOOD' in l] or [p.stderr.strip()[-300:]])[:600])
@@ -140,9 +140,11 @@ def long(new):
     if f==t or not within(f,t): sys.exit(f'{t[:9]} does not come after {f[:9]}')
     if v.f_bavail*v.f_frsize<25<<30: sys.exit('less than 25 GB are free')
     if night(): sys.exit('the nightly copy comes first')
-    hold(); log=f'{S}/long-{t[:9]}.log'; say('the long trial of',t[:9],'from',f[:9]); p=cage('long.py',now,new); good=p.returncode==0 and p.stdout.splitlines()[-1:]==['ALL GOOD']
+    hold(); log=f'{S}/long-{t[:9]}-{time.strftime("%Y%m%dT%H%M%S")}.log'; say('the long trial of',t[:9],'from',f[:9]); p=cage('long.py',now,new); good=p.returncode==0 and p.stdout.splitlines()[-1:]==['ALL GOOD']
     open(log,'w').write(f'from {f} {U.package(now)}\nto {t} {U.package(new)}\n{p.stdout}{p.stderr[-2000:]}'); print(p.stdout,end='')
-    if not good: sys.exit(f'NOT GOOD, and not written down: {p.stderr.strip()[-300:]} The log: {log}')
+    if not good:
+        if read('tried',{}).get('to')==t: write('tried',{})   # what was good once is not any more
+        sys.exit(f'NOT GOOD, and not written down: {p.stderr.strip()[-300:]} The log: {log}')
     write('tried',{'from':f,'to':t,'at':int(time.time()),'log':log}); NOW.update({'from':f,'to':t}); tell('tried','tried:'+t,f'The long trial of {t[:9]} from {f[:9]} was good: {log}')
 def held():
     p=server('claims')

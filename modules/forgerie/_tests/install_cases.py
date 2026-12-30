@@ -93,9 +93,10 @@ def long(system,out,code=0):
     I.cage=lambda program,now,new: P(code,out)
     try: I.main(['long',system])
     except SystemExit as e: return str(e.code)
-U.package=lambda x,*a:x; os.makedirs(T+'/state',exist_ok=True); print('== the long trial'); assert 'built from' in long('/sys-C2','ALL GOOD\n'); I.main(['built','/sys-C2',M,C2]); old=I.read('tried',{})
-assert 'NOT GOOD' in long('/sys-C2','x\nNOT GOOD: it fell\n') and 'NOT GOOD' in long('/sys-C2','ALL GOOD\n',1) and 'NOT GOOD' in long('/sys-C2','') and I.read('tried',{})==old
+U.package=lambda x,*a:x; os.makedirs(T+'/state',exist_ok=True); print('== the long trial'); assert 'built from' in long('/sys-C2','ALL GOOD\n'); I.main(['built','/sys-C2',M,C2])
+assert 'NOT GOOD' in long('/sys-C2','x\nNOT GOOD: it fell\n') and 'NOT GOOD' in long('/sys-C2','ALL GOOD\n',1) and 'NOT GOOD' in long('/sys-C2','') and not I.read('tried',{})
 n=len(events()); assert long('/sys-C2','the new one: 3 of 3 chats read\nALL GOOD\n') is None; t=I.read('tried',{}); assert (t['from'],t['to'])==(A2,C2) and '3 of 3' in open(t['log']).read() and [e['kind'] for e in events()[n:]]==['tried']
+assert 'NOT GOOD' in long('/sys-C2','NOT GOOD: x\n') and not I.read('tried',{}); assert long('/sys-C2','ALL GOOD\n') is None
 W.long=[C2,D2]; turn('another long one after the trial: does not count',0,[])
 W.long=[C2]; turn('the long trial counts for a later one that is short from it',1,['installed']); assert W.went[-1]=='/sys-'+D2[:4]
 W.checked=E2; turn('and after that it is short again by itself',1,['installed'])
