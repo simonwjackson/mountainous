@@ -174,6 +174,14 @@ echo "ok: a damaged clone inside a work copy is named, and the rest is a good ru
 git init -q "$W/chat/bare"; git -C "$W/chat/bare" config core.bare true; told wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; [ -e "$work/tell.whole" ]; grep -q "^A BARE CLONE.*: $W/chat/bare$" "$work/out"
 echo mine >"$W/chat/bare/own"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/bare/own"; rm "$W/chat/bare/.git/HEAD"; (unset TELL; wrun; [ "$rc" = 1 ]); wrun; [ "$rc" = 0 ]; grep -qx "$W/chat/bare" "$work/tell.part"; rm -rf "$W/chat/bare"
 echo "ok: a bare clone is no damage, and what lies beside it is copied"
+# One that git calls bare though it was checked out: named, since a target that is in git is left out there.
+git init -q "$W/chat/bare"; echo mine >"$W/chat/bare/own"; git -C "$W/chat/bare" add own; git -C "$W/chat/bare" config core.bare true; told wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL COPIED, git calls it bare.*: $W/chat/bare$" "$work/err"; grep -qx "$W/chat/bare" "$work/tell.part"; got | grep -qx "$W/chat/bare/own"; rm -rf "$W/chat/bare"
+# A folder that git may not open: git warns and ends with 0, new and in a commit alike.
+git init -q "$W/chat/lock"; mkdir "$W/chat/lock/shut" "$W/chat/lock/in git"; echo a >"$W/chat/lock/shut/f"; echo b >"$W/chat/lock/in git/f"; git -C "$W/chat/lock" add "in git"; git -C "$W/chat/lock" commit -qm x; echo open >"$W/chat/lock/open"
+chmod 000 "$W/chat/lock/shut" "$W/chat/lock/in git"; told wrun; chmod 700 "$W/chat/lock/shut" "$W/chat/lock/in git"
+[ "$rc" = 0 ]; for f in shut "in git"; do grep -q "^NOT COPIED, git cannot look at it: $W/chat/lock/$f: Permission denied$" "$work/err"; grep -qx "$W/chat/lock/$f" "$work/tell.part"; done; [ ! -e "$work/tell.whole" ]; got | grep -qx "$W/chat/lock/open"
+told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; got | grep -qx "$W/chat/lock/shut/f"; rm -rf "$W/chat/lock"
+echo "ok: a folder that git may not open is named and told, the rest is copied"
 # unlock fails, the copy does not: it is made, and the run ends with 1 and says what was wrong.
 mv "$work/bin/restic-work" "$work/bin/real-work"; printf '#!%s\n[ "$1" != unlock ] || { echo "Fatal: no unlock today" >&2; exit 1; }\nexec real-work "$@"\n' "$BASH" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"
 n=$(restic -r "$WR" snapshots --json | jq length); wrun; [ "$rc" = 1 ]; grep -q "STALE LOCKS could not be looked for.*the copy goes on" "$work/err"; if grep -q "NOTHING WAS COPIED" "$work/err"; then exit 1; fi; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]

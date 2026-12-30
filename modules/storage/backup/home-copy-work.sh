@@ -75,7 +75,7 @@ while IFS= read -r -d '' one; do
   todo+=("$one")
 done <"$list.git"
 look() { # REPOSITORY
-  local one=$1 top ref
+  local one=$1 top ref line at
   repos=$((repos + 1))
   # With a damaged .git git goes up and answers for the repository around it, which may ignore this folder: then all here was skipped
   # without a word. So first: does git take this folder for the top of a repository?
@@ -84,11 +84,24 @@ look() { # REPOSITORY
     if away "$one"; then return 0; fi
     # Whole, and by its own word without files of its own (a clone made to read in): that is no damage. What lies beside it all the same is
     # somebody's (391b's clone made each run red, 2026-12-30).
-    if [ "$($AS "${G[@]}" --git-dir="$one/.git" rev-parse --is-bare-repository 2>/dev/null)" = true ]; then echo "A BARE CLONE, what lies beside its .git is copied like a folder without git: $one"; plain "$one"; return 0; fi
+    if [ "$($AS "${G[@]}" --git-dir="$one/.git" rev-parse --is-bare-repository 2>/dev/null)" = true ]; then
+      echo "A BARE CLONE, what lies beside its .git is copied like a folder without git: $one"
+      # With an index it was checked out once, and git only calls it bare: then a target or node_modules of it may be in git, and is left out here.
+      [ ! -e "$one/.git/index" ] || { echo "NOT ALL COPIED, git calls it bare and it has files checked out (core.bare): $one" >&2; flag "$one"; }
+      plain "$one"; return 0
+    fi
     echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; flag "$one"; return 0
   fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
-  if { $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
+  if { LC_ALL=C $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && LC_ALL=C $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
+    # A folder that git may not open is only a warning to it, and it ends with 0 (391b, 2026-12-30). One that is gone by now is no loss.
+    while IFS= read -r line; do
+      case $line in
+      *': No such file or directory' | *': Not a directory') ;;
+      "warning: could not open directory '"* | "error: cannot lstat '"* | "warning: could not lstat '"*)
+        at=${line#*\'}; at=${at%\'*}; at=$one/${at%/}; echo "NOT COPIED, git cannot look at it: $at: ${line##*: }" >&2; flag "$at" ;;
+      esac
+    done <"$err"
     # `diff` names from the top of the repository, and that is this folder.
     add "$one" <"$list.one"
   elif away "$one"; then return 0
