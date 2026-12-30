@@ -69,24 +69,46 @@ class Questions(Gtk.Box):
         self.paper.set_visible(False)
         suggest = Gtk.Button(label="Suggest one", css_classes=["small"])
         suggest.connect("clicked", self.suggest)
-        why = label("You or Laure type this to open the stick.", "why")
-        why.set_hexpand(True)
-        row = Gtk.Box(spacing=10)
-        row.append(why)
-        row.append(suggest)
+        self.keep = kit.has_kit()  # then the passphrase on the paper can stay
+        self.passphrase_name = label("A new passphrase for the kit", "name")
+        self.why = label("You or Laure type this to open the stick.", "why")
+        self.why.set_hexpand(True)
+        self.suggest_row = Gtk.Box(spacing=10)
+        self.suggest_row.append(self.why)
+        self.suggest_row.append(suggest)
+        self.other = Gtk.Button(label="Use a new one", css_classes=["small"], halign=Gtk.Align.START, visible=False)
+        self.other.connect("clicked", self.use_new)
+        if self.keep:
+            self.passphrase_name.set_label("The passphrase on your paper")
+            self.why.set_label("The one that opens the kit you have now. The paper then stays valid.")
+            suggest.set_visible(False)
+            self.again.set_visible(False)
+            self.other.set_visible(True)
+        self.suggest_button = suggest
         go = Gtk.Button(label="Make the kit", css_classes=["main"], halign=Gtk.Align.START)
         go.connect("clicked", self.submit)
         self.password.connect("activate", lambda _: self.passphrase.grab_focus())
-        self.passphrase.connect("activate", lambda _: self.again.grab_focus())
+        self.passphrase.connect("activate", lambda _: self.submit(_) if self.keep else self.again.grab_focus())
         self.again.connect("activate", self.submit)
         self.append(column(
             label("Your Bitwarden master password", "name"),
             label(f"Only you type this, only now. The tool signs in with it as {kit.EMAIL} and fetches your passwords.", "why"),
             self.password, self.password_problem, spacing=8))
         self.append(column(
-            label("A new passphrase for the kit", "name"),
-            row, self.passphrase, self.paper, self.again, self.passphrase_problem, spacing=8))
+            self.passphrase_name,
+            self.suggest_row, self.passphrase, self.paper, self.again, self.passphrase_problem, self.other, spacing=8))
         self.append(go)
+
+    def use_new(self, _):
+        self.keep = False
+        self.passphrase_name.set_label("A new passphrase for the kit")
+        self.why.set_label("You or Laure type this to open the stick. The old paper opens only the old kit.")
+        self.suggest_button.set_visible(True)
+        self.again.set_visible(True)
+        self.other.set_visible(False)
+        self.passphrase.set_text("")
+        self.passphrase_problem.say("")
+        self.passphrase.grab_focus()
 
     def suggest(self, _):
         self.passphrase.set_text(kit.suggest_passphrase())
@@ -100,7 +122,9 @@ class Questions(Gtk.Box):
         passphrase = kit.tidy_passphrase(self.passphrase.get_text())
         self.password_problem.say("" if password else "Type your master password.")
         wrong = ""
-        if len(passphrase) < kit.SHORTEST_PASSPHRASE:
+        if self.keep:
+            wrong = "" if passphrase else "Type the passphrase from your paper."
+        elif len(passphrase) < kit.SHORTEST_PASSPHRASE:
             wrong = "Use at least four or five words, so that nobody who finds the stick can guess it."
         elif kit.tidy_passphrase(self.again.get_text()) != passphrase:
             wrong = "The two passphrases are not the same. Type the second one again."
@@ -108,13 +132,17 @@ class Questions(Gtk.Box):
         if not password:
             self.password.grab_focus()
         elif wrong:
-            (self.again if len(passphrase) >= kit.SHORTEST_PASSPHRASE else self.passphrase).grab_focus()
+            (self.passphrase if self.keep or len(passphrase) < kit.SHORTEST_PASSPHRASE else self.again).grab_focus()
         else:
-            self.start(password, passphrase)
+            self.start(password, passphrase, self.keep)
 
     def wrong_password(self):
         self.password_problem.say("Bitwarden did not accept this master password. Type it again.")
         self.password.grab_focus()
+
+    def wrong_passphrase(self):
+        self.passphrase_problem.say("This does not open the kit you have now. Look for a missing word or a typing mistake.")
+        self.passphrase.grab_focus()
 
 
 class Code(Gtk.Box):
@@ -188,8 +216,8 @@ class Window(Gtk.ApplicationWindow):
         self.place.append(screen)
         self.set_default_size(660, -1)
 
-    def start(self, password, passphrase):
-        self.answers = (password, passphrase)
+    def start(self, password, passphrase, keep):
+        self.answers = (password, passphrase, keep)
         self.start_with_code("")
 
     def start_with_code(self, code):
@@ -197,14 +225,16 @@ class Window(Gtk.ApplicationWindow):
         self.show(self.progress)
         threading.Thread(target=self.work, args=(*self.answers, code), daemon=True).start()
 
-    def work(self, password, passphrase, code):
+    def work(self, password, passphrase, keep, code):
         """Runs beside the window; only `later` touches it."""
         later = lambda act, *args: GLib.idle_add(lambda: act(*args) and False)
         try:
-            count = kit.make_kit(password, passphrase, code, lambda step: later(self.progress.reach, step))
-            later(self.ready, count)
+            count, newest = kit.make_kit(password, passphrase, code, lambda step: later(self.progress.reach, step), keep)
+            later(self.ready, count, newest, keep)
         except WrongPassword:
-            later(self.back)
+            later(self.back, self.questions.wrong_password)
+        except kit.WrongPassphrase:
+            later(self.back, self.questions.wrong_passphrase)
         except NeedsCode as needed:
             later(self.ask_code, needed.again)
         except KitError as error:
@@ -212,9 +242,9 @@ class Window(Gtk.ApplicationWindow):
         except Exception as error:  # its text could hold a secret; its name cannot
             later(self.failed, f"Something broke. Try again; if it happens twice, tell the chat “{type(error).__name__}”.")
 
-    def back(self):
+    def back(self, say):
         self.show(self.questions)
-        self.questions.wrong_password()
+        say()
 
     def ask_code(self, again):
         self.show(self.code)
@@ -225,11 +255,13 @@ class Window(Gtk.ApplicationWindow):
         self.show(message)
         message.button.grab_focus()
 
-    def ready(self, count):
+    def ready(self, count, newest, keep):
         self.answers = None
+        copy = newest.astimezone().strftime("%B %-d, %-I:%M %p")
         message = Message("The kit is ready", [
-            f"It holds {count:,} items from your Bitwarden, and I opened it once to check.",
-            "It is the folder “kit” on aka. Copy it to a USB stick, then open OPEN-ME.html there and try your passphrase."],
+            f"It holds {count:,} items from your Bitwarden, and I opened it once to check. The copy of the server in it is from {copy}.",
+            "Your paper stays valid." if keep else "Write the new passphrase on the paper. The old one opens only the old kit.",
+            "It is the folder “kit” on aka, not on the stick yet. The chat puts it there now."],
             "Close", self.close)
         self.show(message)
         message.button.grab_focus()

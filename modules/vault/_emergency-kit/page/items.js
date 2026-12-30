@@ -97,7 +97,9 @@ function details(item) {
   if (login?.username) rows.push(textRow("Username", login.username));
   if (login?.password) rows.push(hiddenRow("Password", login.password));
   if (login?.totp) rows.push(codeRow(login.totp));
-  if (login?.fido2Credentials?.length) rows.push(row("Passkey", make("dd", { textContent: "This sign-in has a passkey, which works only in the Bitwarden app. Use the password here." })));
+  if (login?.fido2Credentials?.length) rows.push(row("Passkey", make("dd", { textContent: login.password
+    ? "This sign-in also has a passkey. It works only in a Bitwarden app. Use the password here."
+    : "This sign-in has no password, only a passkey, and that works only in a Bitwarden app. The last part of this page says how to bring it there." })));
   rows.push(...addresses(item).map(addressRow));
   rows.push(...otherParts(item).map(([name, value]) => (SECRET.test(name) ? hiddenRow : textRow)(words(name), String(value))));
   rows.push(...(item.fields ?? []).filter((f) => f.value || f.type === 3).map(fieldRow));

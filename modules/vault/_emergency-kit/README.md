@@ -7,8 +7,13 @@ password in Simon's Bitwarden after a fire at home. Any computer with a web brow
     ./run        the tool's window; also renews a kit. Over waypipe: waypipe ssh simon@aka .../run
 
 First set up `sources`, as HELPERS.md says. The kit goes to `~/kit`. The window asks for the
-Bitwarden master password and a new passphrase, and for a two-step code only when one is needed.
-An older kit stays until the new one has passed its check.
+Bitwarden master password and a passphrase, and for a two-step code only when one is needed.
+When `~/kit` holds a kit, it asks for that one's passphrase and tries it there, so the paper
+stays valid; "Use a new one" asks for a new one twice. An older kit stays until the new one has
+passed its check.
+
+    ./to-stick new ~/kit STICK       copies it beside the old kit on the stick and reads it back
+    ./to-stick finish ~/kit STICK    after somebody opened it there: takes the old one's place
 
 ## What it makes
 
@@ -18,7 +23,9 @@ An older kit stays until the new one has passed its check.
 | `kit.age` | the whole export, the master password, and the server's restic repository with its password, guide and the locked main key: one tar, locked with `age` and the same passphrase |
 | `READ-ME.txt` | how to open it, also without the page. No secret in it |
 
-Not in the page: files attached to items (they are in the server's copy) and the trash.
+Not in the page: files attached to items (they are in the server's copy) and the trash. The page
+shows SSH keys. It only names passkeys: they are in `all-passwords.json`, and
+`for-the-helper.txt` says how to use them.
 
 ## Where the secrets go
 

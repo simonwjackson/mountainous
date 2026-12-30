@@ -1,0 +1,66 @@
+#!/bin/sh
+# Puts a finished kit on the stick. The old kit there goes only after the new one is proven.
+#
+#   to-stick new KIT STICK       copies KIT to STICK/kit-new and reads it back from the stick
+#   (a person opens STICK/kit-new/OPEN-ME.html with the passphrase)
+#   to-stick finish KIT STICK    reads it back once more, then puts it in the old one's place
+#
+# KIT is the folder that ./run made; its files are locked. STICK is where the stick is mounted.
+set -eu
+say() { printf '%s\n' "$*"; }
+stop() { printf '%s\n' "$*" >&2; exit 1; }
+[ $# = 3 ] || stop "usage: to-stick new|finish KIT STICK"
+what=$1 kit=$2 stick=${3%/} files="OPEN-ME.html kit.age READ-ME.txt"
+
+label=$(findmnt -n -o LABEL --mountpoint "$stick") || stop "Nothing is mounted at $stick."
+[ "$label" = "${STICK_LABEL-EMERGENCY}" ] || stop "$stick is not the stick EMERGENCY."
+for f in $files; do [ -s "$kit/$f" ] || stop "$kit is not a whole kit: no $f."; done
+[ ! -e "$stick/kit-old" ] || stop "An earlier run was cut off: the old kit is in $stick/kit-old. Look before you go on; nothing was changed now."
+
+same() { # what the stick itself holds, not what the computer remembers
+  sync -f "$stick"
+  for f in $files; do
+    dd of="$1/$f" oflag=nocache conv=notrunc,fdatasync count=0 status=none
+    cmp -s "$kit/$f" "$1/$f" || return 1
+  done
+}
+
+old=
+for f in "$stick/kit.age" "$stick"/*/kit.age; do
+  [ -e "$f" ] && [ "$f" != "$stick/kit-new/kit.age" ] || continue
+  [ -z "$old" ] || stop "There is more than one kit on the stick: $old and ${f%/kit.age}. Nothing was changed."
+  old=${f%/kit.age}
+done
+
+case $what in
+new)
+  rm -rf "$stick/kit-new"
+  mkdir "$stick/kit-new"
+  for f in $files; do cp "$kit/$f" "$stick/kit-new/$f"; done
+  same "$stick/kit-new" || stop "The stick did not keep the new kit. The old one is as it was. Try another stick."
+  say "The new kit is on the stick, in kit-new, and reads back the same. The old one is in ${old:-no place: there was none}."
+  say "Open kit-new/OPEN-ME.html on the stick with the passphrase. Only when that works: to-stick finish"
+  ;;
+finish)
+  [ -d "$stick/kit-new" ] || stop "There is no new kit on the stick. First: to-stick new"
+  same "$stick/kit-new" || stop "The new kit on the stick is not the one in $kit. The old one is as it was."
+  place=${old:-$stick/kit}
+  if [ "$old" = "$stick" ]; then
+    mkdir "$stick/kit-old"
+    for f in $files; do [ ! -e "$stick/$f" ] || mv "$stick/$f" "$stick/kit-old/$f"; done
+    for f in $files; do mv "$stick/kit-new/$f" "$stick/$f"; done
+    rmdir "$stick/kit-new"
+  else
+    [ -z "$old" ] || mv "$old" "$stick/kit-old"
+    mv "$stick/kit-new" "$place"
+  fi
+  same "$place" || stop "The new kit does not read back. The old one is in $stick/kit-old."
+  if [ -d "$stick/kit-old" ]; then
+    for f in $files; do rm -f "$stick/kit-old/$f"; done
+    rmdir "$stick/kit-old" 2>/dev/null || say "Other files lay beside the old kit. They are in kit-old."
+  fi
+  sync -f "$stick"
+  say "The new kit has taken the old one's place: $place. Take the stick out safely."
+  ;;
+*) stop "usage: to-stick new|finish KIT STICK" ;;
+esac

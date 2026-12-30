@@ -20,7 +20,11 @@ restore without the master password shows nothing.
 
 ## Everything at home is gone
 
-You need the recovery kit and any computer with Docker or Nix. You need no machine at home, no
+**Look first whether the vault still runs.** Yari and Fuji are at Oracle, and one of them takes over by itself. On a
+device that is signed in to the tailnet, open <https://vault.hummingbird-lake.ts.net>. If it opens, nothing has to be
+restored: sign in there.
+
+Else you need the recovery kit and any computer with Docker or Nix. You need no machine at home, no
 Zao, no sops and no SSH key from before.
 
 ### What the kit must hold
@@ -130,10 +134,18 @@ opens but refuses to sign in, and at another port attachments do not load.
 
 To take everything out: Tools, Export vault. Do that for each person.
 
-To run the vault for the household again, install a new host from this repository with the
-`vault` layer and follow "Move the vault to another host" from step 2, with your folder `vault` in the
-place of `/var/lib/vault-restore`. The apps then find it under the same name. Never run two servers with
-the same tailnet identity.
+### 5. The household again
+
+This makes one plain server, without stand-ins.
+
+1. No keeper may run any more. On Yari and Fuji, when they can still be reached, as root:
+   `systemctl stop vault-keeper-vault && vault leave`.
+2. In this repository take the layers `vault` and `vault-stand-in` away from Aka, Yari and Fuji, and install a new host
+   with the layer `vault` alone.
+3. Follow "Move the vault to another host", with your folder `vault` in the place of `/var/lib/vault-restore`. Its step 1
+   needs the main key, for the new host's secrets.
+
+The apps then find it under the same name. Never run two servers with the same tailnet identity.
 
 ## Move the vault to another host
 

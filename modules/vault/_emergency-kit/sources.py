@@ -58,6 +58,14 @@ def guide(sources):
     return text
 
 
+def stand_ins(sources):
+    """The page that the guide points to: how the machines that share the vault work."""
+    text = _read(sources, "vault-stand-ins").decode()
+    if "vault status" not in text:
+        raise _broken("vault-stand-ins")
+    return text
+
+
 def vault_password(sources):
     lines = _read(sources, "vault-password").decode().strip("\n").split("\n")
     if len(lines) != 1:

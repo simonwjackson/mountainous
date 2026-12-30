@@ -53,9 +53,27 @@ def tidy_passphrase(typed):
     return " ".join(unicodedata.normalize("NFC", typed).split())
 
 
-def make_kit(password, passphrase, code, report):
-    """`report(n)` says that step n of STEPS has begun. Returns how many items the kit holds.
-    Raises WrongPassword, NeedsCode or KitError; the older kit is then as it was."""
+class WrongPassphrase(Exception):
+    """It does not open the kit that is here, so it is not the one on the paper."""
+
+
+def has_kit():
+    return (PLACE / sealed.PAGE).is_file() and (PLACE / sealed.KIT).is_file()
+
+
+def _same_as_before(passphrase):
+    """The passphrase that opens the older kit. Its page tries small letters too."""
+    for typed in dict.fromkeys((passphrase, passphrase.lower())):
+        if sealed.open_page(PLACE, typed) is not None:
+            return typed
+    raise WrongPassphrase
+
+
+def make_kit(password, passphrase, code, report, keep=False):
+    """`report(n)` says that step n of STEPS has begun. With `keep` the passphrase must open
+    the older kit, so that the paper stays valid. Returns how many items the kit holds, and
+    from when its copy of the server is.
+    Raises WrongPassphrase, WrongPassword, NeedsCode or KitError; the older kit is then as it was."""
     if PLACE.exists() and any(PLACE.iterdir()) and not (PLACE / sealed.KIT).is_file():
         raise KitError("The folder “kit” holds something else. Tell the chat to move it, then try again.")
     cache = Path.home() / ".cache"
@@ -65,6 +83,8 @@ def make_kit(password, passphrase, code, report):
     with tempfile.TemporaryDirectory(prefix="emergency-kit-", dir=cache) as folder:
         work = Path(folder)
         report(0)
+        if keep:
+            passphrase = _same_as_before(passphrase)
         (work / "bw").mkdir()
         export, items = vault.fetch(SERVER, EMAIL, password, code, work / "bw", lambda: report(1))
         report(2)
@@ -72,11 +92,12 @@ def make_kit(password, passphrase, code, report):
         report(3)
         payload, small_files = _compose(export, items, password, fetched)
         _write(payload, small_files, passphrase, fetched["repo"], work, report)
-    return len(items)
+    return len(items), fetched["newest"]
 
 
 def _fetch_sources(work):
     fetched = {"key": sources.main_key(SOURCES), "guide": sources.guide(SOURCES),
+               "stand-ins": sources.stand_ins(SOURCES),
                "password": sources.vault_password(SOURCES), "repo": work / "repo",
                "state": sources.state_backup(SOURCES)}
     sources.vault_repo(SOURCES, fetched["repo"])
@@ -94,6 +115,7 @@ def _compose(export, items, password, fetched):
         "helperText": content.HELPER_TEXT,
         "files": {
             "vault-guide.md": {"label": "the restore guide", "text": guide},
+            "vault-stand-ins.md": {"label": "how the server’s machines work", "text": fetched["stand-ins"]},
             "vault-copy-password.txt": {"label": "the password of the server’s copy", "text": copy_password},
             "zao-master-key.age": {"label": "Simon’s locked main key", "base64": base64.b64encode(fetched["key"]).decode()},
             **{name: {"label": "for the other backups", "text": data.decode()} for name, data in fetched["state"].items()},
@@ -105,6 +127,7 @@ def _compose(export, items, password, fetched):
         "bitwarden-sign-in.txt": f"Website: {SERVER}\nEmail: {EMAIL}\nMaster password: {password}\n".encode(),
         "for-the-helper.txt": content.HELPER_TEXT.encode(),
         "vault-guide.md": guide.encode(),
+        "vault-stand-ins.md": fetched["stand-ins"].encode(),
         "vault-copy-password.txt": copy_password.encode(),
         "zao-master-key.age": fetched["key"],
         **fetched["state"],
