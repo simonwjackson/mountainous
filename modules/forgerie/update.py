@@ -90,7 +90,7 @@ def package(path,unit=UNIT,program='forgerie-server'):
     return m[1] if m else sys.exit(f'STOP {path} names no {program}')
 MUTE='the launcher does not answer'
 def launcher(path,looks=12):
-    """The launcher of that system runs and answers, or why not. A switch restarts no unit of a user, so an old one would stay."""
+    """The launcher of that system runs and answers, or why not. A switch restarts a unit of a user only when its text changed, so an old one could stay."""
     if not os.path.exists(f'{path}/etc/systemd/user/{LAUNCH}.service'): return
     pkg=package(path,LAUNCH,'forgerie-launch')
     def exe():
@@ -181,6 +181,22 @@ def no_way_back(new,old):
                     if n[w][k]['readBy']>1: return f'the build of now does not know its {k} ({w})'   # a first format of something new: the build before leaves it alone
                 elif n[w][k]['readBy']>o[w][k]['writes']: return f'the build of now cannot read its {k} ({w})'
     except (OSError,ValueError,KeyError,TypeError): return 'the builds do not say what they can read'
+def of_the_account(old,new):
+    """What a switch does to the account's own units that run. It restarts each one that changed, and its dry run does not name them (2026-12-29)."""
+    def text(path,unit):
+        d=f'{path}/etc/systemd/user/'; names={unit,re.sub(r'@.*(\.\w+)$',r'@\1',unit)}
+        return ''.join(open(f).read() for n in sorted(names) for f in [d+n,*sorted(glob.glob(glob.escape(d+n)+'.d/*'))] if os.path.exists(f))
+    p=user('list-units','--state=active,activating','--plain','--no-legend','--full'); out=[]
+    if p.returncode: return ['I could not ask which units of the account run: look yourself what the switch restarts']
+    for u in sorted(l.split()[0] for l in p.stdout.splitlines() if l.strip()):
+        if u.endswith(('.slice','.path','.target','.scope','.device')): continue
+        a,b=text(old,u),text(new,u)
+        if not a or a==b: continue
+        no=lambda k: re.search(rf'^{k}=(false|no|0)$',b,re.M)
+        if not b: out.append(f'would stop the unit of the account: {u}')
+        elif re.search(r'^X-ReloadIfChanged=(true|yes|1)$',b,re.M): out.append(f'would reload the unit of the account: {u}')
+        elif not no('X-RestartIfChanged'): out.append(f'would restart the unit of the account: {u}')
+    return out
 def there(): return os.path.realpath(E('UPDATE_NOW','/run/current-system'))
 def system(path):
     """Puts a system in; whether it is in then. An error code alone says little: it also comes when some other unit did not start."""
@@ -315,7 +331,7 @@ def prepare(commit):
           NIX_SSHOPTS="-F /dev/null -o BatchMode=yes" nix copy --no-check-sigs --to ssh-ng://root@fuji "$(readlink ~/cf1f-kernel/fuji-{c[:8]})" >&2'''],stdin=a.stdout,capture_output=True,text=True)
         if p.returncode: sys.exit('STOP the build: '+'\n'.join(p.stderr.splitlines()[-14:]))
         new=p.stdout.strip().splitlines()[-1]; w=no_way_back(new,there()); w and say(f'NO WAY BACK with this one: {w}. `go` will refuse it'); say(f'built and here, {time.time()-t0:.0f} s: {new}')
-        print(must(*ROOT,f'nix store diff-closures /run/current-system {new} 2>/dev/null | head -20; {new}/bin/switch-to-configuration dry-activate 2>&1 | grep -E "would (stop|restart|start)" || true')); print(f'\nNothing is restarted yet. After a second agent read {h}: forgerie-update go {new}\nLand {h} on main-candidate when it runs.'); return new
+        print(must(*ROOT,f'nix store diff-closures /run/current-system {new} 2>/dev/null | head -20; {new}/bin/switch-to-configuration dry-activate 2>&1 | grep -E "would (stop|restart|start)" || true')); print(*of_the_account(there(),new),sep='\n'); print(f'\nNothing is restarted yet. After a second agent read {h}: forgerie-update go {new}\nLand {h} on main-candidate when it runs.'); return new
     finally: run('git','-C',MTN,'worktree','remove','--force',w); shutil.rmtree(d,ignore_errors=True)
 def unit(*a):
     """The words that begin it in a unit of the system's own, which no switch knows and so none stops."""
