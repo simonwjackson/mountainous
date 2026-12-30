@@ -209,8 +209,24 @@ with subtest("not well: it goes back"):
     went_back("start-hangs", "the switch itself ended with 124")
     went_back("no-entry", "could not be entered for the next start")
 
+with subtest("a service that no target starts stops with what it needs"):
+    out, began = switch("helper-changes", 0, more="--never-restart")
+    assert re.search(r"did not come back by itself, and was started once: leaner\.service", out), out
+    assert not re.search(r"^would .*leaner", out, re.M), "the dry run says it now"
+    assert "does not restart by itself" in out, out
+    target.succeed("systemctl is-active leaner.service helper.service", "grep -x no /run/fleet-switch/restart", "grep -x leaner.service /run/fleet-switch/others")
+    time.sleep(125)
+    target.succeed("touch /run/leaner-bad")
+    out, _ = switch(old, 1)
+    assert "leaner.service" in out and there() == starts() == new["helper-changes"], out
+    target.succeed("rm /run/leaner-bad; systemctl reset-failed leaner.service; systemctl start leaner.service")
+    time.sleep(125)
+    switch(old, 0)
+    target.succeed("systemctl is-active leaner.service")
+    case("a service over D-Bus or by hand stops with what it needs: started once, and named; when it cannot start: back", began)
+
 with subtest("a unit has only stopped"):
-    went_back("quiet-ends", "quiet.service ran before and has stopped")
+    went_back("quiet-ends", "quiet.service ran before and does not run")
     # It was started again a moment ago, on the way back.
     out, began = switch("quiet-ends", 0)
     target.succeed("! systemctl is-active quiet.service", "! grep -x quiet.service /run/fleet-switch/ran")

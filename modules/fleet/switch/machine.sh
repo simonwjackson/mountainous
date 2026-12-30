@@ -29,7 +29,7 @@ ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
 # What systemd gives the two steps before it ends them, and in it what they give themselves: they end first, and in order.
 CONFIRM=600 CONFIRM_ITSELF=440
-BACK=1800 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest; its PATIENCE comes on top
+BACK=1980 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest; its PATIENCE comes on top
 UNCHECKED="What runs was NOT checked"
 HANG=120 # seconds without a sign of life from systemd, and the machine is restarted
 
@@ -240,21 +240,44 @@ lasting() {
     $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | sort -u
 }
 # has SYSTEM UNIT: 0: it has it, and a target there starts it to stay. 1: it does not have it (a masked one is a link to nothing).
-# 2: it has it, but as a one-shot, or nothing there starts it by itself.
+# 2: it has it, but nothing there starts it by itself. 3: it has it as a one-shot.
 has() {
   local d=$1/etc/systemd/system f file=
   for f in "$2" "${2%%@*}@.${2##*.}"; do [ -z "$file" ] && [ -s "$d/$f" ] && file=$f; done
   [ -n "$file" ] || return 1
-  ! cat "$d/$file" "$d/$file".d/*.conf 2>/dev/null | grep -q '^Type=oneshot' || return 2
+  ! cat "$d/$file" "$d/$file".d/*.conf 2>/dev/null | grep -q '^Type=oneshot' || return 3
   for f in "$d"/*.target.wants/"$2" "$d"/*.target.requires/"$2"; do [ ! -e "$f" ] || return 0; done
   sed -nE 's/^(Wants|Requires)=//p' "$d"/*.target "$d"/*.target.d/*.conf 2>/dev/null | tr ' ' '\n' | grep -qxF "$2" || return 2
 }
 # units_of SYSTEM: what has to go on in it. What began only just now may be about to end.
 units_of() { lasting 120 | while read -r u; do has "$1" "$u" && echo "$u"; done; }
+# others SECONDS: the services that run for so long at least, whoever started them: also what came over D-Bus or by hand. Not an
+# account's manager, which comes and goes with its sessions.
+others() {
+  systemctl show --timestamp=unix '*.service' -p Id,Type,ActiveState,SubState,CanStart,FragmentPath,ActiveEnterTimestamp | awk -F= -v now="$(date +%s)" -v for_s="$1" '
+    function out() { if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && v["CanStart"] == "yes" && v["Id"] !~ /^user@/ \
+      && v["ActiveState"] == "active" && v["SubState"] == "running" && now - substr(v["ActiveEnterTimestamp"], 2) >= for_s) print v["Id"]; split("", v) }
+    $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | sort -u
+}
+# others_of SYSTEM: those that it has too, as something that stays. What stops with something it needs does not come back by itself.
+others_of() { others 120 | while read -r u; do has "$1" "$u"; case $? in 0 | 2) echo "$u" ;; esac; done; }
+# bring_back LIST: what ran before and has only stopped is started, once. LIST gets the names; what cannot start goes to notback.
+bring_back() {
+  local u time
+  : >"$1"; : >$R/notback
+  for u in $(sort -u $R/ran $R/others); do
+    [[ $(life "$u") == inactive* ]] || continue
+    echo "$u" >>"$1"
+    time=$(left); [ "$time" -le 60 ] || time=60
+    timeout -k 5 $((time + 1)) systemctl start "$u" </dev/null >>$L/output 2>&1 9>&- || echo "$u" >>$R/notback
+  done
+  [ ! -s "$1" ] || note "did not come back by itself, and was started: $(paste -sd' ' "$1")$([ ! -s $R/notback ] || echo ". Could not be started: $(paste -sd' ' $R/notback)")"
+}
 # dropped SYSTEM: what runs now and is not to run there. Said before the switch: afterwards it would be no sign of trouble.
 dropped() {
   local u gone='' idle=''
-  while read -r u; do has "$1" "$u"; case $? in 1) gone+=" $u" ;; 2) ! has "$(running)" "$u" || idle+=" $u" ;; esac; done < <(lasting 0)
+  while read -r u; do has "$1" "$u"; case $? in 1) gone+=" $u" ;; 2 | 3) ! has "$(running)" "$u" || idle+=" $u" ;; esac; done < <(lasting 0)
+  while read -r u; do has "$1" "$u" || [ $? != 1 ] || [[ "$gone " == *" $u "* ]] || gone+=" $u"; done < <(others 0)
   [ -z "$gone" ] || echo "runs now, and the new system does NOT have it any more:$gone"
   [ -z "$idle" ] || echo "runs now, and the new system has it but does not start it by itself:$idle"
 }
@@ -273,6 +296,7 @@ ends_with() {
 }
 # gone: what ran before, should still run, and has only stopped. What failed is told by `newly_failed`.
 gone() {
+  cat $R/notback 2>/dev/null
   [ -s $R/ran ] || return 0
   systemctl show $(cat $R/ran) -p Id,ActiveState | awk -F= '$1 == "Id" { i = $2 } $1 == "ActiveState" { s = $2 }
     function out() { if (i != "" && (s == "inactive" || s == "deactivating")) print i; i = "" } $0 == "" { out() } END { out() }'
@@ -506,7 +530,9 @@ begin() {
   [ ! -s $R/looping ] || echo "starts again and again already, so it does not count against the new system: $(paste -sd' ' $R/looping)"
   # The door stays in the list whatever happens: one that began anew by chance just now is no reason to forget it later.
   { comm -13 <(unsteady 10 "$@" | sort) <(printf '%s\n' "$@" | sort -u); printf '%s\n' sshd.service tailscaled.service; } | sort -u >$R/units
-  units_of "$new" | comm -23 - <(ends_with "$new") >$R/ran
+  ends_with "$new" >$R/ends
+  units_of "$new" | comm -23 - $R/ends >$R/ran
+  others_of "$new" | comm -23 - <(sort -u $R/ends $R/ran) >$R/others
   neighbours >$R/neighbours
   [ -s $R/neighbours ] || echo "no neighbour in the tailnet answers: after going back, the machine cannot tell by itself whether its network works"
   mkdir -p $ROOTS; ln -sfn "$new" "$ROOTS/${new##*/}"; ln -sfn "$old" "$ROOTS/${old##*/}"
@@ -532,6 +558,7 @@ try() {
   within $(($1 * 2 / 3))
   act "$(cat $R/to)" test $R/output
   code=$?
+  case $code in 0 | 4) bring_back $R/started ;; esac
   echo $code >$R/code
   # 4: some unit did not start. Whether it did before, `look` says.
   case $code in 0 | 4) ;; *) go_back "the switch itself ended with $code: $(tail -n 3 $R/output | tr '\n' ' ')" ;; esac
@@ -552,7 +579,8 @@ look() {
   echo "code $(cat $R/code 2>/dev/null)"
   [ "$(state)" != trying ] || armed || under_way || echo "timer gone"
   newly_failed | sed 's/^/failed /'
-  [ -z "$(cat $R/code 2>/dev/null)" ] || gone | sed 's/^/gone /'
+  [ -z "$(cat $R/code 2>/dev/null)" ] || gone | sort -u | sed 's/^/gone /'
+  sed 's/^/started /' $R/started 2>/dev/null
   systemctl show '*.service' -p Id,NRestarts,SubState | awk -F= '$1 == "Id" { i = $2 } $1 == "NRestarts" { n = $2 } $1 == "SubState" { s = $2 }
     $0 == "" { if (n > 0 || s == "auto-restart") print i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print i, n }' |
     while read -r u n; do grep -qxF "$u" $R/looping || echo "restarts $u $n"; done
@@ -626,6 +654,8 @@ back() {
   code=$?
   if [ $code = 12 ]; then finish left "ALARM: $why, but somebody installed another system meanwhile, $(third test): I leave it. $UNCHECKED"; return 0; fi
   bad="its switch ended with $code"
+  within 180
+  case $code in 0 | 4) bring_back $R/started.back ;; esac
   within "$(cat $R/patience)" # as long as its slowest unit may take: a restart too early would be the worse way
   case $code in 0 | 4) while ! bad=$(well) && [ "$(left)" -gt 0 ]; do sleep 5; done ;; esac
   # What the next start brings counts as much as what runs. A restart would only make it worse.
