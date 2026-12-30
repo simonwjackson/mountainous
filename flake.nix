@@ -35,6 +35,15 @@
     # screen-record, speechd, and what Markup, Clip, Tasks, Clock, Phone and
     # Vector5 find beside denial-apps. Pin an integration/* tag's commit; the
     # branch is rebuilt nightly. nixos-nx809j keeps its own pin.
+    # Staging only: replace these with the combined integration pin before landing.
+    netgate-source = {
+      url = "github:recompithecus/phonewave/18a431eb42e6edb05c6b0764a9505613f2a4f6b2";
+      flake = false;
+    };
+    divergence-source = {
+      url = "github:recompithecus/phonewave/e2987de2945d609f985aff72c552038ff53823d8";
+      flake = false;
+    };
     nx809j-phonewave = {
       url = "github:recompithecus/phonewave/dde88ac9fba6147741034fefffbcdfc679387efc";
       flake = false;
