@@ -7,6 +7,7 @@
   forgerie-install on
   forgerie-install built SYSTEM MOUNTAINOUS FORGERIE   before a switch by hand: what that system is built from. When forgerie-update then says GOOD, it is
                                written down as the one that is to run. `forgerie-update COMMIT` does this by itself
+  forgerie-install tried FROM TO                       the long trial of TO was good, from FROM and back to it. It counts for each later commit that is short from TO
   forgerie-install base SYSTEM MOUNTAINOUS FORGERIE    the same after the switch. While another system runs than was written down last, nothing goes
                                in, and it says so once: whoever put it in had a reason. Both look whether the system really comes from those commits
   forgerie-install turn [--look]   what the timer does; --look: up to the restart, and not further
@@ -62,6 +63,16 @@ def asked(what):
     return p.returncode==0
 def busy(): return asked(f'systemctl is-active -q forgerie-update || [ -e {U.STATE} ]')
 def began(at): return asked(f"journalctl -u forgerie-update -o cat --no-pager --since=@{at} | grep -qE 'the server stops|an update was cut'")   # the second: a power cut can take the last lines away
+def trial(a,b):
+    """(0 for a short trial, 3 or 4 for a long one; why)."""
+    if a==b: return 0,'the same commit'
+    p=run('forgerie-back','trial','--from',a,'--to',b,'--repo',RS,timeout=120); why=(p.stdout or p.stderr).strip()[-300:]
+    if p.returncode not in(0,3,4): raise Trouble('trial:'+b,f'`forgerie-back trial` for {b[:9]} ended with {p.returncode}, so it is taken as long and not put in: {why}')
+    return p.returncode,why
+def long_tried(runs,c):
+    """The commit whose long trial by hand counts for c: it was tried from what runs, or from one that is short of it, there and back; and c is short from it."""
+    t=read('tried',{})
+    if t and within(t['from'],runs) and within(runs,t['to']) and within(t['to'],c) and not trial(t['from'],runs)[0] and not trial(t['to'],c)[0]: return t['to']
 def wanted():
     """(what runs, its commits, the commit to put in, why a short trial is enough), or Stop."""
     now=U.there(); base=read('base',{})
@@ -76,9 +87,9 @@ def wanted():
     if c in read('back',{}): raise Stop(f'{c[:9]} went back before: {read("back",{})[c]}')
     f=read('failed',{})
     if f.get('commit')==c and time.time()-f['at']<HOUR: raise Stop(f'{c[:9]} failed {(time.time()-f["at"])/60:.0f} min ago; again after an hour, or with another commit')
-    p=run('forgerie-back','trial','--from',base['forgerie'],'--to',c,'--repo',RS,timeout=120); why=(p.stdout or p.stderr).strip()[-300:]
-    if p.returncode not in(0,3,4): raise Trouble('trial:'+c,f'`forgerie-back trial` for {c[:9]} ended with {p.returncode}, so it is taken as long and not put in: {why}')
-    if p.returncode: raise Trouble('long:'+base['forgerie'],f'{c[:9]} is not put in by itself: {why or "forgerie-back gave no answer"}. It needs the long trial, by hand; until that is in, nothing newer goes in either.')
+    code,why=trial(base['forgerie'],c)
+    if code and (t:=long_tried(base['forgerie'],c)): code,why=0,f'short since {t[:9]}, whose long trial was good'
+    if code: raise Trouble('long:'+base['forgerie'],f'{c[:9]} is not put in by itself: {why or "forgerie-back gave no answer"}. It needs the long trial, by hand, and then `forgerie-install tried {base["forgerie"][:9]} COMMIT`; until that is in, nothing newer goes in either.')
     return now,base,c,why
 def pin(tree,commit):
     f=tree+'/flake.nix'; s=open(f).read(); n,k=re.subn(r'(forgerie-rs\.url = "[^"]*rev=)[0-9a-f]{40}"',rf'\g<1>{commit}"',s)
@@ -253,7 +264,7 @@ def runs(x,k):
     was=read('base',{}).get('forgerie'); was and was!=k['forgerie'] and within(k['forgerie'],was) and write('back',{**read('back',{}),was:'a person went back from it'}); write('base',{'system':x,**k})
 def status():
     now=U.there(); b=read('base',{}); print('off: '+open(S+'/off').read().strip() if is_off() else 'on'); print('runs:',now,'' if b.get('system')==now else f'BUT WRITTEN DOWN IS {b.get("system")}',{k:v for k,v in b.items() if k!='system'})
-    print('last:',{k:v for k,v in read('last',{}).items() if k!='changes'} or 'none yet'); print('went back:',read('back',{}) or 'none')
+    print('last:',{k:v for k,v in read('last',{}).items() if k!='changes'} or 'none yet'); print('went back:',read('back',{}) or 'none'); print('long trial:',read('tried',{}) or 'none')
     try: _,_,c,why=wanted(); print('waits:',c,why)
     except (Stop,Trouble) as e: print('waits: nothing,',e.args[-1])
 def main(a):
@@ -266,6 +277,11 @@ def main(a):
         try: x,k=proven(*a[1:])
         except Trouble as e: sys.exit(e.args[1])
         write('builds',dict([*read('builds',{}).items(),(x,k)][-20:])); a[0]=='base' and runs(x,k); print('written')
+    elif len(a)==3 and a[0]=='tried':
+        try: f,t=(git('rev-parse','--verify',x+'^{commit}') for x in a[1:])
+        except Trouble as e: sys.exit(e.args[1])
+        if f==t or not within(f,t): sys.exit(f'{t[:9]} does not come after {f[:9]}')
+        write('tried',{'from':f,'to':t,'at':int(time.time())}); print('written')
     elif len(a)==2 and a[0]=='ran':   # forgerie-update, after its GOOD
         if k:=read('builds',{}).get(a[1]): runs(a[1],k)
     elif len(a)==2 and a[0]=='fell':   # forgerie-update, after it went back from that system. A turn of this program's own sees to it in `settle`

@@ -8,7 +8,7 @@ def commit(at,name,words): open(f'{at}/{name}','a').write(words+'\n'); git(at,'a
 A,B,C,D=(commit(T+'/rs','a',w) for w in('one','two','three','four'))
 M=commit(T+'/mtn','flake.nix',f'forgerie-rs.url = "git+ssh://x?ref=main&rev={A}";'); subprocess.run(['git','clone','-q','--bare',T+'/mtn',T+'/hub.git'],check=True); I.HUB=T+'/hub.git'; git(T+'/mtn','push','-q',I.HUB,'main:main-candidate')
 os.makedirs(T+'/bin'); open(T+'/bin/nix','w').write('#!/bin/sh\nexit 0\n'); open(T+'/bin/notify','w').write(f'#!/bin/sh\necho "$*" >>{T}/pushed\n'); [os.chmod(f'{T}/bin/{n}',0o755) for n in('nix','notify')]; os.environ['PATH']=T+'/bin:'+os.environ['PATH']
-W=types.SimpleNamespace(now='/sys-a',checked=A,trial=0,age=99999,held=[],end='GOOD: it runs',night=False,went=[],claims=[],each=None,cut=False,stopped=True,busy=False,began=True)
+W=types.SimpleNamespace(now='/sys-a',checked=A,trial=0,age=99999,held=[],end='GOOD: it runs',night=False,went=[],claims=[],each=None,cut=False,stopped=True,busy=False,began=True,long=None)
 P=lambda code=0,out='',err='': subprocess.CompletedProcess([],code,out,err)
 def server(*a):
     if a[0]=='checked': return P(0,f'{W.checked} 2026-12-30T12:00:00Z\n') if W.checked else P(3)
@@ -17,7 +17,10 @@ def server(*a):
     if a[0]=='release' and a[1] in W.claims: W.claims.remove(a[1])
     return P()
 real=I.run
-def run(*a,**k): return P(W.trial,'the store changed' if W.trial else 'short: no store code') if a[0]=='forgerie-back' else P() if a[0]=='ssh' else real(*a,**k)
+def run(*a,**k):
+    if a[0]=='forgerie-back' and W.long is not None:   # long when one of these commits lies between the two
+        f,t=a[3],a[5]; n=[c for c in W.long if not I.within(c,f) and I.within(c,t)]; return P(3 if n else 0,'the store changed' if n else 'short')
+    return P(W.trial,'the store changed' if W.trial else 'short: no store code') if a[0]=='forgerie-back' else P() if a[0]=='ssh' else real(*a,**k)
 def go(now,new):
     W.went.append(new); assert sorted(W.claims)==sorted(I.CLAIMS); assert now==W.now
     if W.cut: W.claims.clear(); raise KeyboardInterrupt
@@ -82,4 +85,14 @@ def refused(why,*a):
     except SystemExit as e: assert why in str(e.code),e.code
     else: assert False,'not refused'
     assert I.read('base',{})==before
-refused('does not pin',made(N),N,A); refused('makes',made(M),N,J); I.main(['base',made(N),N[:9],J[:9]]); assert I.read('base',{})=={'system':made(N),'mountainous':N,'forgerie':J}; assert len(git(T+'/mtn','worktree','list').splitlines())==1; print('ALL GOOD')
+refused('does not pin',made(N),N,A); refused('makes',made(M),N,J); I.main(['base',made(N),N[:9],J[:9]]); assert I.read('base',{})=={'system':made(N),'mountainous':N,'forgerie':J}; assert len(git(T+'/mtn','worktree','list').splitlines())==1
+I.proven=lambda x,m,f:(x,{'mountainous':m,'forgerie':f}); A2,B2,C2,D2,E2=(commit(T+'/rs','a',w) for w in('A2','B2','C2','D2','E2')); W.now='/sys-A2'; W.end='GOOD: it runs'; I.main(['base','/sys-A2',M,A2]); I.write('back',{}); W.long=[C2]
+W.checked=D2; turn('a long one between: not by itself',0,['long'])
+I.main(['tried',B2,C2]); turn('tried from a later one than what runs: does not count',0,[])
+I.main(['tried',A2,C2]); W.long=[C2,D2]; turn('another long one after the trial: does not count',0,[])
+W.long=[C2]; turn('the long trial counts for a later one that is short from it',1,['installed']); assert W.went[-1]=='/sys-'+D2[:4]
+W.checked=E2; turn('and after that it is short again by itself',1,['installed'])
+try: I.main(['tried',C2,A2])
+except SystemExit as e: assert 'does not come after' in str(e.code)
+else: assert False
+print('ALL GOOD')
