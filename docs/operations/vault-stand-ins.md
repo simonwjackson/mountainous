@@ -108,8 +108,12 @@ Nobody has done these yet. A fresh reviewer looks first.
    another tailnet needs a share of each one, once.
 3. **The certificate.** Take the one of the proxy along (`/var/lib/tsnet-proxy-vault/tailnet/certs`), because
    Let's Encrypt makes only five a week for one name.
-4. **`vault-invite`** restarts `vaultwarden.service`; it has to say `vault restart` then.
-5. **The backup** on Aka has to read `vault-keeper export`, a folder made from Aka's own copy, also while
-   another machine runs the vault. It must fail when that copy is behind.
+4. **`vault-invite`** is ready. With a keeper it runs only on the machine that holds the vault, and the
+   invitation goes through the vault's address, so it waits for a copy as every change does.
+5. **The backup** is ready. Once `mountainous.vaultKeepers.vault` exists, the same timer on Aka sends Aka's own
+   copy (`vault-keeper export`), whoever holds the vault. It fails when that copy lacks a saved change, when the
+   voters do not answer, or when the keeper on Aka does not run; the two alerts of `vault-backup` follow.
+   Without Oracle it fails in any case, because the store is on Yari. Start it once by hand right after the
+   move: `systemctl start restic-backups-vault`.
 6. **The first copy** comes from the stopped server's folder with `vault-keeper import`, as in the VM test.
    The old folder stays until a restore from the new backup was checked.

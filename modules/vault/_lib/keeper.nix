@@ -68,6 +68,35 @@ let
         Stop = 25;
       }
     );
+  command =
+    name: k:
+    pkgs.writeShellScriptBin name ''
+      # ${name} status | move HOST | here [anyway] | restart
+      if [ "$(id -u)" != 0 ]; then exec sudo -- "$0" "$@"; fi
+      case "''${1:-status}" in
+        status | move | here | restart) ;;
+        *) echo "usage: ${name} status | move HOST | here [anyway] | restart" >&2; exit 2 ;;
+      esac
+      exec ${lib.getExe package} "''${1:-status}" ${settings name k} "''${2:-}"
+    '';
+  # Through the vault's own address, as every change: an invitation is saved on
+  # another machine before it counts.
+  inviter =
+    name: k:
+    import ./invite.nix {
+      inherit pkgs;
+      name = "${name}-invite";
+      folder = "/run/${unit name}-invite";
+      reader = "vault-keeper";
+      server =
+        if k.plain == "" then
+          k.settings.DOMAIN
+        else
+          "http://127.0.0.1:${lib.last (lib.splitString ":" k.plain)}";
+      site = k.settings.DOMAIN;
+      restart = "${name} restart";
+      inputs = [ (command name k) ];
+    };
 in
 {
   options.mountainous.vaultKeeperPackage = lib.mkOption { type = lib.types.package; };
@@ -141,6 +170,13 @@ in
     );
   };
 
+  options.mountainous.vaultKeeperSettings = lib.mkOption {
+    type = lib.types.attrsOf lib.types.path;
+    readOnly = true;
+    default = lib.mapAttrs settings mine;
+    description = "The settings of each keeper on this machine. No secret is in them.";
+  };
+
   config = lib.mkIf (mine != { }) {
     users.users.vault-keeper = {
       isSystemUser = true;
@@ -151,18 +187,12 @@ in
       _: k: k.peerPort
     ) mine;
 
-    environment.systemPackages = lib.mapAttrsToList (
-      name: k:
-      pkgs.writeShellScriptBin name ''
-        # ${name} status | move HOST | here [anyway] | restart
-        if [ "$(id -u)" != 0 ]; then exec sudo -- "$0" "$@"; fi
-        case "''${1:-status}" in
-          status | move | here | restart) ;;
-          *) echo "usage: ${name} status | move HOST | here [anyway] | restart" >&2; exit 2 ;;
-        esac
-        exec ${lib.getExe package} "''${1:-status}" ${settings name k} "''${2:-}"
-      ''
-    ) mine;
+    environment.systemPackages = lib.concatLists (
+      lib.mapAttrsToList (name: k: [
+        (command name k)
+        (inviter name k)
+      ]) mine
+    );
 
     systemd.services = lib.mapAttrs' (
       name: k:

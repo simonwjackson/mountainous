@@ -144,22 +144,14 @@ in
     }:
     let
       package = newest pkgs.stdenv.hostPlatform.system;
-      inviter = pkgs.writeShellApplication {
+      inviter = import ./_lib/invite.nix {
+        inherit pkgs;
         name = "vault-invite";
-        runtimeInputs = [
-          config.systemd.package
-          pkgs.coreutils
-          pkgs.curl
-          pkgs.jq
-          pkgs.libargon2
-          pkgs.openssl
-        ];
-        runtimeEnv = {
-          DIR = invite;
-          SERVER = "http://${address}:${toString port}";
-          SITE = config.services.vaultwarden.config.DOMAIN;
-        };
-        text = builtins.readFile ./vault-invite.sh;
+        folder = invite;
+        server = "http://${address}:${toString port}";
+        site = config.services.vaultwarden.config.DOMAIN;
+        restart = "systemctl restart vaultwarden.service";
+        inputs = [ config.systemd.package ];
       };
     in
     {
@@ -200,6 +192,7 @@ in
         after = [ "vaultwarden.service" ];
       };
 
-      environment.systemPackages = [ inviter ];
+      # A keeper brings its own.
+      environment.systemPackages = lib.optional config.services.vaultwarden.enable inviter;
     };
 }

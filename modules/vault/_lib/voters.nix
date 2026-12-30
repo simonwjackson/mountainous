@@ -73,12 +73,17 @@ in
       keyFile = "/run/credentials/etcd.service/key";
       trustedCaFile = "${cfg.bundle}";
       extraConf = {
-        # The home and Oracle are 50 ms apart.
+        # Rakku and Oracle are 95 ms apart (measured 2026-12-30).
         HEARTBEAT_INTERVAL = "500";
         ELECTION_TIMEOUT = "5000";
         AUTO_COMPACTION_MODE = "periodic";
         AUTO_COMPACTION_RETENTION = "1h";
         LOG_LEVEL = "warn";
+        # etcd counts the way to the leader and back in the time of a read, and warns
+        # at 100 ms: on rakku that was every third second with nothing wrong. Any voter
+        # can be the far one, so all have this limit. Half a second is one heartbeat,
+        # a tenth of what starts an election. A slow disk has its own warning, at 1 s.
+        WARNING_APPLY_DURATION = "500ms";
       };
     };
     systemd.services.etcd = {

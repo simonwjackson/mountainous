@@ -172,3 +172,10 @@ func TestANewCertificateMayTakeAMoment(t *testing.T) {
 		t.Error("it changes other answers")
 	}
 }
+
+func TestSettingsAreReadAsSystemdDoes(t *testing.T) {
+	got := settings("TOKEN='$argon2id$v=19$a=b'\n\nPLAIN=x\n")
+	if len(got) != 2 || got[0] != "TOKEN=$argon2id$v=19$a=b" || got[1] != "PLAIN=x" {
+		t.Errorf("%q", got)
+	}
+}

@@ -28,6 +28,7 @@ func (k *Keeper) Control() http.Handler {
 	handle("/move", k.move)
 	handle("/here", k.here)
 	handle("/restart", k.restart)
+	handle("/fresh", k.fresh)
 	return mux
 }
 
@@ -209,4 +210,30 @@ func (k *Keeper) restart(ctx context.Context, _ string, out io.Writer) error {
 		return fmt.Errorf("the vault is not on %s", k.config.Host)
 	}
 	return t.restart()
+}
+
+// fresh returns when this machine's copy has all that is saved, whoever holds
+// the vault. The backup asks this first: a copy that has fallen behind must
+// fail it, and not look like a good day.
+func (k *Keeper) fresh(ctx context.Context, _ string, out io.Writer) error {
+	why := "the voters do not answer"
+	for until := boot() + 30*time.Second; boot() < until && ctx.Err() == nil; time.Sleep(500 * time.Millisecond) {
+		if t := k.current(); t != nil {
+			if t.served() && t.gate.open() && t.safe(ctx) == nil {
+				return nil
+			}
+			why = "the vault starts or stops here"
+			continue
+		}
+		view, err := k.voters.Look(ctx)
+		if err != nil {
+			continue
+		}
+		state, _ := k.store.Get()
+		if state.Hash != "" && view.Head != nil && state.Covers(view.Head.Position) {
+			return nil
+		}
+		why = "the copy lacks changes"
+	}
+	return fmt.Errorf("%s has no fresh copy: %s", k.config.Host, why)
 }

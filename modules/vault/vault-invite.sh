@@ -11,14 +11,15 @@ if [ $# != 1 ] || [[ $1 != *@* ]]; then
   exit 2
 fi
 email=$1
+read -ra restarting <<<"$RESTART"
 
 restart() {
-  systemctl restart vaultwarden.service
+  "${restarting[@]}"
   for _ in $(seq 60); do
     if curl -fsS -o /dev/null "$SERVER/alive" 2>/dev/null; then return 0; fi
     sleep 0.5
   done
-  echo "the vault does not answer after a restart: journalctl -u vaultwarden" >&2
+  echo "the vault does not answer after a restart; look in its journal" >&2
   return 1
 }
 # shellcheck disable=SC2329 # the trap calls it
@@ -29,7 +30,7 @@ close() {
 
 umask 077
 mkdir "$DIR" || {
-  echo "another vault-invite runs, or one died: remove $DIR and restart vaultwarden" >&2
+  echo "another vault-invite runs, or one died: remove $DIR, then: $RESTART" >&2
   exit 1
 }
 trap close EXIT
@@ -37,6 +38,7 @@ trap close EXIT
 openssl rand -hex 32 | tr -d '\n' >"$DIR/token"
 hash=$(argon2 "$(openssl rand -hex 16)" -id -t 3 -k 65540 -p 4 -l 32 -e <"$DIR/token")
 printf "ADMIN_TOKEN='%s'\n" "$hash" >"$DIR/env"
+chown -R "$READER" "$DIR"
 restart
 
 curl -fsS -o /dev/null -c "$DIR/cookies" --data-urlencode "token@$DIR/token" "$SERVER/admin"

@@ -121,6 +121,53 @@ def crash():
     wait_holder("yari")
 
 
+
+
+def backup():
+    """The commands of vault-backup.nix. How many logins are in it?"""
+    aka.succeed("rm -rf /root/copy /root/dump; mkdir -m 700 /root/copy /root/dump; mkdir -p /root/about; echo 1 >/root/about/x")
+    config = aka.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
+    aka.succeed(f"{KEEPER} export {config} /root/copy && vault-dump /root/dump /root/copy /nonexistent /root/about")
+    aka.succeed("test -s /root/dump/data/rsa_key.pem")
+    return int(aka.succeed("sqlite3 /root/dump/data/db.sqlite3 'select count(*) from ciphers'"))
+
+
+def saved(log):
+    return int(cloud.succeed(f"grep -c '\tsaved\t' {log} || true"))
+
+
+with subtest("an invitation reaches the other machines, and leaves nothing open"):
+    print(aka.succeed("vault-invite new@example.invalid"))
+    aka.succeed("test ! -e /run/vault-keeper-vault-invite")
+    assert "404" in cloud.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' http://{ADDRESS['aka']}/admin")
+    for m in (aka, yari):
+        config = m.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
+        m.succeed(f"mkdir -p /root/invited; {KEEPER} export {config} /root/invited")
+        m.succeed("test $(sqlite3 /root/invited/db.sqlite3 'select count(*) from invitations') = 1")
+    print(yari.fail("vault-invite other@example.invalid 2>&1"))
+    yari.succeed("test ! -e /run/vault-keeper-vault-invite")
+
+with subtest("the backup goes on while another machine holds the vault"):
+    before = backup()
+
+    def elsewhere():
+        aka.succeed("vault move yari")
+        time.sleep(3)
+        told = saved("/tmp/backup")
+        inside = backup() - before
+        print(f"BACKUP told {told}, in the copy {inside}")
+        assert inside >= told > 0
+
+    case("backup", ["aka", "yari"], elsewhere)
+    cut(aka, ["192.168.1.3", "192.168.1.4", "192.168.1.5"])
+    config = aka.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
+    print(aka.fail(f"mkdir -p /root/late; timeout 60 {KEEPER} export {config} /root/late 2>&1"))
+    aka.fail("test -e /root/late/db.sqlite3")
+    heal(aka)
+    wait_ready("aka")
+    aka.succeed("vault here; iptables -D INPUT -j cut; iptables -D OUTPUT -j cut; iptables -X cut")
+    wait_ready("yari")
+
 with subtest("the holder loses its power"):
     case("power", ["aka", "yari"], crash)
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -39,7 +40,7 @@ func StartServer(ctx context.Context, c ServerConfig, data string) (*Server, err
 	}
 	if c.ExtraEnv != "" {
 		if extra, err := os.ReadFile(c.ExtraEnv); err == nil {
-			command.Env = append(command.Env, lines(string(extra))...)
+			command.Env = append(command.Env, settings(string(extra))...)
 		}
 	}
 	command.Stdout, command.Stderr = os.Stderr, os.Stderr
@@ -82,4 +83,18 @@ func (s *Server) Stop() {
 	case <-time.After(10 * time.Second):
 		s.Kill()
 	}
+}
+
+// settings reads a file of NAME='value' lines as systemd does: the quotes around
+// a value are not part of it.
+func settings(text string) []string {
+	all := lines(text)
+	for i, line := range all {
+		name, value, _ := strings.Cut(line, "=")
+		if n := len(value); n > 1 && value[0] == '\'' && value[n-1] == '\'' {
+			value = value[1 : n-1]
+		}
+		all[i] = name + "=" + value
+	}
+	return all
 }

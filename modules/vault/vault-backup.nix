@@ -131,48 +131,73 @@ in
     { pkgs, lib, ... }:
     let
       tools = scripts pkgs;
-      problems = lib.concatLists (
-        lib.mapAttrsToList (
-          host: system:
-          let
-            c = system.config;
-            backup = c.services.restic.backups.vault;
-            unit = c.systemd.services.restic-backups-vault;
-            name = c.mountainous.features.vault-backup.store;
-            store = self.nixosConfigurations.${name}.config;
-            persisted = lib.concatMap (root: map (d: d.directory) root.directories) (
-              lib.attrValues (store.environment.persistence or { })
-            );
-            want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
-          in
-          lib.optionals c.services.vaultwarden.enable (
-            want (backup.timerConfig != null) "nothing starts the backup"
-            ++ want (backup.paths == [ staging ]) "the backup is not the dump"
-            ++ want (backup.pruneOpts == [ ]) "the vault's host deletes old backups"
-            ++ want (!backup.initialize) "a lost repository would be made again, empty, and look good"
-            ++ want (lib.hasInfix staging runbookText) "the runbook does not name the folder in a snapshot"
-            ++ want (c.fileSystems."/".fsType != "tmpfs") "the dump is staged in memory"
-            ++ want (
-              (unit.serviceConfig.TimeoutStartSec or "infinity") != "infinity"
-            ) "a hung backup never fails, so nobody hears of it"
-            ++ want (lib.elem "${account}-failed.service" unit.onFailure) "a failed backup is told to nobody"
-            ++ want (lib.elem "oracle-vm" hosts.${name}.layers) "the backup stays at home, on ${name}"
-            ++ want (
-              lib.elem "/var/lib/${account}" persisted || store.fileSystems."/".fsType != "tmpfs"
-            ) "${name} loses the backups at a restart"
-            ++ (backups lib).problems {
-              inherit account host store;
-              appendOnly = true;
-              senderKey = fleet.hostKeys.${host};
-              readerKeys = map (h: fleet.hostKeys.${h}) pullers;
+      problemsOf =
+        host: system:
+        let
+          c = system.config;
+          backup = c.services.restic.backups.vault;
+          unit = c.systemd.services.restic-backups-vault;
+          name = c.mountainous.features.vault-backup.store;
+          store = self.nixosConfigurations.${name}.config;
+          persisted = lib.concatMap (root: map (d: d.directory) root.directories) (
+            lib.attrValues (store.environment.persistence or { })
+          );
+          want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
+        in
+        lib.optionals (c.services.restic.backups ? vault) (
+          want (backup.timerConfig != null) "nothing starts the backup"
+          ++ want (backup.paths == [ staging ]) "the backup is not the dump"
+          ++ want (backup.pruneOpts == [ ]) "the vault's host deletes old backups"
+          ++ want (!backup.initialize) "a lost repository would be made again, empty, and look good"
+          ++ want (lib.hasInfix staging runbookText) "the runbook does not name the folder in a snapshot"
+          ++ want (c.fileSystems."/".fsType != "tmpfs") "the dump is staged in memory"
+          ++ want (
+            (unit.serviceConfig.TimeoutStartSec or "infinity") != "infinity"
+          ) "a hung backup never fails, so nobody hears of it"
+          ++ want (lib.elem "${account}-failed.service" unit.onFailure) "a failed backup is told to nobody"
+          ++ want (lib.elem "oracle-vm" hosts.${name}.layers) "the backup stays at home, on ${name}"
+          ++ want (
+            lib.elem "/var/lib/${account}" persisted || store.fileSystems."/".fsType != "tmpfs"
+          ) "${name} loses the backups at a restart"
+          ++ (backups lib).problems {
+            inherit account host store;
+            appendOnly = true;
+            senderKey = fleet.hostKeys.${host};
+            readerKeys = map (h: fleet.hostKeys.${h}) pullers;
+          }
+          ++ want (lib.any (h: h != host) pullers) "no other machine than ${host} and ${name} has a copy"
+        );
+      # The vault's host as it will be with stand-ins: a keeper runs the vault, here
+      # or elsewhere, and the backup goes on from this machine's copy.
+      kept = lib.mapAttrs (
+        _: system:
+        system.extendModules {
+          modules = [
+            {
+              services.vaultwarden.enable = lib.mkForce false;
+              mountainous.vaultKeepers.vault = system.config.mountainous.vaultKeepers.vault-test // {
+                port = 8222;
+                peerPort = 8223;
+              };
             }
-            ++ want (lib.any (h: h != host) pullers) "no other machine than ${host} and ${name} has a copy"
-          )
-        ) self.nixosConfigurations
-      );
+          ];
+        }
+      ) (lib.filterAttrs (_: s: s.config.services.vaultwarden.enable) self.nixosConfigurations);
+      keptProblems =
+        host: system:
+        let
+          prepare = system.config.services.restic.backups.vault.backupPrepareCommand;
+          want = ok: msg: lib.optional (!ok) "${host}, with stand-ins: ${msg}";
+        in
+        want (lib.hasInfix "/bin/vault-keeper export " prepare) "the backup does not ask the keeper"
+        ++ want (!(lib.hasInfix "/var/lib/vaultwarden" prepare)) "the backup reads the files from before";
+      problems =
+        lib.concatLists (lib.mapAttrsToList problemsOf (self.nixosConfigurations))
+        ++ lib.concatLists (lib.mapAttrsToList (h: s: problemsOf h s ++ keptProblems h s) kept);
       runbookText = builtins.readFile runbook;
     in
     {
+      packages.vault-dump = tools.dump;
       packages.vault-restore = tools.restore;
       packages.vault-serve = tools.serve;
 
@@ -218,6 +243,25 @@ in
     let
       cfg = config.mountainous.features.vault-backup;
       vaultwarden = config.services.vaultwarden;
+      # With stand-ins (vault-keeper.nix) another machine can hold the vault. This
+      # one then sends its own copy, which has every change that was saved. A copy
+      # that is behind fails the run, and so does a keeper that does not run.
+      kept = config.mountainous.vaultKeepers.vault or null;
+      settings = config.mountainous.vaultKeeperSettings.vault;
+      exported = "${staging}.copy";
+      dump = lib.getExe (scripts pkgs).dump;
+      collect =
+        if kept == null then
+          "${dump} ${staging} /var/lib/vaultwarden ${identity} ${about}"
+        else
+          ''
+            rm -rf ${exported}
+            trap 'rm -rf ${exported}' EXIT
+            mkdir -m 0700 ${exported}
+            ${lib.getExe config.mountainous.vaultKeeperPackage} export ${settings} ${exported}
+            # Every machine has a node of its own, so there is no identity to keep.
+            ${dump} ${staging} ${exported} /nonexistent ${about}
+          '';
       secrets = config.sops.secrets;
       host = config.networking.hostName;
       failed = pkgs.writeShellApplication {
@@ -240,8 +284,18 @@ in
       # What the runbook wants to know of the server that made a snapshot.
       about = pkgs.runCommand "vault-about" { } ''
         mkdir $out
-        echo ${vaultwarden.package.version} >$out/vaultwarden-version
-        cp ${lib.head config.systemd.services.vaultwarden.serviceConfig.EnvironmentFile} $out/vaultwarden.env
+        ${
+          if kept == null then
+            ''
+              echo ${vaultwarden.package.version} >$out/vaultwarden-version
+              cp ${lib.head config.systemd.services.vaultwarden.serviceConfig.EnvironmentFile} $out/vaultwarden.env
+            ''
+          else
+            ''
+              echo ${kept.package.version} >$out/vaultwarden-version
+              ${lib.getExe pkgs.jq} -r '.Server.Env | to_entries[] | "\(.key)=\(.value)"' ${settings} >$out/vaultwarden.env
+            ''
+        }
         cp ${runbook} $out/RESTORE.md
       '';
     in
@@ -291,7 +345,7 @@ in
             #!${pkgs.runtimeShell}
             set -eu
             ${lib.getExe pkgs.restic} -o ${way} unlock || true
-            ${lib.getExe (scripts pkgs).dump} ${staging} /var/lib/vaultwarden ${identity} ${about}
+            ${collect}
           '';
           backupCleanupCommand = ''
             #!${pkgs.runtimeShell}
@@ -337,7 +391,7 @@ in
           onFailure = [ "${account}-failed.service" ];
           after = [
             "tailscaled.service"
-            "vaultwarden.service"
+            (if kept == null then "vaultwarden.service" else "vault-keeper-vault.service")
           ];
           # Three tries, so a store that restarts is not an alert. systemd counts
           # the good runs too: the time must be shorter than three runs of the

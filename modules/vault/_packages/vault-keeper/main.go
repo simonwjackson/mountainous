@@ -77,6 +77,10 @@ func main() {
 			log.Fatal(err)
 		}
 	case "export":
+		// The keeper says that the copy is whole and new; then it is read.
+		if err := call(c.Socket, "fresh", ""); err != nil {
+			log.Fatal(err)
+		}
 		// A change can come in between; then the next try has the new state.
 		for try := 0; ; try++ {
 			err := NewStore(c.StateDir).Export(argument)

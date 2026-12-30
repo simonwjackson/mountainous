@@ -228,7 +228,10 @@ in
     {
       packages.vault-keeper = keeper;
       checks = lib.optionalAttrs (system == "x86_64-linux") {
-        vault-keeper = import ./_tests/vault-keeper-vm.nix { inherit pkgs keeper vaultwarden; };
+        vault-keeper = import ./_tests/vault-keeper-vm.nix {
+          inherit pkgs keeper vaultwarden;
+          dump = self.packages.${system}.vault-dump;
+        };
         vault-machines =
           if problems != [ ] then
             throw "vault-machines:\n  ${lib.concatStringsSep "\n  " problems}"

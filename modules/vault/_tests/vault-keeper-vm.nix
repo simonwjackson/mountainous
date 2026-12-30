@@ -6,6 +6,7 @@
   pkgs,
   keeper,
   vaultwarden,
+  dump,
 }:
 let
   machines = {
@@ -40,6 +41,7 @@ let
       environment.systemPackages = [
         pkgs.iptables
         pkgs.sqlite
+        dump
       ];
       environment.etc."made-up".text = "made-up";
       mountainous.vaultKeeperPackage = keeper;
