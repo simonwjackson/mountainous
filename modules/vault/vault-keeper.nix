@@ -233,7 +233,7 @@ in
     {
       packages.vault-keeper = keeper;
       checks = lib.optionalAttrs (system == "x86_64-linux") (
-        lib.genAttrs' [ "main" "stale" "deadlock" "order" "wiped" "quiet" ] (
+        lib.genAttrs' [ "main" "stale" "deadlock" "order" "wiped" "quiet" "again" ] (
           scenario:
           lib.nameValuePair (if scenario == "main" then "vault-keeper" else "vault-keeper-${scenario}") (
             import ./_tests/vault-keeper-vm.nix {
