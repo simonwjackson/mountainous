@@ -33,7 +33,7 @@ func (a *actions) Set(s string) error {
 }
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: notify send|list|clear|wait [options]")
+		return errors.New("usage: notify send|list|clear|wait|second-way [options]")
 	}
 	op := args[0]
 	fs := flag.NewFlagSet("notify "+op, flag.ContinueOnError)
@@ -73,6 +73,8 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Println(seq)
+	case "second-way":
+		return ns.SecondWayWorks(ctx, cf.Relay(), c.Token)
 	case "list":
 		items, err := c.List(ctx)
 		if err != nil {

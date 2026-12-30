@@ -62,7 +62,7 @@ pkgs.testers.runNixOSTest {
       ];
       # Minutes are seconds here.
       systemd.services.alarm-relay.serviceConfig.ExecStart = lib.mkForce (
-        "${package}/bin/alarm-relay --listen :2587 --ntfy http://home:2586 --machine home:22 --witness sender:22"
+        "${package}/bin/alarm-relay --listen :2587 --ntfy http://home:2586 --machine home:22 --witness sender:22 --reader @reader:cloud.test"
         + " --state /var/lib/alarm-relay --token-file %d/agent --after 20s --every 2s"
       );
     };
@@ -117,25 +117,40 @@ pkgs.testers.runNixOSTest {
         sender.fail(send.format(n))
     assert texts() == ["The disk is full\n0"], texts()
 
+    # The look from elsewhere: good, and it writes nothing.
+    look = "NOTIFY_URL=http://home:2586 NOTIFY_RELAY_URL=http://cloud:2587 NOTIFY_TOKEN_FILE=${token} notify second-way"
+    sender.succeed(look)
+    cloud.succeed("systemctl stop matrix-synapse")
+    sender.fail(look)
+    cloud.succeed("systemctl start matrix-synapse")
+    cloud.wait_until_succeeds("curl -fsS http://127.0.0.1:8008/health")
+    sender.succeed(look)
+    assert len(texts()) == 1, texts()
+
+    # More at once than Synapse lets others write.
+    for n in range(14):
+        sender.fail(send.format(n).replace("--name test", f"--name many-{n}"))
+    assert len(texts()) == 15, texts()
+
     # The machine with ntfy dies. Its alarm comes, and one that a sender has then.
     home.crash()
     cloud.wait_until_succeeds("journalctl -u alarm-relay --no-pager; test \"$(jq .told /var/lib/alarm-relay/state.json)\" = true", timeout=120)
     sender.fail(send.format("x").replace("disk", "pool"))
     said = texts()
-    assert len(said) == 3 and said[1].startswith("Rakku does not answer since") and said[2] == "The pool is full\nx", said
+    assert len(said) == 17 and said[15].startswith("Rakku does not answer since") and said[16] == "The pool is full\nx", said
 
     # A restart of the relay repeats nothing.
     cloud.succeed("systemctl restart alarm-relay")
     cloud.sleep(8)
-    assert len(texts()) == 3, texts()
+    assert len(texts()) == 17, texts()
 
     home.start()
-    cloud.wait_until_succeeds("test \"$(jq .told /var/lib/alarm-relay/state.json)\" = false", timeout=180)
+    cloud.wait_until_succeeds("test \"$(jq .told /var/lib/alarm-relay/state.json)\" = false", timeout=480)
     said = texts()
-    assert len(said) == 4 and said[3].startswith("Rakku takes alarms again."), said
+    assert len(said) == 18 and said[17].startswith("Rakku takes alarms again."), said
 
     # A wrong token gets nothing in.
     sender.fail("echo wrong >/tmp/t; " + send.format("y").replace("${token}", "/tmp/t").replace("disk", "house"))
-    assert len(texts()) == 4, texts()
+    assert len(texts()) == 18, texts()
   '';
 }

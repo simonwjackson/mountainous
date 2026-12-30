@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 )
@@ -37,7 +38,30 @@ func HandOver(ctx context.Context, relay, token string, a Alarm) error {
 	}
 	defer r.Body.Close()
 	if r.StatusCode != http.StatusOK {
-		return &HTTPError{Status: r.StatusCode}
+		return fmt.Errorf("relay HTTP %d", r.StatusCode)
+	}
+	return nil
+}
+
+// SecondWayWorks asks the relay whether an alarm would arrive. It writes none.
+func SecondWayWorks(ctx context.Context, relay, token string) error {
+	if relay == "" {
+		return errors.New("this ntfy has no second way")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*secondWayTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", relay+"/health", nil)
+	if err != nil {
+		return errors.New("invalid relay URL")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return errors.New("relay transport failed")
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		return fmt.Errorf("relay HTTP %d", r.StatusCode)
 	}
 	return nil
 }

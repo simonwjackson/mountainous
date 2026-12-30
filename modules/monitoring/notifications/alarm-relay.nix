@@ -11,6 +11,10 @@
 # No new secret: senders show the agents' ntfy token, which every server has. The
 # port is open on the tailnet only. When this machine is dead, ntfy still works.
 #
+# Nobody would notice when this way is broken, because it is not used. So another
+# machine (layer alarm-relay-look) asks once a day whether an alarm would arrive, and
+# tells the usual way when not.
+#
 # checks.alarm-relay runs it with a real Matrix server and without any ntfy.
 { self, ... }:
 let
@@ -70,7 +74,13 @@ let
               "matrix-synapse.service"
               "matrix-synapse-admin-user.service"
             ];
-            unitConfig.ConditionPathExists = "!${folder}/room";
+            unitConfig = {
+              ConditionPathExists = "!${folder}/room";
+              # Three tries and no more: a run can leave something behind.
+              StartLimitBurst = 3;
+              StartLimitIntervalSec = "1d";
+              OnSuccess = "alarm-relay.service";
+            };
             serviceConfig = hardened // {
               Type = "oneshot";
               LoadCredential = [ "secret:${cfg.registrationSecretFile}" ];
@@ -91,6 +101,8 @@ let
               "matrix-synapse.service"
               "network-online.target"
             ];
+            # Without the room it could only fail; the setup starts it.
+            unitConfig.ConditionPathExists = "${folder}/room";
             # The hours in its texts.
             environment.TZ = "America/Denver";
             serviceConfig = hardened // {
@@ -107,6 +119,8 @@ let
                 (lib.concatStringsSep "," cfg.witnesses)
                 "--matrix"
                 url
+                "--reader"
+                cfg.reader
                 "--state"
                 folder
                 "--token-file"
@@ -139,6 +153,55 @@ in
         alarm-relay = import ./_tests/alarm-relay.nix {
           inherit layer pkgs;
           package = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
+        };
+        alarm-relay-setup =
+          pkgs.runCommand "alarm-relay-setup" { nativeBuildInputs = [ pkgs.python3 ]; }
+            "python3 ${./_tests/test_alarm_relay_setup.py} ${./alarm-relay-setup.py} && touch $out";
+      };
+    };
+
+  # From another machine, over the tailnet, as a sender would come.
+  nixos.modules.alarm-relay-look =
+    { config, pkgs, ... }:
+    let
+      secrets = config.sops.secrets;
+    in
+    {
+      systemd.services.alarm-relay-look = {
+        description = "Look whether an alarm would arrive without ntfy";
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        environment = {
+          NOTIFY_URL = config.mountainous.notifications.server;
+          NOTIFY_TOKEN_FILE = "%d/token";
+          NOTIFY_BUTTON_TOKEN_FILE = "%d/button";
+        };
+        path = [ self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync ];
+        script = ''
+          for _ in 1 2 3; do
+            if notify second-way; then exit 0; fi
+            sleep 60
+          done
+          notify send --name alarm-relay-look --summary "The second way for alarms does not work" \
+            --body "While Rakku is on, alarms still come. On yari: journalctl -u alarm-relay -u alarm-relay-setup"
+          exit 1
+        '';
+        serviceConfig = {
+          Type = "oneshot";
+          DynamicUser = true;
+          LoadCredential = [
+            "token:${secrets.notify-agent-token.path}"
+            "button:${secrets.notify-button-token.path}"
+          ];
+          TimeoutStartSec = "6min";
+        };
+      };
+      systemd.timers.alarm-relay-look = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          # Morning in Denver.
+          OnCalendar = "15:50";
+          Persistent = true;
         };
       };
     };

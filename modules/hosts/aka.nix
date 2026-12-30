@@ -59,6 +59,8 @@ in
       "vault-pull"
       # The vault with stand-ins, tried with made-up logins.
       "vault-test"
+      # Looks once a day whether alarms arrive without Rakku.
+      "alarm-relay-look"
       # Tells Simon when Forgerie on Fuji is off.
       "forgerie-alarm"
     ];
