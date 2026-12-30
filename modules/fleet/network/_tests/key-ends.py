@@ -39,7 +39,7 @@ class Look(unittest.TestCase):
     def test_which(self):
         code, told = self.look(node("soon", 13, online=True), node("off-a-while", 5, seen=29), node("later", 15, online=True), node("dead", 5, seen=31), node("never", online=True), node("just-ended", -1, seen=1))
         self.assertEqual((code, len(told)), (0, 1))
-        self.assertEqual([line.split()[0] for line in told[0].splitlines()[:-1]], ["just-ended", "off-a-while", "soon"])
+        self.assertEqual([line.split(":")[0] for line in told[0].splitlines()[:-4]], ["just-ended", "off-a-while", "soon"])
 
     def test_told_once_for_each_limit(self):
         steps = [(13.5, 1), (12, 0), (7.5, 0), (6.5, 1), (3, 0), (0.5, 1), (-0.5, 1), (-1.5, 0)]
