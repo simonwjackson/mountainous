@@ -13,12 +13,13 @@ Yari's store was never cleaned, and Yakushi's by the week.
 ## Decision
 
 **The store gives way first, by need, the oldest first** (`store-room.py`, every
-10 minutes). Its values follow from the disk and from what came in the last 14
-days:
+10 minutes). Its values follow from the disk and from what the store added to it
+in the last 14 days:
 
 | | Value |
 |---|---|
 | floor | a tenth of the disk, or what others on it count on when that is more (Fuji: `minFreeGiB` of the snapshots) |
+| young | the floor plus the busiest hour of a usual day, at least a fortieth of the disk: below it, today's garbage goes too |
 | low | the floor plus the most that came in one hour: below it, the clean-up starts |
 | high | low plus the most that came in one day, at most half of the disk: there it stops |
 
@@ -27,9 +28,26 @@ The values move with the growth. Each look writes them, in bytes, to
 the same disk begins above `low`; otherwise the store gives way in its place.
 
 Rooted paths and paths in use never go. A path is as young as the youngest path
-that needs it. Garbage of the last day goes last, and only until `low` is free
-again: at the floor the snapshots begin to go. On 2026-12-26, 29.9 of the 31.6
-GiB of garbage on Fuji was younger than a day.
+that needs it. Garbage of the last day goes last, only below `young`, and until a
+second such hour fits: at the floor the snapshots begin to go. On 2026-12-26, 29.9
+of the 31.6 GiB of garbage on Fuji was younger than a day.
+
+**Only the store's own growth counts** (since 2026-12-29): of each step the smaller
+of what the disk and what the store grew by. On 2026-12-28 Fuji's chats and code
+moved onto the fresh disk, 64 GB within an hour. `low` then stood at 84 GiB with 51
+free and nothing old left. So one run took today's garbage from 3:05 PM until
+somebody stopped it, every command made it again, and the copy of uncommitted work
+timed out. Therefore also:
+
+- When nothing old is left below `low`, the next looks do nothing for six hours, or
+  until less than `young` is free.
+- What was taken and is back within a day stays. Below the floor it goes again:
+  otherwise the snapshots would go in its place.
+- A run ends after 20 minutes, between two batches, and the next goes on. systemd
+  ends one that hangs after 45.
+- Cleaning runs in `housekeeping.slice` and the nightly copies in `copies.slice`,
+  both at the root (`modules/fleet/_lib/background-slices.nix`): a unit's own idle
+  policy or weight says nothing against `user.slice`.
 
 Nix's own `min-free` and `max-free` alone do not do this. They take garbage in
 the order of the folder, so today's tools before last month's, and where
@@ -68,8 +86,8 @@ chunks of 1 GiB a repair is due from 2 down and ends above 3. It fails only when
 `mountainous.beszel.alarm` is on for all that build or serve.
 
 **Shells are the last thing before the snapshots.** When all garbage is gone and
-less than `low` is free, shells lose their roots, the oldest first and one at a
-time, until `low` is free. That includes shells that other tools keep with `nix
+less than `young` is free, shells lose their roots, the oldest first and one at a
+time, until `young` is free. That includes shells that other tools keep with `nix
 develop --profile` or direnv: on 2026-12-26 those of two tools were up to three
 days old. A shell that a process was started in stays. Systems, packages and all other
 roots are never touched. The tool's link stays in its folder and points to
@@ -87,6 +105,11 @@ nothing.
   minutes and are fetched again.
 - A burst of more than `low` minus the floor between two looks can still reach
   the snapshots.
+- For a day after a change of the record's form (2026-12-29), a twentieth and a
+  tenth of the disk stand in for the growth.
+- Garbage that turns old while the looks rest goes up to six hours later.
+- While everybody works, cleaning may crawl, and a command that wants a path that
+  is just being deleted waits for it.
 - Putting chunks together moves data while builds run, with a rest of 15 seconds
   between two steps, and it cannot help where the data itself fills the disk. On a
   disk with the scheduler `none`, as Fuji has, idle priority does nothing.

@@ -296,7 +296,7 @@ let
         systemd.services.home-copy = copy "night" night {
           serviceConfig = {
             Nice = 19;
-            CPUWeight = 5;
+            Slice = "copies.slice";
             IOSchedulingClass = "idle";
             TimeoutStartSec = "8h";
           };
@@ -337,9 +337,7 @@ let
             script = builtins.readFile ../backup/home-copy-work.sh;
             serviceConfig = {
               Type = "oneshot";
-              Nice = 19;
-              CPUWeight = 5;
-              IOSchedulingClass = "idle";
+              # No weight below the others': it has to be done before the next one (Fuji, 2026-12-29: it was not).
               MemoryHigh = "1G";
               TimeoutStartSec = "14min";
             };

@@ -7,7 +7,11 @@ let
   # stays when it has ended. Without a bound nix-gc held 5.6 GB on Zao and store-room 1.8 GB on Fuji (2026-12-27); a machine full
   # of names stalls when something wants memory. Within 1 GB a walk over Zao's 4.5 million names took 224 s, about as long as
   # without. No MemoryMax: it could end a clean-up in the middle.
-  names.serviceConfig.MemoryHigh = "1G";
+  names.serviceConfig = {
+    MemoryHigh = "1G";
+    Slice = "housekeeping.slice";
+  };
+  slices = ../_lib/background-slices.nix;
   storeRoom =
     {
       config,
@@ -20,6 +24,7 @@ let
       gib = 1024 * 1024 * 1024;
     in
     {
+      imports = [ slices ];
       options.mountainous.storeRoom = {
         floorGiB = lib.mkOption {
           type = lib.types.ints.unsigned;
@@ -63,8 +68,10 @@ let
                 cfg.oldGenerations
               ]
             );
-            CPUSchedulingPolicy = "idle";
             IOSchedulingClass = "idle";
+            # It ends by itself after 20 minutes (--minutes), between two batches; this is for one that hangs. systemd has no
+            # RuntimeMaxSec for a oneshot.
+            TimeoutStartSec = "45min";
           };
         };
         systemd.timers.store-room = {
@@ -77,11 +84,19 @@ in
 {
   nixos.modules.store-room = storeRoom;
   # Its timer is on or off elsewhere (server.nix); the bound holds wherever it runs.
-  nixos.modules.base.systemd.services.nix-gc = names;
+  nixos.modules.base = {
+    imports = [ slices ];
+    systemd.services.nix-gc = names;
+  };
 
   perSystem =
     { pkgs, lib, ... }:
     {
+      # With what Fuji had on record on 2026-12-29, when it cleaned without end.
+      checks.store-room = pkgs.runCommand "store-room" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+        python3 ${./_tests/test_store_room.py} ${./store-room.py} ${./_tests/fuji-2026-12-29.json}
+        touch $out
+      '';
       checks.store-room-vm = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
         import ./_tests/store-room-vm.nix { inherit pkgs storeRoom; }
       );

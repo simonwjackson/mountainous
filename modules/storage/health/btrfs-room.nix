@@ -14,7 +14,7 @@ let
         CapabilityBoundingSet = [ "CAP_SYS_ADMIN" ];
         NoNewPrivileges = true;
         PrivateNetwork = true;
-        CPUSchedulingPolicy = "idle";
+        Slice = "housekeeping.slice";
         IOSchedulingClass = "idle";
       };
     };

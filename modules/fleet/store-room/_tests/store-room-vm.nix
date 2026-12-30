@@ -179,7 +179,7 @@ pkgs.testers.runNixOSTest {
             sql(path, 40 - i)
         # A disk of 400 MB in which only the test's own files count.
         chat.succeed(f"cat >/root/disk <<'E'\nused=0; for p in {' '.join(old + [young])}; do [ -e $p ] && used=$((used + 20)); done\necho $((400 * 1048576)) $(( (FREE - used) * 1048576 ))\nE")
-        room = "rm -f /tmp/record.json; ${python} ${../store-room.py} --state /tmp/record.json --disk"
+        room = "rm -f /tmp/record.json /tmp/rest.json /tmp/taken.json; ${python} ${../store-room.py} --state /tmp/record.json --disk"
         # floor 40, low 60, high 100 MB of 400.
         print(chat.succeed(f"{room} 'FREE=170 sh /root/disk'"))
         assert all(chat.execute(f"test -e {p}")[0] == 0 for p in old), "it cleaned with room enough"
@@ -341,7 +341,7 @@ pkgs.testers.runNixOSTest {
         # 1 GiB can be given out, a tenth of it is always fine. Each path that is there takes some.
         chat.succeed("mkdir -p /tmp/sys/x/allocation/metadata /tmp/sys/x/devices/vda; echo 0 > /tmp/sys/x/allocation/global_rsv_size; echo 2097152 > /tmp/sys/x/devices/vda/size; cd /tmp/sys/x/allocation/metadata; echo 1073741824 | tee total_bytes disk_total chunk_size")
         four = f"{old_copy} {old_other} {young_copy} {young_other}"
-        meta = lambda base, repair="true": chat.succeed(f"${count} {base} {four}; rm -f /tmp/record.json; {clean} --state /tmp/record.json --btrfs-room ${../../../storage/health/btrfs-room.py} --sys /tmp/sys --fs x --repair '{repair}' --disk 'echo 419430400 300000000; ${count} {base} {four}'")
+        meta = lambda base, repair="true": chat.succeed(f"${count} {base} {four}; rm -f /tmp/record.json /tmp/rest.json /tmp/taken.json; {clean} --state /tmp/record.json --btrfs-room ${../../../storage/health/btrfs-room.py} --sys /tmp/sys --fs x --repair '{repair}' --disk 'echo 419430400 300000000; ${count} {base} {four}'")
         four_there = lambda: there([old_copy, old_other, young_copy, young_other])
         out = meta(350)
         assert four_there() == [True] * 4, out
@@ -365,7 +365,11 @@ pkgs.testers.runNixOSTest {
         marks = json.loads(chat.succeed("su - agent -c 'cat /var/lib/store-room/marks.json'"))
         print("MEASURED marks:", marks)
         size, free = map(int, chat.succeed("stat -fc '%b %S %a' /nix/store | awk '{print $1*$2, $3*$2}'").split())
-        assert marks["size"] == size and marks["floor"] == size // 10 < marks["low"] < marks["high"], marks
+        assert marks["size"] == size and marks["floor"] == size // 10 < marks["young"] <= marks["low"] < marks["high"], marks
+        # Below everybody's work: the slice hangs at the root and is idle itself, not only the threads in it.
+        assert chat.succeed("systemctl show store-room -p Slice --value").strip() == "housekeeping.slice"
+        chat.succeed("systemd-run --slice=housekeeping.slice sleep 60; systemd-run --slice=copies.slice sleep 60")
+        assert chat.succeed("cat /sys/fs/cgroup/housekeeping.slice/cpu.idle /sys/fs/cgroup/copies.slice/cpu.weight").split() == ["1", "5"]
         assert abs(marks["free"] - free) < 200 * 1048576 and abs(marks["at"] - time.time()) < 86400, marks
   '';
 }

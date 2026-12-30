@@ -7,16 +7,22 @@ It looks every few minutes (store-room.timer) and does nothing while the disk
 has room. All its values come from the disk and from what it measured there:
 
     floor  what others on this disk count on: a tenth of it, or --floor-gib
+    young  floor + what comes in the busiest hour of a usual day
+                                                       below: today's garbage too
     low    floor + the most that came in one hour      below: make room
     high   low + the most that came in one day         until: this much is free
 
 Each look writes them to marks.json beside its record, for everybody to read: who
 else cleans on this disk begins above `low`. All in bytes, `at` in seconds:
 
-    {"at": 1798334400, "size": …, "free": …, "floor": …, "low": …, "high": …}
+    {"at": 1798334400, "size": …, "free": …, "floor": …, "young": …, "low": …, "high": …}
 
-Growth is what was added in the last 14 days, whoever added it. Until a day is
-on record, a twentieth and a tenth of the disk stand in for it.
+Growth is what the Nix store added in the last 14 days: of each step on record the
+smaller of what the disk and what the store grew by. What somebody else puts on the
+disk is no measure for the store. On 2026-12-28 chats and code moved to Fuji, 64 GB
+within an hour, and `low` stood at 84 of 184 GB for a day: every look took all of
+today's garbage, and every command made it again. Until a day is on record, a
+twentieth and a tenth of the disk stand in for it.
 
 Dev shells stay warm: what `nix develop` made in the last week has a root in
 /nix/var/nix/gcroots/dev-shells. Nix does not say when a path was last used, so
@@ -24,11 +30,15 @@ the week counts from the day the shell was made. After it, a shell that is still
 in daily use goes only when room is short, and comes back with its next use.
 
 Only garbage goes, the oldest first. A path is as young as the youngest path
-that needs it. Garbage of the last day goes last, since somebody works with it,
-and only until the middle of `low` and `high` is free: at `low` a busy hour would
-be back at once (fuji, 2026-12-28). At the floor others begin to give way. Nix's
-own --max-freed takes paths in the order of the folder, so today's tools before
-last month's.
+that needs it. Garbage of the last day goes last, since somebody works with it:
+only below `young`, and until a second such hour fits. What was taken and is back
+within a day stays, unless less than the floor is free: at the floor others begin
+to give way. Nix's own --max-freed takes paths in the order of the folder, so
+today's tools before last month's.
+
+A mark can lie higher than garbage reaches. When nothing old is left and less than
+`low` is free, the next looks do nothing for six hours, or until `young`
+(rest.json). A run ends after --minutes, and the next one goes on.
 
 Btrfs can run out of room for its metadata while many GB are free: files count
 there, not bytes. So metadata has marks of its own, made in the same way: floor
@@ -46,7 +56,7 @@ When room is short, copies older than a day go before all other garbage, and the
 younger ones before all other young garbage. --copies takes only
 those older than a day, without need, in one call. It is for use by hand.
 
-When that is not enough for `low`, dev shells lose their roots, the oldest first
+When that is not enough for `young`, dev shells lose their roots, the oldest first
 and one at a time: ours, and those that other tools made (`nix develop
 --profile`, direnv). A shell that a process was started in keeps its root. An
 idle one that was loaded into a running shell, as direnv does, is not seen: it
@@ -62,6 +72,7 @@ import os
 import re
 from pathlib import Path
 import sqlite3
+import statistics
 import subprocess
 import sys
 import time
@@ -71,6 +82,7 @@ HOUR, DAY = 3600, 86400
 KEEP_RECORD = 14 * DAY
 KEEP_SHELL = 7 * DAY
 KEEP_LOCKS = 14 * DAY
+REST = 6 * HOUR
 # Of a hash, so many letters are enough to tell it from the others.
 CUT = 16
 SHELLS = Path("/nix/var/nix/gcroots/dev-shells")
@@ -82,12 +94,24 @@ BATCH_PATHS, BATCH_BYTES = 2000, 2 * GIB
 FEW_PATHS = 200
 
 
-def growth(record, window):
-    """The most that was added within `window` seconds. `record`: [time, used bytes], in order."""
-    added = [
-        (now[0], max(0, now[1] - before[1]))
-        for before, now in zip(record, record[1:])
-    ]
+def steps(record):
+    """What the store added to the disk between two looks: [time, bytes, bytes of metadata]. `record`: [time, used, metadata in use
+    or None, size of the store unpacked], in order. A step without the store's size, as all had until 2026-12-29, tells nothing."""
+    found = []
+    for before, now in zip(record, record[1:]):
+        if len(before) < 4 or len(now) < 4:
+            continue
+        disk, store = now[1] - before[1], max(0, now[3] - before[3])
+        added = min(max(0, disk), store)
+        # Of the metadata the same share.
+        share = added / disk if disk > 0 else float(store > 0)
+        meta = max(0, now[2] - before[2]) * share if None not in (before[2], now[2]) else 0
+        found.append((now[0], added, meta))
+    return found
+
+
+def growth(added, window):
+    """The most that was added within `window` seconds. `added`: (time, bytes), in order."""
     most = total = start = 0
     for at, more in added:
         total += more
@@ -98,23 +122,39 @@ def growth(record, window):
     return most
 
 
-def marks(size, floor, record):
+def usual(added):
+    """The busiest hour of a usual day: one day that filled the disk does not count."""
+    days = {}
+    for at, more in added:
+        days.setdefault(int((added[-1][0] - at) // DAY), []).append((at, more))
+    # The day at either end can be a short one.
+    whole = [day for day in days.values() if day[-1][0] - day[0][0] >= DAY / 2]
+    return statistics.median_low([growth(day, HOUR) for day in whole or days.values()])
+
+
+def known(added):
+    return bool(added) and added[-1][0] - added[0][0] >= DAY - HOUR
+
+
+def marks(size, floor, added):
+    """floor, young, low and high in bytes. `added`: (time, bytes)."""
     floor = max(floor, size // 10)
-    known = record and record[-1][0] - record[0][0] >= DAY
-    hour = growth(record, HOUR) if known else size // 20
-    day = growth(record, DAY) if known else size // 10
-    low = floor + hour
+    # A quiet week is no promise for the next hour.
+    hour = max(usual(added), size // 40) if known(added) else size // 20
+    most = max(hour, growth(added, HOUR)) if known(added) else hour
+    day = growth(added, DAY) if known(added) else size // 10
+    low = floor + most
     # Never aim at more than half of the disk.
-    return floor, low, max(low, min(low + day, size // 2))
+    return floor, floor + hour, low, max(low, min(low + day, size // 2))
 
 
-def metadata_marks(room, record):
-    """Low and high for the room that btrfs has for metadata. `record`: [time, metadata in use], in order."""
-    known = record and record[-1][0] - record[0][0] >= DAY
-    low = room.least + (growth(record, HOUR) if known else room.least)
-    high = low + (growth(record, DAY) if known else room.least)
+def metadata_marks(room, added):
+    """young, low and high for the room that btrfs has for metadata."""
+    hour = usual(added) if known(added) else room.least
+    low = room.least + (max(hour, growth(added, HOUR)) if known(added) else room.least)
+    high = low + (growth(added, DAY) if known(added) else room.least)
     # Never aim at more than half of what there can be.
-    return low, max(low, min(high, room.most / 2))
+    return room.least + hour, low, max(low, min(high, room.most / 2))
 
 
 def ages(dead, registered, referrers):
@@ -220,6 +260,30 @@ def locked(now, state, dry_run):
     return hashes
 
 
+def store_size():
+    """The size of all paths, unpacked. None when the database does not say."""
+    try:
+        with sqlite3.connect(DATABASE, uri=True) as db:
+            return db.execute("select sum(narSize) from ValidPaths").fetchone()[0]
+    except sqlite3.Error:
+        return None
+
+
+def held_back(young, referrers, taken):
+    """Those of the young that were taken within a day and are back, and what they need."""
+    needs = {}
+    for path, by in referrers.items():
+        for r in by:
+            needs.setdefault(r, []).append(path)
+    stack, found = [p for p in young if p in taken], set()
+    while stack:
+        path = stack.pop()
+        if path not in found:
+            found.add(path)
+            stack.extend(needs.get(path, ()))
+    return found
+
+
 def source_copies(dead, referrers, inputs):
     """Those of the dead paths that are a copy of somebody's folder, and that nothing needs."""
     with sqlite3.connect(DATABASE, uri=True) as db:
@@ -299,7 +363,7 @@ def garbage(now, locks, dry_run=False):
     order = sorted(dead, key=lambda p: (p not in copies, age[p]))
     old = [p for p in order if age[p] < now - DAY]
     young = [p for p in order if age[p] >= now - DAY]
-    return old, young, age, sizes, copies
+    return old, young, age, sizes, copies, referrers
 
 
 def metadata_of(args):
@@ -353,7 +417,7 @@ def delete_unused(batch):
 def only_copies(locks, dry_run):
     """Takes the source copies older than a day, the oldest first, in one call."""
     begin = time.monotonic()
-    old, _, age, _, copies = garbage(time.time(), locks, dry_run)
+    old, _, age, _, copies, _ = garbage(time.time(), locks, dry_run)
     old = [p for p in old if p in copies]
     print(f"{len(old)} source copies older than a day that nobody holds", flush=True)
     if old and not dry_run:
@@ -365,20 +429,50 @@ def only_copies(locks, dry_run):
     return 0
 
 
-def main():
+def arguments():
     args = argparse.ArgumentParser()
     args.add_argument("--floor-gib", type=int, default=0)
     args.add_argument("--generations", help="system generations older than this go too, when room is short")
     args.add_argument("--state", type=Path, default=Path("/var/lib/store-room/record.json"))
     args.add_argument("--dry-run", action="store_true")
+    args.add_argument("--minutes", type=float, default=20, help="end after so many; the next run goes on")
     args.add_argument("--copies", action="store_true", help="only source copies older than a day, without need")
     args.add_argument("--btrfs-room", type=Path, help="btrfs-room.py, which knows the room for metadata")
     args.add_argument("--repair", help="a command that makes room for metadata without deleting anything")
     args.add_argument("--sys", default="/sys/fs/btrfs", help="for tests: where the kernel tells of btrfs")
     args.add_argument("--fs", help="for tests: the name of the folder in --sys")
     args.add_argument("--disk", help="for tests: a command that prints the size and the free bytes")
-    args = args.parse_args()
-    locks = args.state.with_name("locks.json")
+    return args.parse_args()
+
+
+def kept(path, empty):
+    """What an earlier run wrote there."""
+    try:
+        return type(empty)(json.loads(path.read_text()))
+    except (OSError, ValueError, TypeError):
+        return empty
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(value))
+    new.chmod(0o644)
+    new.replace(path)
+
+
+def attempt(what):
+    try:
+        return what()
+    except OSError as error:
+        print(f"goes on without: {error}", flush=True)
+
+
+def main():
+    args = arguments()
+    say = lambda text: print(text, flush=True)
+    beside = args.state.with_name
+    locks = beside("locks.json")
     if args.copies:
         return only_copies(locks, args.dry_run)
 
@@ -391,75 +485,80 @@ def main():
         disk = os.statvfs("/nix/store")
         return disk.f_blocks * disk.f_frsize, disk.f_bavail * disk.f_frsize
 
-    now = time.time()
+    begin, now = time.monotonic(), time.time()
     size, free = look()
-    try:
-        record = [r for r in json.loads(args.state.read_text()) if now - KEEP_RECORD < r[0] <= now]
-    except (OSError, ValueError):
-        record = []
 
-    def write(path, value):
-        if not args.dry_run:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            new = path.with_suffix(".new")
-            new.write_text(json.dumps(value))
-            new.chmod(0o644)
-            new.replace(path)
+    record = [r for r in kept(args.state, []) if now - KEEP_RECORD < r[0] <= now]
+    taken = {path: at for path, at in kept(beside("taken.json"), {}).items() if now - DAY < at <= now}
 
     def note(at, free):
-        record.append([at, size - free, *([metadata().used] if metadata else [])])
-        write(args.state, record)
+        record.append([at, size - free, metadata().used if metadata else None, store_size()])
+        if record[-1][3] is None:
+            record[-1].pop()
+        args.dry_run or write(args.state, record)
 
     def tell():
-        said = {"at": int(time.time()), "size": size, "free": free, "floor": floor, "low": low, "high": high}
-        write(args.state.with_name("marks.json"), said)
+        said = {"at": int(time.time()), "size": size, "free": free, "floor": floor, "young": young_low, "low": low, "high": high}
+        args.dry_run or write(beside("marks.json"), said)
 
     if free < GIB // 16:
         FULL.extend(["--option", "gc-reserved-space", "0"])
         RESERVE.unlink(missing_ok=True)
         os.sync()
 
-    def attempt(what):
-        try:
-            return what()
-        except OSError as error:
-            print(f"goes on without: {error}", flush=True)
-
     attempt(lambda: note(now, free))
-    floor, low, high = marks(size, args.floor_gib * GIB, record)
-    say = lambda text: print(text, flush=True)
-    say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
+    added = steps(record)
+    floor, young_low, low, high = marks(size, args.floor_gib * GIB, [(at, more) for at, more, _ in added])
+    say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, young {young_low / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
     attempt(tell)
-    meta_low = meta_high = 0
+    meta_young = meta_low = meta_high = 0
     if metadata:
-        meta_low, meta_high = metadata_marks(metadata(), [[r[0], r[2]] for r in record if len(r) > 2])
-        say(f"metadata: room for {metadata().left / GIB:.1f} GiB; low {meta_low / GIB:.1f}, high {meta_high / GIB:.1f}")
+        meta_young, meta_low, meta_high = metadata_marks(metadata(), [(at, more) for at, _, more in added])
+        say(
+            f"metadata: room for {metadata().left / GIB:.1f} GiB; young {meta_young / GIB:.1f}, "
+            f"low {meta_low / GIB:.1f}, high {meta_high / GIB:.1f}"
+        )
+
+    def has(goal, meta_goal):
+        return free >= goal and (not metadata or metadata().left >= meta_goal)
+
     # Each has a goal of its own: only what was short at the start is brought to `high`.
     scarce = free < low
     meta_scarce = metadata is not None and metadata().left < meta_low
-
-    # Young garbage goes to the middle of the two: at `low` itself a busy hour would be back at once.
-    young_goal = (low + high) / 2 if scarce else low
-
-    def enough(high_too, goal=None):
-        fine = free >= (goal or (high if high_too and scarce else low))
-        return fine and (not metadata or metadata().left >= (meta_high if high_too and meta_scarce else meta_low))
+    late = lambda: time.monotonic() - begin > args.minutes * 60
 
     if not args.dry_run:
         say(f"{attempt(lambda: root_shells(now))} dev shells of the last week keep a root")
+    if has(low, meta_low):
+        return 0
+    until = kept(beside("rest.json"), {}).get("until", 0)
+    if now < until <= now + REST and has(young_low, meta_young) and not args.dry_run:
+        say(f"nothing old was left at the last look; the next one is in {(until - now) / 60:.0f} minutes, or below `young`")
+        return 0
     if meta_scarce and args.repair and not args.dry_run:
         # It deletes nothing, so it goes before anything that does.
         done = subprocess.run(args.repair, shell=True, capture_output=True, text=True)
         say(f"asked for a repair of the metadata ({done.returncode}): room for {metadata().left / GIB:.1f} GiB now")
-    if enough(False):
-        return 0
+        if has(low, meta_low):
+            return 0
 
     if args.generations and not args.dry_run:
         nix("nix-env", "-p", "/nix/var/nix/profiles/system", "--delete-generations", args.generations)
 
-    def clean():
+    def take(paths, age, sizes, goal, meta_goal, is_young=False):
         nonlocal free
-        old, young, age, sizes, copies = garbage(now, locks, args.dry_run)
+        missing = lambda: goal - free if goal > free else None
+        for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
+            if late() or has(goal, meta_goal):
+                break
+            delete(batch)
+            if is_young:
+                taken.update((p, time.time()) for p in batch if not os.path.lexists(p))
+                attempt(lambda: write(beside("taken.json"), taken))
+            free = look()[1]
+
+    def clean():
+        old, young, age, sizes, copies, referrers = garbage(now, locks, args.dry_run)
         total = lambda paths: sum(sizes.get(p, 0) for p in paths) / GIB
         say(
             f"garbage: {len(old)} paths older than a day ({total(old):.1f} GiB unpacked), "
@@ -467,23 +566,26 @@ def main():
         )
         if args.dry_run:
             return
-        parts = [
-            ([p for p in paths if (p in copies) == first], high_too)
-            for paths, high_too in ((old, True), (young, False))
-            for first in (True, False)
-        ]
-        for paths, high_too in parts:
-            goal = high if high_too and scarce else young_goal
-            missing = lambda: goal - free if goal > free else None
-            for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
-                if enough(high_too, goal):
-                    break
-                delete(batch)
-                free = look()[1]
+        apart = lambda paths: ([p for p in paths if p in copies], [p for p in paths if p not in copies])
+        for paths in apart(old):
+            take(paths, age, sizes, high if scarce else low, meta_high if meta_scarce else meta_low)
+        if has(young_low, meta_young):
+            return
+        # Room for a second such hour, or the next one is back at once.
+        goal = min(high, 2 * young_low - floor) if free < young_low else young_low
+        back = held_back(young, referrers, taken)
+        for paths in apart([p for p in young if p not in back]):
+            take(paths, age, sizes, goal, meta_young, True)
+        if back and free < floor:
+            say(f"below the floor: {len(back)} that were taken today and are back go again")
+            for paths in apart([p for p in young if p in back]):
+                take(paths, age, sizes, floor, 0, True)
+        elif back:
+            say(f"{len(back)} were taken today and are back: they stay")
 
     clean()
     for at, env, roots in rooted_shells():
-        if enough(False):
+        if late() or has(young_low, meta_young):
             break
         used = in_use(env)
         say(
@@ -500,7 +602,11 @@ def main():
     attempt(lambda: note(time.time(), free))
     attempt(tell)
     say(f"now {free / GIB:.1f} GiB free")
-    if free < floor:
+    if late():
+        say(f"{args.minutes:.0f} minutes are over; the next run goes on")
+    elif not has(low, meta_low):
+        attempt(lambda: write(beside("rest.json"), {"until": time.time() + REST}))
+    if free < floor and not late():
         say("the store has nothing more to give: something else fills this disk")
         return 1
     return 0

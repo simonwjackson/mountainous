@@ -266,7 +266,7 @@ in
             TimeoutStartSec = "10min";
             # Everything else on the phone comes first, a call above all.
             Nice = 19;
-            CPUWeight = 1;
+            Slice = "copies.slice";
             IOSchedulingClass = "idle";
             MemoryHigh = "256M";
           };

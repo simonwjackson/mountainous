@@ -224,7 +224,7 @@ in
             Nice = 19;
             # The tree of the copy is this unit's own; nobody else sees it, and it goes with the unit.
             PrivateMounts = true;
-            CPUWeight = 5;
+            Slice = "copies.slice";
             IOSchedulingClass = "idle";
             MemoryHigh = "2G";
             TimeoutStartSec = "8h";
@@ -265,9 +265,7 @@ in
           script = builtins.readFile ./home-copy-work.sh;
           serviceConfig = {
             Type = "oneshot";
-            Nice = 19;
-            CPUWeight = 5;
-            IOSchedulingClass = "idle";
+            # No weight below the others': it has to be done before the next one (Fuji, 2026-12-29: it was not).
             MemoryHigh = "1G";
             TimeoutStartSec = "14min";
           };
