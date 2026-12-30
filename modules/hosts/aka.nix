@@ -63,6 +63,8 @@ in
       "alarm-relay-look"
       # Tells Simon when Forgerie on Fuji is off.
       "forgerie-alarm"
+      # Tells Simon 14 days before the Tailscale key of a node in use ends.
+      "tailnet-key-ends"
     ];
 
     module =
