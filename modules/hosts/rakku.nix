@@ -138,6 +138,7 @@ in
           );
         };
         # What it is there for. The patience is for Home Assistant and the AI gateway; how long they take was not measured.
+        # Never switch two of rakku, yari and fuji at once: they are the three votes of the vault (modules/vault/vault-keeper.nix).
         mountainous.switch = {
           units = [
             "home-assistant.service"

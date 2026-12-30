@@ -256,7 +256,7 @@ def ending(machine, switch, end):
     return {}
 
 
-def report_back(machine, switch, wants_before, end, patience):
+def report_back(machine, switch, answers, end, patience):
     record = ending(machine, switch, end)
     if not record:
         say(f"ALARM: {machine.name} cannot be asked how it ended. It goes back by itself, if it still runs; when it hangs, a person has to restart it: it then starts the system before. fleet status {machine.name}")
@@ -270,15 +270,15 @@ def report_back(machine, switch, wants_before, end, patience):
     if record["state"] != "back":
         say("this command did not check what runs now; what the machine itself checked stands above")
         return LOOK
-    bad = silent(machine.address, wants_before["answers"])
+    bad = silent(machine.address, answers)
     until = time.time() + patience
     while bad and time.time() < until:
         time.sleep(5)
-        bad = silent(machine.address, wants_before["answers"])
+        bad = silent(machine.address, answers)
     if bad:
         say("ALARM: the system before runs, but", "; ".join(bad))
         return LOOK
-    say(f"{machine.name} has the system before again, reached over the tailnet by ssh. What a new version did to its data stays")
+    say(f"{machine.name} has the system before again, reached over the tailnet by ssh{''.join(', ' + word for word in answers)}. What a new version did to its data stays")
     return WENT_BACK
 
 
@@ -307,6 +307,13 @@ def switch(args):
     say("has to run:", ", ".join([*ALWAYS, *wants["units"]]))
     for word in sorted({*was["answers"], *was["units"]} - {*wants["answers"], *wants["units"]}):
         say(f"note: the new system does not ask for {word} any more")
+    # What the machine has to show again after going back: what it showed before. A system that names nothing yet is asked for
+    # what the new one names.
+    asked = was["answers"] or wants["answers"]
+    already = {word: why for word in dict.fromkeys([*asked, *wants["answers"]]) for why in silent(machine.address, [word])}
+    for word, why in already.items():
+        say(f"SILENT ALREADY, before the switch: {why}." + (" The new system has to bring it, or the machine goes back" if word in wants["answers"] else ""))
+    asked = [word for word in asked if word not in already]
     if args.prepare:
         say(f"prepared, nothing changed: fleet switch {args.machine} --system {system}" if args.system else f"prepared, nothing changed: fleet switch {args.machine} {commit}")
         return GOOD
@@ -315,11 +322,14 @@ def switch(args):
     switch_id = f"{int(time.time())}-{os.urandom(3).hex()}"
     seconds = int(args.minutes * 60)
     patience = wants["patience"] if args.patience is None else args.patience
+    # The machine's own, for its units when it goes back: never less than two minutes.
+    machines = max(120, was["patience"], wants["patience"])
     restart = "yes" if was["mayRestart"] and wants["mayRestart"] else "no"
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
     code, out, err = machine.ask(
-        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, *dict.fromkeys([*ALWAYS, *was["units"], *wants["units"]]), timeout=630
+        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, str(machines),
+        *dict.fromkeys([*ALWAYS, *was["units"], *wants["units"]]), timeout=630
     )
     if out:
         print(out, flush=True)
@@ -342,8 +352,8 @@ def switch(args):
     except KeyboardInterrupt:
         say("stopped by hand: it goes back")
         machine.ask("ask-back", switch_id, "stopped by hand")
-    # The way back: up to 31 min at the very worst (machine.sh, BACK), and a restart after that.
-    return report_back(machine, switch_id, was, max(time.time(), end) + args.after, patience)
+    # The way back: up to 31 min at the very worst (machine.sh, BACK) and the machine's patience beyond 2 min, and a restart after that.
+    return report_back(machine, switch_id, asked, max(time.time(), end) + args.after + machines - 120, max(patience, machines - 120))
 
 
 def main():

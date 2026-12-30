@@ -14,7 +14,7 @@ These run from a checkout and build nothing on the caller. Give `--repo`, or set
 
 ## How it goes
 
-1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs. What runs now and is not to run in the new system is named there: after the switch nobody would miss it.
+1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs. What runs now and is not to run in the new system is named there: after the switch nobody would miss it. So are the units of accounts that would restart or go, which the dry run leaves out.
    It refuses, with the numbers, when `/`, `/nix` or `/boot` has too little room: 1 GiB for `/`, what the system takes and 256 MiB more for `/nix`, other boot files and 50 MiB for `/boot`.
 2. The machine writes down what it has: `/nix/var/fleet-switch/record`, and a line in `log` beside it.
 3. The machine arms a timer of its own, 10 minutes, and a watchdog.
@@ -36,7 +36,7 @@ Not well for 90 s (`mountainous.switch.patience`, for a machine with slow servic
 | Somebody chooses another system for the next start meanwhile (`nixos-rebuild boot`) | the timer takes the running system back; their choice stays, and is reported |
 | The same, and the system before is not well either | reached over the tailnet: an alarm, no restart. Not reached for 2 minutes: one restart into the system they chose, and an alarm |
 
-What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`, or `https://name…/path` for a service with a name of its own) and `mountainous.switch.units`. The module of a service adds its own. A machine that names nothing is only asked for ssh, the tailnet and failed units.
+What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`, or `https://name…/path` for a service with a name of its own) and `mountainous.switch.units`. The module of a service adds its own. What is silent already is named before the switch. A machine that names nothing is only asked for ssh, the tailnet and failed units.
 
 ## What it cannot undo
 

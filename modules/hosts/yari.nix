@@ -102,6 +102,7 @@ in
       };
 
       # What it is there for. The assistants' gateways answer by names of their own; how long they take after a restart was not measured.
+      # Never switch two of rakku, yari and fuji at once: they are the three votes of the vault (modules/vault/vault-keeper.nix).
       mountainous.switch = {
         units = [
           "matrix-synapse.service"

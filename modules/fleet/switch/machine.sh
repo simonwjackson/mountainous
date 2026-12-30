@@ -9,7 +9,7 @@
 #
 #   fetch NEW [STORE KEY]            the system comes into the store, and is held there
 #   compare NEW                      what changes
-#   begin ID NEW SECONDS RESTART START BY COMMIT [UNIT...]
+#   begin ID NEW SECONDS RESTART START BY COMMIT PATIENCE [UNIT...]
 #                                    writes down what is here, arms the timer, and then switches, in a unit of the machine's own
 #                                    RESTART: yes, or no: this machine never restarts by itself. START: same, or any: also a
 #                                    system whose next start has something in it that this command cannot try
@@ -27,7 +27,7 @@ ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
 # What systemd gives the two steps before it ends them, and in it what they give themselves: they end first, and in order.
 CONFIRM=600 CONFIRM_ITSELF=440
-BACK=1860 # as long as a confirmation can take, then 16 min of its own (`back`), and a rest
+BACK=1740 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest; its PATIENCE comes on top
 UNCHECKED="What runs was NOT checked"
 HANG=120 # seconds without a sign of life from systemd, and the machine is restarted
 
@@ -369,9 +369,36 @@ compare() { # it takes the lock of every switch, so not while one is under way
   nix --extra-experimental-features nix-command store diff-closures "$(running)" "$1" | sed 's/\x1b\[[0-9;]*m//g' | head -n 40
   timeout 120 "$1/bin/switch-to-configuration" dry-activate 2>&1 | grep -E '^would ' || true
   dropped "$1"
+  accounts_units "$1"
   it=$(start_changes "$(running)" "$1")
   [ -z "$it" ] || echo "WILL BE REFUSED without --untried-start: it changes what only a start can try: $it"
   untried
+}
+
+# unit_text SYSTEM UNIT: what a switch compares, for an account's unit. Nothing when the system does not have it.
+unit_text() {
+  local f
+  for f in "$2" "${2%%@*}@.${2##*.}"; do
+    [ ! -s "$1/etc/systemd/user/$f" ] || cat "$1/etc/systemd/user/$f" "$1/etc/systemd/user/$f".d/*.conf 2>/dev/null
+  done
+}
+# accounts_units NEW: what a switch does to the units of accounts whose manager runs. Its dry run does not name them.
+accounts_units() {
+  local d name u text restarts goes
+  for d in /run/user/*; do
+    [ -S "$d/systemd/private" ] && name=$(id -nu "${d##*/}" 2>/dev/null) || continue
+    restarts='' goes=''
+    while read -r u; do
+      [ "$u" != nixos-activation.service ] || continue # it runs once at each switch
+      text=$(unit_text "$1" "$u")
+      if [ -z "$text" ]; then goes+=" $u"
+      elif [ "$text" != "$(unit_text "$(running)" "$u")" ] && ! grep -qE '^X-(RestartIfChanged=(false|no|0)|ReloadIfChanged=(true|yes|1))$' <<<"$text"; then restarts+=" $u"; fi
+    done < <(systemctl --user -M "$name@" show '*.service' '*.socket' '*.timer' -p Id,ActiveState,FragmentPath 2>/dev/null | awk -F= '
+      function out() { if (v["ActiveState"] == "active" && v["FragmentPath"] ~ "^/etc/systemd/user/") print v["Id"]; split("", v) }
+      $0 == "" { out(); next } { v[$1] = $2 } END { out() }' || echo "?")
+    [ -z "$restarts" ] || echo "would restart these units of $name, which the dry run does not say:$restarts"
+    [ -z "$goes" ] || echo "would stop these units of $name, which the new system does not have:$goes"
+  done
 }
 
 start_parts() { # what only a start tries
@@ -393,7 +420,8 @@ untried() {
 
 begin() {
   local id=$1 new=$2 seconds=$3 restart=$4 start=$5 by=$6 commit=$7 old why other
-  shift 7
+  local patience=$8
+  shift 8
   old=$(running)
   [ -x "$new/bin/switch-to-configuration" ] || refuse "$new is no system on this machine"
   [ "$(cat "$new/etc/hostname" 2>/dev/null)" = "$(cat /proc/sys/kernel/hostname)" ] || refuse "that system is for $(cat "$new/etc/hostname"), not for this machine"
@@ -408,7 +436,7 @@ begin() {
 
   rm -rf $R; mkdir -m 700 $R
   cp "$0" $R/machine.sh
-  echo "$id" >$R/id; echo "$old" >$R/from; echo "$new" >$R/to; echo "$by" >$R/by; echo "$commit" >$R/commit; echo "$restart" >$R/restart; echo no >$R/entered
+  echo "$id" >$R/id; echo "$old" >$R/from; echo "$new" >$R/to; echo "$by" >$R/by; echo "$commit" >$R/commit; echo "$restart" >$R/restart; echo "$patience" >$R/patience; echo no >$R/entered
   readlink $P | grep -o '[0-9]*' >$R/generation
   date -u +%FT%TZ >$R/began; cp /proc/sys/kernel/random/boot_id $R/boot
   failed >$R/failed
@@ -423,7 +451,7 @@ begin() {
   record trying "not confirmed yet" || { echo left >$R/state; refuse "I cannot write down what a person would need later: $L"; }
 
   # First the way back, then the switch.
-  EXTRA=(--on-active="${seconds}s" --timer-property=AccuracySec=1s -p TimeoutStartSec=$BACK)
+  EXTRA=(--on-active="${seconds}s" --timer-property=AccuracySec=1s -p TimeoutStartSec=$((BACK + patience)))
   [ "$restart" = no ] || EXTRA+=(-p FailureAction=reboot)
   echo "not confirmed within $seconds s" >$R/why
   if ! unit back back || ! armed; then finish left "the timer could not be armed, nothing was changed. $UNCHECKED"; exit 2; fi
@@ -447,7 +475,7 @@ try() {
 go_back() { # when the timer is gone, its unit is too, and is made anew
   echo "$1" >$R/why
   systemctl start --no-block fleet-switch-back.service 2>/dev/null && return 0
-  EXTRA=(--no-block -p TimeoutStartSec=$BACK)
+  EXTRA=(--no-block -p TimeoutStartSec=$((BACK + $(cat $R/patience))))
   [ "$(cat $R/restart)" = no ] || EXTRA+=(-p FailureAction=reboot)
   unit back back
 }
@@ -533,7 +561,7 @@ back() {
   code=$?
   if [ $code = 12 ]; then finish left "ALARM: $why, but somebody installed another system meanwhile, $(third test): I leave it. $UNCHECKED"; return 0; fi
   bad="its switch ended with $code"
-  within 120
+  within "$(cat $R/patience)" # as long as its slowest unit may take: a restart too early would be the worse way
   case $code in 0 | 4) while ! bad=$(well) && [ "$(left)" -gt 0 ]; do sleep 5; done ;; esac
   # What the next start brings counts as much as what runs. A restart would only make it worse.
   within 180

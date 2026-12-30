@@ -168,6 +168,26 @@ pkgs.testers.runNixOSTest {
         listenStreams = [ "7777" ];
       };
       systemd.services.on-demand.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      # Goes with one new system.
+      systemd.user.services.hers-too = {
+        wantedBy = [ "default.target" ];
+        unitConfig.ConditionUser = "ann";
+        serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      };
+      # When a test asks for it, it comes up only 190 s after that, by trying again.
+      systemd.services.slow-up = {
+        wantedBy = [ "multi-user.target" ];
+        unitConfig.StartLimitIntervalSec = 0;
+        path = [ pkgs.coreutils ];
+        script = ''
+          [ ! -e /run/slow-up ] || [ $(($(date +%s) - $(stat -c %Y /run/slow-up))) -gt 190 ] || exit 1
+          exec sleep infinity
+        '';
+        serviceConfig = {
+          Restart = "always";
+          RestartSec = 3;
+        };
+      };
       # Fails today already: it must not count against a new system.
       systemd.services.bad-since-long = {
         wantedBy = [ "multi-user.target" ];
@@ -178,6 +198,7 @@ pkgs.testers.runNixOSTest {
         units = [
           "web.service"
           "ann:hers.service"
+          "slow-up.service"
         ];
       };
 
@@ -235,13 +256,27 @@ pkgs.testers.runNixOSTest {
           external.installHook = pkgs.writeShellScript "nothing" "exit 0";
         };
         # As the kernel does with a FAT that has an error: errors=remount-ro.
-        boot-read-only.boot.loader.systemd-boot.extraInstallCommands = "${pkgs.util-linux}/bin/mount -o remount,ro /boot; exit 1";
-        quiet-ends.systemd.services.quiet.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/sleep 3";
+        boot-read-only.boot.loader.systemd-boot.extraInstallCommands =
+          "${pkgs.util-linux}/bin/mount -o remount,ro /boot; exit 1";
+        quiet-ends.systemd.services.quiet.serviceConfig.ExecStart =
+          lib.mkForce "${pkgs.coreutils}/bin/sleep 3";
         fewer = {
           systemd.services.dropped.enable = false;
           systemd.services.on-demand.serviceConfig.Environment = "NEW=1";
         };
         # As a new service with state brings it on a machine with / in RAM; and a disk that is not just that.
+        slow-back = {
+          mountainous.switch.patience = 240;
+          systemd.services.slow-up.environment.NEW = "1";
+        };
+        names-nothing.mountainous.switch = {
+          answers = lib.mkForce [ ];
+          units = lib.mkForce [ ];
+        };
+        her-units = {
+          systemd.user.services.hers.environment.NEW = "1";
+          systemd.user.services.hers-too.enable = false;
+        };
         more-bound.virtualisation.fileSystems."/var/lib/bound" = {
           device = "/var/kept";
           fsType = "none";

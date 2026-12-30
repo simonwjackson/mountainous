@@ -146,6 +146,40 @@ with subtest("a unit has only stopped"):
     switch(old, 0)
     case("what the new system drops, or a socket starts when needed, may stop: GOOD, and it was named before", began)
 
+with subtest("a unit of the system before takes longer than two minutes to come back"):
+    boot = target.succeed("cat /proc/sys/kernel/random/boot_id").strip()
+    target.succeed("touch /run/slow-up")
+    out, began = switch("slow-back", 1, minutes="4")
+    assert "slow-up.service" in out and time.monotonic() - began > 150, out
+    assert not booted_since(boot) and there() == old and starts() == old
+    target.succeed("systemctl is-active slow-up.service; rm /run/slow-up")
+    case("a unit needs three minutes to come back: the machine waits, and does not restart", began)
+
+with subtest("the system before names nothing that answers"):
+    out, began = switch("names-nothing", 0)
+    out, _ = switch("web-silent", 1)
+    assert re.search(r"has the system before again, reached over the tailnet by ssh, http:8080/", out), out
+    target.succeed("systemctl stop web.service")
+    out, _ = switch(old, 0)
+    assert "SILENT ALREADY, before the switch: http:8080/ does not answer" in out, out
+    assert there() == starts() == old
+    case("no names before: asked for what the new one names; silent before: said, and GOOD once it answers", began)
+
+with subtest("units of an account"):
+    hers = lambda: target.succeed("systemctl --user -M ann@ show hers.service -p InvocationID").strip()
+    before = hers()
+    out, began = switch("her-units", 0, more="--prepare")
+    assert re.search(r"would restart these units of ann, which the dry run does not say: hers\.service", out), out
+    assert re.search(r"would stop these units of ann, which the new system does not have: hers-too\.service", out), out
+    assert hers() == before
+    switch("her-units", 0)
+    assert hers() != before
+    target.succeed("! systemctl --user -M ann@ is-active hers-too.service")
+    out, _ = switch("her-units", 0)
+    assert "of ann" not in out, out
+    switch(old, 0)
+    case("what a switch restarts and stops of an account's units is named, and so it is", began)
+
 with subtest("a unit that starts again and again already"):
     target.succeed("systemctl start loops-already.service")
     target.wait_until_succeeds("systemctl show loops-already.service -p NRestarts | grep -vx NRestarts=0", timeout=30)
