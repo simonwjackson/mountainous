@@ -2,7 +2,7 @@
 
 For the day when fuji's disk is wiped, or when the machine itself is lost. **A wipe of a machine that still runs needs Simon's own yes, for that day.** The wipe was done once on fuji (Dec 28, 2026). The copies were restored whole once, on aka (Dec 29, 2026). Both together, on Oracle's machine, never.
 
-`scripts/fuji-rebuild SYSTEM STEP` does each step and says OK or STOP. Look at each before the next. `SYSTEM` is `new`: the system that ran last, which `forgerie-update` keeps on aka beside the one before (`~/fuji-systems`), so nothing has to be built. Give it from a checkout of this repository on a machine that may log in to fuji and, as root, to aka.
+`scripts/fuji-rebuild SYSTEM STEP` does each step and says OK or STOP. Look at each before the next. `SYSTEM` is `new`: the system that ran last, which `forgerie-update` keeps on aka beside the one before (`~/fuji-systems`), so nothing has to be built. When the last update ended with BACK, `new` is the one that was not good: take `before`. Give it from a checkout of this repository on a machine that may log in to fuji and, as root, to aka.
 
 What is lost: of the chats usually less than 5 minutes; commits usually less than 10 minutes, those of a new repository up to 2 hours (`/srv/fuji-git` on aka); uncommitted files up to 15 minutes; everything else what is newer than the last night (3:05 AM).
 
@@ -34,7 +34,7 @@ What is lost: of the chats usually less than 5 minutes; commits usually less tha
 1. **Simon, in Oracle's console:** a new machine, shape `VM.Standard.A1.Flex`, 4 cores and 24 GB, Ubuntu for ARM, boot volume 200 GB, the fleet's public SSH key, and a public address with port 22 open. Oracle can answer "out of capacity": then try again later or in another availability domain. How long that takes nobody knows.
 2. Make sure that the old machine can never start again (terminated). Else use `new-sign-in` in step 5.
 3. The installer into its RAM, from Ubuntu: `apt install kexec-tools`, copy `kernel`, `initrd` and `cmdline` from aka's `~/fuji-systems/installer` there, then `kexec -l kernel --initrd=initrd --command-line="$(cat cmdline)"` and `systemctl kexec`. **Not tried on Oracle for this installer.** A plain `kexec -e` hung on both of our machines there; `systemctl kexec` went well once. A reset in Oracle's console brings Ubuntu back.
-4. It answers at the public address with a host key of its own. `HOST=root@<address> DISK=/dev/disk/by-id/<name>`: `look` shows the names. Then `here`, and `wipe "wipe fuji, Simon said yes"`.
+4. It answers at the public address with a host key of its own. `HOST=root@<address> DISK=/dev/disk/by-id/<name>`: `look` shows the names. Its host key is unknown, and ssh refuses it: give the steps on aka, as simon, after `ssh-keyscan -t ed25519 <address> aka >/tmp/new-fuji; export KNOWN=/tmp/new-fuji`, and first compare `ssh-keygen -lf /tmp/new-fuji` with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the serial console, for `identity` sends fuji's keys there. After `first`: `unset HOST KNOWN`. Then `here`, and `wipe "wipe fuji, Simon said yes"`.
 5. `identity`, or `identity new-sign-in`.
 6. `system`, `install`, `first`. From now on it answers as fuji. Close port 22 in Oracle's console.
 7. Write the disk's new name into `mountainous.permafrost.device` (`modules/hosts/fuji.nix`). The system starts without that: it finds its partitions by their labels.
@@ -44,7 +44,7 @@ Tried whole in a VM on Dec 29, with that day's system, a made-up identity and an
 
 ## The data back
 
-`data` does all of this by itself. The marker `.chat-store` comes last, and only with it the server starts. Never make it by hand.
+`data` does all of this by itself, and goes on when it was cut and is given again. Forgerie starts when the folders are back; `data chats-now` starts it as soon as the chats are, but then its workers go on in empty folders, and what they write there can be overwritten. The marker `.chat-store` comes last, and only with it the server starts. Never make it by hand.
 
 | What | From | Size | Time on aka, Dec 29, at the lowest priority |
 | --- | --- | --- | --- |

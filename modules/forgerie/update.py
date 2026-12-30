@@ -324,8 +324,10 @@ def unit(*a):
 def protect(new,old):
     """A lost fuji is set up again from aka: there the new system and the one before are kept from a clean-up. It never holds an update up."""
     for name,path in(('before',old),('new',new)):
-        p=run('nix','--extra-experimental-features','nix-command','copy','--no-check-sigs','--to','ssh-ng://root@aka',path,env={**os.environ,'NIX_SSHOPTS':'-F /dev/null -o BatchMode=yes -o ConnectTimeout=10'})
-        p=p if p.returncode else run(*AKA,f'mkdir -p ~/fuji-systems && nix-store --realise {path} --add-root ~/fuji-systems/{name} >/dev/null && [ "$(readlink ~/fuji-systems/{name})" = {path} ]')
+        try:
+          p=run('nix','--extra-experimental-features','nix-command','copy','--no-check-sigs','--to','ssh-ng://root@aka',path,timeout=float(E('UPDATE_KEEP','120')),env={**os.environ,'NIX_SSHOPTS':'-F /dev/null -o BatchMode=yes -o ConnectTimeout=10'})
+          p=p if p.returncode else run(*AKA,f'mkdir -p ~/fuji-systems && nix-store --realise {path} --add-root ~/fuji-systems/{name} >/dev/null && [ "$(readlink ~/fuji-systems/{name})" = {path} ]',timeout=30)
+        except (OSError,subprocess.SubprocessError) as e: say(f'NOT KEPT ON AKA, {name} {path}: {str(e)[-200:]}. The update goes on'); continue
         say(f'{name}: kept on aka' if not p.returncode else f'NOT KEPT ON AKA, {name} {path}: {p.stderr.strip()[-200:]}. The update goes on')
 def start(new):
     if not re.fullmatch(r'/nix/store/[a-z0-9]{32}-nixos-system-fuji-[0-9A-Za-z.]+',new): sys.exit('not a system of fuji: '+new)

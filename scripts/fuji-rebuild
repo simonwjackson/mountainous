@@ -44,18 +44,29 @@ system) ssh $O "$A" "NIX_SSHOPTS='$([ -n "${KNOWN-}" ] && echo "$O" || echo '-F 
 install) f "nixos-install --root /mnt --system $SYS --no-root-passwd --no-channel-copy; ls /mnt/boot/loader/entries; grep ^default /mnt/boot/loader/loader.conf; umount -R /mnt; sync"; ok "installed; next: first" ;;
 first) f 'systemctl reboot' || true; ok "restarting into the new fuji" ;;
 after) f 'uname -r; readlink /run/current-system; findmnt -rn -t btrfs -o TARGET,OPTIONS | grep -vc ",ssd," || true; systemctl --failed --no-legend; ls /run/secrets | wc -l; btrfs device stats /nix; free -m | sed -n 2p' ;;
-data) # The chats first, and their marker last: only with it the server starts. Then the rest, while Forgerie runs already
-  f 'test ! -e /var/lib/forgerie/.chat-store || { echo "there are chats here already"; exit 1; }; for m in /var/lib/forgerie /var/lib/agents /var/lib/agents/code /var/lib/agents/.cache /var/lib/forgerie/workspaces; do mountpoint -q $m; done
+data) # The chats' files first. Their marker, and with it the server, last: its workers go on at once and need their folders. Word `chats-now`:
+  # the server starts before code and folders are back; what a worker writes there meanwhile can be overwritten. Cut: give it again.
+  case $word in "" | chats-now) ;; *) stop "the word is chats-now, or none" ;; esac
+  f "now=$word"'; pin=/permafrost/state/fuji-rebuild.night; test ! -e /var/lib/forgerie/.chat-store || test -s $pin || { echo "there are chats here already"; exit 1; }; for m in /var/lib/forgerie /var/lib/agents /var/lib/agents/code /var/lib/agents/.cache /var/lib/forgerie/workspaces; do mountpoint -q $m; done
     systemctl stop areas-often.timer home-copy.timer home-copy-work.timer
-    n=$(restic-areas-night snapshots --tag night --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); o=$(restic-areas-often snapshots --tag often --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); echo "night $n, chats $o"
+    # The same night after a cut: a copy made meanwhile would be of the half.
+    [ -s $pin ] || { n=$(restic-areas-night snapshots --tag night --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); test -n "$n"; mkdir -p ${pin%/*}; echo "$n" >$pin; sync -f $pin; }
+    n=$(cat $pin); o=$(restic-areas-often snapshots --tag often --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); echo "night $n, chats $o"
+    # A copy from after the start of this machine, before it has chats: another fuji still runs.
+    at=$(restic-areas-often snapshots $o --json | grep -oE "\"time\":\"[^\"]+\"" | tail -1 | cut -d\" -f4); up=$(sed -n "s/^btime //p" /proc/stat)
+    [ -e /var/lib/forgerie/.chat-store ] || [ "$(date -d "$at" +%s)" -lt "$up" ] || { echo "the last copy of the chats is newer than the start of this machine: the old fuji still runs"; exit 1; }
     t() { local a=$SECONDS; "$@"; echo "$((SECONDS - a)) s: ${*: -1}"; }
-    t restic-areas-night restore $n:/agents --quiet --target /var/lib/agents
-    t restic-areas-often restore $o:/chats --quiet --exclude /.chat-store --target /var/lib/forgerie
-    restic-areas-often restore $o:/chats --quiet --include /.chat-store --target /var/lib/forgerie; test -s /var/lib/forgerie/server.sqlite; test -e /var/lib/forgerie/.chat-store
-    systemctl --user -M forgerie@ restart forgerie-launch; systemctl --user -M forgerie@ start forgerie-rs-server; systemctl start areas-often.timer; echo "Forgerie starts"
+    on=; server() { [ -z "$on" ] || return 0; on=1
+    [ -e /var/lib/forgerie/.chat-store ] || restic-areas-often restore $o:/chats --quiet --include /.chat-store --target /var/lib/forgerie; test -s /var/lib/forgerie/server.sqlite; test -e /var/lib/forgerie/.chat-store
+    systemctl --user -M forgerie@ restart forgerie-launch; systemctl --user -M forgerie@ start forgerie-rs-server; systemctl start areas-often.timer; echo "Forgerie starts"; }
+    if [ ! -e /var/lib/forgerie/.chat-store ]; then
+      t restic-areas-night restore $n:/agents --quiet --target /var/lib/agents
+      t restic-areas-often restore $o:/chats --quiet --exclude /.chat-store --target /var/lib/forgerie
+    fi
+    [ -z "$now" ] || server
     t restic-areas-night restore $n:/code --quiet --target /var/lib/agents/code
     t restic-areas-night restore $n:/work --quiet --target /var/lib/forgerie/workspaces
     if restic-areas-night ls $n /cache | grep -q ^/cache; then t restic-areas-night restore $n:/cache --quiet --target /var/lib/agents/.cache; fi
-    systemctl start home-copy.timer home-copy-work.timer'; ok "all is back" ;;
+    server; systemctl start areas-often.timer home-copy.timer home-copy-work.timer; rm $pin'; ok "all is back" ;;
 *) sed -n 2,8p "$0"; exit 64 ;;
 esac
