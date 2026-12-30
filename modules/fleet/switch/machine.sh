@@ -251,11 +251,14 @@ has() {
 }
 # units_of SYSTEM: what has to go on in it. What began only just now may be about to end.
 units_of() { lasting 120 | while read -r u; do has "$1" "$u" && echo "$u"; done; }
-# others SECONDS: the services that run for so long at least, whoever started them: also what came over D-Bus or by hand. Not an
-# account's manager, which comes and goes with its sessions.
+# others SECONDS: the services that run for so long at least and are there to stay, whoever started them: also what came over D-Bus
+# or by hand. Not a job, which would run a second time: what a timer or a path starts and no target wants, and what is neither
+# started again by systemd when it ends nor called over D-Bus. Nor an account's manager, which comes and goes with its sessions.
 others() {
-  systemctl show --timestamp=unix '*.service' -p Id,Type,ActiveState,SubState,CanStart,FragmentPath,ActiveEnterTimestamp | awk -F= -v now="$(date +%s)" -v for_s="$1" '
-    function out() { if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && v["CanStart"] == "yes" && v["Id"] !~ /^user@/ \
+  systemctl show --timestamp=unix '*.service' -p Id,Type,ActiveState,SubState,CanStart,FragmentPath,ActiveEnterTimestamp,TriggeredBy,WantedBy,RequiredBy,Restart,BusName | awk -F= -v now="$(date +%s)" -v for_s="$1" '
+    function out() { target = (v["WantedBy"] " " v["RequiredBy"]) ~ /\.target/
+      if (v["FragmentPath"] ~ "^/etc/systemd/system/" && v["Type"] != "oneshot" && v["CanStart"] == "yes" && v["Id"] !~ /^user@/ \
+      && (target || (v["TriggeredBy"] !~ /\.(timer|path)/ && (v["Restart"] != "no" || v["Type"] == "dbus" || v["BusName"] != ""))) \
       && v["ActiveState"] == "active" && v["SubState"] == "running" && now - substr(v["ActiveEnterTimestamp"], 2) >= for_s) print v["Id"]; split("", v) }
     $0 == "" { out(); next } { v[$1] = $2 } END { out() }' | sort -u
 }
@@ -296,7 +299,9 @@ ends_with() {
 }
 # gone: what ran before, should still run, and has only stopped. What failed is told by `newly_failed`.
 gone() {
-  cat $R/notback 2>/dev/null
+  local u
+  # One that needed longer than its start was waited for, or a second try, may be there by now.
+  for u in $(cat $R/notback 2>/dev/null); do [[ $(life "$u") == "active "* ]] || echo "$u"; done
   [ -s $R/ran ] || return 0
   systemctl show $(cat $R/ran) -p Id,ActiveState | awk -F= '$1 == "Id" { i = $2 } $1 == "ActiveState" { s = $2 }
     function out() { if (i != "" && (s == "inactive" || s == "deactivating")) print i; i = "" } $0 == "" { out() } END { out() }'
@@ -656,6 +661,7 @@ back() {
   bad="its switch ended with $code"
   within 180
   case $code in 0 | 4) bring_back $R/started.back ;; esac
+  [ ! -s $R/started.back ] || why="$why. Started again, also if somebody stopped it on purpose meanwhile: $(paste -sd' ' $R/started.back)"
   within "$(cat $R/patience)" # as long as its slowest unit may take: a restart too early would be the worse way
   case $code in 0 | 4) while ! bad=$(well) && [ "$(left)" -gt 0 ]; do sleep 5; done ;; esac
   # What the next start brings counts as much as what runs. A restart would only make it worse.

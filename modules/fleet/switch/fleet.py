@@ -147,8 +147,11 @@ def store_key(repo, commit):
 
 def host_may_restart(repo, machine):
     """The word of its host file as it is in the repository now: a system from before that setting does not bring it."""
-    text = subprocess.run(["git", "-C", repo, "show", f"HEAD:modules/hosts/{machine}.nix"], capture_output=True, text=True).stdout
-    return not re.search(r"^[^#\n]*\bmayRestart = (lib\.mk\w+ )?false;", text, re.M)
+    found = subprocess.run(["git", "-C", repo, "show", f"HEAD:modules/hosts/{machine}.nix"], capture_output=True, text=True)
+    if found.returncode:
+        say(f"cannot read modules/hosts/{machine}.nix in {repo}: so {machine} is taken for one that must not restart by itself")
+        return False
+    return not re.search(r"^[^#\n]*\bmayRestart = (lib\.mk\w+ )?false;", found.stdout, re.M)
 
 
 def bring(machine, system, key):
@@ -339,6 +342,10 @@ def switch(args):
     for word, why in already.items():
         say(f"SILENT ALREADY, before the switch: {why}." + (" The new system has to bring it, or the machine goes back" if word in wants["answers"] else ""))
     asked = [word for word in asked if word not in already]
+    may = was["mayRestart"] and wants["mayRestart"] and not args.never_restart and host_may_restart(args.repo, args.machine)
+    restart = "yes" if may else "no"
+    if not may:
+        say(f"{args.machine} does not restart by itself: when going back is not enough, a person has to look")
     if args.prepare or repair:
         missing = machine.must("votes_missing", timeout=150)
         if missing and repair:
@@ -355,10 +362,6 @@ def switch(args):
     patience = wants["patience"] if args.patience is None else args.patience
     # The machine's own, for its units when it goes back: never less than two minutes.
     machines = max(120, was["patience"], wants["patience"])
-    may = was["mayRestart"] and wants["mayRestart"] and not args.never_restart and host_may_restart(args.repo, args.machine)
-    restart = "yes" if may else "no"
-    if not may:
-        say(f"{args.machine} does not restart by itself: when going back is not enough, a person has to look")
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
     code, out, err = machine.ask(
