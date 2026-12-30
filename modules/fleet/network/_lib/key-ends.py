@@ -12,6 +12,13 @@ import subprocess
 import sys
 
 STAGES = (0, 1, 7)
+# For Simon. From here nobody can tell his laptop from an app that runs on one.
+DO = (
+    "After that day it cannot be reached through Tailscale.",
+    "A phone, tablet or computer: open Tailscale on it and sign in again.",
+    "An app of yours: ask an agent in Forgerie to keep it signed in.",
+    "You no longer use it: do nothing.",
+)
 
 
 def when(text):
@@ -57,9 +64,9 @@ def main():
     print(f"{1 + len(status['Peer'])} nodes, {len(found)} end within {args.days} days, {len(news)} to tell")
     if news:
         day = lambda end: end.astimezone().strftime("%b %-d")
-        lines = [f"{n} {'ended' if stage == 0 else 'ends'} {day(end)}" for n, end, stage in news]
-        body = "\n".join([*lines, "Then it is off the tailnet until it signs in again. What to do: docs/operations/tailnet-keys.md in mountainous."])
-        title = "A Tailscale key ends soon" if len(news) == 1 else f"{len(news)} Tailscale keys end soon"
+        lines = [f"{n}: {'ended' if stage == 0 else 'ends'} {day(end)}" for n, end, stage in news]
+        body = "\n".join([*lines, *DO])
+        title = f"Tailscale sign-in ends: {', '.join(n for n, _, _ in news[:3])}" + (f" and {len(news) - 3} more" if len(news) > 3 else "")
         try:
             subprocess.run([args.notify, "send", "--name", "tailnet-key-ends", "--summary", title, "--body", body], check=True, timeout=60)
         except (OSError, subprocess.SubprocessError) as error:
