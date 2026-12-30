@@ -151,7 +151,7 @@ def go(now,new):
     """(the last words of forgerie-update, whether it stopped the server)."""
     t=int(time.time()); U.protect(new,now)
     # In one command of root's: nobody can switch this off, or put another system in, between the look and the start.
-    p=run(*U.ROOT,f'[ ! -e {S}/off ] || {{ echo "switched off" >&2; exit 9; }}; [ "$(readlink -f {U.E("UPDATE_NOW","/run/current-system")})" = {now} ] || {{ echo "somebody installed another system meanwhile" >&2; exit 9; }}; ! systemctl is-active -q forgerie-update || {{ echo "an update is under way" >&2; exit 9; }}; '+U.unit(new)+f'; [ ! -e {S}/off ] || touch {U.STOP}')
+    p=run(*U.ROOT,f'[ ! -e {S}/off ] || {{ echo "switched off" >&2; exit 9; }}; [ "$(readlink -f {U.E("UPDATE_NOW","/run/current-system")})" = {now} ] || {{ echo "somebody installed another system meanwhile" >&2; exit 9; }}; ! systemctl is-active -q forgerie-update || {{ echo "an update is under way" >&2; exit 9; }}; '+U.unit(new)+f' && {{ [ ! -e {S}/off ] || touch {U.STOP}; }}')
     if p.returncode==9: raise Stop(p.stderr.strip())
     if p.returncode: raise Trouble('begin:'+new,f'forgerie-update did not start: {p.stderr.strip()[-300:]}')
     for _ in range(720):
@@ -171,8 +171,8 @@ def settle(l,end,stopped=True):
         if end.startswith('stopped'): raise Stop('switched off while it waited; nothing was changed')
         raise Trouble('stopped:'+c,f'{c[:9]} did not go in, and nothing was changed: {end}')
     if not end.startswith('GOOD'):
+        if c not in read('back',{}) and not is_off(): open(S+'/off','w').write(f'{time.strftime("%Y-%m-%d %-I:%M %p")} by itself: {c[:9]} went back\n')   # only the first time: a person may have said `on` since
         write('back',{**read('back',{}),c:end[:300]})
-        if not is_off(): open(S+'/off','w').write(f'{time.strftime("%Y-%m-%d %-I:%M %p")} by itself: {c[:9]} went back\n')
         tell('went-back','went-back:'+c,f'{c[:9]} did not go in well: {end[:300]} It is not tried again, and new versions are switched off until somebody says `forgerie-install on`.')
         write('last',{**l,'end':end}); return
     write('base',{'system':l['new'],'mountainous':l['mountainous'],'forgerie':c})
@@ -270,6 +270,9 @@ def main(a):
         write('builds',dict([*read('builds',{}).items(),(x,k)][-20:])); a[0]=='base' and runs(x,k); print('written')
     elif len(a)==2 and a[0]=='ran':   # forgerie-update, after its GOOD
         if k:=read('builds',{}).get(a[1]): runs(a[1],k)
+    elif len(a)==2 and a[0]=='fell':   # forgerie-update, after it went back from that system. A turn of this program's own sees to it in `settle`
+        k=read('builds',{}).get(a[1]); l=read('last',{})
+        if k and not (l.get('end')=='began' and l.get('new')==a[1]): write('back',{**read('back',{}),k['forgerie']:'it went back after a switch by hand'})
     elif a[:1]==['turn'] and a[1:] in([],['--look']):
         try: turn(bool(a[1:]))
         except Stop as e: say('nothing goes in:',*e.args)

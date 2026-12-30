@@ -346,11 +346,14 @@ def change(old,new,net=None):
     if p.returncode: return again(f'STOP: no snapshot, so nothing was changed: {p.stderr.strip()[-200:]}')
     bad=on(new,stopped) or lost(net); return judge(old,new,snap,bad,f'{time.time()-t0:.0f} s after the stop')
 def lost(net): return (w,True) if (w:=cut_off(net)) else None
+def told(word,path):
+    """forgerie-install has to know what is to run, and what went back."""
+    try: run('runuser','-u',USER,'--','env','HOME='+HOME,INSTALL,word,path,timeout=60)
+    except (OSError,subprocess.SubprocessError): pass
 def judge(old,new,snap,bad,when):
     if not bad:
         say(f'GOOD: the new version runs, answers and stays, {when}{also()}')
-        try: run('runuser','-u',USER,'--','env','HOME='+HOME,INSTALL,'ran',new,timeout=60)   # forgerie-install has to know what is to run
-        except (OSError,subprocess.SubprocessError): pass
+        told('ran',new)
         for s in sorted(glob.glob(f'{SNAP}/before-update.*'))[:-2]: run('btrfs','subvolume','delete',s)
         return 0
     why,blame=bad; hands=f'A person has to look; a copy of the chats from before is {snap}'
@@ -363,7 +366,7 @@ def back(old,new,snap,why):
     net=(kept() or {}).get('net'); note(old=old,new=new,snap=snap,back=True,tries=(kept() or {}).get('tries',0),net=net)
     stopped,w=off()
     if w: return again(f'ALARM: no way back: {w}. {hands}')
-    bad=on(old,stopped)
+    bad=on(old,stopped); told('fell',new)
     if bad: return again(f'ALARM: the version before is not good either: {bad[0]}. I stop here. {hands}',there()!=old)
     if w:=cut_off(net): say(f'ALARM: the version before is in and its server is good, but {w}. A person has to look, from outside'); return 1
     say('BACK: the version before runs, answers and stays, with all chats as they are'+also()); return 1

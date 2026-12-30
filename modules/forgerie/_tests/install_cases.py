@@ -70,6 +70,9 @@ try: turn('the push does not go out',1,['went-back'])
 except SystemExit: pass
 assert I.read('last',{})['end']=='began'; open(T+'/bin/notify','w').write(f'#!/bin/sh\necho "$*" >>{T}/pushed\n'); turn('the next turn sends it, and only that',0,[],1); assert I.read('last',{})['end'].startswith('BACK'); I.main(['on'])
 J=commit(T+'/rs','a','nine'); I.main(['built','/sys-j',M,J]); I.main(['ran','/sys-j']); W.now='/sys-j'; W.checked=J; turn('a switch by hand of a system that is known: no trouble',0,[]); assert I.read('base',{})['forgerie']==J
+K=commit(T+'/rs','a','ten'); I.main(['built','/sys-k',M,K]); I.main(['fell','/sys-k']); W.checked=K; turn('a switch by hand went back: that version is marked',0,[]); assert K in I.read('back',{}) and not I.is_off()
+L=commit(T+'/rs','a','eleven'); I.write('last',{**I.read('last',{}),'commit':L,'new':'/sys-l','end':'began'}); I.main(['built','/sys-l',M,L]); I.main(['fell','/sys-l']); assert L not in I.read('back',{}),'its own turn'
+I.settle(I.read('last',{}),'BACK: x'); assert I.is_off() and L in I.read('back',{}); I.main(['on']); I.settle(I.read('last',{}),'BACK: x'); assert not I.is_off(),'off only the first time'
 print('== a system is written down only when it comes from the commits named')   # the work tree is real; `nix eval` names a system after the flake.nix that it finds there
 I.proven=proven; open(T+'/bin/nix','w').write('#!/bin/sh\n[ "$3" = eval ] || exit 0\nprintf /made-; sha256sum flake.nix | cut -c1-12 | tr -d "\\n"\n')
 import hashlib; made=lambda c: '/made-'+hashlib.sha256((git(T+'/mtn','show',c+':flake.nix')+'\n').encode()).hexdigest()[:12]

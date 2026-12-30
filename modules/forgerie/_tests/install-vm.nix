@@ -107,5 +107,10 @@ import ./update-vm.nix {
         begin("good"); says("GOOD:"); ends("good")
         base = json.loads(chat.succeed(f"cat {S}/base.json")); assert base == {"system": "/var/t/good", "mountainous": "1"*40, "forgerie": "f"*40}, base
         turn(); assert len(events()) == 4, events()
+
+    with subtest("a switch by hand that goes back: that version is marked"):
+        chat.succeed(f"""runuser -u forgerie -- sh -c 'echo "{{\\"/var/t/falls\\":{{\\"mountainous\\":\\"{"1"*40}\\",\\"forgerie\\":\\"{"9"*40}\\"}}}}" >{S}/builds.json'""")
+        begin("falls"); says("BACK:"); ends("good")
+        assert "9"*40 in json.loads(chat.succeed(f"cat {S}/back.json"))
   '';
 }
