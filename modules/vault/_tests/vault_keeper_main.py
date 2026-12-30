@@ -29,6 +29,8 @@ def backup():
 
 def serve(folder, log, told):
     """A plain Vaultwarden on this folder has every login that was told to be saved."""
+    # Again each time: aka forgets it with its power.
+    aka.succeed("iptables -C INPUT -p tcp --dport 9000 -j ACCEPT || iptables -I INPUT -p tcp --dport 9000 -j ACCEPT")
     aka.succeed(
         f"systemd-run -q --unit plain --collect -E DATA_FOLDER={folder} -E ROCKET_PORT=9000 -E ROCKET_ADDRESS=0.0.0.0 "
         f"-E WEB_VAULT_ENABLED=false -E I_REALLY_WANT_VOLATILE_STORAGE=true {SERVER}")
