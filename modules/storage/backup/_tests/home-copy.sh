@@ -111,6 +111,12 @@ echo "ok: a folder that vanished with its files is no alarm, any other one is"
 # Looking takes too long: the version comes all the same, with the names of the last whole look, and the run ends with 1.
 wrap :; wrun; [ "$rc" = 0 ]; got | sort >"$work/whole"; LOOK=0 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; got | sort | diff "$work/whole" - ; wrun; [ "$rc" = 0 ]
 echo "ok: a look that is cut keeps what it had"
+# Cut again and again: each goes on where the one before stopped, so something new at the end of the list comes too. Only a whole one says so.
+told() { rm -f "$work/whole-look"; WHOLE="touch $work/whole-look" "$@"; }
+told wrun; [ -e "$work/whole-look" ]; printf '#!%s\nsleep 0.2; exec env "$@"\n' "$BASH" >"$work/slow"; chmod +x "$work/slow"; echo new >"$W/chat/plain/after-all"; echo new >"$W/chat/clean/after-all"; n=0
+until got >"$work/got"; grep -q plain/after-all "$work/got" && grep -q clean/after-all "$work/got"; do n=$((n + 1)); [ "$n" -lt 15 ]; rc=0; rm -f "$work/whole-look"; WHOLE="touch $work/whole-look" WORK=$W LIMIT=2000 AS=$work/slow LOOK=1 STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; [ ! -e "$work/whole-look" ]; done
+[ "$n" -gt 1 ]; rm "$W/chat/plain/after-all" "$W/chat/clean/after-all"; told wrun; [ "$rc" = 0 ]; [ -e "$work/whole-look" ]; [ ! -e "$work/stamp/from" ]; WHOLE=false wrun; [ "$rc" = 1 ]
+echo "ok: a cut look goes on where the last one stopped ($n runs), and only a whole one is told"
 # A file that a program writes anew is away for a moment: once more, and then it is in the version. Never there twice: an alarm.
 echo anew >"$W/chat/plain/anew"; rm -f "$work/once"; wrap "[ -e '$work/once' ] || { touch '$work/once'; $(said "$W/chat/plain/anew"); }"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }
 grep -qx "away for a moment, and back: $W/chat/plain/anew" "$work/out"; got | grep -q chat/plain/anew; wrap "$(said "$W/chat/plain/anew")"; wrun; [ "$rc" = 3 ]; rm "$W/chat/plain/anew"

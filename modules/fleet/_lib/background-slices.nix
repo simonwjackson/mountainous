@@ -23,6 +23,9 @@
       sliceConfig = {
         CPUWeight = 400;
         IOWeight = 400;
+        # Forgerie's server is among the users. On Fuji with all four cores taken, a copy with four threads made it answer in 560 ms instead of
+        # 7; with this limit in 9 (2026-12-29).
+        CPUQuota = "150%";
       };
     };
     # Copies: go last too, but have to end. A twentieth of what users get; launch.nix gives those 10 on a machine that builds.

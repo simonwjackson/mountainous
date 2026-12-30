@@ -46,6 +46,7 @@ in
               pkgs.python3
             ];
             COPY = ./commits-copy.py;
+            FRESH = ./commits-fresh.sh;
             STORE = store pkgs;
           }
           ''
@@ -62,6 +63,8 @@ in
     }:
     let
       cfg = config.mountainous.features.commits-copy;
+      # The store's host key is known by this name (areas.nix).
+      ssh = "ssh -F /dev/null -i ${cfg.key} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=areas-store -o ConnectTimeout=20 -o ServerAliveInterval=30";
     in
     {
       options.mountainous.features.commits-copy = {
@@ -73,6 +76,14 @@ in
           type = lib.types.listOf lib.types.str;
           default = [ ];
           description = "Folders whose repositories hold only what came from another machine.";
+        };
+        hosts = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "github.com"
+            "gitlab.com"
+          ];
+          description = "Hosts whose remote-tracking branches count as a second copy. No machine of our own: one can be away or wiped.";
         };
         user = lib.mkOption {
           type = lib.types.str;
@@ -88,6 +99,7 @@ in
         };
       };
       config = {
+        mountainous.areasCopy.whole = "${ssh} ${account}@${cfg.store} whole";
         systemd.services.commits-copy = {
           description = "Push the commits that no other machine has to ${cfg.store}";
           wants = [ "network-online.target" ];
@@ -96,6 +108,8 @@ in
             "tailscaled.service"
           ];
           unitConfig.RequiresMountsFor = cfg.roots;
+          # A switch does not cut a run; the next one takes the new unit.
+          restartIfChanged = false;
           path = [
             pkgs.findutils
             pkgs.git
@@ -104,10 +118,9 @@ in
           environment = {
             ROOTS = lib.concatStringsSep " " cfg.roots;
             SKIP = lib.concatStringsSep " " cfg.fromElsewhere;
-            NAME = config.networking.hostName;
+            HOSTS = lib.concatStringsSep " " cfg.hosts;
             TO = "ssh://${account}@${cfg.store}";
-            # The store's host key is known by this name (areas.nix).
-            SSH = "ssh -F /dev/null -i ${cfg.key} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=areas-store -o ConnectTimeout=20 -o ServerAliveInterval=30";
+            SSH = ssh;
           };
           serviceConfig = {
             Type = "oneshot";
@@ -155,18 +168,12 @@ in
           self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync
         ];
         environment = {
+          TOP = top;
           NOTIFY_URL = config.mountainous.notifications.server;
           NOTIFY_TOKEN_FILE = "%d/token";
           NOTIFY_BUTTON_TOKEN_FILE = "%d/button";
         };
-        script = ''
-          if [ -n "$(find ${top}/.good -mmin -30 2>/dev/null)" ]; then rm -f "$STATE_DIRECTORY/said"; exit 0; fi
-          # Once in 4 hours. A look that says nothing still fails, so the unit shows it.
-          [ -z "$(find "$STATE_DIRECTORY/said" -mmin -240 2>/dev/null)" ] || exit 1
-          notify send --name commits-store --summary "Commits on fuji have no second copy" \
-            --body "For 30 minutes no run took all of them to ${config.networking.hostName}. On fuji: journalctl -u commits-copy."
-          touch "$STATE_DIRECTORY/said"; exit 1
-        '';
+        script = builtins.readFile ./commits-fresh.sh;
         serviceConfig = {
           Type = "oneshot";
           User = account;

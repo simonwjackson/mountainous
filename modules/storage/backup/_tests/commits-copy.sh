@@ -1,10 +1,11 @@
-# commits-copy.py against commits-store.sh, with a stand-in for ssh. COPY and STORE are the two sides.
+# commits-copy.py against commits-store.sh, with a stand-in for ssh. COPY and STORE are the two sides, FRESH the alarm.
 set -eu -o pipefail
 work=$(mktemp -d); export HOME=$work GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-export TOP=$work/top STATE_DIRECTORY=$work/state NAME=host TO=ssh://store@there SSH=$work/ssh; mkdir "$TOP" "$STATE_DIRECTORY"
+export TOP=$work/top STATE_DIRECTORY=$work/state HOSTS="far.example other.example" TO=ssh://store@there SSH=$work/ssh; mkdir "$TOP" "$STATE_DIRECTORY"
 printf '#!%s\n[ ! -e %s/off ] || exit 255\nSSH_ORIGINAL_COMMAND="${@: -1}" exec %s\n' "$BASH" "$work" "$STORE" >"$SSH"; chmod +x "$SSH"
 R=$work/roots; mkdir -p "$R/one" "$R/two" "$work/elsewhere"; export ROOTS="$R/one $R/two" SKIP="$R/two/nix"
 run() { rc=0; rm -f "$TOP/.good"; python3 "$COPY" >"$work/out" 2>"$work/err" || rc=$?; }
+has() { [ "$(git -C "$TOP$1.git" cat-file -t "$2")" = commit ]; }
 good() { run; [ "$rc" = 0 ] && [ -e "$TOP/.good" ] || { cat "$work/out" "$work/err"; exit 1; }; }
 says() { grep -q "$1" "$work/out" || { echo "wanted: $1"; cat "$work/out"; exit 1; }; }
 c() { echo "$2" >"$1/$2"; git -C "$1" add -A; git -C "$1" commit -qm "$2"; }
@@ -19,25 +20,45 @@ old=$(git -C "$A" rev-parse main); gone=$(git -C "$A" rev-parse unlanded); git -
 if GIT_SSH_COMMAND=$SSH git -C "$A" push -q "$TO$A.git" ":refs/kept/heads/main/${old:0:16}" 2>/dev/null; then exit 1; fi; if GIT_SSH_COMMAND=$SSH git ls-remote "$TO$A.git" >/dev/null 2>&1; then exit 1; fi
 if SSH_ORIGINAL_COMMAND="rm -rf $TOP" "$STORE" 2>/dev/null || SSH_ORIGINAL_COMMAND="git-receive-pack '/../x.git'" "$STORE" 2>/dev/null </dev/null; then exit 1; fi; [ -e "$B/refs/kept/heads/main/${old:0:16}" ]
 echo "ok: what is rewritten or deleted stays on the other side, out of reach"
-# What another machine has, or a repository that is looked at here, needs no copy. (A tag beside every remote branch does: git does not say whose it is.)
-git clone -q --no-tags "$A" "$R/two/clone" 2>/dev/null; git init -q -b main "$work/elsewhere/far"; c "$work/elsewhere/far" f1; git clone -q "$work/elsewhere/far" "$R/one/b"; git -C "$R/one/b" remote set-url origin git@far.example:b
-mkdir "$R/two/nix"; git init -q "$R/two/nix/x"; c "$R/two/nix/x" cached; good; says "3 repositories, 2 had news, 0 sent"; c "$R/two/clone" own; c "$R/one/b" mine; good; says "2 had news, 2 sent"
-echo "ok: a clone and one with a far remote go over only once they have a commit of their own"
+# What a named host has needs no copy. (A tag beside every remote branch does: git does not say whose it is.)
+git init -q -b main "$work/elsewhere/far"; c "$work/elsewhere/far" f1; git clone -q "$work/elsewhere/far" "$R/one/b"; git -C "$R/one/b" remote set-url origin git@far.example:b
+mkdir "$R/two/nix"; git init -q "$R/two/nix/x"; c "$R/two/nix/x" cached; good; says "2 repositories, 1 had news, 0 sent"; c "$R/one/b" mine; good; says "1 had news, 1 sent"
+echo "ok: one with a far remote goes over only once it has a commit of its own"
+# 391b's cases (2026-12-29): each left a commit without a copy, and the run said good.
+git clone -q "$A" "$R/two/x" 2>/dev/null; git -C "$A" remote add x "$R/two/x"; git -C "$A" fetch -q x; good; has "$R/two/x" "$(git -C "$R/two/x" rev-parse HEAD)"; git -C "$A" remote remove x
+git -C "$R/two/x" switch -qc work; c "$R/two/x" done; w=$(git -C "$R/two/x" rev-parse HEAD); git -C "$R/two/x" push -q origin work 2>/dev/null; git -C "$A" branch -qD work; good; has "$R/two/x" "$w"
+echo "ok: a remote on this machine is no second copy"
+for u in simon@unzen:x ssh://simon@zao/x git@github.example:x; do git clone -q "$work/elsewhere/far" "$R/one/h"; git -C "$R/one/h" remote set-url origin "$u"; good; says "1 sent"; rm -rf "$R/one/h" "$TOP$R/one/h.git"; done
+git clone -q "$work/elsewhere/far" "$R/one/h"; git -C "$R/one/h" remote set-url origin git@far.example:x; git -C "$R/one/h" remote set-url --push origin simon@unzen:x; good; says "1 sent"; rm -rf "$R/one/h"
+echo "ok: only a named host counts, also for where a push goes"
+git -C "$A" switch -qc t; c "$A" only; o=$(git -C "$A" rev-parse HEAD); git -C "$A" update-ref refs/keepme "$o"; git -C "$A" switch -q main; git -C "$A" branch -qD t; good; has "$A" "$o"; [ "$(git -C "$B" rev-parse refs/top/keepme)" = "$o" ]
+echo "ok: a ref directly below refs/ goes over"
+good; says " 0 had news"; mv "$TOP" "$work/oldtop"; mkdir "$TOP"; good; says " 0 bad"; has "$A" "$o"; has "$R/two/x" "$w"; rm -rf "$TOP"; mv "$work/oldtop" "$TOP"; good; good; says " 0 had news"
+echo "ok: a store that was lost gets everything again"
 # A partial and a shallow clone lack what only their remote has.
 far=$work/elsewhere/far; git -C "$far" config uploadpack.allowFilter true; echo f3 >"$far/f1"; git -C "$far" commit -qam f3
 git clone -q --filter=blob:none "file://$far" "$R/one/part"; git clone -q --depth 1 "file://$far" "$R/one/thin"; for n in part thin; do git -C "$R/one/$n" remote set-url origin "git@far.example:$n"; c "$R/one/$n" "$n-own"; done; good; says "2 had news, 2 sent"
 for n in part thin; do f=$(echo "$TOP$R/one/$n.git.files"/*); own=$(git -C "$R/one/$n" rev-parse HEAD); git clone -q "$far" "$work/$n" 2>/dev/null; sed '1,/^$/d' "$f" | git -C "$work/$n" index-pack --stdin >/dev/null; sed '/^$/,$d' "$f" | grep -q "^$own refs/heads/main$"; git -C "$work/$n" checkout -q "$own"; [ -e "$work/$n/$n-own" ] && [ "$(cat "$work/$n/f1")" = f3 ]; done
 echo "ok: a partial and a shallow clone come back from their remote and the file"
 # One old file content is lost: what is there goes over all the same, and the log names it.
-git init -q -b main "$R/one/hole"; c "$R/one/hole" lost; c "$R/one/hole" kept; o=$(git -C "$R/one/hole" rev-parse main:lost); rm -f "$R/one/hole/.git/objects/${o:0:2}/${o:2}"; good; says "COULD NOT BE PUSHED.*one/hole"; [ -n "$(ls "$TOP$R/one/hole.git.files")" ]; good; says "0 had news"
-mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; c "$R/one/hole" later; good; says "1 sent"
-echo "ok: one with a lost object goes as a file, and a remote's branch that lost its commit stops nothing"
+git init -q -b main "$R/one/hole"; c "$R/one/hole" lost; c "$R/one/hole" kept; o=$(git -C "$R/one/hole" rev-parse main:lost); rm -f "$R/one/hole/.git/objects/${o:0:2}/${o:2}"; good; says "COULD NOT BE PUSHED.*one/hole"; [ -n "$(ls "$TOP$R/one/hole.git.files")" ]; [ "$(cat "$TOP/.lost")" = "$R/one/hole/.git" ]; good; says "0 had news"
+mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; c "$R/one/hole" later; good; says "1 sent"; if grep -q "COULD NOT" "$work/out"; then exit 1; fi; [ "$(wc -l <"$TOP/.lost")" = 1 ]
+echo "ok: one with a lost object goes as a file, is told once, and a remote's branch that lost its commit stops nothing"
+c "$R/one/part" more; export LIMIT=10; run; unset LIMIT; [ "$rc" = 1 ]; grep -q "over the limit" "$work/err"; [ "$(cat "$TOP/.bad")" = "$R/one/part/.git" ]; good; [ ! -e "$TOP/.bad" ]; echo "ok: files over the limit are a failure"
 # One that cannot be read, or a store that does not answer: no word "good", and every run tries again.
 git init -q -b main "$R/one/bad"; c "$R/one/bad" x; mv "$R/one/bad/.git/objects" "$work/objects"; mkdir "$R/one/bad/.git/objects"; c "$A" next
 run; [ "$rc" = 1 ]; [ ! -e "$TOP/.good" ]; says "1 sent, 1 bad"; grep -q "ITS COMMITS ARE NOT COPIED: $R/one/bad/.git" "$work/err"; rm -r "$R/one/bad/.git/objects"; mv "$work/objects" "$R/one/bad/.git/objects"; good; says "1 had news, 1 sent"
 touch "$work/off"; run; [ "$rc" != 0 ]; c "$A" unsent; run; [ "$rc" = 1 ]; rm "$work/off"; good; says "1 sent"; echo "ok: a failure is tried again each time, and holds up no other"
+# What the alarm says.
+mkdir "$work/said" "$work/bin"; printf '#!%s\necho "$@" >>%s/told\n' "$BASH" "$work" >"$work/bin/notify"; chmod +x "$work/bin/notify"
+fresh() { rc=0; : >"$work/told"; STATE_DIRECTORY=$work/said PATH=$work/bin:$PATH bash -e "$FRESH" || rc=$?; }
+touch "$TOP/.whole"; : >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; [ ! -s "$work/told" ]
+touch -d '-40 min' "$TOP/.good"; fresh; [ "$rc" = 1 ]; grep -q "No run came to its end" "$work/told"; fresh; [ "$rc" = 1 ]; [ ! -s "$work/told" ]; rm "$work/said/commits"
+printf '/r/%s/.git\n' 1 2 3 4 >"$TOP/.bad"; fresh; grep -q "Commits of 4 repositories.*/r/1/.git /r/2/.git /r/3/.git and 1 more" "$work/told"; touch "$TOP/.good"; rm "$TOP/.bad"
+touch -d '-4 hours' "$TOP/.whole"; fresh; [ "$rc" = 1 ]; grep -q "Not all uncommitted work" "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"; echo /r/hole >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; grep -q "/r/hole" "$work/told"; fresh; [ ! -s "$work/told" ]
+echo "ok: the alarm says whether nothing came or which fail, when no look was whole, and a lost object once"
 # The disk is lost.
-git -C "$A" show-ref | grep -v refs/stash >"$work/refs"; rm -rf "$R" "$STATE_DIRECTORY"; git -C "$B" fsck --full --strict >/dev/null 2>&1; git -C "$B" show-ref | grep -vE 'refs/(kept|stashes|worktree-heads)/' | diff - "$work/refs"
-git clone -q "$B" "$work/back"; [ -e "$work/back/unsent" ]; git -C "$work/back" fetch -q origin '+refs/*:refs/copy/*'; [ "$(git -C "$work/back" show "$loose:more")" = more ]; [ "$(git -C "$work/back" show "$older:first")" = older ]; git -C "$work/back" for-each-ref | grep -q "$loose commit.refs/copy/worktree-heads/"
+git -C "$A" show-ref | grep -vE "refs/(stash|keepme)$" >"$work/refs"; rm -rf "$R" "$STATE_DIRECTORY"; git -C "$B" fsck --full --strict >/dev/null 2>&1; git -C "$B" show-ref | grep -vE 'refs/(kept|stashes|worktree-heads|top)/' | diff - "$work/refs"
+git clone -q --no-local "$B" "$work/back"; [ -e "$work/back/unsent" ]; git -C "$work/back" fetch -q origin '+refs/*:refs/copy/*'; [ "$(git -C "$work/back" show "$loose:more")" = more ]; [ "$(git -C "$work/back" show "$older:first")" = older ]; git -C "$work/back" for-each-ref | grep -q "$loose commit.refs/copy/worktree-heads/"
 echo "ok: a repository that lost its disk is back from the other side: branches, tags, stashes and the detached HEAD"
 rm -rf "$work"

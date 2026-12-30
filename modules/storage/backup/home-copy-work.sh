@@ -13,7 +13,8 @@ mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looke
 files=0 bad=0 deleted=0
 # Looking may take this long. Then the copy is made with what was found and, for the rest, the names of the last whole look: a run that systemd
 # stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
-late=; late() { [ "$SECONDS" -ge "${LOOK:-420}" ] && late=1; }
+# The next one begins where this one stopped, so that not always the same are left.
+late=; late() { [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] && late=1; }
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
@@ -58,28 +59,32 @@ lost=()
 find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune >"$list.git" || code=$?
 whole "$code" "$WORK"
 declare -A repo=()
+todo=()
 while IFS= read -r -d '' one; do
   one=${one%/.git}; repo[$one]=1
-  if late; then continue; fi
   # A worktree whose repository is gone (9 of 600 on fuji, 8d35): git can say nothing about it, now or ever, and its files are still
   # somebody's. So it is copied like a folder without git, below. Only this one case: a repository that is there and broken is an alarm.
   if [ -f "$one/.git" ] && IFS= read -r at <"$one/.git" && [ "${at#gitdir: }" != "$at" ]; then
     at=${at#gitdir: }; case $at in /*) ;; *) at=$one/$at ;; esac
     if [ ! -e "$at" ]; then echo "ITS REPOSITORY IS GONE, copied like a folder without git: $one"; lost+=("$one"); continue; fi
   fi
+  todo+=("$one")
+done <"$list.git"
+look() { # REPOSITORY
+  local one=$1 top ref
   repos=$((repos + 1))
   # With a damaged .git git goes up and answers for the repository around it, which may ignore this folder: then all here was skipped
   # without a word. So first: does git take this folder for the top of a repository?
   top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
   if [ "$top" != "$one" ] && { [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; }; then
-    if away "$one"; then continue; fi
-    echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; bad=1; continue
+    if away "$one"; then return 0; fi
+    echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; bad=1; return 0
   fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
   if { $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
     # `diff` names from the top of the repository, and that is this folder.
     add "$one" <"$list.one"
-  elif away "$one"; then continue
+  elif away "$one"; then return 0
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; bad=1; fi
   # A last commit that cannot be read: git then takes every file for new, or stops. A new repository has none yet, and that is no fault:
   # its branch is named in HEAD, and no file and no packed ref says where it stands.
@@ -89,8 +94,7 @@ while IFS= read -r -d '' one; do
       away "$one" || { echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1; }
     fi
   fi
-done <"$list.git"
-rm -f "$list.one"
+}
 # What lies in no repository: files beside the work copies, folders without git, and the worktrees from above. There no git says what is
 # made again; the names do, and a folder that says it is a cache.
 plain() { # FOLDER
@@ -125,12 +129,21 @@ plain() { # FOLDER
   done
   add "$WORK" <"$list.rest"; rm -f "$list.rest" "$list.level"
 }
-plain "$WORK"
-for one in "${lost[@]}"; do plain "$one"; done
+for one in "$WORK" "${lost[@]}"; do todo+=("plain $one"); done
+# From here on, not from the start: when the search above is slow, each run still gets on.
+begin=$SECONDS
+from=0; if [ -s "$STAMP/from" ]; then at=$(cat "$STAMP/from"; echo x); for i in "${!todo[@]}"; do [ "${todo[$i]}x" != "$at" ] || from=$i; done; fi
+for one in "${todo[@]:from}" "${todo[@]:0:from}"; do
+  if ! late; then case $one in "plain "*) plain "${one#plain }" ;; *) look "$one" ;; esac; fi
+  if [ -n "$late" ]; then printf %s "$one" >"$STAMP/from"; break; fi
+done
+rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from"
 if [ -n "$late" ]; then
   echo "CUT: looking took more than ${LOOK:-420} s, so new files of the last folders are missing in this version" >&2; bad=1
   if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
-else cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last"; fi
+fi
+# After a cut one too: what it found new must not fall out of the next one that is cut elsewhere.
+cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last"
 echo "$files files in no commit, $repos repositories; $deleted names that git or the look has, and that are deleted or gone by now"
 # 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list, or a folder
 # of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no
@@ -163,4 +176,6 @@ case $rc in
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;
 *) echo "NOTHING WAS COPIED: restic ended with $rc, see above. A store is made once, by hand: docs/operations/home-copy.md" >&2; exit "$rc" ;;
 esac
+# The store's own alarm sees only that a version came. This tells it that one came after a whole look (commits-fresh.sh).
+if [ -z "$late" ] && [ -n "${WHOLE:-}" ]; then $WHOLE || { echo "THE STORE COULD NOT BE TOLD that this look was whole" >&2; bad=1; }; fi
 exit "$bad"

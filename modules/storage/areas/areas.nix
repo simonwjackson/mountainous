@@ -203,6 +203,11 @@ let
           default = config.sops.secrets.home-copy-password.path;
           defaultText = "the host's home-copy-password";
         };
+        whole = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Command that tells the store that a run looked at all of the uncommitted work.";
+        };
         storeKey = mkOption {
           type = types.str;
           default = fleet.hostKeys.${set.store};
@@ -328,9 +333,11 @@ let
               pkgs.coreutils
               pkgs.findutils
               pkgs.git
+              pkgs.openssh
               pkgs.util-linux
             ];
             environment = {
+              WHOLE = lib.mkIf (set.whole != null) set.whole;
               WORK = one.path;
               NAME = config.networking.hostName;
               LIMIT = toString (50 * 1024 * 1024);
