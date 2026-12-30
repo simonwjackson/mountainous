@@ -34,6 +34,7 @@ The agent that calls `go` does not wait for it: its own turn is cut too, and goe
 import glob,json,os,re,shutil,signal,sqlite3,subprocess,sys,tempfile,time
 E=os.environ.get; DATA=E('UPDATE_DATA','/var/lib/forgerie'); UNIT=E('UPDATE_UNIT','forgerie-rs-server'); LAUNCH=E('UPDATE_LAUNCH','forgerie-launch'); PORT=int(E('UPDATE_PORT','4410')); USER='forgerie'
 HOME=E('UPDATE_HOME','/var/lib/agents'); WATCH=float(E('UPDATE_WATCH','120')); PATIENCE=float(E('UPDATE_PATIENCE','180')); HOUR=float(E('UPDATE_HOUR','3600')); LIMIT=float(E('UPDATE_LIMIT','1800')); SNAP=E('UPDATE_SNAPSHOTS','/permafrost/snapshots'); PROFILE='/nix/var/nix/profiles/system'; STOP=E('UPDATE_STOP','/run/forgerie-update.stop')
+INSTALL='/run/current-system/sw/bin/forgerie-install'
 NEAR=E('UPDATE_NEAR','aka yari').split(); REACH=float(E('UPDATE_REACH','240')); SILENT=float(E('UPDATE_SILENT','90'))
 STATE=E('UPDATE_STATE',os.path.dirname(SNAP)+'/state/forgerie-update.json')   # / is in memory on fuji; this is on the disk
 RS=E('FORGERIE_RS','/var/lib/agents/code/sandbox/forgerie-rs'); MTN=E('MOUNTAINOUS','/var/lib/agents/code/github/simonwjackson/mountainous'); HUB='git@github.com:simonwjackson/mountainous.git'
@@ -348,6 +349,8 @@ def lost(net): return (w,True) if (w:=cut_off(net)) else None
 def judge(old,new,snap,bad,when):
     if not bad:
         say(f'GOOD: the new version runs, answers and stays, {when}{also()}')
+        try: run('runuser','-u',USER,'--','env','HOME='+HOME,INSTALL,'ran',new,timeout=60)   # forgerie-install has to know what is to run
+        except (OSError,subprocess.SubprocessError): pass
         for s in sorted(glob.glob(f'{SNAP}/before-update.*'))[:-2]: run('btrfs','subvolume','delete',s)
         return 0
     why,blame=bad; hands=f'A person has to look; a copy of the chats from before is {snap}'
@@ -385,7 +388,7 @@ def prepare(commit):
           nix build --out-link ~/cf1f-kernel/fuji-{c[:8]} "path:$d#nixosConfigurations.fuji.config.system.build.toplevel" >&2; readlink ~/cf1f-kernel/fuji-{c[:8]}
           NIX_SSHOPTS="-F /dev/null -o BatchMode=yes" nix copy --no-check-sigs --to ssh-ng://root@fuji "$(readlink ~/cf1f-kernel/fuji-{c[:8]})" >&2'''],stdin=a.stdout,capture_output=True,text=True)
         if p.returncode: sys.exit('STOP the build: '+'\n'.join(p.stderr.splitlines()[-14:]))
-        new=p.stdout.strip().splitlines()[-1]; w=no_way_back(new,there()); w and say(f'NO WAY BACK with this one: {w}. `go` will refuse it'); say(f'built and here, {time.time()-t0:.0f} s: {new}')
+        new=p.stdout.strip().splitlines()[-1]; w=no_way_back(new,there()); w and say(f'NO WAY BACK with this one: {w}. `go` will refuse it'); say(f'built and here, {time.time()-t0:.0f} s: {new}'); os.path.exists(INSTALL) and run(INSTALL,'built',new,h,c)
         print(must(*ROOT,f'nix store diff-closures /run/current-system {new} 2>/dev/null | head -20; {new}/bin/switch-to-configuration dry-activate 2>&1 | grep -E "would (stop|restart|start)" || true')); print(*of_the_account(there(),new),sep='\n'); print(f'\nNothing is restarted yet. After a second agent read {h}: forgerie-update go {new}\nLand {h} on main-candidate when it runs.'); return new
     finally: run('git','-C',MTN,'worktree','remove','--force',w); shutil.rmtree(d,ignore_errors=True)
 def unit(*a):

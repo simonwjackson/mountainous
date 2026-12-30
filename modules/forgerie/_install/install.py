@@ -5,8 +5,10 @@
   forgerie-install off [WHY]   at once: nothing new begins, and an update that still waits for its claim stops. One that already restarts the
                                server goes to its end: to break it off there would be worse
   forgerie-install on
-  forgerie-install base SYSTEM MOUNTAINOUS FORGERIE    after a switch by hand: the system that is to run, and its commits. While another one runs
-                               than was written down last, nothing goes in: whoever put it in had a reason
+  forgerie-install built SYSTEM MOUNTAINOUS FORGERIE   before a switch by hand: what that system is built from. When forgerie-update then says GOOD, it is
+                               written down as the one that is to run. `forgerie-update COMMIT` does this by itself
+  forgerie-install base SYSTEM MOUNTAINOUS FORGERIE    the same after the switch. While another system runs than was written down last, nothing goes
+                               in, and it says so once: whoever put it in had a reason. Both look whether the system really comes from those commits
   forgerie-install turn [--look]   what the timer does; --look: up to the restart, and not further
 
 One turn: the newest commit that passed its landing check (`forgerie-server checked`), if it is newer than what runs. Only Forgerie changes: the
@@ -18,14 +20,14 @@ never tried again. After a build or a start that failed it waits an hour, or for
 hour, whoever made the last one, and none from 2:50 to 4:15 AM, when the nightly copy runs.
 
 To go back by hand: `forgerie-install off`, `forgerie-update go OLD-SYSTEM`, then a commit on main-candidate that pins the older Forgerie again (else the
-next build of fuji from there brings the newer one back), then `forgerie-install base` with the old system: the version that ran last is then never put in
+next build of fuji from there brings the newer one back), and `forgerie-install built` before the switch, or `base` after it, with the old system: the version that ran last is then never put in
 by itself. `forgerie-install on` when a later one is wanted.
 
 What happens is one JSON line each in events.jsonl beside the state: at, kind (installed, long, by-hand, error, went-back), from, to, changes, words. Never a
 message in a chat: it would stand there as if Simon had written it, and agents take his words for permission. INSTALL_TELL, if set, is a command that
 gets the same line on its standard input. An error and a version that went back also go to Simon's phone: the chats may be what is broken.
 """
-import json,os,re,sqlite3,subprocess,sys,time
+import fcntl,json,os,re,sqlite3,subprocess,sys,time
 import update as U
 E=os.environ.get; HERE=os.path.dirname(os.path.abspath(__file__)); S=E('INSTALL_STATE','/permafrost/state/forgerie-install'); KEEP=E('INSTALL_KEEP','/permafrost/keep')
 TELL=E('INSTALL_TELL',''); RS=U.RS; MTN=U.MTN; HUB=U.HUB; ROOTS='/nix/var/nix/gcroots/fuji-kept'; HOUR=3600; CLAIMS=['device:fuji','vault-votes']; ME='forgerie-install'
@@ -53,7 +55,13 @@ def git(*a,at=RS): return must('git','-C',at,*a)
 def within(a,b): return not run('git','-C',RS,'merge-base','--is-ancestor',a,b).returncode
 def since_start():
     m=int(U.show().get('ExecMainStartTimestampMonotonic') or 0)/1e6; return time.monotonic()-m if m else 0
-def busy(): return not run(*U.ROOT,f'systemctl is-active -q forgerie-update || [ -e {U.STATE} ]').returncode
+def asked(what):
+    """Yes or no from root. No answer is neither."""
+    p=run(*U.ROOT,what)
+    if p.returncode not in(0,1): raise Stop(f'root does not answer: {p.stderr.strip()[-200:]}')
+    return p.returncode==0
+def busy(): return asked(f'systemctl is-active -q forgerie-update || [ -e {U.STATE} ]')
+def began(at): return asked(f"journalctl -u forgerie-update -o cat --no-pager --since=@{at} | grep -qE 'the server stops|an update was cut'")   # the second: a power cut can take the last lines away
 def wanted():
     """(what runs, its commits, the commit to put in, why a short trial is enough), or Stop."""
     now=U.there(); base=read('base',{})
@@ -96,7 +104,7 @@ def build(now,base,c):
         if p.returncode: raise Trouble('build:'+c,f'{c[:9]} does not build: {(p.stderr or p.stdout).strip()[-500:]}')
         must(*U.AKA,f"NIX_SSHOPTS='-F /dev/null -o BatchMode=yes' nix copy --no-check-sigs --to ssh-ng://root@fuji {new}",timeout=1800)
         must(*U.ROOT,f'nix-store --realise {new} --add-root {ROOTS}/install-next')
-    write('built',{'from':now,'forgerie':c,'system':new,'mountainous':h}); return new,h
+    write('builds',dict([*read('builds',{}).items(),(new,{'mountainous':h,'forgerie':c})][-20:])); write('built',{'from':now,'forgerie':c,'system':new,'mountainous':h}); return new,h
 def look(now,new):
     """The dry run may name nothing but Forgerie and D-Bus, and Forgerie has to be able to go back."""
     if w:=U.no_way_back(new,now): raise Trouble('back:'+new,f'there would be no way back: {w}')
@@ -143,7 +151,7 @@ def go(now,new):
     """(the last words of forgerie-update, whether it stopped the server)."""
     t=int(time.time()); U.protect(new,now)
     # In one command of root's: nobody can switch this off, or put another system in, between the look and the start.
-    p=run(*U.ROOT,f'[ ! -e {S}/off ] || {{ echo "switched off" >&2; exit 9; }}; [ "$(readlink -f {U.E("UPDATE_NOW","/run/current-system")})" = {now} ] || {{ echo "somebody installed another system meanwhile" >&2; exit 9; }}; ! systemctl is-active -q forgerie-update || {{ echo "an update is under way" >&2; exit 9; }}; '+U.unit(new))
+    p=run(*U.ROOT,f'[ ! -e {S}/off ] || {{ echo "switched off" >&2; exit 9; }}; [ "$(readlink -f {U.E("UPDATE_NOW","/run/current-system")})" = {now} ] || {{ echo "somebody installed another system meanwhile" >&2; exit 9; }}; ! systemctl is-active -q forgerie-update || {{ echo "an update is under way" >&2; exit 9; }}; '+U.unit(new)+f'; [ ! -e {S}/off ] || touch {U.STOP}')
     if p.returncode==9: raise Stop(p.stderr.strip())
     if p.returncode: raise Trouble('begin:'+new,f'forgerie-update did not start: {p.stderr.strip()[-300:]}')
     for _ in range(720):
@@ -156,26 +164,29 @@ def go(now,new):
         break
     raise Trouble('end:unseen','forgerie-update ended without its last words, or none came in an hour: '+p.stdout[-300:])
 def settle(l,end,stopped=True):
-    """What came out of the update that `last` tells of."""
+    """What came out of the update that `last` tells of. Its end is written there last, so that a turn that is cut in here is done again."""
     c=l['commit']; NOW.update({'from':l['from'],'to':c,'changes':l['changes']})
     if end.startswith('stopped') or end.startswith('STOP') and not stopped:
-        write('last',{**l,'end':end})
+        write('failed',{'commit':c,'at':int(time.time())}); write('last',{**l,'end':end})
         if end.startswith('stopped'): raise Stop('switched off while it waited; nothing was changed')
         raise Trouble('stopped:'+c,f'{c[:9]} did not go in, and nothing was changed: {end}')
     if not end.startswith('GOOD'):
-        write('back',{**read('back',{}),c:end[:300]}); open(S+'/off','w').write(f'{time.strftime("%Y-%m-%d %-I:%M %p")} by itself: {c[:9]} went back\n'); write('last',{**l,'end':end})
-        raise Trouble('went-back:'+c,f'{c[:9]} did not go in well: {end[:300]} It is not tried again, and new versions are switched off until somebody says `forgerie-install on`.')
-    write('base',{'system':l['new'],'mountainous':l['mountainous'],'forgerie':c}); write('last',{**l,'end':end})
-    write('told',{k:v for k,v in read('told',{}).items() if k.startswith('good:')})   # an old trouble that comes again is news
+        write('back',{**read('back',{}),c:end[:300]})
+        if not is_off(): open(S+'/off','w').write(f'{time.strftime("%Y-%m-%d %-I:%M %p")} by itself: {c[:9]} went back\n')
+        tell('went-back','went-back:'+c,f'{c[:9]} did not go in well: {end[:300]} It is not tried again, and new versions are switched off until somebody says `forgerie-install on`.')
+        write('last',{**l,'end':end}); return
+    write('base',{'system':l['new'],'mountainous':l['mountainous'],'forgerie':c})
     run(*U.ROOT,f'nix-store --realise {l["old"]} --add-root {ROOTS}/install-before; nix-store --realise {l["new"]} --add-root {ROOTS}/install-now')
     server('deployed','forgerie-rs','fuji',c); run('git','-C',MTN,'push','-q','--force',HUB,f'{l["mountainous"]}:refs/heads/fuji-installed')
     tell('installed','good:'+c,f'{c[:9]} runs since {time.strftime("%-I:%M %p")}, {len(l["changes"])} changes since {l["from"][:9]}; {land(c)}.')
+    write('told',{k:v for k,v in read('told',{}).items() if k.startswith('good:')}); write('last',{**l,'end':end})   # an old trouble that comes again is news
 def cut():
     """The turn before was cut, by a restart of the machine or a kill, after it had begun the update: how did that end? True when there was one."""
     l=read('last',{})
     if l.get('end')!='began': return False
     if busy(): raise Stop('an update is under way')
     now=U.there(); give()
+    if now==l['old'] and not began(l['at']): write('last',{**l,'end':'not begun'}); return False   # cut before forgerie-update did anything
     if now==l['new']: settle(l,'GOOD: the turn was cut, and forgerie-update finished it')
     elif now==l['old']: settle(l,'BACK: the turn was cut, and the version before runs.')
     else: write('last',{**l,'end':'cut, and another system runs'}); return False
@@ -191,19 +202,26 @@ def land(c):
     raise Trouble('land:'+c,f'{c[:9]} runs, but its pin did not get onto main-candidate in three tries. A build of fuji from there would go back to an older Forgerie.')
 NOW={'from':'','to':'','changes':[]}   # what this turn is about
 def tell(kind,key,words):
-    """Once for each key."""
-    told=read('told',{}); say(words)
-    if key in told: return
-    line=json.dumps({'at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'kind':kind,**NOW,'words':words})
-    with open(S+'/events.jsonl','a') as f: f.write(line+'\n'); f.flush(); os.fsync(f.fileno())
-    told[key]=int(time.time()); write('told',dict(sorted(told.items(),key=lambda x:x[1])[-200:])); bad=[]
-    if kind in('error','went-back'):
-        head='A new Forgerie went back' if kind=='went-back' else 'Forgerie does not update itself'
-        p=run('notify','send','--name','forgerie-install-'+kind,'--summary',head,'--body',f'{words[:600]} On fuji: forgerie-install status.',timeout=120); p.returncode and bad.append('the push: '+p.stderr.strip()[-200:])
-    if TELL:
-        p=subprocess.run([TELL],input=line+'\n',capture_output=True,text=True,timeout=60); p.returncode and bad.append(f'{TELL}: {p.stderr.strip()[-200:]}')
+    """Once for each key. A push that did not go out is tried again at the next turn, and only that."""
+    told=read('told',{}); say(words); line=json.dumps({'at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'kind':kind,**NOW,'words':words}); bad=[]
+    def done(k): told[k]=int(time.time()); write('told',dict(sorted(told.items(),key=lambda x:x[1])[-200:]))
+    if key not in told:
+        with open(S+'/events.jsonl','a') as f: f.write(line+'\n'); f.flush(); os.fsync(f.fileno())
+        done(key)
+    if kind in PUSHED and key+' push' not in told:
+        p=run('notify','send','--name','forgerie-install-'+kind,'--summary',PUSHED[kind],'--body',f'{words[:600]} On fuji: forgerie-install status.',timeout=120)
+        if p.returncode: bad.append('the push: '+p.stderr.strip()[-200:])
+        else: done(key+' push')
+    if TELL and key+' tell' not in told:
+        p=subprocess.run([TELL],input=line+'\n',capture_output=True,text=True,timeout=60)
+        if p.returncode: bad.append(f'{TELL}: {p.stderr.strip()[-200:]}')
+        else: done(key+' tell')
     if bad: say('IT WAS WRITTEN DOWN, BUT NOT TOLD:',' | '.join(bad)); sys.exit(1)
+PUSHED={'went-back':'A new Forgerie went back','error':'Forgerie does not update itself','by-hand':'Forgerie does not update itself: another system runs'}
 def turn(only_look=False):
+    global LOCK; LOCK=open(S+'/lock','w')
+    try: fcntl.flock(LOCK,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError: raise Stop('another turn is at it')
     if not only_look and cut(): return
     if is_off() and not only_look: raise Stop('switched off')
     if night(): raise Stop('the nightly copy comes first')
@@ -213,7 +231,9 @@ def turn(only_look=False):
         if (s:=since_start())<HOUR: raise Stop(f'{c[:9]} waits: the server started {s/60:.0f} min ago, and it is restarted at most once an hour')
     NOW['changes']=news=git('log','--no-merges','--format=%s',f'{base["forgerie"]}..{c}').splitlines()[:100]
     say(f'{base["forgerie"][:9]} runs, {c[:9]} passed: {why}')
-    try: new,h=build(now,base,c); look(now,new); once(now,new)
+    try:
+        new,h=build(now,base,c)
+        if not (b:=read('built',{})).get('tried'): look(now,new); once(now,new); write('built',{**b,'tried':True})
     except (Trouble,OSError,subprocess.SubprocessError): write('failed',{'commit':c,'at':int(time.time())}); raise
     if only_look: say(f'ready, and nothing more, as asked: {new}'); return
     free()
@@ -223,6 +243,16 @@ def turn(only_look=False):
         except Stop: write('last',{**l,'end':'not begun'}); raise
         settle(l,end,stopped)
     finally: give()
+def proven(system,mountainous,forgerie):
+    """The commits in full, when that system is what they make."""
+    x=os.path.realpath(system); m=git('rev-parse','--verify',mountainous+'^{commit}',at=MTN); f=git('rev-parse','--verify',forgerie+'^{commit}')
+    if not re.search(r'forgerie-rs\.url = "[^"]*rev='+f,git('show',m+':flake.nix',at=MTN)): raise Trouble('base',f'{m[:9]} of mountainous does not pin {f[:9]}')
+    with Tree('proof',m) as w: made=must(*NIX,'eval','--raw','.#nixosConfigurations.fuji.config.system.build.toplevel.outPath',cwd=w)
+    if made!=x: raise Trouble('base',f'{m[:9]} makes {made}, not {x}')
+    return x,{'mountainous':m,'forgerie':f}
+def runs(x,k):
+    """That system is the one that is to run. The version that a person left for an older one is not put in again by itself."""
+    was=read('base',{}).get('forgerie'); was and was!=k['forgerie'] and within(k['forgerie'],was) and write('back',{**read('back',{}),was:'a person went back from it'}); write('base',{'system':x,**k})
 def status():
     now=U.there(); b=read('base',{}); print('off: '+open(S+'/off').read().strip() if is_off() else 'on'); print('runs:',now,'' if b.get('system')==now else f'BUT WRITTEN DOWN IS {b.get("system")}',{k:v for k,v in b.items() if k!='system'})
     print('last:',{k:v for k,v in read('last',{}).items() if k!='changes'} or 'none yet'); print('went back:',read('back',{}) or 'none')
@@ -234,11 +264,12 @@ def main(a):
         open(S+'/off','w').write(f'{time.strftime("%Y-%m-%d %-I:%M %p")} {" ".join(a[1:])}\n'); print('off. '+(run(*U.ROOT,f'systemctl is-active -q forgerie-update && touch {U.STOP} && echo "An update is under way: it stops if it still waits, else it goes to its end."').stdout.strip()))
     elif a==['on']: os.path.exists(S+'/off') and os.remove(S+'/off'); print('on')
     elif a==['status']: status()
-    elif len(a)==4 and a[0]=='base':
-        if not os.path.exists(a[1]+'/init'): sys.exit('no system: '+a[1])
-        was,f=read('base',{}).get('forgerie'),git('rev-parse','--verify',a[3]+'^{commit}'); m=git('rev-parse','--verify',a[2]+'^{commit}',at=MTN)
-        if was and was!=f and within(f,was): write('back',{**read('back',{}),was:'a person went back from it'})
-        write('base',{'system':os.path.realpath(a[1]),'mountainous':m,'forgerie':f}); print('written')
+    elif len(a)==4 and a[0] in('built','base'):
+        try: x,k=proven(*a[1:])
+        except Trouble as e: sys.exit(e.args[1])
+        write('builds',dict([*read('builds',{}).items(),(x,k)][-20:])); a[0]=='base' and runs(x,k); print('written')
+    elif len(a)==2 and a[0]=='ran':   # forgerie-update, after its GOOD
+        if k:=read('builds',{}).get(a[1]): runs(a[1],k)
     elif a[:1]==['turn'] and a[1:] in([],['--look']):
         try: turn(bool(a[1:]))
         except Stop as e: say('nothing goes in:',*e.args)
