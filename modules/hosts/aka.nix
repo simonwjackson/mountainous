@@ -51,6 +51,7 @@ in
       "texts-backup-store"
       # And the daily copy of Fuji's /home, with the chats.
       "home-copy-store"
+      "commits-store"
       # The household's passwords (modules/vault), here while Unzen is away, and
       # a copy of their encrypted backups.
       "tailnet-names"

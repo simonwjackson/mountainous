@@ -1,0 +1,114 @@
+"""Every 5 minutes: each repository below ROOTS that has a commit no other machine has, all refs, to a bare one on another machine (commits-copy.nix).
+It began as a stopgap on 2026-12-29: 89 commits of one day had no second copy until the night.
+
+Each run looks at every repository, by file times only. Git runs where something moved since the last good push. `git push` sends what is new.
+Detached worktrees go as refs/worktree-heads/, stashes as refs/stashes/.
+A partial or shallow clone cannot be pushed: git lacks what only its remote has. Of those goes one file: the refs, an empty line, and a pack of what lies here. The other side keeps the old tip of what is rewritten or gone (commits-store.sh).
+Only a whole good run says "good" there; without that for 30 minutes the other side raises the alarm. So a failure needs no word from here.
+Not held: what only a reflog names, and the index. The nightly copy has them.
+Wants ROOTS, SKIP (folders that hold only what came from elsewhere), STATE_DIRECTORY, NAME (this host), TO (the start of the address, as in ssh://x@y) and SSH."""
+import fnmatch,hashlib,json,os,re,subprocess,sys,tempfile,time
+E={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_NO_LAZY_FETCH':'1','GIT_TERMINAL_PROMPT':'0','GIT_SSH_COMMAND':os.environ['SSH'],'LC_ALL':'C'}
+TO=os.environ['TO']; NAME=os.environ['NAME'].lower()
+class Bad(Exception): pass
+def git(store,*a,given=None,ok=(0,)):
+    p=subprocess.run(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-c','pack.window=0','-c','pack.threads=2','--git-dir='+store,*a],input=given,capture_output=True,text=True,errors='surrogateescape',env=E,cwd='/')
+    if p.returncode not in ok: raise Bad(f'git {a[0]}: '+' '.join([l for l in p.stderr.splitlines() if l.startswith(('fatal','error'))] or p.stderr.split())[:300])
+    return p.stdout
+def text(p):
+    try: return open(p,errors='surrogateescape').read()
+    except (FileNotFoundError,NotADirectoryError): return ''
+def stores(roots):
+    """Every repository: .git folders, what a worktree's .git file leads to, and bare ones."""
+    for r in roots: os.path.isdir(r) or sys.exit(f'NOT WHOLE: {r} is not there')
+    skip=[x for d in os.environ.get('SKIP','').split() for x in('-path',d,'-prune','-o')]
+    p=subprocess.run(['find',*roots,*skip,'(','-name','.git','-o','-type','d','-name','objects',')','-print0','-prune'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    if p.returncode not in(0,1): sys.exit(f'NOT WHOLE: find ended with {p.returncode}')
+    found=set()
+    for x in p.stdout.decode(errors='surrogateescape').split('\0')[:-1]:
+        at=os.path.dirname(x) if os.path.basename(x)=='objects' else x
+        if os.path.isfile(at):
+            to=text(at).strip()
+            if not to.startswith('gitdir: '): continue
+            at=os.path.join(os.path.dirname(at),to[8:])
+        at=os.path.join(at,text(at+'/commondir').strip() or '.')
+        if os.path.exists(at+'/HEAD') and os.path.isdir(at+'/objects') and (os.path.isdir(at+'/refs') or os.path.isdir(at+'/reftable')): found.add(os.path.realpath(at))
+    return sorted(found)
+def heads(store):
+    """{ref there: commit}: what no ref of the repository names. The HEAD of a detached worktree, and every stash (git names only the newest)."""
+    try: names=sorted(os.listdir(store+'/worktrees'))
+    except (FileNotFoundError,NotADirectoryError): names=[]
+    r={'refs/worktree-heads/'+hashlib.sha256(n.encode(errors='surrogateescape')).hexdigest()[:16]:text(f'{store}/{n}HEAD').strip() for n in ['',*(f'worktrees/{n}/' for n in names)]}
+    r|={'refs/stashes/'+l.split()[1][:16]:l.split()[1] for l in text(store+'/logs/refs/stash').splitlines() if len(l.split())>1}
+    return {n:s for n,s in r.items() if re.fullmatch('[0-9a-f]{40,64}',s) and set(s)!={'0'}}
+def look(store):
+    """Changes whenever a ref, a HEAD or a remote does. No process."""
+    h=hashlib.sha256(json.dumps(heads(store)).encode())
+    def one(p):
+        try: s=os.stat(p); h.update(f'{p}\0{s.st_mtime_ns}\0{s.st_size}\0'.encode(errors='surrogateescape'))
+        except OSError: pass
+    for p in('packed-refs','config','shallow'): one(f'{store}/{p}')
+    for top in('refs','reftable'):
+        for d,ds,fs in os.walk(f'{store}/{top}'):
+            ds.sort(); [one(f'{d}/{f}') for f in sorted(fs)]
+    return h.hexdigest()
+def alone(store,all_,refs,more):
+    """None, or for rev-list what it has that neither a remote on another machine nor a repository that is looked at here is known to have."""
+    url={}; to=[]
+    for x in git(store,'config','-z','--get-regexp',r'^remote\..*\.(url|fetch)$',ok=(0,1)).split('\0')[:-1]:
+        k,_,v=x.partition('\n'); n,what=k[7:].rsplit('.',1)
+        if what=='fetch': to.append((n,v.partition(':')[2]))
+        else: url.setdefault(n,v)
+    def safe(u):
+        m=re.match(r'(?:https?|ssh|git|git\+ssh)://(?:[^/@]*@)?([^/:]+)',u) or re.match(r'(?:[\w.-]+@)?([\w.-]+):(?!//)',u)
+        if m: return m[1].lower().split('.')[0] not in(NAME,'localhost','127')
+        p=os.path.join(store,'..',u.removeprefix('file://')); return any(os.path.realpath(p+e) in all_ for e in('','/.git','.git'))
+    ok=[d for n,d in to if safe(url.get(n,'')) and d.startswith('refs/remotes/')]
+    away=[s for s,r in refs if any(fnmatch.fnmatchcase(r,p) for p in ok)]; mine=[s for s,r in refs if s not in set(away)]+[*more.values()]
+    want='\n'.join([*mine,*('^'+s for s in away)])+'\n'
+    return want if mine and git(store,'rev-list','-n1','--stdin',given=want).strip() else None
+def held(store,refs):
+    """The refs whose commit is there. A remote-tracking one that lost its commit is no work of anybody here; any other one is."""
+    gone={l.split()[0] for l in git(store,'cat-file','--batch-check',given='\n'.join(s for s,_ in refs)+'\n').splitlines() if l.endswith(' missing')}
+    lost=[r for s,r in refs if s in gone and not r.startswith('refs/remotes/')]
+    if lost: raise Bad(f'{len(lost)} refs name a commit that is not there: '+' '.join(lost)[:200])
+    return [(s,r) for s,r in refs if s not in gone]
+def place(store): return store.removesuffix('/.git').removesuffix('.git')+'.git'
+def there(word,given=subprocess.DEVNULL): return subprocess.run([*os.environ['SSH'].split(),TO.removeprefix('ssh://'),word],stdin=given,stdout=subprocess.DEVNULL).returncode
+def send_file(store,refs,more,want,missing='allow-promisor'):
+    with tempfile.TemporaryFile(dir=os.environ['STATE_DIRECTORY']) as f:
+        f.write(''.join(f'{s} {r}\n' for s,r in [*refs,*((s,n) for n,s in more.items()),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'); f.flush()
+        p=subprocess.run(['git','-c','core.fsmonitor=false','-c','pack.threads=2','--git-dir='+store,'pack-objects','--revs','--stdout','--quiet','--window=0','--missing='+missing],input=want.encode(),stdout=f,stderr=subprocess.PIPE,env=E,cwd='/')
+        if p.returncode: raise Bad('git pack-objects: '+p.stderr.decode(errors='replace')[:300])
+        f.seek(0); name=hashlib.file_digest(f,'sha256').hexdigest(); f.seek(0)
+        if there(f"file '{place(store)}' {name}",f): raise Bad('the file did not arrive')
+def send(store,refs,more):
+    tops={r.split('/')[1] for _,r in refs if r.count('/')>1}|{'heads','tags'}
+    git(store,'push','--quiet','--no-verify','--force','--prune',TO+place(store),*(f'+refs/{t}/*:refs/{t}/*' for t in sorted(tops)))
+    if more: git(store,'push','--quiet','--no-verify','--force',TO+place(store),*(f'+{s}:{n}' for n,s in more.items()))
+def main():
+    f=os.environ['STATE_DIRECTORY']+'/seen.json'; seen=json.loads(text(f) or '{}'); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=moved=sent=0
+    def keep():
+        with open(f+'.new','w') as o: json.dump({s:v for s,v in seen.items() if s in known},o)
+        os.replace(f+'.new',f)
+    news=[(s,n) for s in all_ for n in[look(s)] if seen.get(s)!=n]
+    for s,now in sorted(news,key=lambda x:x[0] not in seen):   # those that were sent before go first: a big new one holds up none of them
+        moved+=1
+        try:
+            refs=[l.split(' ',1) for l in git(s,'for-each-ref','--format=%(objectname) %(refname)').splitlines()]; more=heads(s)
+            try: want=alone(s,known,refs,more)
+            except Bad: refs=held(s,refs); want=alone(s,known,refs,more)
+            if want:
+                part=os.path.exists(s+'/shallow') or git(s,'config','--get-regexp',r'^(remote\..*\.promisor|extensions\.partialclone)$',ok=(0,1))
+                try: send_file(s,refs,more,want) if part else send(s,refs,more)
+                except Bad as e:   # an old object is lost here, or the push is refused: all that is there goes as a file
+                    send_file(s,refs,more,want,'allow-any'); print(f'COULD NOT BE PUSHED, sent as a file with what is there: {s}: {e}')
+                sent+=1
+            seen[s]=now; keep()   # a run that is cut keeps what it had
+        except (Bad,OSError) as e:
+            if not os.path.exists(s+'/HEAD'): print('gone meanwhile:',s); continue
+            bad+=1; seen.pop(s,None); keep(); print(f'ITS COMMITS ARE NOT COPIED: {s}: {e}',file=sys.stderr)
+    keep(); print(f'{len(all_)} repositories, {moved} had news, {sent} sent, {bad} bad, {time.time()-t:.0f} s')
+    if bad: return 1
+    return there('good')
+sys.exit(main())

@@ -33,6 +33,7 @@ in
       "forgerie-library"
       "areas"
       "areas-secrets"
+      "commits-copy"
       "user-manager"
       "rsync-guard"
       # Who runs the password vault: a vote, and a try-out with made-up logins.
@@ -84,6 +85,16 @@ in
           copy = "night";
         };
       };
+      mountainous.features.commits-copy = {
+        roots = [
+          "/var/lib/forgerie/workspaces"
+          "/var/lib/agents"
+        ];
+        # Nix's own clones of flake inputs.
+        fromElsewhere = [ "/var/lib/agents/.cache/nix" ];
+        user = "forgerie";
+        key = "/var/lib/agents/.ssh/forgerie-agent";
+      };
       systemd.tmpfiles.rules = [
         "f /var/lib/agents/.cache/nix/CACHEDIR.TAG 0644 forgerie users - Signature: 8a477f597d28d172789f06886806bc55"
         # Forgerie's checkouts for the checks of a landing: made again at the next one.
@@ -91,7 +102,10 @@ in
         "f /var/lib/forgerie/landing-checkouts/CACHEDIR.TAG 0644 forgerie users - Signature: 8a477f597d28d172789f06886806bc55"
       ];
       # store-room's marks and what it knows of the lock files, for 14 days. / is in memory.
-      environment.persistence."/permafrost".directories = [ "/var/lib/store-room" ];
+      environment.persistence."/permafrost".directories = [
+        "/var/lib/store-room"
+        "/var/lib/commits-copy"
+      ];
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
       mountainous.forgerie.launch = inputs.forgerie-rs.cross.aarch64-linux.launch;

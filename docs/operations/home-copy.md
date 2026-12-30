@@ -85,6 +85,19 @@ forgerie-rs on Zao, which brings the whole profile again.
 - What was skipped stands in `journalctl -u home-copy-work`: files above the limit (they wait for the night) and repositories that git cannot read (then the unit fails).
 - Nothing thins it by itself: `home-copy-work-thin`, on aka as root, with the password on standard input. It shows first; `--really` does it. One version an hour stays for 2 days, one a day for 30. When a thinning was killed in the middle, its lock stays and every later one stops at it: on aka as root, with the same password, `restic -r /var/lib/home-copy-work/repo unlock` (never `--remove-all` while a copy may run), then thin again. The same holds for `home-copy-thin` and `/var/lib/home-copy/repo`. Afterwards the files have to belong to the account: the thinning does that at its end.
 
+A run looks for 7 minutes at most. Then it copies what it found and, for the rest, the names of the last whole look, says `CUT` and fails.
+
+## Commits that no other machine has, every 5 minutes
+
+`commits-copy` on fuji pushes each repository with such a commit, all refs, to a bare one below `/srv/fuji-git` on aka, at the same path: `/x/y/.git` is `/srv/fuji-git/x/y.git`. Detached worktrees lie there as `refs/worktree-heads/`, stashes as `refs/stashes/`. aka keeps the old tip of all that is rewritten or deleted on fuji as `refs/kept/<ref>/<commit>`; the account that pushes can neither read nor remove anything there (who may log in to aka as root still can). aka tells it when no run took all of them for 30 minutes.
+
+- Take one back, as root on aka: `git clone /srv/fuji-git/x/y.git`, then in the clone `git fetch origin '+refs/*:refs/copy/*'` for what is no branch.
+- A partial or shallow clone cannot be pushed. For those `/srv/fuji-git/x/y.git.files/` has one file for each change, the newest is the whole: the refs, an empty line, a pack. Clone from its remote, then `sed '1,/^$/d' FILE | git index-pack --stdin` in the clone, and `git checkout` a commit that `sed '/^$/,$d' FILE` names.
+- What failed stands in `journalctl -u commits-copy` on fuji. It tries again at every run.
+- A repository whose commits a remote on another machine has is not sent. What only a reflog names, and the index, are in the nightly copy.
+- Nothing is cleaned away on aka by itself.
+- Once, when the store is set up over a folder that root filled: `chown -R commits-store: /srv/fuji-git`.
+
 ## What the nightly copy does not hold
 
 It names every folder that says it is a cache (`CACHEDIR.TAG`) and every subvolume inside /home that nothing mounts. A subvolume that is not known as made again (`madeAgain`) ends the night with 6: the version is there, without it.
