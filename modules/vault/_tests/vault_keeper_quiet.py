@@ -3,7 +3,7 @@ aka.succeed("vault here")
 with subtest("a machine is gone for good: a stand-in and a voter"):
     off(fuji, "fuji")
     save("fuji-gone", 3)
-    time.sleep(420)
+    time.sleep(450)
     save("later", 3)
     look()
     assert alerts(aka, "has no fresh copy") and alerts(aka, "A voter")

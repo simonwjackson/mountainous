@@ -73,7 +73,7 @@ func (t *Term) watch(ctx context.Context) {
 		}
 		check("publish", full == nil, 0, "The password vault cannot save",
 			fmt.Sprintf("For a minute no change on %s could be made safe, so apps do not hear that anything is saved. See `journalctl -u vault-keeper-%s`.", k.config.Host, k.config.Instance))
-		if turn%6 != 0 {
+		if turn%3 != 0 {
 			continue
 		}
 		_, data := k.store.Get()

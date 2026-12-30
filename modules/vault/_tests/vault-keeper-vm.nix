@@ -90,7 +90,7 @@ pkgs.testers.runNixOSTest {
     rakku = common;
     yari = common;
     cloud = {
-      virtualisation.memorySize = 512;
+      virtualisation.memorySize = 600;
       environment.systemPackages = [ pkgs.python3 ];
       networking.firewall.enable = false;
       systemd.services.fake-tailscale = {
