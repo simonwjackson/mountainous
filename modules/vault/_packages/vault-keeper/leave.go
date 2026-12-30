@@ -34,9 +34,9 @@ func leave(ctx context.Context, c Config) error {
 	case err != nil:
 		fmt.Println("The voters do not answer: they keep their record. A later start asks for `anyway` because of it.")
 	case forgot:
-		fmt.Println("No other machine takes part: the voters have no record of the vault any more.")
+		fmt.Println("No other machine is ready: the voters have no record of the vault any more.")
 	default:
-		fmt.Println("Another machine still takes part: the voters keep their record.")
+		fmt.Println("Another machine holds the vault or is ready: the voters keep their record.")
 	}
 	if err := NewFront(c.Front, c.Host, c.Order).Remove(ctx, true); err != nil {
 		return err

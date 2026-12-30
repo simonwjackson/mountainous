@@ -48,6 +48,15 @@ with subtest("the first try, broken off before `free`"):
     forget_requests()
     assert line(aka, "vault import /root/plain && systemctl start vault-keeper-vault")[0] == 0
     time.sleep(5)
+    # `free` was forgotten: the old server's node has the name. The voters and the
+    # other machines hear nothing of a try that cannot work.
+    old = "http://localhost:8000/device/old"
+    cloud.succeed(f"curl -fs --json '{{\"name\": \"vault\", \"online\": false}}' {old}/plain-server")
+    for text in ("vault here", "vault here anyway"):
+        code, out = line(aka, text)
+        assert code != 0 and "nothing was started" in out and "has the name vault" in out, out
+        assert "The voters have no record" in line(aka, "vault status")[1]
+    cloud.succeed(f"curl -fs -X DELETE {old}")
     aka.succeed("systemctl stop vault-keeper-vault")
     plain(off_log)
 

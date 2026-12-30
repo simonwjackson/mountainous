@@ -201,6 +201,10 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 		return k.move(ctx, k.config.Host, out)
 	}
 	if err == nil {
+		// Before the voters or a copy hear of a new term: is the name to be had?
+		if _, err := k.front.Stopped(ctx); err != nil {
+			return fmt.Errorf("nothing was started: %w", err)
+		}
 		k.mu.Lock()
 		k.anyway = true
 		k.rest = 0

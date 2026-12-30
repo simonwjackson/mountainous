@@ -154,7 +154,7 @@ in
           ++ want (
             (unit.serviceConfig.TimeoutStartSec or "infinity") != "infinity"
           ) "a hung backup never fails, so nobody hears of it"
-          ++ want (lib.elem "${account}-failed.service" unit.onFailure) "a failed backup is told to nobody"
+          ++ want (lib.hasInfix "${account}-failed.service" unit.postStop) "a failed backup is told to nobody"
           ++ want (lib.elem "oracle-vm" hosts.${name}.layers) "the backup stays at home, on ${name}"
           ++ want (
             lib.elem "/var/lib/${account}" persisted || store.fileSystems."/".fsType != "tmpfs"
@@ -202,6 +202,10 @@ in
       packages.vault-dump = tools.dump;
       packages.vault-restore = tools.restore;
       packages.vault-serve = tools.serve;
+
+      checks.vault-backup-tries = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        import ./_tests/vault-backup-tries.nix { inherit pkgs; }
+      );
 
       # The wiring above, then the real scripts on a small vault: dump, send
       # through the append-only server, restore, compare. The sender must not
@@ -273,7 +277,7 @@ in
         text = ''
           notify send --name ${account}-${host} \
             --summary "''${VAULT_ALERT_PREFIX:-}The password vault's backup failed" \
-            --body "''${VAULT_ALERT_PREFIX:-}Three tries failed. The copies from before are still on ${cfg.store}. On ${host}: journalctl -u restic-backups-vault."
+            --body "''${VAULT_ALERT_PREFIX:-}Three tries failed. It tries again at the next half hour. The copies from before are still on ${cfg.store}. On ${host}: journalctl -u restic-backups-vault."
         '';
       };
       way = lib.escapeShellArg (
@@ -389,27 +393,25 @@ in
           };
         };
 
-        systemd.services.restic-backups-vault = {
-          onFailure = [ "${account}-failed.service" ];
-          after = [
-            "tailscaled.service"
-            (if kept == null then "vaultwarden.service" else "vault-keeper-vault.service")
-          ];
-          # Three tries, so a store that restarts is not an alert. systemd counts
-          # the good runs too: the time must be shorter than three runs of the
-          # timer, and longer than three tries that hang.
-          unitConfig = {
-            StartLimitBurst = 3;
-            StartLimitIntervalSec = "80min";
-          };
-          serviceConfig = {
-            Restart = "on-failure";
-            RestartMode = "direct";
-            RestartSec = "5min";
-            TimeoutStartSec = "${toString backupMinutes}min";
-            Nice = 10;
-          };
-        };
+        systemd.services.restic-backups-vault = lib.mkMerge [
+          # So a store that restarts is not an alert.
+          (import ./_lib/tries.nix {
+            inherit lib;
+            systemd = config.systemd.package;
+            unit = "restic-backups-vault";
+            alert = "${account}-failed";
+          })
+          {
+            after = [
+              "tailscaled.service"
+              (if kept == null then "vaultwarden.service" else "vault-keeper-vault.service")
+            ];
+            serviceConfig = {
+              TimeoutStartSec = "${toString backupMinutes}min";
+              Nice = 10;
+            };
+          }
+        ];
       };
     };
 

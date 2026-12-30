@@ -230,7 +230,9 @@ python3 modules/fleet/switch/fleet.py switch yari COMMIT --prepare
 python3 modules/fleet/switch/fleet.py switch aka COMMIT --prepare
 ```
 
-2. As root on Aka, one more backup, and then none until the move is done. The last line must say `success`:
+2. As root on Aka, one more backup, and then none until the move is done. The last line must say `success`. With
+   `start-limit-hit` (a system from before January 2027 refuses a fourth start in 80 minutes):
+   `systemctl reset-failed restic-backups-vault`, and once more. The same holds for step 7:
 
 ```sh
 systemctl start restic-backups-vault

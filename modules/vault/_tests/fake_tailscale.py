@@ -30,6 +30,11 @@ class API(http.server.BaseHTTPRequestHandler):
         _, _, host, what = self.path.split("/")
         value = json.loads(body)
         with lock:
+            if what == "plain-server":
+                # A node that is no keeper's, and has the vault's name.
+                devices[host] = {"nodeId": host, "hostname": host, "name": value["name"] + ".test",
+                                 "authorized": True, "connectedToControl": value["online"]}
+                return self.reply({})
             if what == "authorized":
                 devices[host]["authorized"] = value["authorized"]
             elif what == "online":

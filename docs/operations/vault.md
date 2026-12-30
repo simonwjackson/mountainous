@@ -314,8 +314,8 @@ vault-backup-failed`, add `[Service]` and `Environment="VAULT_ALERT_PREFIX=TEST:
 `systemctl start vault-backup-failed` and `systemctl revert vault-backup-failed`. The watch
 has `--prefix`, `--after 0` and `--state` for the same.
 
-To back up now: `systemctl reset-failed restic-backups-vault; systemctl start
-restic-backups-vault`. Without the reset, systemd refuses a fourth start in 80 minutes.
+To back up now: `systemctl start restic-backups-vault`, as often as you like. A run that fails tries
+three times, 5 minutes apart, and stops; the timer comes again at :05 and :35. The alert comes once, until a run was good.
 
 ## The repository is made once, by hand
 
