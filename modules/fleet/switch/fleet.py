@@ -11,6 +11,8 @@
   --minutes N        so long the machine waits for the confirmation (10)
   --untried-start    also a system with another kernel, initrd or disk table: its first start is NOT covered by the way back
   --votes-away WHY   also while another vote for the vault is away, for a repair: the vault has no majority until etcd is back here
+  --never-restart    the machine does not restart by itself, not as the last way back either. The word of its host file
+                     (mountainous.switch.mayRestart) counts also for older systems that do not know it
   --by WORDS         who asks, for the machine's log
 
 Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
@@ -143,6 +145,12 @@ def store_key(repo, commit):
     return found[1] if found else ""
 
 
+def host_may_restart(repo, machine):
+    """The word of its host file as it is in the repository now: a system from before that setting does not bring it."""
+    text = subprocess.run(["git", "-C", repo, "show", f"HEAD:modules/hosts/{machine}.nix"], capture_output=True, text=True).stdout
+    return not re.search(r"^[^#\n]*\bmayRestart = (lib\.mk\w+ )?false;", text, re.M)
+
+
 def bring(machine, system, key):
     """The machine fetches it from the builder. It never passes through the caller's own store."""
     code, out, err = machine.ask("fetch", system, *([STORE, key] if key else []), timeout=3600)
@@ -186,7 +194,7 @@ class Watch:
     def __init__(self, machine, switch, system, wants, answers=None):
         self.machine, self.switch, self.system, self.wants = machine, switch, system, wants
         self.answers = wants["answers"] if answers is None else answers
-        self.restarts, self.lives = None, {}
+        self.restarts, self.lives, self.started = None, {}, set()
 
     def look(self):
         """(state, what is not well)."""
@@ -203,9 +211,13 @@ class Watch:
             return first["state"], []
         if not first["code"]:
             return "switching", []
+        started = {line[1] for line in lines if line[0] == "started"}
+        if started - self.started:
+            say("ran before, did not come back by itself, and was started once:", " ".join(sorted(started - self.started)))
+        self.started |= started
         bad = [f"{first['running']} runs"] if first["running"] != self.system else []
         bad += [f"{line[1]} failed" for line in lines if line[0] == "failed"]
-        bad += [f"{line[1]} ran before and has stopped" for line in lines if line[0] == "gone"]
+        bad += [f"{line[1]} ran before and does not run" for line in lines if line[0] == "gone"]
         bad += [f"{line[1]} is {(line + ['not to be asked'])[2]}" for line in lines if line[0] == "unit" and line[2:3] != ["active"]]
         # The id of each start: also for an account's units, which `restarts` does not hold.
         lives = {line[1]: line[3] for line in lines if line[0] == "unit" and len(line) > 3}
@@ -343,7 +355,10 @@ def switch(args):
     patience = wants["patience"] if args.patience is None else args.patience
     # The machine's own, for its units when it goes back: never less than two minutes.
     machines = max(120, was["patience"], wants["patience"])
-    restart = "yes" if was["mayRestart"] and wants["mayRestart"] else "no"
+    may = was["mayRestart"] and wants["mayRestart"] and not args.never_restart and host_may_restart(args.repo, args.machine)
+    restart = "yes" if may else "no"
+    if not may:
+        say(f"{args.machine} does not restart by itself: when going back is not enough, a person has to look")
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
     code, out, err = machine.ask(
@@ -371,7 +386,7 @@ def switch(args):
     except KeyboardInterrupt:
         say("stopped by hand: it goes back")
         machine.ask("ask-back", switch_id, "stopped by hand")
-    # The way back: up to 32 min at the very worst (machine.sh, BACK) and the machine's patience beyond 2 min, and a restart after that.
+    # The way back: up to 35 min at the very worst (machine.sh, BACK) and the machine's patience beyond 2 min, and a restart after that.
     return report_back(machine, switch_id, asked, max(time.time(), end) + args.after + machines - 120, max(patience, machines - 120))
 
 
@@ -384,13 +399,14 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--minutes", type=float, default=10)
     parser.add_argument("--untried-start", action="store_true")
+    parser.add_argument("--never-restart", action="store_true")
     parser.add_argument("--votes-away", metavar="WHY")
     parser.add_argument("--by", default=f"{getpass.getuser()} on {socket.gethostname()}")
     parser.add_argument("--repo", default=os.environ.get("MOUNTAINOUS") or str(HERE.parents[2]), help=argparse.SUPPRESS)
     # For the tests: seconds it has to stay well, seconds until not well counts, seconds to wait for the way back.
     parser.add_argument("--calm", type=float, default=60, help=argparse.SUPPRESS)
     parser.add_argument("--patience", type=float, help=argparse.SUPPRESS)
-    parser.add_argument("--after", type=float, default=2160, help=argparse.SUPPRESS)
+    parser.add_argument("--after", type=float, default=2340, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.machine):
         stop("that is no machine's name")

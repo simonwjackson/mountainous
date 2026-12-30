@@ -28,7 +28,7 @@ Give the claim back when the switch has ended.
 2. The machine writes down what it has: `/nix/var/fleet-switch/record`, and a line in `log` beside it.
 3. The machine arms a timer of its own, 10 minutes, and a watchdog.
 4. Only then does it run the new system, **without entering it**: neither the boot loader nor the system profile knows it (`switch-to-configuration test`).
-5. The caller looks from outside, by the machine's address in the tailnet, every time with a new ssh connection. Well is: the right system runs, no unit failed that had not failed before, nothing that ran before has just stopped (what a target starts, and had run for 2 minutes; unless the new system does not start it by itself, or its dry run stops it), the units and answers of `mountainous.switch` are there, and no service starts again and again (one that did so before the switch is named, and does not count); all that for 60 s without a break.
+5. The caller looks from outside, by the machine's address in the tailnet, every time with a new ssh connection. Well is: the right system runs, no unit failed that had not failed before, nothing that ran before has just stopped (what a target starts, and had run for 2 minutes; unless the new system does not start it by itself, or its dry run stops it). Any other service that ran, also one that came over D-Bus or by hand, is started once when it does not come back, and named; when it cannot start, that counts, the units and answers of `mountainous.switch` are there, and no service starts again and again (one that did so before the switch is named, and does not count); all that for 60 s without a break.
 6. The caller confirms. The machine enters the system for its next start, reads that back, and takes the timer away.
 
 Not well for 90 s (`mountainous.switch.patience`, for a machine with slow services), or no confirmation in 10 minutes: the machine goes back. It needs no caller and no network for that.
@@ -39,7 +39,7 @@ Not well for 90 s (`mountainous.switch.patience`, for a machine with slow servic
 | The switch hangs | it is ended at two thirds of the time |
 | The machine restarts, loses power, panics (restarts after 10 s) | the start itself: the boot loader knows only the system before |
 | systemd hangs | the watchdog, after 2 minutes; then the start itself |
-| Going back is not enough: a unit does not come up, or no neighbour in the tailnet answers that answered before | the machine restarts itself, unless `mountainous.switch.mayRestart` is false |
+| Going back is not enough: a unit does not come up, or no neighbour in the tailnet answers that answered before | the machine restarts itself, unless `mountainous.switch.mayRestart` is false in its host file, or `--never-restart` is given |
 | The kernel itself hangs | a hardware watchdog. **Without one, somebody has to press the button**; then the start itself. The command says so when it begins |
 | Somebody installs a third system meanwhile | nothing: it is left alone, and reported |
 | Somebody chooses another system for the next start meanwhile (`nixos-rebuild boot`) | the timer takes the running system back; their choice stays, and is reported |

@@ -166,6 +166,25 @@ pkgs.testers.runNixOSTest {
         wantedBy = [ "multi-user.target" ];
         serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       };
+      # As polkit and ModemManager: no target starts them, and what needs the first one stops with it and stays so.
+      systemd.services.helper.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      systemd.services.leaner = {
+        requires = [ "helper.service" ];
+        after = [ "helper.service" ];
+        serviceConfig = {
+          ExecStartPre = "${sh} -c '[ ! -e /run/leaner-bad ]'";
+          ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+        };
+      };
+      systemd.services.starts-leaner = {
+        wantedBy = [ "multi-user.target" ];
+        restartIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${pkgs.systemd}/bin/systemctl start --no-block leaner.service";
+        };
+      };
       # Has a socket, and is started without it too, as systemd-resolved is.
       systemd.sockets.with-socket = {
         wantedBy = [ "sockets.target" ];
@@ -293,6 +312,7 @@ pkgs.testers.runNixOSTest {
         # As the kernel does with a FAT that has an error: errors=remount-ro.
         boot-read-only.boot.loader.systemd-boot.extraInstallCommands =
           "${pkgs.util-linux}/bin/mount -o remount,ro /boot; exit 1";
+        helper-changes.systemd.services.helper.environment.NEW = "1";
         quiet-ends.systemd.services.quiet.serviceConfig.ExecStart =
           lib.mkForce "${pkgs.coreutils}/bin/sleep 3";
         fewer = {
