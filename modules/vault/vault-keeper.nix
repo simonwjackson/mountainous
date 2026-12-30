@@ -205,6 +205,9 @@ in
           pname = "vault-keeper";
           version = "1.0.0";
           src = ./_packages/vault-keeper;
+          # go.mod names the module letsencrypt by its path from here.
+          pwd = ./_packages/vault-keeper;
+          inherit (inputs.gomod2nix-rakku.inputs.nixpkgs.legacyPackages.x86_64-linux) go;
           modules = ./_packages/vault-keeper/gomod2nix.toml;
           CGO_ENABLED = "0";
           ldflags = [

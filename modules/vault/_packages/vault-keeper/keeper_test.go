@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -147,32 +146,6 @@ func TestAClosedGateLetsNothingOut(t *testing.T) {
 	g.closed.Store(true)
 	if g.open() {
 		t.Error("a closed gate is open")
-	}
-}
-
-type answers func(*http.Request) int
-
-func (f answers) RoundTrip(r *http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: f(r), Header: http.Header{}, Body: http.NoBody}, nil
-}
-
-func TestANewCertificateMayTakeAMoment(t *testing.T) {
-	p := &patient{next: answers(func(*http.Request) int { return http.StatusNotFound })}
-	ask := func(url string) int {
-		r, _ := http.NewRequest(http.MethodPost, url, nil)
-		response, _ := p.RoundTrip(r)
-		return response.StatusCode
-	}
-	for range patience {
-		if ask("https://acme-v02.api.letsencrypt.org/acme/cert/1") != http.StatusServiceUnavailable {
-			t.Error("it gives up early")
-		}
-	}
-	if ask("https://acme-v02.api.letsencrypt.org/acme/cert/1") != http.StatusNotFound {
-		t.Error("it never gives up")
-	}
-	if ask("https://acme-v02.api.letsencrypt.org/directory") != http.StatusNotFound || ask("https://example.com/acme/cert/1") != http.StatusNotFound {
-		t.Error("it changes other answers")
 	}
 }
 

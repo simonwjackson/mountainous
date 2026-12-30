@@ -4,7 +4,12 @@ go 1.24.4
 
 toolchain go1.24.5
 
-require tailscale.com v1.86.0
+require (
+	github.com/simonwjackson/mountainous/letsencrypt v0.0.0
+	tailscale.com v1.86.0
+)
+
+replace github.com/simonwjackson/mountainous/letsencrypt => ../../../../fleet/network/_packages/letsencrypt
 
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/simonwjackson/mountainous/letsencrypt"
 	"tailscale.com/envknob"
 	"tailscale.com/tsnet"
 	"tailscale.com/types/key"
@@ -230,9 +231,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	letsencrypt.Install(log.Printf)
 	srv := &tsnet.Server{
 		Hostname: *hostname, Dir: *state, AuthKey: *authKey,
-		Logf: func(string, ...any) {}, UserLogf: func(string, ...any) {},
+		// Of all that the library says, only why a visitor got no certificate.
+		Logf: func(format string, args ...any) {
+			if strings.HasPrefix(format, "cert(") && strings.Contains(format, "getCertPEM:") {
+				log.Printf(format, args...)
+			}
+		},
+		UserLogf: func(string, ...any) {},
 	}
 	defer srv.Close()
 	upContext, cancel := context.WithTimeout(ctx, 90*time.Second)

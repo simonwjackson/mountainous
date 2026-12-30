@@ -45,6 +45,9 @@
             pname = "media-tsnet-proxy";
             version = "1.1.0";
             src = ../identities/_packages/media-tsnet-proxy;
+            # go.mod names the module letsencrypt by its path from here.
+            pwd = ../identities/_packages/media-tsnet-proxy;
+            inherit (inputs.gomod2nix-rakku.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}) go;
             modules = ../identities/_packages/media-tsnet-proxy/gomod2nix.toml;
             ldflags = [
               "-s"

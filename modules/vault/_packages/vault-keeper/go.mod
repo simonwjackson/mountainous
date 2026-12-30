@@ -3,6 +3,7 @@ module github.com/simonwjackson/mountainous/vault-keeper
 go 1.24.4
 
 require (
+	github.com/simonwjackson/mountainous/letsencrypt v0.0.0
 	go.etcd.io/etcd/client/v3 v3.6.4
 	go.uber.org/zap v1.27.0
 	golang.org/x/sys v0.34.0
@@ -91,3 +92,5 @@ require (
 	google.golang.org/protobuf v1.36.5 // indirect
 	gvisor.dev/gvisor v0.0.0-20250205023644-9414b50a5633 // indirect
 )
+
+replace github.com/simonwjackson/mountainous/letsencrypt => ../../../fleet/network/_packages/letsencrypt
