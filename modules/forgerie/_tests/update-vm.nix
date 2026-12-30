@@ -5,6 +5,10 @@
   pkgs,
   forgerie,
   falls,
+  # The same machine for install-vm.nix.
+  name ? "forgerie-update",
+  more ? { },
+  script ? null,
 }:
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
@@ -21,7 +25,10 @@ let
   '';
   calls = pkgs.writeShellScript "calls" ''
     case $1 in
-      ready | claims) kill -0 "$(cat /run/user/1001/up)" ;;
+      checked) cat /var/t/checked ;;
+      claims) kill -0 "$(cat /run/user/1001/up)" ;;
+      claim) echo "$@" >>/tmp/claims; [ ! -e "/var/t/held-$2" ] || { echo "$2 is held by somebody" >&2; exit 3; } ;;
+      ready) kill -0 "$(cat /run/user/1001/up)" ;;
       *) echo "$@" >>/tmp/claims ;;
     esac
   '';
@@ -32,7 +39,7 @@ let
   '';
 in
 pkgs.testers.runNixOSTest {
-  name = "forgerie-update";
+  inherit name;
   nodes.other = {
     virtualisation.memorySize = 512;
     services.openssh.enable = true;
@@ -45,6 +52,7 @@ pkgs.testers.runNixOSTest {
     imports = [
       forgerie
       falls
+      more
       (
         { lib, ... }:
         {
@@ -73,7 +81,7 @@ pkgs.testers.runNixOSTest {
       script = ''
         [ -e /var/t ] && exit 0
         mkdir -p /var/chats /permafrost/snapshots /var/t; touch /var/chats/.chat-store; echo kept >/var/chats/words; chown -R 1001:100 /var/chats
-        for s in old good falls; do
+        for s in old good next falls; do
           d=/var/t/$s; mkdir -p $d/pkg/bin $d/pkg/share/forgerie $d/etc/systemd/user
           cp ${pkgs.bash}/bin/bash $d/pkg/bin/.forgerie-server-wrapped; cp ${calls} $d/pkg/bin/forgerie-server
           echo '{"server":{},"launcher":{}}' >$d/pkg/share/forgerie/formats.json
@@ -112,7 +120,7 @@ pkgs.testers.runNixOSTest {
     mountainous.forgerie.package = server;
     mountainous.forgerieFalls = {
       url = "https://hub";
-      notify = pkgs.writeShellScriptBin "notify" ''echo "$(cat "$NOTIFY_TOKEN_FILE") $NOTIFY_URL $*" >>"$STATE_DIRECTORY/told"'';
+      notify = pkgs.writeShellScriptBin "notify" ''echo "$(cat "$NOTIFY_TOKEN_FILE") $NOTIFY_URL $*" >>"''${STATE_DIRECTORY:-/tmp}/told"'';
       tokenFile = "${pkgs.writeText "token" "a-token"}";
       buttonTokenFile = "${pkgs.writeText "button" "b"}";
     };
@@ -164,6 +172,8 @@ pkgs.testers.runNixOSTest {
 
     start_all(); other.wait_for_unit("multi-user.target"); up()
     chat.succeed("install -d -o forgerie -g users -m 0700 /var/lib/agents/.ssh; install -o forgerie -g users -m 0600 ${keys.snakeOilPrivateKey} /var/lib/agents/.ssh/id_ecdsa")
+  ''
+  + (if script != null then script else ''
     with subtest("without an update, a start finishes nothing"):
         chat.fail("systemctl is-active forgerie-update", f"{lines()} | grep -q .")
 
@@ -227,5 +237,5 @@ pkgs.testers.runNixOSTest {
         chat.fail("systemctl start forgerie-falls"); time.sleep(5)
         told = chat.succeed("cat /var/lib/forgerie-falls/told").splitlines(); print(told)
         assert len(told) == 1 and told[0].startswith("a-token https://hub send --name forgerie-falls-"), told
-  '';
+  '');
 }

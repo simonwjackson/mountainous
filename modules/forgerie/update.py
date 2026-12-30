@@ -390,7 +390,7 @@ def prepare(commit):
     finally: run('git','-C',MTN,'worktree','remove','--force',w); shutil.rmtree(d,ignore_errors=True)
 def unit(*a):
     """The words that begin it in a unit of the system's own, which no switch knows and so none stops."""
-    me=sys.argv[0] if sys.argv[0].startswith('/nix/store') else os.path.realpath(__file__); py=f'/run/current-system/sw/bin/python3 {me}'
+    py=f'/run/current-system/sw/bin/python3 {os.path.realpath(__file__)}'   # this file, whoever imported it (forgerie-install does)
     return f'systemctl reset-failed forgerie-update 2>/dev/null; rm -f {STOP}; systemd-run --quiet --unit=forgerie-update -p KillMode=mixed -p TimeoutStopSec=900 -p "ExecStopPost={py} after" -E TZ=America/Denver -E TZDIR=/etc/zoneinfo -E PATH=/run/current-system/sw/bin {py} run {" ".join(a)}'
 def protect(new,old):
     """A lost fuji is set up again from aka: there the new system and the one before are kept from a clean-up. It never holds an update up."""

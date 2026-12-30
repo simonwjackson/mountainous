@@ -37,6 +37,11 @@ in
       type = lib.types.package;
       description = "forgerie-back, which says how long a new version is tried.";
     };
+    scripts = lib.mkOption {
+      type = lib.types.package;
+      internal = true;
+      default = scripts;
+    };
     tell = lib.mkOption {
       type = lib.types.str;
       default = "";

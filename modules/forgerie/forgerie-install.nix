@@ -1,9 +1,19 @@
 # fuji puts new versions of Forgerie in by itself (layer forgerie-install, beside forgerie-falls).
-{ inputs, ... }:
+{ config, inputs, ... }:
+let
+  flake = config;
+in
 {
   perSystem =
-    { pkgs, ... }:
+    { pkgs, lib, ... }:
     {
+      checks.forgerie-install-vm = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
+        import ./_tests/install-vm.nix {
+          inherit lib pkgs;
+          forgerie = flake.nixos.modules.forgerie;
+          falls = import ./_lib/falls.nix;
+        }
+      );
       checks.forgerie-install =
         pkgs.runCommand "forgerie-install"
           {
