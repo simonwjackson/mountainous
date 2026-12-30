@@ -10,7 +10,7 @@
     {
       checks.tailnet-key-ends =
         pkgs.runCommand "tailnet-key-ends" { nativeBuildInputs = [ pkgs.python3 ]; }
-          "python3 ${./_tests/key-ends.py} ${./_lib/key-ends.py} && touch $out";
+          "python3 ${./_tests/key-ends.py} ${./_lib/key-ends.py} && python3 ${./_tests/key-end.py} ${./_lib/key-end.py} && touch $out";
     };
 
   nixos.modules.tailnet-key-ends =
