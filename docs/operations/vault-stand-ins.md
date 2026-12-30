@@ -1,8 +1,7 @@
 # The password vault on one of several machines
 
-**Not in use for the real vault yet.** Today only `vault-test`, with made-up logins, runs this way.
-The real vault runs on Aka as [vault.md](vault.md) says. For the test, type `vault-test` where this
-page says `vault`.
+The household's vault runs this way from the day that "Move the real vault in" was done. `vault-test` is the same
+with made-up logins: type `vault-test` where this page says `vault`. Backups, restore and accounts: [vault.md](vault.md).
 
 The vault runs on one machine at a time, always at the same address. When that machine is gone,
 another one takes over by itself in about a minute.
@@ -55,8 +54,13 @@ home, because Tailscale has to agree.
 it was started by hand. Within some seconds the voters know Aka as the machine that runs it, the
 others take a fresh copy, and your phone says that all is back to normal.
 
+Type it when the vault has stopped. It is not at once ready to start: until Tailscale has noticed that Yari and Fuji are
+gone it says no. In the rehearsal it said yes about a minute and a half after they went.
+
 What `vault here` can answer instead:
 
+- **"is on aka already"**, and the voters do not answer: Aka held it and has not stopped yet. Type it again after half a
+  minute.
 - **"has the vault's name and is connected to Tailscale"**: another machine still seems to run it.
   Wait two minutes and try again.
 - **"lacks changes"**, **"has started again since"** or **"was online after that"**: another machine has
@@ -159,6 +163,8 @@ python3 modules/fleet/switch/fleet.py switch aka $(git rev-parse HEAD) --prepare
 
 2. On Aka: `vault here` (or `vault here anyway`, see above). Then stop the keepers, Aka's last: on Fuji, on Yari,
    on Aka, as root: `systemctl stop vault-keeper-vault`. Aka stops in order, so its copy has everything.
+   Your phone then says that changes were set aside on Aka. That belongs to this: somebody saved while the others had
+   stopped already, and was not told that it is saved. Go on. `vault leave` in step 5 keeps that folder in `left-DATE`.
 3. As root on Aka, take the copy and look at it:
 
 ```sh
@@ -213,6 +219,10 @@ system from before (`fleet.py switch aka --system /nix/store/…`), and the old 
 After it, each machine has a node of its own in Tailscale: `vault-aka`, `vault-yari`, `vault-fuji`. The address
 changes, the name does not. A person in another tailnet needs a share of each one, once.
 
+Before it begins, tick this, or do not begin:
+
+- [ ] `fleet switch` checks the votes: `grep -c 'missing=$(votes_missing)' modules/fleet/switch/machine.sh` in the checkout says 1.
+
 1. Land the commit, and in a checkout of it bring the systems to Yari and Aka:
 
 ```sh
@@ -242,8 +252,25 @@ ssh root@yari 'vault-voters endpoint health --cluster && vault status'    # thre
 ssh root@fuji 'vault-voters endpoint health --cluster && vault status'    # the same
 ```
 
-4. `python3 modules/fleet/switch/fleet.py switch aka COMMIT`, and wait until the command says that it is confirmed. The old server and its proxy are gone then.
-5. As root on Aka. The first line must say `inactive` twice. The rest is one command: what fails stops it.
+4. Stop the old server first, as root on Aka: before the switch, never during its trial. From here the vault is away.
+
+```sh
+systemctl stop tsnet-proxy-vault vaultwarden
+```
+
+   Then `python3 modules/fleet/switch/fleet.py switch aka COMMIT`, and wait until the command says that it is confirmed.
+   The old server and its proxy are gone then. **When it went back instead**, nothing of the old server has changed, but
+   look whether it runs: `systemctl is-active vaultwarden tsnet-proxy-vault`. If not:
+   `systemctl start vaultwarden tsnet-proxy-vault`.
+5. As root on Aka, count what is there, and write it down. Take no count from before:
+
+```sh
+T=$(mktemp -d); mkdir $T/old $T/new    # counted in copies: nothing else opens the vault's own files
+count() { nix shell nixpkgs#sqlite -c sqlite3 "$1/db.sqlite3" "select 'accounts', count(*) from users union all select 'items', count(*) from ciphers union all select 'folders', count(*) from folders union all select 'attachments', count(*) from attachments union all select 'sends', count(*) from sends"; }
+cp /var/lib/vaultwarden/db.sqlite3* $T/old && count $T/old
+```
+
+   Then the move, in the same shell. The first line must say `inactive` twice. The rest is one command: what fails stops it.
 
 ```sh
 systemctl is-active vaultwarden tsnet-proxy-vault
@@ -254,6 +281,9 @@ systemctl stop vault-keeper-vault &&
   vault here &&
   vault status
 ```
+
+   Count again at once: `vault copy $T/new && count $T/new; rm -r "$T"`. No number may be smaller; a bigger one is
+   something that an app has saved since.
 
    `import` works on a copy, so the old folder stays as it was. `free` deletes the old proxy's node in Tailscale, when
    Tailscale has noticed that it is gone. `here` starts the vault: the voters do not know it yet, so nobody else does.
@@ -266,7 +296,10 @@ systemctl stop vault-keeper-vault && vault leave
 ```
 
    It must say "the voters have no record of the vault any more"; if not, type it again after 20 seconds. Without this
-   `import` refuses, and the keeper does not start the old copy, also not with `vault here anyway`.
+   `import` refuses. **Do not type `vault here` before the new `import`:** the keeper does not know that its copy is the old
+   one, and tries to start it. Only the old proxy's node, which still has the name, stops it then ("another machine in
+   Tailscale has the name vault"). If `here` was typed too early and step 5 now says that another machine has a newer
+   copy, type `vault here anyway` on Aka. Never type `here` on the other machine.
 6. Sign in with an app, and save something. `vault status` names Yari and Fuji as ready.
 7. As root on Aka, the first backup from the new copy, which must say `success`, and the old folder out of the way.
    Then an older generation of Aka starts no second server:

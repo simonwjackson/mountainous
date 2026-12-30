@@ -1,13 +1,10 @@
 # The password vault: restore, accounts, updates
 
-The vault is Vaultwarden at `https://vault.hummingbird-lake.ts.net`, on the tailnet only. **It
-runs on Aka since 2026-12-29**, because Unzen's fan failed; before that it ran on Unzen. The host
-is the one with the layer `vault` in `modules/hosts/`. Every 30 minutes it sends an encrypted
-copy to Yari, an Oracle server.
-`modules/vault/vault.nix`, `vault-backup.nix` and `vault-watch.nix` say how and why.
-
-Stand-ins that take over by themselves are built and being tried with made-up logins:
-[vault-stand-ins.md](vault-stand-ins.md).
+The vault is Vaultwarden at `https://vault.hummingbird-lake.ts.net`, on the tailnet only. It runs on
+one of Aka, Yari and Fuji, usually Aka: `vault status` on any of them says where.
+[vault-stand-ins.md](vault-stand-ins.md) says how to move it and how to go back to a plain server. Every
+30 minutes Aka sends an encrypted copy to Yari, an Oracle server.
+`modules/vault/vault-keeper.nix`, `vault.nix`, `vault-backup.nix` and `vault-watch.nix` say how and why.
 
 | | |
 | --- | --- |
@@ -15,7 +12,7 @@ Stand-ins that take over by themselves are built and being tried with made-up lo
 | Second copy | Yakushi and Aka each pull from Yari daily at 04:15 UTC into `/var/lib/vault-pull/repo`; it never removes old files |
 | Runs | at :05 and :35: `restic-backups-vault.timer` on Aka |
 | Password | the recovery kit; also sops, `vault-backup-password` in `secrets/hosts/aka.yaml` and `unzen.yaml` |
-| In it | logins, attachments, Sends, the server's keys and settings, the tailnet identity of `vault` |
+| In it | logins, attachments, Sends, the server's keys and settings; in copies from before the stand-ins also the tailnet identity of `vault` |
 | Kept | every copy, those from Unzen too. The vault's host can add one and never delete one |
 
 The logins inside a copy are encrypted once more, with each person's master password. A
@@ -140,6 +137,8 @@ the same tailnet identity.
 
 ## Move the vault to another host
 
+Between Aka, Yari and Fuji: `vault move HOST`, nothing else. This is for a host outside of them, with a plain server.
+
 Two servers must never have the tailnet identity `vault` at the same time. So the old host is off,
 or its `tsnet-proxy-vault` is stopped, before the new one starts.
 
@@ -221,20 +220,14 @@ systemd.mask=tsnet-proxy-vault.service systemd.mask=vaultwarden.service systemd.
 
 ## Only the vault's files are broken
 
-As root on the vault's host; `restic-vault` is restic with the repository and the password set.
+A keeper copies bad data to the others as it does good data. So go back to a plain server first ("Back to the plain
+server" in [vault-stand-ins.md](vault-stand-ins.md)), and in its step 4 put a restored backup in the place of
+`/var/lib/vault-back/data`. As root on Aka; `restic-vault` is restic with the repository and the password set.
 
 ```sh
 restic-vault snapshots
 restic-vault restore <ID>:/var/lib/vault-backup-dump --target /var/lib/vault-restore
-systemctl stop restic-backups-vault.timer vaultwarden
-mv /var/lib/vaultwarden /var/lib/vaultwarden.before
-cp -a /var/lib/vault-restore/data /var/lib/vaultwarden
-chown -R vaultwarden:vaultwarden /var/lib/vaultwarden
-systemctl start vaultwarden restic-backups-vault.timer
 ```
-
-Look at the vault with an app, then remove `/var/lib/vault-restore` and
-`/var/lib/vaultwarden.before`. Both hold the vault.
 
 ## Prove that a copy restores
 

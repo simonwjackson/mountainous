@@ -55,7 +55,59 @@ in
       ...
     }:
     let
-      servers = lib.filterAttrs (_: s: s.config.services.vaultwarden.enable) self.nixosConfigurations;
+      # With stand-ins (vault-keeper.nix) no unit of its own runs the server.
+      servers = lib.filterAttrs (
+        h: _: lib.elem "vault" (hosts.${h}.layers or [ ])
+      ) self.nixosConfigurations;
+      plain = lib.filterAttrs (_: s: s.config.services.vaultwarden.enable) self.nixosConfigurations;
+      keepers = lib.filterAttrs (
+        _: s: (s.config.mountainous or { }) ? vaultKeepers.vault
+      ) self.nixosConfigurations;
+      keeperSettings =
+        s:
+        builtins.fromJSON (
+          builtins.unsafeDiscardStringContext s.config.mountainous.vaultKeeperSettings.vault.text
+        );
+      keeperProblems =
+        host: s:
+        let
+          c = s.config;
+          k = c.mountainous.vaultKeepers.vault;
+          env = (keeperSettings s).Server.Env;
+          interfaces = c.networking.firewall.interfaces;
+          opened =
+            c.networking.firewall.allowedTCPPorts
+            ++ lib.concatMap (i: i.allowedTCPPorts) (lib.attrValues interfaces);
+          backends = map (n: n.backend) (lib.attrValues (c.mountainous.tailnetNames or { }));
+          want = ok: msg: lib.optional (!ok) "${host}: ${msg}";
+        in
+        want (
+          !c.services.vaultwarden.enable && !(c.systemd.services ? vaultwarden)
+        ) "the plain server runs beside the keeper"
+        ++ want (
+          !(c.mountainous.tailnetNames or { } ? ${name}) && !(c.systemd.services ? "tsnet-proxy-${name}")
+        ) "the old proxy still has the vault's name"
+        ++ want (
+          !(lib.any (lib.hasInfix ":${toString k.port}") backends)
+        ) "a tailnet name leads past the keeper's gate"
+        ++ want (!(lib.elem k.port opened)) "the firewall opens Vaultwarden's port"
+        ++ want (
+          !(lib.elem k.peerPort c.networking.firewall.allowedTCPPorts)
+          &&
+            lib.attrNames (lib.filterAttrs (_: i: lib.elem k.peerPort i.allowedTCPPorts) interfaces)
+            == [ c.mountainous.vaultVoters.interface ]
+        ) "the copies' port is open to more than the tailnet"
+        ++ want (lib.versionAtLeast k.package.version minimum) "Vaultwarden is older than ${minimum}"
+        ++ want (k.alertPrefix == "") "its alerts say that they are a test"
+        ++ want (k.plain == "") "it answers at a plain address"
+        ++ want (env.SIGNUPS_ALLOWED == "false") "anybody can sign up"
+        ++ want (
+          !(env ? SIGNUPS_DOMAINS_WHITELIST) && !(env ? ADMIN_TOKEN) && !(env ? DISABLE_ADMIN_TOKEN)
+        ) "sign-up or the admin page can be open"
+        ++ want (
+          env.SHOW_PASSWORD_HINT == "false" && env.PASSWORD_HINTS_ALLOWED == "false"
+        ) "password hints are shown"
+        ++ want (lib.elem "vault-keeper-vault.service" c.mountainous.switch.units) "a switch does not look whether the keeper runs";
       problemsOf =
         host: s:
         let
@@ -106,11 +158,20 @@ in
           (c.services.restic.backups.vault.timerConfig or null) != null
         ) "there is no backup, or nothing starts it";
       problems =
-        lib.optional (
-          lib.attrNames servers != lib.attrNames (lib.filterAttrs (_: h: lib.elem "vault" h.layers) hosts)
-          || lib.length (lib.attrNames servers) != 1
-        ) "there must be one vault server, from the vault layer"
-        ++ lib.concatLists (lib.mapAttrsToList problemsOf servers);
+        lib.optional (lib.length (lib.attrNames servers) != 1) "there must be one host with the vault layer"
+        ++ (
+          if keepers == { } then
+            lib.optional (
+              lib.attrNames plain != lib.attrNames servers
+            ) "the vault layer does not run the server"
+            ++ lib.concatLists (lib.mapAttrsToList problemsOf servers)
+          else
+            lib.optional (plain != { }) "a plain server runs beside the keepers"
+            ++ lib.optional (
+              !(lib.all (h: keepers ? ${h}) (lib.attrNames servers))
+            ) "the host that sends the backup has no copy of its own"
+            ++ lib.concatLists (lib.mapAttrsToList keeperProblems keepers)
+        );
       server = lib.head (lib.attrValues servers);
     in
     {
@@ -127,7 +188,22 @@ in
                 pkgs.curl
                 pkgs.jq
               ];
-              settings = lib.head server.config.systemd.services.vaultwarden.serviceConfig.EnvironmentFile;
+              settings =
+                if keepers == { } then
+                  lib.head server.config.systemd.services.vaultwarden.serviceConfig.EnvironmentFile
+                else
+                  pkgs.writeText "vault.env" (
+                    lib.concatLines (
+                      lib.mapAttrsToList (n: v: "${n}=${v}") (
+                        (keeperSettings server).Server.Env
+                        // {
+                          ROCKET_ADDRESS = address;
+                          ROCKET_PORT = toString port;
+                          WEB_VAULT_FOLDER = "${server.config.mountainous.vaultKeepers.vault.package.webvault}/share/vaultwarden/vault";
+                        }
+                      )
+                    )
+                  );
             }
             ''
               bash ${./_tests/vault.sh} "$settings" ${minimum}
@@ -144,6 +220,9 @@ in
     }:
     let
       package = newest pkgs.stdenv.hostPlatform.system;
+      # With stand-ins (vault-keeper.nix) a keeper runs the server, on this machine or
+      # on another one. What stays here is the backup.
+      kept = config.mountainous ? vaultKeepers.vault;
       inviter = import ./_lib/invite.nix {
         inherit pkgs;
         name = "vault-invite";
@@ -156,7 +235,7 @@ in
     in
     {
       services.vaultwarden = {
-        enable = true;
+        enable = !kept;
         # The binary that the public cache holds. The NixOS module calls
         # `override` to choose the database, and with this host's older module
         # that would compile the same server again.
@@ -180,16 +259,35 @@ in
         };
       };
       # Only `vault-invite` makes this file, and it is gone after a restart.
-      systemd.services.vaultwarden = {
+      systemd.services.vaultwarden = lib.mkIf (!kept) {
         serviceConfig.EnvironmentFile = lib.mkAfter [ "-${invite}/env" ];
         unitConfig.ConditionPathExists = database;
       };
-      systemd.services."tsnet-proxy-${name}".unitConfig.ConditionPathExists = identityFile;
+      systemd.services."tsnet-proxy-${name}" = lib.mkIf (!kept) {
+        unitConfig.ConditionPathExists = identityFile;
+      };
+      # The way back to a plain server gives them the files before they run.
+      users.users = lib.mkIf kept {
+        vaultwarden = {
+          isSystemUser = true;
+          group = "vaultwarden";
+        };
+        tsnet-proxy = {
+          isSystemUser = true;
+          group = "tsnet-proxy";
+        };
+      };
+      users.groups = lib.mkIf kept {
+        vaultwarden = { };
+        tsnet-proxy = { };
+      };
 
-      mountainous.tailnetNames.${name} = {
-        description = "Password vault tailnet proxy";
-        backend = "http://${address}:${toString port}";
-        after = [ "vaultwarden.service" ];
+      mountainous.tailnetNames = lib.mkIf (!kept) {
+        ${name} = {
+          description = "Password vault tailnet proxy";
+          backend = "http://${address}:${toString port}";
+          after = [ "vaultwarden.service" ];
+        };
       };
 
       # A keeper brings its own.
