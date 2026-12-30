@@ -52,10 +52,11 @@ in
       # And the daily copy of Fuji's /home, with the chats.
       "home-copy-store"
       "commits-store"
-      # The household's passwords (modules/vault), here while Unzen is away, and
-      # a copy of their encrypted backups.
+      # The household's passwords (modules/vault): the first of the machines that
+      # may run them, their backup, and a copy of the encrypted backups.
       "tailnet-names"
       "vault"
+      "vault-stand-in"
       "vault-pull"
       # The vault with stand-ins, tried with made-up logins.
       "vault-test"
@@ -198,8 +199,6 @@ in
           units = [
             "launch-cap.service"
             "nix-daemon.socket"
-            "vaultwarden.service"
-            "tsnet-proxy-vault.service"
             "korrid.service"
             "simon:forgerie-launch.service"
           ];

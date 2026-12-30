@@ -46,8 +46,9 @@ in
       "alarm-relay"
       # The encrypted copy of the password vault, and its watch.
       "vault-store"
-      # Who runs the vault: a vote, and a try-out with made-up logins.
+      # Who runs the vault: a vote, a stand-in, and a try-out with made-up logins.
       "vault-voter"
+      "vault-stand-in"
       "vault-test"
       # Its assistants' state goes to Aka, and it keeps Rakku's
       # (modules/storage/backup/state-backup.nix).
@@ -67,11 +68,12 @@ in
           store = "aka";
           onCalendar = "03/6:50:00";
           keepLast = 4;
-          files = each [
-            "openclaw"
-            "tailscale" # the front door knows each gateway by its node
-          ]
-          ++ [ "/var/lib/alarm-relay" ];
+          files =
+            each [
+              "openclaw"
+              "tailscale" # the front door knows each gateway by its node
+            ]
+            ++ [ "/var/lib/alarm-relay" ];
           # Made again, or signed in again.
           leaveOut = each [
             "openclaw/browser"
@@ -87,6 +89,7 @@ in
             # A vote and copies that other machines hold too (modules/vault).
             "/var/lib/etcd"
             "/var/lib/vault-backup"
+            "/var/lib/vault-keeper-vault"
             "/var/lib/vault-keeper-vault-test"
             # What a watch has said last.
             "/var/lib/matrix-bridge-watch"

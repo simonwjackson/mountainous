@@ -115,7 +115,7 @@ def words(kind: str, about: str, minutes: int, url: str, host: str) -> tuple[str
         "down": (
             "The password vault is down",
             f"{url} has not answered for {minutes} minutes ({about}). The apps still show the logins "
-            f"they have. On {host}: systemctl status vaultwarden tsnet-proxy-vault.",
+            f"they have. On {host}: vault status.",
         ),
         "open": (
             "The password vault is open to strangers",

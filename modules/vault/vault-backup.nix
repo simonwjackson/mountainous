@@ -171,18 +171,20 @@ in
       # or elsewhere, and the backup goes on from this machine's copy.
       kept = lib.mapAttrs (
         _: system:
-        system.extendModules {
-          modules = [
-            {
-              services.vaultwarden.enable = lib.mkForce false;
-              mountainous.vaultKeepers.vault = system.config.mountainous.vaultKeepers.vault-test // {
-                port = 8222;
-                peerPort = 8223;
-              };
-            }
-          ];
-        }
-      ) (lib.filterAttrs (_: s: s.config.services.vaultwarden.enable) self.nixosConfigurations);
+        if system.config.mountainous ? vaultKeepers.vault then
+          system
+        else
+          system.extendModules {
+            modules = [
+              {
+                mountainous.vaultKeepers.vault = system.config.mountainous.vaultKeepers.vault-test // {
+                  port = 8222;
+                  peerPort = 8223;
+                };
+              }
+            ];
+          }
+      ) (lib.filterAttrs (h: _: lib.elem "vault" (hosts.${h}.layers or [ ])) self.nixosConfigurations);
       keptProblems =
         host: system:
         let

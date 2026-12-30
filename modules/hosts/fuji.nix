@@ -37,8 +37,9 @@ in
       "commits-copy"
       "user-manager"
       "rsync-guard"
-      # Who runs the password vault: a vote, and a try-out with made-up logins.
+      # Who runs the password vault: a vote, a stand-in, and a try-out with made-up logins.
       "vault-voter"
+      "vault-stand-in"
       "vault-test"
     ];
     module = { lib, pkgs, ... }: {

@@ -48,6 +48,7 @@ let
       config,
       lib,
       options,
+      pkgs,
       ...
     }:
     let
@@ -64,6 +65,7 @@ let
             inherit voters machines;
             certificates = ./_certificates;
           };
+          mountainous.vaultKeeperPackage = self.packages.${pkgs.stdenv.hostPlatform.system}.vault-keeper;
         }
         # A tmpfs root forgets the files, and the ids that own them.
         (lib.optionalAttrs (options.environment ? persistence) {
@@ -99,11 +101,14 @@ let
         })
       ];
     };
-in
-{
-  nixos.modules.vault-voter = machine;
-
-  nixos.modules.vault-test =
+  instance =
+    {
+      name,
+      port,
+      peerPort,
+      alertPrefix ? "",
+      quiet ? "",
+    }:
     {
       config,
       lib,
@@ -118,30 +123,29 @@ in
       tell = pkgs.writeShellApplication {
         name = "vault-keeper-tell";
         runtimeInputs = [ self.packages.${system}.notify-sync ];
-        # Only for this try-out: with that file its alerts stay in the journal, where
-        # the keeper writes each one anyway. A restart of the machine ends it.
         text = ''
-          if [ -e /run/vault-test-quiet ]; then exit 0; fi
+          ${quiet}
           notify send --name vault-keeper-${host} --summary "$1" --body "$2"
         '';
       };
     in
     {
-      imports = [ machine ];
       # The runbook looks at a copy with it, on each of them.
       environment.systemPackages = [ self.packages.${system}.vault-serve ];
-      mountainous.vaultKeeperPackage = self.packages.${system}.vault-keeper;
-      mountainous.vaultKeepers.vault-test = {
-        inherit order visitors;
+      mountainous.vaultKeepers.${name} = {
+        inherit
+          order
+          visitors
+          port
+          peerPort
+          alertPrefix
+          ;
         package = (import inputs.nixpkgs-vaultwarden { inherit system; }).vaultwarden;
         webVault = !(lib.elem host visitors);
-        settings.DOMAIN = "https://vault-test.hummingbird-lake.ts.net";
-        port = 8232;
-        peerPort = 8233;
+        settings.DOMAIN = "https://${name}.hummingbird-lake.ts.net";
         inherit (tailscale) tags;
         oauthIdFile = tailscale.oauthClientIdFile;
         oauthSecretFile = tailscale.oauthSecretFile;
-        alertPrefix = "TEST: ";
         notify = lib.getExe tell;
         environment = {
           NOTIFY_URL = config.mountainous.notifications.server;
@@ -154,6 +158,35 @@ in
         ];
       };
     };
+in
+{
+  nixos.modules.vault-voter = machine;
+
+  # The household's vault itself. Aka also has the layer `vault`, for the backup.
+  nixos.modules.vault-stand-in = {
+    imports = [
+      machine
+      (instance {
+        name = "vault";
+        port = 8222;
+        peerPort = 8223;
+      })
+    ];
+    mountainous.switch.units = [ "vault-keeper-vault.service" ];
+  };
+
+  nixos.modules.vault-test.imports = [
+    machine
+    (instance {
+      name = "vault-test";
+      port = 8232;
+      peerPort = 8233;
+      alertPrefix = "TEST: ";
+      # Only for this try-out: with that file its alerts stay in the journal, where
+      # the keeper writes each one anyway. A restart of the machine ends it.
+      quiet = "if [ -e /run/vault-test-quiet ]; then exit 0; fi";
+    })
+  ];
 
   perSystem =
     {
@@ -208,6 +241,9 @@ in
         ++ want (lib.all (h: lib.elem h order) (
           withLayer "vault-test"
         )) "a machine with the layer vault-test is not in the order"
+        ++ want (
+          withLayer "vault-stand-in" == lib.sort lib.lessThan order
+        ) "the layer vault-stand-in and the order differ"
         ++ lib.concatMap (
           h:
           want (machines ? ${h}) "${h} has no address"
