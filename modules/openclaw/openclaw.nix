@@ -11,6 +11,7 @@
     }:
     let
       profilePath = config.mountainous.appProfiles.openclaw.profilePath;
+      tailscale = config.services.tailscale.package;
       people = import ./_lib/openclaw-instances.nix { inherit legacyEnabled; };
       legacyEnabled = config.mountainous.features.openclaw.legacy.enable;
       sharedBindMounts = {
@@ -116,7 +117,12 @@
                     else
                       "10.231.0.2";
                   bindMounts = sharedBindMounts;
-                  config = import ./_lib/openclaw-container.nix { inherit inputs profilePath person; };
+                  config = {
+                    imports = [ (import ./_lib/openclaw-container.nix { inherit inputs profilePath person; }) ];
+                    # The host's one: a container has a nixpkgs of its own, without the
+                    # host's overlays (modules/fleet/network/tailscale-fix.nix).
+                    services.tailscale.package = tailscale;
+                  };
                 }
               ) people;
             systemd.services =

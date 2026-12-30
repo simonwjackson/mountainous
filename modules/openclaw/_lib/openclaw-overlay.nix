@@ -97,7 +97,7 @@ in
         "network-online.target"
       ];
       path = [
-        pkgs.tailscale
+        config.services.tailscale.package
         pkgs.jq
       ];
       script = ''
