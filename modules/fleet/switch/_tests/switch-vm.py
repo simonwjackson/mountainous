@@ -233,16 +233,25 @@ with subtest("a unit of the system before takes longer than two minutes to come 
     target.succeed("systemctl is-active slow-up.service; rm /run/slow-up")
     case("a unit needs three minutes to come back: the machine waits, and does not restart", began)
 
-with subtest("after going back a unit crashes again and again"):
-    boot = target.succeed("cat /proc/sys/kernel/random/boot_id").strip()
-    target.succeed("touch /run/brittle")
-    # Not well at any time before the restart, which takes the reason away.
-    out, began = switch("brittle-back", 1, minutes="4", restarts=True)
-    assert booted_since(boot) and there() == old and starts() == old
-    target.succeed("grep 'brittle.service does not run, or starts again and again' /nix/var/fleet-switch/log")
-    target.wait_until_succeeds("systemctl is-active brittle.service web.service", timeout=60)
-    reached()
-    case("after going back a unit crashes every two seconds: it is not taken for well", began)
+for every in (2, 20):
+    with subtest(f"after going back a unit crashes every {every} s"):
+        boot = target.succeed("cat /proc/sys/kernel/random/boot_id").strip()
+        target.succeed(f"echo {every} >/run/brittle; echo >/nix/var/fleet-switch/log")
+        # Not well at any time before the restart, which takes the reason away.
+        out, began = switch("brittle-back", 1, minutes="4", restarts=True)
+        assert booted_since(boot) and there() == old and starts() == old
+        target.succeed("grep 'brittle.service does not run, or starts again and again' /nix/var/fleet-switch/log")
+        target.wait_until_succeeds("systemctl is-active brittle.service web.service", timeout=60)
+        reached()
+        case(f"after going back a unit crashes every {every} s: it is not taken for well", began)
+
+with subtest("sshd begins anew by chance just before the switch"):
+    # In the ten seconds in which the machine looks what runs.
+    target.succeed("systemd-run -E PATH=/run/current-system/sw/bin sh -c 'rm -rf /run/fleet-switch; until [ -e /run/fleet-switch/looping ]; do sleep 0.2; done; sleep 3; systemctl restart sshd; touch /run/sshd-anew'")
+    out, began = switch("good", 0)
+    target.succeed("[ -e /run/sshd-anew ]; grep -x sshd.service /run/fleet-switch/units && grep -x tailscaled.service /run/fleet-switch/units")
+    switch(old, 0)
+    case("sshd begins anew just before the switch: it stays in the list of what has to come back", began)
 
 with subtest("the system before names nothing that answers"):
     out, began = switch("names-nothing", 0)

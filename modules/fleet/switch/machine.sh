@@ -29,7 +29,7 @@ ROOTS=/nix/var/nix/gcroots/fleet-switch
 BUS="org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec"
 # What systemd gives the two steps before it ends them, and in it what they give themselves: they end first, and in order.
 CONFIRM=600 CONFIRM_ITSELF=440
-BACK=1740 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest; its PATIENCE comes on top
+BACK=1800 # as long as a confirmation can take, then 14 min of its own (`back`), and a rest; its PATIENCE comes on top
 UNCHECKED="What runs was NOT checked"
 HANG=120 # seconds without a sign of life from systemd, and the machine is restarted
 
@@ -69,13 +69,14 @@ life() {
   case $1 in *:*) of_account "${1%%:*}" "${ask[@]}" "${1#*:}" ;; *) systemctl "${ask[@]}" "$1" ;; esac 2>/dev/null </dev/null |
     awk -F= '{ v[$1] = $2 } END { print (v["ActiveState"] ? v["ActiveState"] : "unknown"), v["InvocationID"] }'
 }
-# unsteady UNIT...: those that do not run on: not active, or begun anew within ten seconds. One look is not enough: a unit that
+# unsteady SECONDS UNIT...: those that do not run on: not active, or begun anew within that time. One look is not enough: a unit that
 # crashes and starts again and again is active in between.
 unsteady() {
-  local u
+  local u wait=$1
+  shift
   local -A first
   for u; do first[$u]=$(life "$u"); done
-  sleep 10
+  sleep "$wait"
   for u; do [[ ${first[$u]} == "active "* && ${first[$u]} == "$(life "$u")" ]] || echo "$u"; done
 }
 armed() { systemctl is-active -q fleet-switch-back.timer; }
@@ -494,7 +495,8 @@ begin() {
   failed >$R/failed
   looping >$R/looping
   [ ! -s $R/looping ] || echo "starts again and again already, so it does not count against the new system: $(paste -sd' ' $R/looping)"
-  comm -13 <(unsteady "$@" | sort) <(printf '%s\n' "$@" | sort -u) >$R/units
+  # The door stays in the list whatever happens: one that began anew by chance just now is no reason to forget it later.
+  { comm -13 <(unsteady 10 "$@" | sort) <(printf '%s\n' "$@" | sort -u); printf '%s\n' sshd.service tailscaled.service; } | sort -u >$R/units
   units_of "$new" | comm -23 - <(ends_with "$new") >$R/ran
   neighbours >$R/neighbours
   [ -s $R/neighbours ] || echo "no neighbour in the tailnet answers: after going back, the machine cannot tell by itself whether its network works"
@@ -576,7 +578,7 @@ confirm() {
 well() { # the machine's own view of the system before
   local u
   [ "$(running)" = "$old" ] || { echo "it does not run"; return 1; }
-  u=$(unsteady $(cat $R/units) | paste -sd' ')
+  u=$(unsteady 30 $(cat $R/units) | paste -sd' ')
   [ -z "$u" ] || { echo "$u does not run, or starts again and again"; return 1; }
   on_tailnet || { echo "it is not on the tailnet"; return 1; }
 }
@@ -584,7 +586,7 @@ well() { # the machine's own view of the system before
 # reachable: whether a person can still get in from outside, as far as the machine itself can tell. Else it says why not.
 reachable() {
   local u
-  u=$(unsteady $(grep -xE '(sshd|tailscaled)\.service' $R/units) | paste -sd' ')
+  u=$(unsteady 10 $(grep -xE '(sshd|tailscaled)\.service' $R/units) | paste -sd' ')
   [ -z "$u" ] || { echo "$u does not run, or starts again and again"; return 1; }
   on_tailnet || { echo "no neighbour in the tailnet answers"; return 1; }
 }

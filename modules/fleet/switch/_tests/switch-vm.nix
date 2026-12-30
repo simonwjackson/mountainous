@@ -197,12 +197,12 @@ pkgs.testers.runNixOSTest {
         unitConfig.ConditionUser = "ann";
         serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       };
-      # When a test asks for it, it crashes every two seconds and starts again at once: nearly every single look finds it active.
+      # When a test asks for it, it crashes after so many seconds and starts again at once: nearly every single look finds it active.
       systemd.services.brittle = {
         wantedBy = [ "multi-user.target" ];
         unitConfig.StartLimitIntervalSec = 0;
         path = [ pkgs.coreutils ];
-        script = "[ ! -e /run/brittle ] || { sleep 2; exit 1; }; exec sleep infinity";
+        script = "[ ! -e /run/brittle ] || { sleep $(cat /run/brittle); exit 1; }; exec sleep infinity";
         serviceConfig = {
           Restart = "always";
           RestartSec = "50ms";
