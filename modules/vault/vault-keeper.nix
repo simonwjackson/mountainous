@@ -118,7 +118,10 @@ in
       tell = pkgs.writeShellApplication {
         name = "vault-keeper-tell";
         runtimeInputs = [ self.packages.${system}.notify-sync ];
+        # Only for this try-out: with that file its alerts stay in the journal, where
+        # the keeper writes each one anyway. A restart of the machine ends it.
         text = ''
+          if [ -e /run/vault-test-quiet ]; then exit 0; fi
           notify send --name vault-keeper-${host} --summary "$1" --body "$2"
         '';
       };
