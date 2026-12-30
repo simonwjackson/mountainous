@@ -24,7 +24,11 @@ here)
   [ "$(restic-areas-often snapshots --json | jq length)" = 1 ]; restic-areas-often ls latest | grep -q /chats/sessions/s1/state.sqlite-wal; ! restic-areas-often ls latest | grep -q /w/new
   id=$(restic-areas-often snapshots --json | jq -r '.[0].id'); ! restic-areas-often forget --prune "$id" >/dev/null 2>&1; [ "$(restic-areas-often snapshots --json | jq length)" = 1 ]
   echo "ok: this machine can add to the store and not delete in it"
-  systemctl start home-copy-work; restic-work ls latest | grep -q /w/new; systemctl start home-copy; restic-areas-night ls latest | grep -q /agents/ ; restic-areas-night ls latest | grep -q /workspaces/s1/w/new
+  systemctl start home-copy-work; restic-work ls latest | grep -q /w/new; 
+  # A run that was killed has left its lock: the check at night needs the store for itself.
+  (sleep 60 | restic-areas-night backup --stdin --tag dead >/dev/null 2>&1 || :) & for _ in $(seq 60); do [ -z "$(restic-areas-night list locks --no-lock 2>/dev/null)" ] || break; sleep 0.5; done; pkill -9 -f -- 'backup --stdin'
+  [ -n "$(restic-areas-night list locks --no-lock 2>/dev/null)" ]
+  systemctl start home-copy; restic-areas-night ls latest | grep -q /agents/ ; restic-areas-night ls latest | grep -q /workspaces/s1/w/new
   ! mount | grep -q /run/areas-; [ -z "$(ls /permafrost/snapshots/.for-the-often /permafrost/snapshots/.for-the-night | grep -v :)" ]; echo "ok: the copies at night and of uncommitted work, and nothing of them is left here"
   systemctl start areas-snapshots; t=$(home-restore $D/sessions/s1 | sed -n 2p | cut -d' ' -f1); u rm -r $D/sessions/s1; home-restore $D/sessions/s1 "$t"; [ "$(u sqlite3 $D/sessions/s1/state.sqlite 'select t from m')" = one ]
   [ "$(stat -c %U $D/sessions/s1/state.sqlite)" = forgerie ]; echo "ok: a deleted chat came back from a snapshot"

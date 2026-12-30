@@ -33,6 +33,8 @@ cd "$tree"
 # mistake (2026-12-28, with the settings from zao), it is at least in no copy. The host's own key has another place.
 # node_modules and Rust's build folders are made again. Not target/ whole: worktrees have lain in it.
 whole=0
+# A run that was killed leaves its lock, and the check at night needs the store for itself. Only dead locks go.
+[ "$mode" != night ] || "$restic" unlock || echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2
 "$restic" backup . --host "$HOST" --group-by host,tags --time "$taken" --ignore-inode --exclude-caches --tag "${TAG:-$mode}" --quiet \
   --exclude '.ssh/id_ed25519' --exclude node_modules --exclude 'target/debug' --exclude 'target/release' || whole=$?
 if [ "$whole" = 0 ]; then
