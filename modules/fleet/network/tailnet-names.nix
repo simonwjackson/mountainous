@@ -335,6 +335,10 @@
             }
           ];
 
+        mountainous.certificateWatch = lib.mapAttrs' (
+          name: _: lib.nameValuePair "tsnet-proxy-${name}" name
+        ) names;
+
         users.users.tsnet-proxy = {
           isSystemUser = true;
           group = "tsnet-proxy";

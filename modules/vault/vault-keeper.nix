@@ -132,6 +132,10 @@ let
     {
       # The runbook looks at a copy with it, on each of them.
       environment.systemPackages = [ self.packages.${system}.vault-serve ];
+      # One machine looks, or each trouble is told by all of them.
+      mountainous.certificateWatch = lib.mkIf (host == lib.head order) {
+        "vault-keeper-${name}" = name;
+      };
       mountainous.vaultKeepers.${name} = {
         inherit
           order
@@ -272,21 +276,31 @@ in
     {
       packages.vault-keeper = keeper;
       checks = lib.optionalAttrs (system == "x86_64-linux") (
-        lib.genAttrs' [ "main" "stale" "deadlock" "order" "wiped" "quiet" "again" ] (
-          scenario:
-          lib.nameValuePair (if scenario == "main" then "vault-keeper" else "vault-keeper-${scenario}") (
-            import ./_tests/vault-keeper-vm.nix {
-              inherit
-                pkgs
-                keeper
-                vaultwarden
-                scenario
-                ;
-              dump = self.packages.${system}.vault-dump;
-              restore = self.packages.${system}.vault-restore;
-            }
+        lib.genAttrs'
+          [
+            "main"
+            "stale"
+            "deadlock"
+            "order"
+            "wiped"
+            "quiet"
+            "again"
+          ]
+          (
+            scenario:
+            lib.nameValuePair (if scenario == "main" then "vault-keeper" else "vault-keeper-${scenario}") (
+              import ./_tests/vault-keeper-vm.nix {
+                inherit
+                  pkgs
+                  keeper
+                  vaultwarden
+                  scenario
+                  ;
+                dump = self.packages.${system}.vault-dump;
+                restore = self.packages.${system}.vault-restore;
+              }
+            )
           )
-        )
         // {
           vault-machines =
             if problems != [ ] then

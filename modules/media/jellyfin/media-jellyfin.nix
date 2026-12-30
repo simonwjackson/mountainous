@@ -166,6 +166,8 @@
           };
         };
 
+        mountainous.certificateWatch.tsnet-proxy-jellyfin = cfg.hostname;
+
         # The moved identity must already exist; this unit never enrolls anew.
         systemd.services.tsnet-proxy-jellyfin = {
           description = "Preserved watch media identity";

@@ -64,6 +64,9 @@
               message = "Media identities require the protected runtime and storage layer.";
             }
           ];
+          mountainous.certificateWatch = lib.listToAttrs (
+            map (name: lib.nameValuePair "tsnet-proxy-${name}" names.${name}) published
+          );
           users.groups.media-proxy = { };
           users.users.media-proxy = {
             isSystemUser = true;
