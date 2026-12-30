@@ -227,16 +227,29 @@ in
     in
     {
       packages.vault-keeper = keeper;
-      checks = lib.optionalAttrs (system == "x86_64-linux") {
-        vault-keeper = import ./_tests/vault-keeper-vm.nix {
-          inherit pkgs keeper vaultwarden;
-          dump = self.packages.${system}.vault-dump;
-        };
-        vault-machines =
-          if problems != [ ] then
-            throw "vault-machines:\n  ${lib.concatStringsSep "\n  " problems}"
-          else
-            pkgs.runCommand "vault-machines" { } "touch $out";
-      };
+      checks = lib.optionalAttrs (system == "x86_64-linux") (
+        lib.genAttrs' [ "main" "stale" "deadlock" "order" "wiped" "quiet" ] (
+          scenario:
+          lib.nameValuePair (if scenario == "main" then "vault-keeper" else "vault-keeper-${scenario}") (
+            import ./_tests/vault-keeper-vm.nix {
+              inherit
+                pkgs
+                keeper
+                vaultwarden
+                scenario
+                ;
+              dump = self.packages.${system}.vault-dump;
+              restore = self.packages.${system}.vault-restore;
+            }
+          )
+        )
+        // {
+          vault-machines =
+            if problems != [ ] then
+              throw "vault-machines:\n  ${lib.concatStringsSep "\n  " problems}"
+            else
+              pkgs.runCommand "vault-machines" { } "touch $out";
+        }
+      );
     };
 }

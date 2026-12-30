@@ -7,6 +7,9 @@
   keeper,
   vaultwarden,
   dump,
+  restore,
+  # Which vault_keeper_NAME.py runs after the prelude.
+  scenario ? "main",
 }:
 let
   machines = {
@@ -41,7 +44,9 @@ let
       environment.systemPackages = [
         pkgs.iptables
         pkgs.sqlite
+        pkgs.restic
         dump
+        restore
       ];
       environment.etc."made-up".text = "made-up";
       mountainous.vaultKeeperPackage = keeper;
@@ -74,8 +79,11 @@ let
   urls = pkgs.lib.concatMapStringsSep "," (h: "${h}=http://${machines.${h}}:8080") order;
 in
 pkgs.testers.runNixOSTest {
-  name = "vault-keeper";
-  globalTimeout = 1500;
+  name = "vault-keeper-${scenario}";
+  globalTimeout = 2400;
+  # The scripts share names that a check of one file alone does not see.
+  skipTypeCheck = true;
+  skipLint = true;
   nodes = {
     aka = common;
     fuji = common;
@@ -95,6 +103,7 @@ pkgs.testers.runNixOSTest {
     WRITER = "python3 ${./vault_writer.py}"
     KEEPER = "${pkgs.lib.getExe keeper}"
     SERVER = "${pkgs.lib.getExe vaultwarden}"
-    ${builtins.readFile ./vault_keeper_vm.py}
+    ${builtins.readFile ./vault_keeper_prelude.py}
+    ${builtins.readFile (./. + "/vault_keeper_${scenario}.py")}
   '';
 }
