@@ -7,6 +7,7 @@
   falls,
 }:
 let
+  keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   # What the unit starts: the server of the system that is in.
   server = pkgs.writeShellScriptBin "forgerie-server" ''
     s=$(readlink -f /var/t/now)
@@ -32,7 +33,14 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "forgerie-update";
-  nodes.other.virtualisation.memorySize = 512;
+  nodes.other = {
+    virtualisation.memorySize = 512;
+    services.openssh.enable = true;
+    users.users.simon = {
+      isNormalUser = true;
+      openssh.authorizedKeys.keys = [ keys.snakeOilPublicKey ];
+    };
+  };
   nodes.chat = {
     imports = [
       forgerie
@@ -72,8 +80,8 @@ pkgs.testers.runNixOSTest {
           echo "ExecStart=$d/pkg/bin/forgerie-server" >$d/etc/systemd/user/forgerie-rs-server.service
           : >$d/falls
         done
-        # The same Forgerie as `old`, another tailscaled: one that cuts the machine off, and one that does not; and one with another Forgerie.
-        for s in cut fine both; do
+        # The same Forgerie as `old`, another tailscaled: one that cuts the machine off, one that lets nobody in, one after which nobody can be asked, and one that is well; and one with another Forgerie.
+        for s in cut fine both shut mute; do
           mkdir -p /var/t/$s; cp -r /var/t/old/etc /var/t/$s/etc; ln -s /var/t/old/pkg /var/t/$s/pkg; : >/var/t/$s/falls
           mkdir -p /var/t/$s/etc/systemd/system; echo "# $s" >/var/t/$s/etc/systemd/system/tailscaled.service
         done
@@ -85,8 +93,14 @@ pkgs.testers.runNixOSTest {
       "UPDATE_NOW=/var/t/now"
       "UPDATE_SWITCH=${pkgs.writeShellScript "switch" ''
         ln -sfn $1 /var/t/now; sync; export PATH=/run/current-system/sw/bin
-        while iptables -D OUTPUT -p icmp -j DROP 2>/dev/null; do :; done
-        case $1 in */cut) iptables -I OUTPUT -p icmp -j DROP ;; esac
+        for rule in "OUTPUT -p icmp -j DROP" "INPUT -p tcp --dport 4410 -j REJECT" "OUTPUT -p tcp --dport 22 -j REJECT"; do
+          while iptables -D $rule 2>/dev/null; do :; done
+        done
+        case $1 in
+          */cut) iptables -I OUTPUT -p icmp -j DROP ;;
+          */shut) iptables -I INPUT -p tcp --dport 4410 -j REJECT ;;
+          */mute) iptables -I OUTPUT -p tcp --dport 22 -j REJECT ;;
+        esac
       ''}"
       "UPDATE_WATCH=40"
       "UPDATE_NEAR=other"
@@ -106,9 +120,17 @@ pkgs.testers.runNixOSTest {
     systemd.services.forgerie-falls.environment.APART = lib.mkForce "40";
     # The last subtest starts it by hand. By the clock it would count the falls that the others make, and be a failed unit in them.
     systemd.timers.forgerie-falls.wantedBy = lib.mkForce [ ];
+    # The way in from outside: sshd, and something on the server's port.
+    services.openssh.enable = true;
+    networking.firewall.allowedTCPPorts = [ 4410 ];
+    systemd.services.port = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 -m http.server -d /var/empty 4410";
+    };
     environment.systemPackages = [
       begin
       pkgs.iptables
+      (pkgs.writeShellScriptBin "tailscale" "getent ahostsv4 chat | grep -v '^127' | head -n 1 | cut -d' ' -f1")
       (lib.hiPrio (
         pkgs.writeShellScriptBin "btrfs" ''[ "$2" != snapshot ] || exec cp -a "$4" "$5"; rm -rf "$3"''
       ))
@@ -141,6 +163,7 @@ pkgs.testers.runNixOSTest {
         chat.succeed("[ $(systemctl --failed --no-legend | grep -vc 'forgerie-update.service') = 0 ]")
 
     start_all(); other.wait_for_unit("multi-user.target"); up()
+    chat.succeed("install -d -o forgerie -g users -m 0700 /var/lib/agents/.ssh; install -o forgerie -g users -m 0600 ${keys.snakeOilPrivateKey} /var/lib/agents/.ssh/id_ecdsa")
     with subtest("without an update, a start finishes nothing"):
         chat.fail("systemctl is-active forgerie-update", f"{lines()} | grep -q .")
 
@@ -183,8 +206,12 @@ pkgs.testers.runNixOSTest {
         begin("cut"); chat.crash(); chat.start(); up(); chat.succeed("iptables -I OUTPUT -p icmp -j DROP")
         says("an update was cut"); says("NOT GOOD: no other machine answers"); says("BACK:"); ends("old")
 
+    for system, words in [("shut", "none of them gets in here"), ("mute", "none can say any more")]:
+        with subtest(f"others answer, but {words}: it goes back"):
+            begin(system); says("These answer now: other; they get in here"); says(words); says("BACK:"); ends("old")
+
     with subtest("a new network that works stays"):
-        begin("fine"); says("others answer over the tailnet"); says("GOOD:"); ends("fine")
+        begin("fine"); says("others answer over the tailnet, and get in here"); says("GOOD:"); ends("fine")
 
     with subtest("a server that keeps falling and answers in between is noticed, a restart by hand is not"):
         chat.succeed("systemctl stop forgerie-falls.timer; journalctl --rotate; journalctl --vacuum-time=1s")

@@ -184,20 +184,23 @@ def no_way_back(new,old):
                     if n[w][k]['readBy']>1: return f'the build of now does not know its {k} ({w})'   # a first format of something new: the build before leaves it alone
                 elif n[w][k]['readBy']>o[w][k]['writes']: return f'the build of now cannot read its {k} ({w})'
     except (OSError,ValueError,KeyError,TypeError): return 'the builds do not say what they can read'
-NET=['tailscaled.service','sshd.service','sshd@.service','sshd.socket','systemd-networkd.service','systemd-resolved.service','NetworkManager.service','dhcpcd.service','firewall.service','nftables.service','network-setup.service','network-addresses-*.service']
+NET=['tailscale*.service','sshd.service','sshd@.service','sshd.socket','systemd-networkd.service','systemd-resolved.service','NetworkManager.service','dhcpcd.service','firewall.service','nftables.service','network-setup.service','network-addresses-*.service']
 def of_the_network(old,new):
     """What of the way into this machine is another one in the new system."""
-    def text(x,what):
-        out=[]
-        for f in sorted(glob.glob(f'{x}/etc/{what}')+glob.glob(f'{x}/etc/{what}.d/*')):
-            if os.path.isfile(f): out.append((f[len(x):],open(f,errors='replace').read()))
+    def text(x):
+        out={}
+        for what in ['systemd/system/'+n for n in NET]+['ssh/sshd_config','systemd/network/*','systemd/resolved.conf']:
+            for f in glob.glob(f'{x}/etc/{what}')+glob.glob(f'{x}/etc/{what}.d/*'):
+                if os.path.isfile(f): out[f[len(x)+5:]]=open(f,errors='replace').read()
         return out
-    return [w.split('/')[-1] for w in ['systemd/system/'+n for n in NET]+['ssh/sshd_config','systemd/network/*','systemd/resolved.conf'] if text(old,w)!=text(new,w)]
+    a,b=text(old),text(new)
+    return sorted({re.sub(r'\.d/.*','',f).split('/')[-1] for f in a.keys()|b.keys() if a.get(f)!=b.get(f)})
 def near():
     """The address of this machine in the tailnet, and the other machines that answer now, by address: names may be gone after the switch."""
     me=(run('tailscale','ip','-4').stdout.split() or [''])[0] if shutil.which('tailscale') else ''
     all={n:(run('getent','ahostsv4',n).stdout.split() or [''])[0] for n in NEAR}
-    return {'me':me,'others':{n:a for n,a in all.items() if a and pings(a)}}
+    net={'me':me,'others':{n:a for n,a in all.items() if a and pings(a)}}
+    return {**net,'inside':gets_in(net) is True}   # who could look from outside before has to be able to after it, too
 def pings(at): return not run('ping','-c','1','-W','4',at).returncode
 def gets_in(net):
     """Whether one of them gets to the server's port and to sshd here. None: nobody could be asked."""
@@ -215,11 +218,11 @@ def cut_off(net):
     first=last=time.time(); said=False
     while True:
         out=any(pings(a) for a in net['others'].values()); inside=gets_in(net) if out else None; now=time.time()
-        if out and inside is not False:
+        if out and (inside or inside is None and not net.get('inside')):
             last=now
             if not said: say('others answer over the tailnet'+(', and get in here' if inside else ', but none could say whether it gets in here')+'; that has to stay'); said=True
             if now-first>=REACH: return
-        elif now-last>=SILENT: return 'no other machine answers over the tailnet' if not out else 'other machines do not get in here'
+        elif now-last>=SILENT: return 'no other machine answers over the tailnet' if not out else 'other machines answer, but none of them gets in here' if inside is False else 'other machines answer, but none can say any more whether it gets in here'
         time.sleep(5)
 def of_the_account(old,new):
     """What a switch does to the account's own units that run. It restarts each one that changed, and its dry run does not name them (2026-12-29)."""
@@ -270,7 +273,7 @@ def go(new):
         if package(new)!=pkg: say(f'STOP: it changes the way into this machine ({", ".join(parts)}) and Forgerie too. Each needs a switch of its own: after going back an older server would have newer chats. Nothing was changed'); return 1
         net=near()
         if not net['others']: say(f'STOP: it changes the way into this machine ({", ".join(parts)}), and none of {", ".join(NEAR)} answers now, so I could not tell whether it still can be reached. Nothing was changed'); return 1
-        say('it changes the way into this machine:',', '.join(parts)+'. These answer now:',', '.join(net['others']))
+        say('it changes the way into this machine:',', '.join(parts)+'. These answer now:',', '.join(net['others'])+('; they get in here' if net['inside'] else '; none could say whether it gets in here'))
     on_the_way=False
     try:
         if not mine(time.time()+LIMIT,pkg): say('stopped; nothing was changed' if os.path.exists(STOP) else 'STOP: another one holds the claim `server` for longer than I wait; nothing was changed'); return 1
