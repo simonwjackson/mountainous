@@ -140,6 +140,59 @@ func (f *Front) devices(ctx context.Context, token string) (map[string]Device, e
 	return ours, nil
 }
 
+// Remove deletes nodes in Tailscale, so that the name is free. Before the keepers
+// take over that is the node of the plain server, which has the name; with
+// `own` it is this keeper's. It deletes nothing that is
+// still connected: Tailscale notices a machine that went away after up to two
+// minutes, so it waits for that.
+func (f *Front) Remove(ctx context.Context, own bool) error {
+	for told := false; ; told = true {
+		token, err := f.token(ctx)
+		if err != nil {
+			return err
+		}
+		var all struct{ Devices []Device }
+		if err := f.call(ctx, token, http.MethodGet, "/tailnet/-/devices?fields=all", nil, &all); err != nil {
+			return err
+		}
+		var found []Device
+		online := ""
+		for _, d := range all.Devices {
+			keeper := false
+			for _, host := range f.order {
+				keeper = keeper || d.Hostname == f.hostname(host)
+			}
+			if own && d.Hostname != f.hostname(f.host) || !own && (keeper || d.short() != f.config.Name) {
+				continue
+			}
+			found = append(found, d)
+			if d.Online {
+				online = d.Hostname
+			}
+		}
+		if online == "" {
+			for _, d := range found {
+				if err := f.call(ctx, token, http.MethodDelete, "/device/"+d.NodeID, nil, nil); err != nil {
+					return err
+				}
+				fmt.Printf("Deleted in Tailscale: %s (from %s, last seen %s)\n", d.short(), d.Hostname, d.LastSeen.UTC().Format("2006-01-02 15:04 UTC"))
+			}
+			if len(found) == 0 {
+				fmt.Println("Nothing to delete in Tailscale.")
+			}
+			return nil
+		}
+		if !told {
+			fmt.Printf("%s is still connected to Tailscale: waiting until it is gone, 5 minutes at most.\n", online)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%s is still connected to Tailscale: stop it first. Nothing was deleted", online)
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
 // Join brings this machine's node up, once and for all with a key of its own.
 func (f *Front) Join(ctx context.Context) error {
 	if f.config.Plain != "" {

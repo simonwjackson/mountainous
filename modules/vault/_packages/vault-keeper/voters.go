@@ -8,6 +8,7 @@ import (
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"go.uber.org/zap"
 )
 
 // errNotHolder: the voters say that somebody else holds the vault, or nobody.
@@ -66,6 +67,22 @@ type Voters struct {
 	client *clientv3.Client
 	prefix string
 	host   string
+}
+
+func NewVoters(c Config) (*Voters, error) {
+	secure, err := tlsConfig(c)
+	if err != nil {
+		return nil, err
+	}
+	client, err := clientv3.New(clientv3.Config{
+		Endpoints: c.Voters, TLS: secure, DialTimeout: 3 * time.Second,
+		DialKeepAliveTime: 5 * time.Second, DialKeepAliveTimeout: 3 * time.Second,
+		PermitWithoutStream: true, Logger: zap.NewNop(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Voters{client, "/" + c.Instance + "/", c.Host}, nil
 }
 
 func (v *Voters) key(name string) string { return v.prefix + name }

@@ -193,8 +193,27 @@ with subtest("back to the plain server, as the runbook says"):
     log = save("last")
     for m in (fuji, yari, aka):
         m.succeed("systemctl stop vault-keeper-vault")
-    config = aka.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
-    print(aka.succeed(f"mkdir -p /root/back/data; {KEEPER} copy {config} /root/back/data"))
+    print(aka.succeed("mkdir -p /root/back/data; vault copy /root/back/data"))
     serve("/root/back/data", log, saved(log))
+    for m in (fuji, yari, aka):
+        name = m.succeed("hostname").strip()
+        cloud.succeed(f"curl -fs --json '{{\"online\": false}}' http://localhost:8000/device/{name}/online")
+        print(m.succeed("vault leave"))
+    assert '"devices": []' in cloud.succeed("curl -fs http://localhost:8000/tailnet/-/devices")
+
+with subtest("in again, as the first time"):
+    cloud.succeed("systemctl restart fake-tailscale")
+    for m in (yari, fuji):
+        m.succeed("systemctl start vault-keeper-vault")
+    print(aka.succeed("vault import /root/back/data; systemctl start vault-keeper-vault"))
+    time.sleep(8)
+    assert holder() is None
+    print(aka.succeed("vault here"))
+    wait_holder("aka")
+    wait_ready("yari")
+    wait_ready("fuji")
+    out = json.loads(cloud.succeed(f"{WRITER} check {URLS} {log}"))
+    assert out["lost"] == 0, out
+    case("a move after that", ["aka", "yari"], lambda: print(yari.succeed("vault here")))
 
 print("ALL", json.dumps(results))

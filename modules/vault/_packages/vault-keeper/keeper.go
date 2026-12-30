@@ -17,7 +17,6 @@ import (
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
-	"go.uber.org/zap"
 )
 
 const (
@@ -148,16 +147,25 @@ func (k *Keeper) saw(view *View) {
 	k.mu.Unlock()
 }
 
+func lockFiles(folder string) (*os.File, error) {
+	lock, err := os.OpenFile(filepath.Join(folder, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, errors.New("another keeper runs with these files")
+	}
+	return lock, nil
+}
+
 func (k *Keeper) Run(ctx context.Context) error {
 	// One keeper for these files. A second would believe that the first is dead.
-	lock, err := os.OpenFile(filepath.Join(k.config.StateDir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := lockFiles(k.config.StateDir)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return errors.New("another keeper runs with these files")
-	}
 	k.store.kept = func(name string) {
 		k.alert("The password vault has changes that were set aside",
 			fmt.Sprintf("%s has changes that the running vault does not have, in %s/aside/%s. Somebody may have been told that they are saved. Nothing was deleted, and nothing brings them back by itself. The runbook says how to look at them: \"Changes were set aside\".", k.config.Host, k.config.StateDir, name))
@@ -169,17 +177,11 @@ func (k *Keeper) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	outgoing := secure.Clone()
-	client, err := clientv3.New(clientv3.Config{
-		Endpoints: k.config.Voters, TLS: outgoing, DialTimeout: 3 * time.Second,
-		DialKeepAliveTime: 5 * time.Second, DialKeepAliveTimeout: 3 * time.Second,
-		PermitWithoutStream: true, Logger: zap.NewNop(),
-	})
+	k.voters, err = NewVoters(k.config)
 	if err != nil {
 		return err
 	}
-	defer client.Close()
-	k.voters = &Voters{client, "/" + k.config.Instance + "/", k.config.Host}
+	defer k.voters.client.Close()
 
 	peerServer := &http.Server{Handler: k.Receiver(), TLSConfig: secure, ReadHeaderTimeout: 10 * time.Second}
 	go k.listen(ctx, func() error {

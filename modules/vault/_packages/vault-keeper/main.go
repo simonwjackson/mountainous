@@ -51,7 +51,7 @@ type Config struct {
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) < 3 {
-		log.Fatal("usage: vault-keeper run|status|move|here|restart|new-key|import|export|copy CONFIG [HOST|FOLDER]")
+		log.Fatal("usage: vault-keeper run|status|move|here|restart|new-key|import|export|copy|free|leave CONFIG [HOST|FOLDER]")
 	}
 	var c Config
 	data, err := os.ReadFile(os.Args[2])
@@ -74,7 +74,12 @@ func main() {
 			log.Fatal(err)
 		}
 	case "import":
-		// The first copy of all, from a restored backup.
+		// The first copy of all, from the folder of a server that has stopped.
+		lock, err := lockFiles(c.StateDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer lock.Close()
 		if err := NewStore(c.StateDir).Import(argument, c.Server.Version); err != nil {
 			log.Fatal(err)
 		}
@@ -103,6 +108,21 @@ func main() {
 		}
 		state, _ := store.Get()
 		fmt.Printf("State %d.%d, made %s.\n", state.Term, state.Seq, ago(state.At))
+	case "free", "leave":
+		// The keeper may not run, so root says where the credential is.
+		if len(os.Args) != 6 {
+			log.Fatal("usage: vault-keeper free|leave CONFIG ID-FILE SECRET-FILE KEY-FILE")
+		}
+		c.Front.ID, c.Front.Secret, c.Key = os.Args[3], os.Args[4], os.Args[5]
+		ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer stop()
+		do := leave
+		if os.Args[1] == "free" {
+			do = func(ctx context.Context, c Config) error { return NewFront(c.Front, c.Host, c.Order).Remove(ctx, false) }
+		}
+		if err := do(ctx, c); err != nil {
+			log.Fatal(err)
+		}
 	case "status", "move", "here", "restart", "new-key":
 		if err := call(c.Socket, os.Args[1], argument); err != nil {
 			log.Fatal(err)

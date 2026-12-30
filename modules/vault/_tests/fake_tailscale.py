@@ -44,6 +44,11 @@ class API(http.server.BaseHTTPRequestHandler):
                 devices[host]["name"] = name
         self.reply({})
 
+    def do_DELETE(self):
+        with lock:
+            devices.pop(self.path.split("/")[2])
+        self.reply({})
+
     def log_message(self, *_):
         pass
 

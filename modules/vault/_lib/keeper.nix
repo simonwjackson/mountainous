@@ -69,14 +69,42 @@ let
         Stop = 25;
       }
     );
+  importer =
+    name: k:
+    lib.getExe (
+      pkgs.writeShellApplication {
+        name = "${unit name}-import";
+        runtimeInputs = [
+          config.systemd.package
+          pkgs.coreutils
+          pkgs.psmisc
+          pkgs.sqlite
+          pkgs.util-linux
+        ];
+        runtimeEnv = {
+          NAME = name;
+          UNIT = unit name;
+          SITE = lib.last (lib.splitString "://" k.settings.DOMAIN);
+          KEEPER = lib.getExe package;
+          SETTINGS = settings name k;
+        };
+        text = builtins.readFile ../vault-keeper-import.sh;
+      }
+    );
   command =
     name: k:
     pkgs.writeShellScriptBin name ''
-      # ${name} status | move HOST | here [anyway] | restart | new-key
+      # The usage below; docs/operations/vault-stand-ins.md says when.
       if [ "$(id -u)" != 0 ]; then exec sudo -- "$0" "$@"; fi
       case "''${1:-status}" in
-        status | move | here | restart | new-key) ;;
-        *) echo "usage: ${name} status | move HOST | here [anyway] | restart | new-key" >&2; exit 2 ;;
+        status | move | here | restart | new-key | copy) ;;
+        import) shift; exec ${importer name k} "$@" ;;
+        free | leave) exec ${lib.getExe package} "$1" ${settings name k} ${k.oauthIdFile} ${k.oauthSecretFile} ${voters.keyFile} ;;
+        *)
+          echo "usage: ${name} status | move HOST | here [anyway] | restart | new-key" >&2
+          echo "       ${name} copy FOLDER | import FOLDER [CERTIFICATES] | free | leave" >&2
+          exit 2
+          ;;
       esac
       exec ${lib.getExe package} "''${1:-status}" ${settings name k} "''${2:-}"
     '';
