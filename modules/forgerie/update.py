@@ -8,6 +8,7 @@
                                 The launcher is restarted too when it is another one; what it runs goes on.
                                 Good is only: the processes that run are the new build, they answer, and the server stays for 2 min
                                 (docs/design/server-health-check.md of forgerie-rs). If not, the system before comes back, checked the same way.
+                                Both systems are kept on aka first (~/fuji-systems), for the day when fuji is lost.
                                 It holds the claim `server` meanwhile; while another one holds it, it waits, 30 min at most.
   forgerie-update status        where it is, or how it ended
   forgerie-update stop          while it still waits for the claim: it does nothing then
@@ -320,8 +321,15 @@ def unit(*a):
     """The words that begin it in a unit of the system's own, which no switch knows and so none stops."""
     me=sys.argv[0] if sys.argv[0].startswith('/nix/store') else os.path.realpath(__file__); py=f'/run/current-system/sw/bin/python3 {me}'
     return f'systemctl reset-failed forgerie-update 2>/dev/null; rm -f {STOP}; systemd-run --quiet --unit=forgerie-update -p KillMode=mixed -p TimeoutStopSec=900 -p "ExecStopPost={py} after" -E TZ=America/Denver -E TZDIR=/etc/zoneinfo -E PATH=/run/current-system/sw/bin {py} run {" ".join(a)}'
+def protect(new,old):
+    """A lost fuji is set up again from aka: there the new system and the one before are kept from a clean-up. It never holds an update up."""
+    for name,path in(('before',old),('new',new)):
+        p=run('nix','--extra-experimental-features','nix-command','copy','--no-check-sigs','--to','ssh-ng://root@aka',path,env={**os.environ,'NIX_SSHOPTS':'-F /dev/null -o BatchMode=yes -o ConnectTimeout=10'})
+        p=p if p.returncode else run(*AKA,f'mkdir -p ~/fuji-systems && nix-store --realise {path} --add-root ~/fuji-systems/{name} >/dev/null && [ "$(readlink ~/fuji-systems/{name})" = {path} ]')
+        say(f'{name}: kept on aka' if not p.returncode else f'NOT KEPT ON AKA, {name} {path}: {p.stderr.strip()[-200:]}. The update goes on')
 def start(new):
     if not re.fullmatch(r'/nix/store/[a-z0-9]{32}-nixos-system-fuji-[0-9A-Za-z.]+',new): sys.exit('not a system of fuji: '+new)
+    protect(new,there())
     print(must(*ROOT,'systemctl is-active -q forgerie-update && { echo "one waits already" >&2; exit 1; }; '+unit(new)) or 'It is at it now. Your turn is cut and goes on by itself; then `forgerie-update status` says how it went.')
 def start_finish():
     """By the machine itself as root, or by an agent. While an update runs there is nothing to finish; one that just ended is waited for."""
