@@ -114,7 +114,12 @@ A voter that lost its disk comes back the same way, after `vault-voters member r
 
 ## A machine is given up
 
-Take it out of `order`, and delete its certificate and its node `vault-HOST` in Tailscale.
+1. When it holds the vault: `vault move OTHER`.
+2. On it, as root: `systemctl stop vault-keeper-vault`, then `vault leave`. That deletes its node in Tailscale and
+   puts its copy into `/var/lib/vault-keeper-vault/left-DATE`.
+3. Take it out of `order` and `layers`, delete its certificate, and switch all machines.
+
+When it is lost: delete its node `vault-HOST` in Tailscale's admin console, then step 3.
 
 ## A machine is stolen or somebody else was root on it
 
@@ -139,61 +144,114 @@ Unzen has an old copy and the old identity. It stays off, or masked as `vault.md
 
 ## Back to the plain server
 
-When the keepers themselves are the trouble: one Vaultwarden on Aka, as before the move.
+When the keepers themselves are the trouble: one Vaultwarden on Aka, as before the move. The vault is away from
+step 2 to step 6. `MOVE` is the commit that moved the vault in.
 
-1. Bring the vault to Aka: `vault here` there (or `vault here anyway`, see above).
-2. Stop the keepers, Aka's last, each with `systemctl stop vault-keeper-vault`: on Fuji, on Yari, on Aka. Aka
-   stops in order, so its copy has everything. A restart of a machine starts its keeper again, so do the
-   last step soon.
-3. Take the copy and look at it. As root on Aka:
+1. In a checkout of this repository, build the way back first:
 
 ```sh
-set -eu; umask 077
-C=$(systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json')
-K=$(systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*/bin/vault-keeper')
+git revert --no-edit MOVE
+git push git@github.com:simonwjackson/mountainous.git HEAD:refs/heads/main-candidate
+python3 modules/fleet/switch/fleet.py switch aka $(git rev-parse HEAD) --prepare
+```
+
+2. On Aka: `vault here` (or `vault here anyway`, see above). Then stop the keepers, Aka's last: on Fuji, on Yari,
+   on Aka, as root: `systemctl stop vault-keeper-vault`. Aka stops in order, so its copy has everything.
+3. As root on Aka, take the copy and look at it:
+
+```sh
+umask 077
 mkdir -p /var/lib/vault-back/data
-$K copy $C /var/lib/vault-back/data
+vault copy /var/lib/vault-back/data
 vault-serve /var/lib/vault-back 8333
 ```
 
    `ssh -L 8333:127.0.0.1:8333 root@aka` on your own computer, then <https://localhost:8333>. Ctrl-C ends it.
-4. Put it in its place:
+4. As root on Aka, put it in its place. The proxy gets a new identity, because Tailscale does not know the old one
+   any more; the drop-in lets it start without one, until the next start of the machine. It keeps the certificate.
 
 ```sh
 rm -f /var/lib/vault-back/data/local-key.pem /var/lib/vault-back/data/local-cert.pem
-[ ! -e /var/lib/vaultwarden ] || mv /var/lib/vaultwarden "/var/lib/vaultwarden.before-$(date +%s)"
+[ ! -e /var/lib/vaultwarden ] || mv /var/lib/vaultwarden "/var/lib/vaultwarden.old-$(date +%s)"
 cp -a /var/lib/vault-back/data /var/lib/vaultwarden
 chown -R vaultwarden:vaultwarden /var/lib/vaultwarden
+P=/var/lib/tsnet-proxy-vault
+mkdir -p $P
+[ ! -e $P/tailnet ] || mv $P/tailnet "$P/tailnet.old-$(date +%s)"
+mkdir -p $P/tailnet/certs
+cp /var/lib/vault-keeper-vault/tailnet/certs/* $P/tailnet/certs/
+chown -R tsnet-proxy:tsnet-proxy $P
+mkdir -p /run/systemd/system/tsnet-proxy-vault.service.d
+printf '[Unit]\nConditionPathExists=\n' >/run/systemd/system/tsnet-proxy-vault.service.d/sign-up.conf
 ```
 
-5. Delete the nodes `vault-aka`, `vault-yari` and `vault-fuji` in Tailscale, so that the name is free, and switch
-   Aka to a configuration that has the layer `vault` and no `vaultKeepers.vault`, and Yari and Fuji to one without
-   the keeper. The proxy joins as `vault`, with a new certificate and a new address. Laure needs one new share.
+5. As root on Fuji, on Yari and on Aka: `vault leave`. It deletes the machine's node in Tailscale, so that the name
+   is free, and puts its copy aside. It waits up to some minutes until Tailscale has noticed that the keeper stopped.
+6. From the checkout, Aka: `python3 modules/fleet/switch/fleet.py switch aka $(git rev-parse HEAD)`
+7. As root on Aka:
 
-## Before the real vault moves in
+```sh
+systemctl is-active vaultwarden tsnet-proxy-vault
+rm -r /run/systemd/system/tsnet-proxy-vault.service.d
+systemctl daemon-reload
+systemctl start restic-backups-vault
+```
 
-Nobody has done these yet. A fresh reviewer looks first.
+8. Sign in with an app. Then delete `/var/lib/vault-back`, and switch Yari and Fuji. The name is the same, the address
+   in the tailnet is new, and Laure needs one new share.
 
-1. **The node `vault` in Tailscale.** A keeper refuses to start while another machine has the name. So the
-   proxy on Aka stops and its node is deleted. That also ends the copy of its key on Unzen. The credential
-   that the keepers use can delete it. The address changes, the name does not.
-2. **Shares.** Each machine has a node of its own, `vault-aka`, `vault-yari` and `vault-fuji`. A person in
-   another tailnet needs a share of each one, once.
-3. **The certificate.** Take the one of the proxy along (`/var/lib/tsnet-proxy-vault/tailnet/certs`), because
-   Let's Encrypt makes only five a week for one name.
-4. **`vault-invite`** is ready. With a keeper it runs only on the machine that holds the vault, and the
-   invitation goes through the vault's address, so it waits for a copy as every change does.
-5. **The backup** is ready. Once `mountainous.vaultKeepers.vault` exists, the same timer on Aka sends Aka's own
-   copy (`vault-keeper export`), whoever holds the vault. It fails when that copy lacks a saved change, when the
-   voters do not answer, or when the keeper on Aka does not run; the two alerts of `vault-backup` follow.
-   Without Oracle it fails in any case, because the store is on Yari. Start it once by hand right after the
-   move: `systemctl start restic-backups-vault`.
-6. **The units that a switch watches.** `mountainous.switch.units` in `modules/hosts/aka.nix` names
-   `vaultwarden.service` and `tsnet-proxy-vault.service`. They leave that list **in the same commit** that stops
-   them. Else every later `fleet switch` of Aka undoes itself. Each machine that gets the keeper has
-   `vault-keeper-vault.service` in its list from that commit on.
-7. **The first copy** comes from the stopped server's folder with `vault-keeper import`, as in the VM test. Then
-   type `vault here` on Aka: the voters do not know the vault yet, so nobody starts it unasked.
-8. **The old folder** gets another name, `/var/lib/vaultwarden.before`, in the same step. Then an older generation
-   of Aka starts no second server, and its backup fails and does not send old data as new. It stays until
-   a restore from the new backup was checked.
+## Move the real vault in
+
+The commit that does it is on the branch `vault-move`. The vault is away from step 4 to `vault here` in step 5, some
+minutes. Until `vault free` nothing of the old server has changed: to stop before that, switch Aka back to the
+system from before (`fleet.py switch aka --system /nix/store/…`), and the old server runs again.
+
+After it, each machine has a node of its own in Tailscale: `vault-aka`, `vault-yari`, `vault-fuji`. The address
+changes, the name does not. A person in another tailnet needs a share of each one, once.
+
+1. Land the commit, and in a checkout of it bring the systems to Yari and Aka:
+
+```sh
+python3 modules/fleet/switch/fleet.py switch yari COMMIT --prepare
+python3 modules/fleet/switch/fleet.py switch aka COMMIT --prepare
+```
+
+2. As root on Aka, one more backup, and then none until the move is done. The last line must say `success`:
+
+```sh
+systemctl start restic-backups-vault
+systemctl stop restic-backups-vault.timer
+systemctl show -p Result --value restic-backups-vault
+```
+
+3. Switch Yari, then Fuji. The old vault goes on. On both, `vault status` says that the voters have no record.
+4. Switch Aka, and wait until the command says that it is confirmed. The old server and its proxy are gone then.
+5. As root on Aka, one after the other:
+
+```sh
+systemctl is-active vaultwarden tsnet-proxy-vault    # inactive, twice
+systemctl stop vault-keeper-vault
+vault import /var/lib/vaultwarden /var/lib/tsnet-proxy-vault/tailnet/certs
+systemctl start vault-keeper-vault
+vault free
+vault here
+vault status
+```
+
+   `import` works on a copy, so the old folder stays as it was. `free` deletes the old proxy's node in Tailscale, when
+   Tailscale has noticed that it is gone. `here` starts the vault: the voters do not know it yet, so nobody else does.
+6. Sign in with an app, and save something. `vault status` names Yari and Fuji as ready.
+7. As root on Aka, the first backup from the new copy, which must say `success`, and the old folder out of the way.
+   Then an older generation of Aka starts no second server:
+
+```sh
+systemctl start restic-backups-vault
+systemctl show -p Result --value restic-backups-vault
+systemctl start restic-backups-vault.timer
+mv /var/lib/vaultwarden /var/lib/vaultwarden.before
+```
+
+   It stays until a restore from a new backup was checked.
+8. **`vault-invite`** runs only on the machine that holds the vault from now on. **The backup** is Aka's own copy,
+   whoever holds the vault. It fails when that copy lacks a saved change, when the voters do not answer or when Aka's
+   keeper does not run. Without Oracle it fails in any case, because the store is on Yari.

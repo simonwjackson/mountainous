@@ -134,9 +134,8 @@ opens but refuses to sign in, and at another port attachments do not load.
 To take everything out: Tools, Export vault. Do that for each person.
 
 To run the vault for the household again, install a new host from this repository with the
-`vault` layer, put `vault/data/` in `/var/lib/vaultwarden` (owner `vaultwarden`) and
-`vault/tailnet-identity/` in `/var/lib/tsnet-proxy-vault/tailnet` (owner `tsnet-proxy`)
-before the first start. The apps then find it at the same address. Never run two servers with
+`vault` layer and follow "Move the vault to another host" from step 2, with your folder `vault` in the
+place of `/var/lib/vault-restore`. The apps then find it under the same name. Never run two servers with
 the same tailnet identity.
 
 ## Move the vault to another host
@@ -150,20 +149,52 @@ or its `tsnet-proxy-vault` is stopped, before the new one starts.
    with a copy from `vault-pull`, or one that you brought from Yari:
 
 ```sh
-set -eu; umask 077
+umask 077
 vault-restore /var/lib/vault-pull/repo /var/lib/vault-restore </run/secrets/vault-backup-password
-[ ! -e /var/lib/vaultwarden/db.sqlite3 ]
+ls /var/lib/vault-restore /var/lib/vaultwarden
+```
+
+   When `/var/lib/vaultwarden` has a `db.sqlite3` already, stop here: this host has a vault. Else:
+
+```sh
 mkdir -p /var/lib/vaultwarden /var/lib/tsnet-proxy-vault/tailnet
 cp -a /var/lib/vault-restore/data/. /var/lib/vaultwarden/
-cp -a /var/lib/vault-restore/tailnet-identity/. /var/lib/tsnet-proxy-vault/tailnet/
 chown -R vaultwarden:vaultwarden /var/lib/vaultwarden
+systemctl start vaultwarden
+```
+
+3. The name. **With a folder `tailnet-identity`** in the copy (all from before the stand-ins), take it along:
+
+```sh
+cp -a /var/lib/vault-restore/tailnet-identity/. /var/lib/tsnet-proxy-vault/tailnet/
 chown -R tsnet-proxy:tsnet-proxy /var/lib/tsnet-proxy-vault
-systemctl start vaultwarden tsnet-proxy-vault
+systemctl start tsnet-proxy-vault
+```
+
+   **Without that folder**, the copy comes from the stand-ins, where each machine has a node of its own. The proxy
+   signs up as a new one. First delete the nodes `vault`, `vault-aka`, `vault-yari` and `vault-fuji` that
+   exist at <https://login.tailscale.com/admin/machines>, or the name is not free. A keeper that still runs
+   somewhere must be stopped before. Then:
+
+```sh
+chown -R tsnet-proxy:tsnet-proxy /var/lib/tsnet-proxy-vault
+mkdir -p /run/systemd/system/tsnet-proxy-vault.service.d
+printf '[Unit]\nConditionPathExists=\n' >/run/systemd/system/tsnet-proxy-vault.service.d/sign-up.conf
+systemctl daemon-reload
+systemctl start tsnet-proxy-vault
+rm -r /run/systemd/system/tsnet-proxy-vault.service.d
+systemctl daemon-reload
+```
+
+   The address in the tailnet is new then, and a person in another tailnet needs a new share.
+4. Check, and send the first backup:
+
+```sh
 systemctl is-active vaultwarden tsnet-proxy-vault
 systemctl start restic-backups-vault
 ```
 
-3. Look at the vault with an app, then remove `/var/lib/vault-restore`.
+5. Look at the vault with an app, then remove `/var/lib/vault-restore`.
 
 ## Unzen comes back
 
