@@ -101,6 +101,36 @@ in
         hours = 30;
       };
 
+      # What it is there for. The assistants' gateways answer by names of their own; how long they take after a restart was not measured.
+      mountainous.switch = {
+        units = [
+          "matrix-synapse.service"
+          "matrix-router.service"
+          "tsnet-proxy-matrix.service"
+          "postgresql.service"
+          "mautrix-discord.service"
+          "mautrix-gvoice.service"
+          "mautrix-instagram.service"
+          "mautrix-linkedin.service"
+          "mautrix-signal.service"
+          "mautrix-teams.service"
+          "mautrix-telegram.service"
+          "mautrix-whatsapp.service"
+          "container@claw-simon.service"
+          "container@openclaw.service"
+          "etcd.service"
+          "vault-backup-fresh.timer"
+          "vault-watch.timer"
+        ];
+        answers = [
+          "https://matrix.hummingbird-lake.ts.net/_matrix/client/versions"
+          "https://flakey.hummingbird-lake.ts.net/healthz"
+          "https://snowy.hummingbird-lake.ts.net/healthz"
+          "tcp:2379"
+        ];
+        patience = 240;
+      };
+
       # The Oracle boot volume. The id is the volume's WWN, which stays the
       # same in the RAM installer and the installed system.
       mountainous.permafrost.device = "/dev/disk/by-id/scsi-3600746698fac4cdbbc994001bebb9e91";

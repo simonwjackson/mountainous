@@ -137,6 +137,35 @@ in
             lib.attrNames (lib.filterAttrs (_: app: !app.enable) config.mountainous.serviceApps)
           );
         };
+        # What it is there for. The patience is for Home Assistant and the AI gateway; how long they take was not measured.
+        mountainous.switch = {
+          units = [
+            "home-assistant.service"
+            "zwave-js.service"
+            "ntfy-sh.service"
+            "notify-hub.service"
+            "tsnet-proxy-ntfy.service"
+            "beszel-hub.service"
+            "tsnet-proxy-beszel.service"
+            "ai-gateway.service"
+            "cliproxyapi.service"
+            "podman-litellm.service"
+            "tsnet-proxy-ai.service"
+            "sparkyfitness.service"
+            "tsnet-proxy-sparkyfitness.service"
+            "postgresql.service"
+            "etcd.service"
+          ];
+          answers = [
+            "http:8123/manifest.json"
+            "https://ntfy.hummingbird-lake.ts.net/v1/health"
+            "https://beszel.hummingbird-lake.ts.net/api/health"
+            "https://ai.hummingbird-lake.ts.net/v1/models"
+            "https://sparkyfitness.hummingbird-lake.ts.net/"
+            "tcp:2379"
+          ];
+          patience = 240;
+        };
         mountainous.features.ai-gateway-staging.enable = true;
         mountainous.features.ai-gateway.enable = true;
         mountainous.features.notify-server.enable = true;
