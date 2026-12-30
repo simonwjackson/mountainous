@@ -132,15 +132,28 @@ pkgs.testers.runNixOSTest {
       environment.systemPackages = [
         pkgs.cloud-utils
         pkgs.e2fsprogs
-        # Stands for the votes of the vault: all are there, until a test says that one is not.
+        # Stands for the votes of the vault: all are there, until a test names one in /run/vote-away, or in /run/vote-away-2 for
+        # the second time somebody asks. As the real one, it asks the machine's own too.
         (pkgs.writeShellScriptBin "vault-voters" ''
-          [ "$*" = "endpoint health --cluster" ] || exit 9
-          echo "https://100.64.0.1:2379 is healthy: successfully committed proposal: took = 1ms"
-          [ ! -e /run/vote-away ] || { echo "https://100.64.0.9:2379 is unhealthy: failed to commit proposal: context deadline exceeded"; exit 1; }
+          [ "$*" = "endpoint health --endpoints https://100.64.0.8:2379,https://100.64.0.9:2379" ] || exit 9
+          asked=$(($(cat /run/votes-asked 2>/dev/null || echo 0) + 1)); echo $asked >/run/votes-asked
+          bad=0
+          for one in 100.64.0.1 100.64.0.8 100.64.0.9; do
+            if grep -qsxF $one /run/vote-away /run/vote-away-$asked; then
+              bad=1; echo "https://$one:2379 is unhealthy: failed to commit proposal: context deadline exceeded" >&2
+            else
+              echo "https://$one:2379 is healthy: successfully committed proposal: took = 1ms"
+            fi
+          done
+          exit $bad
         '')
       ];
       systemd.services.etcd = {
         wantedBy = [ "multi-user.target" ];
+        environment = {
+          ETCD_NAME = "target";
+          ETCD_INITIAL_CLUSTER = "second=https://100.64.0.8:2380,target=https://100.64.0.1:2380,third=https://100.64.0.9:2380";
+        };
         serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       };
       # Runs, and in one new system it ends by itself, without failing.

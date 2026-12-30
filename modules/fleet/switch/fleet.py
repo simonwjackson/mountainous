@@ -10,6 +10,7 @@
   --prepare          build, bring and compare only; nothing is changed
   --minutes N        so long the machine waits for the confirmation (10)
   --untried-start    also a system with another kernel, initrd or disk table: its first start is NOT covered by the way back
+  --votes-away WHY   also while another vote for the vault is away, for a repair: the vault has no majority until etcd is back here
   --by WORDS         who asks, for the machine's log
 
 Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
@@ -291,6 +292,9 @@ def switch(args):
         stop(NOT_HERE[args.machine])
     if bool(args.commit) == bool(args.system):
         stop("name a commit, or --system")
+    repair = " ".join((args.votes_away or "").split())
+    if args.votes_away is not None and not re.search(r"\w", repair):
+        stop("--votes-away needs words: why it cannot wait")
     if args.system and not re.fullmatch(SYSTEM, args.system):
         stop(f"that is no system: {args.system}")
     machine = Machine(args.machine)
@@ -318,6 +322,12 @@ def switch(args):
     for word, why in already.items():
         say(f"SILENT ALREADY, before the switch: {why}." + (" The new system has to bring it, or the machine goes back" if word in wants["answers"] else ""))
     asked = [word for word in asked if word not in already]
+    if args.prepare or repair:
+        missing = machine.must("votes_missing", timeout=150)
+        if missing and repair:
+            say(f"votes for the vault do not answer: {missing}. The vault has NO MAJORITY until etcd is back on {args.machine}. Switched all the same: {repair}")
+        elif missing:
+            say(f"a switch would be REFUSED now: this machine votes on who holds the vault, and other votes do not answer: {missing}")
     if args.prepare:
         say(f"prepared, nothing changed: fleet switch {args.machine} --system {system}" if args.system else f"prepared, nothing changed: fleet switch {args.machine} {commit}")
         return GOOD
@@ -332,7 +342,7 @@ def switch(args):
     end = time.time() + seconds
     # From here on the machine goes back by itself, whatever becomes of this command.
     code, out, err = machine.ask(
-        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, str(machines),
+        "ask-begin", switch_id, system, str(seconds), restart, "any" if args.untried_start else "same", args.by, commit, str(machines), repair,
         *dict.fromkeys([*ALWAYS, *was["units"], *wants["units"]]), timeout=630
     )
     if out:
@@ -369,6 +379,7 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--minutes", type=float, default=10)
     parser.add_argument("--untried-start", action="store_true")
+    parser.add_argument("--votes-away", metavar="WHY")
     parser.add_argument("--by", default=f"{getpass.getuser()} on {socket.gethostname()}")
     parser.add_argument("--repo", default=os.environ.get("MOUNTAINOUS") or str(HERE.parents[2]), help=argparse.SUPPRESS)
     # For the tests: seconds it has to stay well, seconds until not well counts, seconds to wait for the way back.

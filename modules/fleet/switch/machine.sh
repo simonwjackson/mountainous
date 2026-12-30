@@ -9,10 +9,12 @@
 #
 #   fetch NEW [STORE KEY]            the system comes into the store, and is held there
 #   compare NEW                      what changes
-#   begin ID NEW SECONDS RESTART START BY COMMIT PATIENCE [UNIT...]
+#   begin ID NEW SECONDS RESTART START BY COMMIT PATIENCE VOTES-AWAY [UNIT...]
 #                                    writes down what is here, arms the timer, and then switches, in a unit of the machine's own
 #                                    RESTART: yes, or no: this machine never restarts by itself. START: same, or any: also a
 #                                    system whose next start has something in it that this command cannot try
+#                                    VOTES-AWAY: why it is switched although another vote for the vault is away, or nothing
+#   votes_missing                    the other votes for the vault that do not answer
 #   look ID                          for the caller: what runs, what failed since
 #   confirm ID                       the caller found it well: from now on the machine starts with it too
 #   back ID WHY                      back now
@@ -46,6 +48,7 @@ record() {
   mkdir -p $L
   {
     for k in id from to generation entered commit by began boot; do echo "$k=$(cat $R/$k)"; done
+    [ ! -e $R/votes-away ] || echo "votes-away=$(cat $R/votes-away)"
     echo "state=$1"
     echo "why=$2"
     echo "at=$(date -u +%FT%TZ)"
@@ -440,23 +443,34 @@ untried() {
   [ -z "$parts" ] || echo "this machine has not started since its $parts changed: a restart as the last way back would be the first one with them"
 }
 
-# votes: on a machine that votes on who holds the vault, every other vote has to be there: its own goes for a moment when its
-# etcd starts again, and one of three may be away. Its own vote may be missing already, then nothing gets worse. Two switches
-# that ask within the same second both see all votes: against that there is the claim `vault-votes`.
-# Only `begin` asks. The way back never does: a machine that is not well goes back whoever else is away.
-votes() {
-  local out
+# votes_missing: on a machine that votes on who holds the vault, the names of the OTHER votes that do not answer. Two of three
+# make a majority, and this machine's own goes for a moment when its etcd starts again. Its own does not count: a switch may be
+# what mends it. An election takes as long as one question may, so only a vote that is missing three times counts.
+# It cannot see a switch elsewhere that is not confirmed yet, nor one that begins in the same second: against that there is the
+# claim `vault-votes`. Only a new switch asks. The way back never does: a machine that is not well goes back whoever is away.
+votes_missing() {
+  local words me others one try out missing still
   command -v vault-voters >/dev/null || return 0
-  systemctl is-active --quiet etcd.service || { echo "note: this machine's own vote for the vault is away already"; return 0; }
-  out=$(timeout 30 vault-voters endpoint health --cluster 2>&1) && return 0
-  echo "this machine votes on who holds the vault, and not every vote is there now: $(grep -v ' is healthy' <<<"${out:-no answer within 30 s}" | cut -c1-200 | paste -sd' ')"
-  return 1
+  words=$(systemctl show etcd.service -p Environment --value | tr -d '"' | tr ' ' '\n')
+  me=$(sed -n 's/^ETCD_NAME=//p' <<<"$words")
+  others=$(sed -n 's/^ETCD_INITIAL_CLUSTER=//p' <<<"$words" | tr , '\n' | grep -v "^$me=" | sed 's/:2380$/:2379/')
+  [ -n "$others" ] || { echo "nobody knows which: etcd's settings name no others"; return 0; }
+  missing=$others
+  for try in 1 2 3; do
+    [ $try = 1 ] || sleep 10
+    out=$(timeout 30 vault-voters endpoint health --endpoints "$(cut -d= -f2- <<<"$others" | paste -sd,)" 2>&1)
+    still=''
+    for one in $missing; do grep -qF "${one#*=} is healthy" <<<"$out" || still+="$one"$'\n'; done
+    missing=$still
+    [ -n "$missing" ] || return 0
+  done
+  cut -d= -f1 <<<"${missing%$'\n'}" | paste -sd' '
 }
 
 begin() {
   local id=$1 new=$2 seconds=$3 restart=$4 start=$5 by=$6 commit=$7 old why other
-  local patience=$8
-  shift 8
+  local patience=$8 repair=$9 missing
+  shift 9
   old=$(running)
   [ -x "$new/bin/switch-to-configuration" ] || refuse "$new is no system on this machine"
   [ "$(cat "$new/etc/hostname" 2>/dev/null)" = "$(cat /proc/sys/kernel/hostname)" ] || refuse "that system is for $(cat "$new/etc/hostname"), not for this machine"
@@ -468,13 +482,14 @@ begin() {
   if [ -e /run/nixos/switch-to-configuration.lock ] && ! flock -w 30 /run/nixos/switch-to-configuration.lock true; then refuse "somebody else switches this machine right now"; fi
 
   enough_room "$new"
-  why=$(votes) || refuse "$why. Try again when they are: vault-voters endpoint health --cluster"
-  [ -z "$why" ] || echo "$why"
+  missing=$(votes_missing)
+  [ -z "$missing" ] || [ -n "$repair" ] || refuse "this machine votes on who holds the vault, and other votes do not answer: $missing. The vault would have no majority until etcd is back here. Try again when they answer; for a repair that cannot wait: --votes-away \"why\""
 
   rm -rf $R; mkdir -m 700 $R
   cp "$0" $R/machine.sh
   echo "$id" >$R/id; echo "$old" >$R/from; echo "$new" >$R/to; echo "$by" >$R/by; echo "$commit" >$R/commit; echo "$restart" >$R/restart; echo "$patience" >$R/patience; echo no >$R/entered
   readlink $P | grep -o '[0-9]*' >$R/generation
+  [ -z "$missing" ] || echo "$missing: $repair" >$R/votes-away
   date -u +%FT%TZ >$R/began; cp /proc/sys/kernel/random/boot_id $R/boot
   failed >$R/failed
   looping >$R/looping
@@ -493,6 +508,8 @@ begin() {
   echo "not confirmed within $seconds s" >$R/why
   if ! unit back back || ! armed; then finish left "the timer could not be armed, nothing was changed. $UNCHECKED"; exit 2; fi
   note "from ${old##*/} to ${new##*/}, commit $commit, by $by; back in $seconds s unless confirmed"
+  [ -z "$missing" ] || echo "the vault has NO MAJORITY until etcd is back here; votes that do not answer: $missing"
+  [ -z "$missing" ] || note "votes for the vault were away, $missing, and it was switched all the same: $repair"
   [ "$restart" = no ] || guard
   untried
   EXTRA=(--no-block)
@@ -651,7 +668,7 @@ main() {
   local what=$1 id
   shift
   case $what in
-    fetch | free | compare | begin | try | back | look | status) ;;
+    fetch | free | compare | votes_missing | begin | try | back | look | status) ;;
     confirm) ;;
     ask-confirm) # the caller's word; the work is a unit, so that it ends also when the caller is gone
       [ "$(cat $R/id 2>/dev/null)" = "$1" ] || refuse "this switch is not here any more: $(of_record state): $(of_record why)"
@@ -668,7 +685,7 @@ main() {
       if ! under_way && [ "$(state)" != trying ]; then record trying "$*"; fi # cut in a step that nobody goes on with
       go_back "$*"; return ;;
     ask-begin) # two at once: systemd lets only one unit of that name run
-      systemd-run --quiet --collect --wait --pipe --unit=fleet-switch-begin -E PATH="$PATH" -E CALLER="$(set -- ${SSH_CLIENT:-}; echo "${1:-}")" -p TimeoutStartSec=10min "$(readlink -f /run/current-system)/sw/bin/bash" "$0" begin "$@"
+      systemd-run --quiet --collect --wait --pipe --unit=fleet-switch-begin -E PATH="$PATH" -E CALLER="$(set -- ${SSH_CLIENT:-}; echo "${1:-}")" -p TimeoutStartSec=10min "$(readlink -f /run/current-system)/sw/bin/bash" "$0" begin "${@//\$/\$\$}" # systemd takes $ for a variable
       return ;;
     *) refuse "machine.sh: what is $what?" ;;
   esac
