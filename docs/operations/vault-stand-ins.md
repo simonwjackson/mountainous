@@ -65,6 +65,8 @@ What `vault here` can answer instead:
   thrown away. When the other machine returns, it puts them aside and your phone says so.
 - **"have no record of the vault"**: the voters lost their data. Go to the machine it names, or look at
   `vault status` on each one, and type `vault here` where the newest copy is.
+- **"an import was refused here"**: an `import` on this machine did not go through, so its copy may be the older one.
+  Follow "A second try" below. `anyway` does not go past that.
 - **"is older than the vault"**: update this machine first. Nothing goes past that, also not `anyway`.
 
 ## Changes were set aside
@@ -185,8 +187,10 @@ mkdir -p /run/systemd/system/tsnet-proxy-vault.service.d
 printf '[Unit]\nConditionPathExists=\n' >/run/systemd/system/tsnet-proxy-vault.service.d/sign-up.conf
 ```
 
-5. As root on Fuji, on Yari and on Aka: `vault leave`. It deletes the machine's node in Tailscale, so that the name
-   is free, and puts its copy aside. It waits up to some minutes until Tailscale has noticed that the keeper stopped.
+5. As root on Fuji, on Yari and on Aka, Aka last: `vault leave`. It deletes the machine's node in Tailscale, so that
+   the name is free, and puts its copy aside. It waits up to some minutes until Tailscale has noticed that the keeper
+   stopped. **The last one must say "the voters have no record of the vault any more".** When it says something else,
+   type it there again after 20 seconds: with a record the vault cannot be moved in again later.
 6. From the checkout, Aka: `python3 modules/fleet/switch/fleet.py switch aka $(git rev-parse HEAD)`
 7. As root on Aka:
 
@@ -224,22 +228,45 @@ systemctl stop restic-backups-vault.timer
 systemctl show -p Result --value restic-backups-vault
 ```
 
-3. Switch Yari, then Fuji. The old vault goes on. On both, `vault status` says that the voters have no record.
-4. Switch Aka, and wait until the command says that it is confirmed. The old server and its proxy are gone then.
-5. As root on Aka, one after the other:
+3. Switch Yari, then Fuji, never both at once: both vote. Before each one take the claim `vault-votes` in Forgerie, and
+   give it back when the switch has ended. The old vault goes on.
 
 ```sh
-systemctl is-active vaultwarden tsnet-proxy-vault    # inactive, twice
-systemctl stop vault-keeper-vault
-vault import /var/lib/vaultwarden /var/lib/tsnet-proxy-vault/tailnet/certs
-systemctl start vault-keeper-vault
-vault free
-vault here
-vault status
+python3 modules/fleet/switch/fleet.py switch yari COMMIT
+ssh root@yari 'vault-voters endpoint health --cluster && vault status'    # three healthy, and no record of the vault
+```
+
+   Fuji is the chat server, so its switch is fleet's: `forgerie-update`, with the same claim and the same COMMIT. After it:
+
+```sh
+ssh root@fuji 'vault-voters endpoint health --cluster && vault status'    # the same
+```
+
+4. `python3 modules/fleet/switch/fleet.py switch aka COMMIT`, and wait until the command says that it is confirmed. The old server and its proxy are gone then.
+5. As root on Aka. The first line must say `inactive` twice. The rest is one command: what fails stops it.
+
+```sh
+systemctl is-active vaultwarden tsnet-proxy-vault
+systemctl stop vault-keeper-vault &&
+  vault import /var/lib/vaultwarden /var/lib/tsnet-proxy-vault/tailnet/certs &&
+  systemctl start vault-keeper-vault &&
+  vault free &&
+  vault here &&
+  vault status
 ```
 
    `import` works on a copy, so the old folder stays as it was. `free` deletes the old proxy's node in Tailscale, when
    Tailscale has noticed that it is gone. `here` starts the vault: the voters do not know it yet, so nobody else does.
+
+   **A second try.** When the move was broken off after `import` and the old server ran again, Aka still has the copy
+   from the first try, without what was saved since. As root on Aka, before the command above:
+
+```sh
+systemctl stop vault-keeper-vault && vault leave
+```
+
+   It must say "the voters have no record of the vault any more"; if not, type it again after 20 seconds. Without this
+   `import` refuses, and the keeper does not start the old copy, also not with `vault here anyway`.
 6. Sign in with an app, and save something. `vault status` names Yari and Fuji as ready.
 7. As root on Aka, the first backup from the new copy, which must say `success`, and the old folder out of the way.
    Then an older generation of Aka starts no second server:

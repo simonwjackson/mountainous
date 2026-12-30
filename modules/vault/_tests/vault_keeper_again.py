@@ -37,6 +37,9 @@ with subtest("the first try, broken off before `free`"):
     line(fuji, "vault leave")
     code, out = line(aka, "vault leave")
     assert "the voters have no record" in out, out
+    # The runbook has it typed again when that sentence did not come.
+    code, out = line(aka, "vault leave")
+    assert code == 0 and "the voters have no record" in out, out
     cloud.succeed("systemctl restart fake-tailscale")
     assert line(aka, "vault import /root/plain && systemctl start vault-keeper-vault")[0] == 0
     time.sleep(5)
@@ -66,7 +69,7 @@ with subtest("with `leave` before it, everything is there"):
     offline(aka)
     assert "the voters have no record" in line(aka, "vault leave")[1]
     cloud.succeed("systemctl restart fake-tailscale")
-    code, out = line(aka, "vault import /root/plain && systemctl start vault-keeper-vault && sleep 5 && vault here")
+    code, out = line(aka, "vault import /root/plain && systemctl start vault-keeper-vault && vault free && vault here")
     assert code == 0, out
     assert lost(off_log) == 0
     for m in (yari, fuji):

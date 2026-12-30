@@ -150,11 +150,17 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 	if why := k.store.Refused(); why != "" {
 		return errors.New(why)
 	}
-	k.mu.Lock()
-	joined := k.joined
-	k.mu.Unlock()
-	if !joined {
-		return fmt.Errorf("%s has no node in Tailscale yet; is it online?", k.config.Host)
+	// Typed right after the start, its node needs some seconds.
+	for until := boot() + 45*time.Second; ; time.Sleep(200 * time.Millisecond) {
+		k.mu.Lock()
+		joined := k.joined
+		k.mu.Unlock()
+		if joined {
+			break
+		}
+		if boot() > until {
+			return fmt.Errorf("%s has no node in Tailscale yet; is it online?", k.config.Host)
+		}
 	}
 	view, err := k.voters.Look(ctx)
 	if err == nil && view.Holder != nil {
