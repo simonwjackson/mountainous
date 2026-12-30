@@ -47,6 +47,11 @@ Not well for 90 s (`mountainous.switch.patience`, for a machine with slow servic
 
 What a machine is there for stands in its configuration: `mountainous.switch.answers` (`tcp:631`, `http:8080/health`, or `https://name…/path` for a service with a name of its own) and `mountainous.switch.units`. The module of a service adds its own. What is silent already is named before the switch. A machine that names nothing is only asked for ssh, the tailnet and failed units.
 
+Two things to know:
+
+- **A slow service:** one that has stopped is waited for about 60 s and then for the patience. One that needs longer to start needs a higher `mountainous.switch.patience` on its machine, or a good switch goes back.
+- **To stop something for good, do it before a switch, not during its trial.** The switch starts again what ran when it began, also on its way back.
+
 ## What it cannot undo
 
 - **What a new version did to its data.** The way back changes programs and settings only. A service that rewrites its database at the first start needs a copy before the switch; this command makes none.
