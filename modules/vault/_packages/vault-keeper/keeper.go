@@ -390,17 +390,11 @@ func (k *Keeper) wait(ctx context.Context) {
 	if !joined || resting || state.Hash == "" {
 		return
 	}
-	if view.Holder != nil && view.Holder.Host == k.config.Host {
-		// From an earlier life of this machine. The lock and the cgroup say
-		// that it is over.
-		k.runs()
-		_ = k.voters.Release(ctx, view.Holder)
-		return
-	}
 	mine := Ready{state.Position, k.config.Server.Version}
 	// Only a machine that could take the name says that it is ready: the ones
 	// after it wait for it.
-	shut := k.shut(ctx, view.Holder == nil)
+	before := view.Holder != nil && view.Holder.Host == k.config.Host
+	shut := k.shut(ctx, before || view.Holder == nil)
 	if shut != "" {
 		if _, ok := view.Ready[k.config.Host]; ok {
 			say("not ready: %s", shut)
@@ -412,6 +406,12 @@ func (k *Keeper) wait(ctx context.Context) {
 	}
 	if view.Holder != nil {
 		k.runs()
+		if before {
+			// From an earlier life of this machine. The lock and the cgroup say
+			// that it is over. Only now, when the others know that it is ready:
+			// else the next one takes the vault.
+			_ = k.voters.Release(ctx, view.Holder)
+		}
 		return
 	}
 	if shut != "" && !anyway {
