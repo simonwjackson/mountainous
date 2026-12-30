@@ -302,7 +302,7 @@ def switch(args):
         say("it runs that system already, and starts with it")
         return GOOD
     was, wants = told(machine, before), told(machine, system)
-    print(machine.must("compare", system, timeout=200))
+    print(machine.must("compare", system, timeout=300))
     say("has to answer from outside:", ", ".join(["ssh over the tailnet", *wants["answers"]]))
     say("has to run:", ", ".join([*ALWAYS, *wants["units"]]))
     for word in sorted({*was["answers"], *was["units"]} - {*wants["answers"], *wants["units"]}):

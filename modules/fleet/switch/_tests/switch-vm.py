@@ -172,13 +172,22 @@ with subtest("units of an account"):
     assert re.search(r"would restart these units of ann, which the dry run does not say: hers\.service", out), out
     assert re.search(r"would stop these units of ann, which the new system does not have: hers-too\.service", out), out
     assert hers() == before
+    # Her systemd hangs: nothing waits for it, and it is said.
+    pid = target.succeed("systemctl show user@$(id -u ann).service -p MainPID --value").strip()
+    target.succeed(f"kill -STOP {pid}")
+    asked = time.monotonic()
+    out, _ = switch("her-units", 0, more="--prepare")
+    asked = time.monotonic() - asked
+    target.succeed(f"kill -CONT {pid}")
+    assert "could not ask ann" in out and "of ann, which" not in out and asked < 60, (asked, out)
+    target.wait_until_succeeds("systemctl --user -M ann@ is-active hers.service", timeout=30)
     switch("her-units", 0)
     assert hers() != before
     target.succeed("! systemctl --user -M ann@ is-active hers-too.service")
     out, _ = switch("her-units", 0)
     assert "of ann" not in out, out
     switch(old, 0)
-    case("what a switch restarts and stops of an account's units is named, and so it is", began)
+    case("what a switch restarts and stops of an account's units is named, and so it is; one whose systemd hangs holds nothing up", began)
 
 with subtest("a unit that starts again and again already"):
     target.succeed("systemctl start loops-already.service")

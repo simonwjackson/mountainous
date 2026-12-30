@@ -55,9 +55,14 @@ record() {
   timeout 20 sync $L || true
 }
 
+# of_account NAME WORDS...: its own systemd. One that hangs must hold nothing up, the way back least of all.
+of_account() {
+  local name=$1; shift
+  timeout -k 5 20 systemctl --user -M "$name@" "$@"
+}
 # is_active UNIT, or ACCOUNT:UNIT for one of an account's own.
 is_active() {
-  case $1 in *:*) systemctl --user -M "${1%%:*}@" is-active "${1#*:}" ;; *) systemctl is-active "$1" ;; esac 2>/dev/null
+  case $1 in *:*) of_account "${1%%:*}" is-active "${1#*:}" ;; *) systemctl is-active "$1" ;; esac 2>/dev/null
 }
 armed() { systemctl is-active -q fleet-switch-back.timer; }
 at_work() { # a step runs right now
@@ -384,20 +389,26 @@ unit_text() {
 }
 # accounts_units NEW: what a switch does to the units of accounts whose manager runs. Its dry run does not name them.
 accounts_units() {
-  local d name u text restarts goes
+  local d name all u from text restarts goes own
   for d in /run/user/*; do
     [ -S "$d/systemd/private" ] && name=$(id -nu "${d##*/}" 2>/dev/null) || continue
-    restarts='' goes=''
-    while read -r u; do
+    restarts='' goes='' own=''
+    if ! all=$(of_account "$name" show '*.service' '*.socket' '*.timer' -p Id,ActiveState,FragmentPath 2>/dev/null) || [ -z "$all" ]; then
+      echo "could not ask $name: what the switch does to the units of that account is not known"
+      continue
+    fi
+    while read -r u from; do
+      case $from in /etc/systemd/user/*) ;; */.config/systemd/user/*) own+=" $u"; continue ;; *) continue ;; esac
       [ "$u" != nixos-activation.service ] || continue # it runs once at each switch
       text=$(unit_text "$1" "$u")
       if [ -z "$text" ]; then goes+=" $u"
       elif [ "$text" != "$(unit_text "$(running)" "$u")" ] && ! grep -qE '^X-(RestartIfChanged=(false|no|0)|ReloadIfChanged=(true|yes|1))$' <<<"$text"; then restarts+=" $u"; fi
-    done < <(systemctl --user -M "$name@" show '*.service' '*.socket' '*.timer' -p Id,ActiveState,FragmentPath 2>/dev/null | awk -F= '
-      function out() { if (v["ActiveState"] == "active" && v["FragmentPath"] ~ "^/etc/systemd/user/") print v["Id"]; split("", v) }
-      $0 == "" { out(); next } { v[$1] = $2 } END { out() }' || echo "?")
+    done < <(awk -F= '
+      function out() { if (v["ActiveState"] == "active") print v["Id"], v["FragmentPath"]; split("", v) }
+      $0 == "" { out(); next } { v[$1] = $2 } END { out() }' <<<"$all")
     [ -z "$restarts" ] || echo "would restart these units of $name, which the dry run does not say:$restarts"
     [ -z "$goes" ] || echo "would stop these units of $name, which the new system does not have:$goes"
+    [ -z "$own" ] || echo "not looked at, since they are in the own folder of $name:$own"
   done
 }
 

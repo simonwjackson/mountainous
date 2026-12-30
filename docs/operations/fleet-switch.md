@@ -12,6 +12,10 @@ python3 modules/fleet/switch/fleet.py switch yakushi --system /nix/store/…-nix
 
 These run from a checkout and build nothing on the caller. Give `--repo`, or set `MOUNTAINOUS`, when the commit is in another checkout. Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
 
+**rakku, yari and fuji are the three votes of the vault: never switch two of them at once.** The command does not check that. Take
+the claim `vault-votes` in Forgerie before each switch of one of them, `forgerie-update` too, and give it back when the switch has
+ended. Before the real vault depends on these votes, the command itself has to look at them.
+
 ## How it goes
 
 1. The system is built on aka from the commit, through the builders' line. The machine fetches it from the builder's signed store, holds it against the garbage collector and compares it with the one that runs. What runs now and is not to run in the new system is named there: after the switch nobody would miss it. So are the units of accounts that would restart or go, which the dry run leaves out.
