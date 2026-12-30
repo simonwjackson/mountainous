@@ -42,8 +42,6 @@ in
       OOMScoreAdjust = -600;
     };
   };
-  systemd.user.slices.app.sliceConfig = low;
-  systemd.user.services.forgerie-rs-server.serviceConfig = low;
   systemd.services.systemd-journald.serviceConfig.OOMScoreAdjust = -500;
   systemd.services.etcd = lib.mkIf config.services.etcd.enable {
     serviceConfig.OOMScoreAdjust = -500;
@@ -51,10 +49,15 @@ in
 
   # A manager that ran before this was here keeps its 100 until the machine restarts, and so does each server that it starts. Only root may
   # lower a score, so root does it, for the server alone: what that starts from then on gets it from there.
+  # The server's 3 GB are set here too, never in its unit: a switch restarts a user unit that changed, and its dry run does not say so.
   systemd.services.forgerie-stays = {
     description = "Forgerie's server is among the last that a shortage of memory ends";
     path = [ pkgs.systemd ];
     script = ''
+      for unit in app.slice forgerie-rs-server.service; do
+        [ "$(systemctl --user -M ${user}@ show "$unit" -p MemoryLow --value)" = 3221225472 ] ||
+          systemctl --user -M ${user}@ set-property --runtime "$unit" MemoryLow=3G || true
+      done
       pid=$(systemctl --user -M ${user}@ show forgerie-rs-server -p MainPID --value) || exit 0
       [ "''${pid:-0}" != 0 ] && read -r now <"/proc/$pid/oom_score_adj" || exit 0
       [ "$now" -le -500 ] || { echo -500 >"/proc/$pid/oom_score_adj"; echo "the server was at $now, now at -500"; }

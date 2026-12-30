@@ -68,5 +68,8 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl is-active small"); assert pids() == before
     with subtest("a server that an old manager started is lowered"):
         machine.succeed(f"echo 200 >/proc/{before[3]}/oom_score_adj"); machine.succeed("systemctl start forgerie-stays"); assert score(before[3]) == -500
+        for unit in ["app.slice", "forgerie-rs-server.service"]:
+            assert machine.succeed(f"systemctl --user -M forgerie@ show {unit} -p MemoryLow --value").strip() == "3221225472"
+        assert pids() == before
   '';
 }
