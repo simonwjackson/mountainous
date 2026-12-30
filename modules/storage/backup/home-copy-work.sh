@@ -3,15 +3,17 @@
 # The nightly copy has the same files, but only once a day, and they are in no snapshot. Wants restic-work, WORK (the folder with CHAT/COPY
 # below it), NAME (this host), LIMIT (bytes: a bigger file waits for the night), AS (runs a command as the owner) and STAMP (a folder).
 # Git lists as the owner, never as root: a repository can name programs that git then starts.
-# What is skipped is named, except what git ignores: that is in the nightly copy only. Ends with 1 when a repository could not be read: the version is there, without it.
+# What is skipped is named, except what git ignores: that is in the nightly copy only. A place that could not be read is named here and
+# to the store, whose alarm names it when that lasts 3 hours; the run ends well then, for the rest is copied. It ends with 1 when the store
+# could not be told, when a look was cut, or when nobody knows what is missing.
 set -o pipefail
 list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level,bad}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
-files=0 bad=0 deleted=0
-: >"$list.bad"; flag() { bad=1; printf '%s\n' "${1//$'\n'/?}" >>"$list.bad"; } # what this look could not read: the store hears of it at the end
+files=0 bad=0 named='' deleted=0
+: >"$list.bad"; flag() { named=1; printf '%s\n' "${1//$'\n'/?}" >>"$list.bad"; } # what this look could not read: the store hears of it at the end
 # Looking may take this long. Then the copy is made with what was found and, for the rest, the names of the last whole look: a run that systemd
 # stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
 # The next one begins where this one stopped, so that not always the same are left.
@@ -23,7 +25,7 @@ restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; th
 # find ends with 1 when single files are gone or cannot be read; those are told apart below. More than that: it was killed or never ran.
 # Somebody works here: a folder that was found and is deleted by now is no loss, and not damaged either (5 runs on fuji, 2026-12-29).
 away() { [ ! -e "$1" ] && [ ! -L "$1" ] && echo "gone before the copy: $1"; }
-whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; flag "$2"; }; }
+whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; flag "$2"; bad=1; }; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
   local f kind size line code=0
@@ -80,6 +82,9 @@ look() { # REPOSITORY
   top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
   if [ "$top" != "$one" ] && { [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; }; then
     if away "$one"; then return 0; fi
+    # Whole, and by its own word without files of its own (a clone made to read in): that is no damage. What lies beside it all the same is
+    # somebody's (391b's clone made each run red, 2026-12-30).
+    if [ "$($AS "${G[@]}" --git-dir="$one/.git" rev-parse --is-bare-repository 2>/dev/null)" = true ]; then echo "A BARE CLONE, what lies beside its .git is copied like a folder without git: $one"; plain "$one"; return 0; fi
     echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; flag "$one"; return 0
   fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
@@ -198,5 +203,6 @@ esac
 if [ -n "${TELL:-}" ]; then
   # A cut look has a line for that: else the names alone would mean that all the rest is copied.
   if [ -s "$list.bad" ] || [ -n "$late" ]; then { [ -z "$late" ] || echo "(cut)"; sort -u "$list.bad"; } | $TELL part; else $TELL whole </dev/null; fi || { echo "THE STORE COULD NOT BE TOLD how this look ended" >&2; bad=1; }
-fi
+  [ -z "$named" ] || echo "NOT ALL IS COPIED: the places named above are missing, and the store knows their names" >&2
+elif [ -n "$named" ]; then bad=1; fi
 exit "$bad"

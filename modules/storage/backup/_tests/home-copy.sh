@@ -124,10 +124,10 @@ LATEST=0 told wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; [ ! -e "$work/t
 got >"$work/got"; grep -q "chat/tree/sub/new file" "$work/got"; printf '#!%s\ncase "$*" in *"-C %s/chat/tree ls-files"*) kill -9 $PPID ;; esac; exec env "$@"\n' "$BASH" "$W" >"$work/hang"; chmod +x "$work/hang"
 hang() { rc=0; WORK=$W LIMIT=2000 AS=$work/hang STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
 for i in 1 2; do printf %s "$W/chat/tree" >"$work/stamp/during"; [ "$i" = 1 ] || printf %s "$W/chat/tree" >"$work/stamp/stuck"; done
-echo late >"$W/chat/plain/later"; told hang; [ "$rc" = 1 ]; grep -q "LEFT OUT FOR A DAY.*: $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree" "$work/tell.part"; [ ! -e "$work/tell.whole" ]; got >"$work/got"; grep -q plain/later "$work/got"; grep -q "chat/tree/sub/new file" "$work/got"
-told wrun; [ "$rc" = 1 ]; [ -e "$work/tell.part" ]; grep -zq " $W/chat/tree$" "$work/stamp/skip"
+echo late >"$W/chat/plain/later"; told hang; [ "$rc" = 0 ]; grep -q "LEFT OUT FOR A DAY.*: $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree" "$work/tell.part"; [ ! -e "$work/tell.whole" ]; got >"$work/got"; grep -q plain/later "$work/got"; grep -q "chat/tree/sub/new file" "$work/got"
+told wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; [ -e "$work/tell.part" ]; grep -zq " $W/chat/tree$" "$work/stamp/skip"
 # Each has its own day: an older one comes back, and the newer one stays out.
-printf '%s %s\0' "$(date -d '-25 hours' +%s)" "$W/chat/tree" "$(date -d '-2 hours' +%s)" "$W/chat/clean" >"$work/stamp/skip"; told wrun; [ "$rc" = 1 ]; [ "$(cat "$work/tell.part")" = "$W/chat/clean" ]; rm "$work/stamp/skip"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; rm "$W/chat/plain/later"
+printf '%s %s\0' "$(date -d '-25 hours' +%s)" "$W/chat/tree" "$(date -d '-2 hours' +%s)" "$W/chat/clean" >"$work/stamp/skip"; told wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; [ "$(cat "$work/tell.part")" = "$W/chat/clean" ]; rm "$work/stamp/skip"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; rm "$W/chat/plain/later"
 printf %s "$W/chat/tree" >"$work/stamp/during"; wrun; [ "$rc" = 0 ]; [ ! -e "$work/stamp/skip" ]; [ ! -e "$work/stamp/during" ]
 echo "ok: a place where two looks were cut is left out for a day, by name"
 # A file that a program writes anew is away for a moment: once more, and then it is in the version. Never there twice: an alarm.
@@ -146,7 +146,7 @@ exec "$real" "\$@"
 STUB
 chmod +x "$work/bin/find"; hash -r
 wrun; [ "$rc" = 0 ]; grep -q "gone before the copy, in .*plain/soon" "$work/out"
-echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 1 ]; grep -q "NOT COPIED, cannot be looked at, in .*plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/find" "$work/deny" "$W/chat/plain/soon"; hash -r
+echo soon >"$W/chat/plain/soon"; : >"$work/deny"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -q "NOT COPIED, cannot be looked at, in .*plain/soon" "$work/err"; got | grep -q "chat/beside.md"; rm "$work/bin/find" "$work/deny" "$W/chat/plain/soon"; hash -r
 mkdir -p "$W/.aside/x"; git init -q "$W/.aside/x/r"; echo broken >"$W/.aside/x/r/.git/HEAD"; echo a >"$W/.aside/x/f"; wrun; [ "$rc" = 0 ]; ! got | grep -q aside; grep -q "ONLY AT NIGHT, no chat's folder: $W/.aside" "$work/out"; rm -rf "$W/.aside"
 # A repository that is deleted between the search and git's turn is gone, not damaged (5 runs on fuji, 2026-12-29). The others are copied.
 git init -q "$W/chat/short"; echo x >"$W/chat/short/new"; printf '#!%s\ncase "$*" in *"-name .git -print0"*) "%s" "$@"; rm -rf "%s"; exit ;; esac\nexec %s "$@"\n' "$BASH" "$real" "$W/chat/short" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
@@ -168,20 +168,24 @@ for f in target c node_modules; do grep -qx "LEFT OUT, made again: $W/chat/orpha
 echo "ok: a worktree whose repository is gone is copied without git, named, and no alarm"
 # A clone inside a work copy with a damaged .git, in a folder that the outer one ignores (8d35: git answered for the outer one, code 0).
 mkdir -p "$W/chat/tree/build/dmg"; git init -q "$W/chat/tree/build/dmg"; echo mine >"$W/chat/tree/build/dmg/own"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/tree/build/dmg/own"
-rm "$W/chat/tree/build/dmg/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "its .git is damaged: $W/chat/tree/build/dmg: git answers for $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree/build/dmg" "$work/tell.part"; got | grep -q "chat/beside.md"; rm -rf "$W/chat/tree/build/dmg"
-echo "ok: a damaged clone inside a work copy is named and ends with 1"
+rm "$W/chat/tree/build/dmg/.git/HEAD"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -q "its .git is damaged: $W/chat/tree/build/dmg: git answers for $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree/build/dmg" "$work/tell.part"; got | grep -q "chat/beside.md"; rm -rf "$W/chat/tree/build/dmg"
+echo "ok: a damaged clone inside a work copy is named, and the rest is a good run"
+# A bare clone in a folder of its own has no files and is no damage; a file beside its .git is copied. And without a store to tell, a named place is red.
+git init -q "$W/chat/bare"; git -C "$W/chat/bare" config core.bare true; told wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; [ -e "$work/tell.whole" ]; grep -q "^A BARE CLONE.*: $W/chat/bare$" "$work/out"
+echo mine >"$W/chat/bare/own"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/bare/own"; rm "$W/chat/bare/.git/HEAD"; (unset TELL; wrun; [ "$rc" = 1 ]); wrun; [ "$rc" = 0 ]; grep -qx "$W/chat/bare" "$work/tell.part"; rm -rf "$W/chat/bare"
+echo "ok: a bare clone is no damage, and what lies beside it is copied"
 # unlock fails, the copy does not: it is made, and the run ends with 1 and says what was wrong.
 mv "$work/bin/restic-work" "$work/bin/real-work"; printf '#!%s\n[ "$1" != unlock ] || { echo "Fatal: no unlock today" >&2; exit 1; }\nexec real-work "$@"\n' "$BASH" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"
 n=$(restic -r "$WR" snapshots --json | jq length); wrun; [ "$rc" = 1 ]; grep -q "STALE LOCKS could not be looked for.*the copy goes on" "$work/err"; if grep -q "NOTHING WAS COPIED" "$work/err"; then exit 1; fi; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]
 mv "$work/bin/real-work" "$work/bin/restic-work"; echo "ok: when unlock fails the copy is made all the same, and the run ends with 1"
 # The last commit cannot be read: its object is gone, or the branch's file is damaged. A new and empty repository is no fault.
 git init -q "$W/chat/headless"; git -C "$W/chat/headless" commit -q --allow-empty -m x; h=$(git -C "$W/chat/headless" rev-parse HEAD); echo work >"$W/chat/headless/new"; git init -q "$W/chat/fresh"; echo first >"$W/chat/fresh/file"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; got | grep -qx "$W/chat/fresh/file"
-rm -f "$W/chat/headless/.git/objects/${h:0:2}/${h:2}"; wrun; [ "$rc" = 1 ]; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"
-: >"$W/chat/headless/.git/$(git -C "$W/chat/headless" symbolic-ref HEAD)"; wrun; [ "$rc" = 1 ]; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"; if grep -q "chat/fresh" "$work/err"; then exit 1; fi; rm -rf "$W/chat/headless" "$W/chat/fresh"
+rm -f "$W/chat/headless/.git/objects/${h:0:2}/${h:2}"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"
+: >"$W/chat/headless/.git/$(git -C "$W/chat/headless" symbolic-ref HEAD)"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"; if grep -q "chat/fresh" "$work/err"; then exit 1; fi; rm -rf "$W/chat/headless" "$W/chat/fresh"
 echo "ok: a repository whose last commit cannot be read is named, a new and empty one is not"
 # A repository that git cannot read (8d35: it was skipped with code 0).
-printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -qE "NOT COPIED, (git cannot read it|its .git is damaged): $W/chat/clean: .+" "$work/err"; got | grep -q "chat/beside.md"
-echo "ok: a repository that git cannot read is named with git's words, ends with 1, and the others are copied"
+printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -qE "NOT COPIED, (git cannot read it|its .git is damaged): $W/chat/clean: .+" "$work/err"; got | grep -q "chat/beside.md"
+echo "ok: a repository that git cannot read is named with git's words, and the others are copied"
 # Nothing to copy at all: a version all the same, or the store would alarm. And no version of the night is touched.
 rm -rf "$W/chat"; rm "$W/top.md"; n=$(restic -r "$WR" snapshots --json | jq length); h=$(restic -r "$REPO" snapshots --json | jq length); wrun; [ "$rc" = 0 ]; [ "$(restic -r "$WR" snapshots --json | jq length)" = $((n + 1)) ]; [ "$(restic -r "$REPO" snapshots --json | jq length)" = "$h" ]
 echo "ok: a version comes also when all is committed, and the nightly store is not touched"
