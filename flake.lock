@@ -789,6 +789,23 @@
         "type": "github"
       }
     },
+    "divergence-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798674213,
+        "narHash": "sha256-ti4lDQzG9TfsaOnCaNhMX4uOR78Vl0K6w9wVNlRDaVU=",
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "e2987de2945d609f985aff72c552038ff53823d8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "e2987de2945d609f985aff72c552038ff53823d8",
+        "type": "github"
+      }
+    },
     "droidloom-arch-base": {
       "flake": false,
       "locked": {
@@ -2104,6 +2121,23 @@
       "original": {
         "type": "file",
         "url": "https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.2-OneCrypto/OneCrypto-Accelerated.zip"
+      }
+    },
+    "netgate-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798673935,
+        "narHash": "sha256-v5QcNZ5CpAtGNWB+tvwQoP4Iubnq7mxMN4/jdjCZgtI=",
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "18a431eb42e6edb05c6b0764a9505613f2a4f6b2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "phonewave",
+        "rev": "18a431eb42e6edb05c6b0764a9505613f2a4f6b2",
+        "type": "github"
       }
     },
     "nix-extras": {
@@ -3907,6 +3941,7 @@
         "deploy-rs": "deploy-rs",
         "device-launch": "device-launch",
         "disko": "disko",
+        "divergence-source": "divergence-source",
         "droidloom-arch-base": "droidloom-arch-base",
         "droidloom-arch-gapps": "droidloom-arch-gapps",
         "droidloom-arch-image": "droidloom-arch-image",
@@ -3948,6 +3983,7 @@
         "mautrix-whatsapp-src": "mautrix-whatsapp-src",
         "meetings": "meetings",
         "moreland": "moreland",
+        "netgate-source": "netgate-source",
         "nix-extras": "nix-extras",
         "nix-openclaw": "nix-openclaw",
         "nixos-anywhere-src": "nixos-anywhere-src",

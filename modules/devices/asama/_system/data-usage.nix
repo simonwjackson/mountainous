@@ -1,64 +1,42 @@
-# divergence counts mobile data per SIM and billing cycle, and warns and
-# cuts mobile data off at the SIM's limit (slices 1 and 2 of the Data Saver
-# design, 2026-12-23): the bytes of dmail's data link (cell0), every 10 s
-# while the session is up (1 s near the limit), kept by local day in
-# /var/lib/divergence/usage.json, served on the system bus as
-# org.divergence.Usage1; the cut-off is dmail's Data1.SetEnabled(false).
-# It runs as its own user in group dmail. No limit is set by default.
-#
-# From recompithecus/phonewave local/data-usage (flake input
-# nx809j-phonewave, which dmail comes from too). Installs what its Makefile installs,
-# minus the sysusers file and the tail rule: the user is declared here, and
-# the unit is turned on here.
-#
-# Roll back: remove this file from ./configuration.nix. The
-# count stays in /var/lib/divergence.
-{
-  inputs,
-  lib,
-  pkgs,
-  ...
-}:
+# Separate service accounts and StateDirectories. Both read dmail on the system bus.
+{ inputs, pkgs, lib, ... }:
 let
-  src = "${inputs.nx809j-phonewave}/services/modem/divergence";
-  divergence = pkgs.rustPlatform.buildRustPackage {
-    pname = "divergence";
-    version = "0.1.0-unstable-2026-12-23";
-    inherit src;
-    cargoLock.lockFile = "${src}/Cargo.lock";
-
-    postInstall = ''
-      install -Dm644 packaging/divergence.service $out/lib/systemd/system/divergence.service
-      substituteInPlace $out/lib/systemd/system/divergence.service \
-        --replace-fail /usr/bin/divergence "$out/bin/divergence"
-      install -Dm644 packaging/org.divergence.conf $out/share/dbus-1/system.d/org.divergence.conf
-      install -Dm644 packaging/org.divergence.policy $out/share/polkit-1/actions/org.divergence.policy
-    '';
-
-    meta = {
-      description = "Phonewave's mobile data count per SIM and billing cycle, from dmail's data link";
-      homepage = "https://github.com/recompithecus/phonewave/tree/local/data-usage/services/modem/divergence";
-      license = lib.licenses.mit;
-      platforms = [ "aarch64-linux" ];
-      mainProgram = "divergence";
+  cross = import ../../denial/_session/denial/cross.nix { inherit inputs pkgs; };
+  build = import inputs.nixpkgs { system = "x86_64-linux"; };
+  service = name: source: tools:
+    let
+      src = "${source}/services/modem/${name}";
+      package = cross.callWithPlans ({ rustPlatform }:
+        rustPlatform.buildRustPackage {
+          pname = name;
+          version = "0.1.0-${source.shortRev}";
+          inherit src;
+          cargoLock.lockFile = "${src}/Cargo.lock";
+          nativeBuildInputs = tools;
+          postInstall = ''
+            unit=$out/lib/systemd/system/${name}.service
+            install -Dm644 packaging/${name}.service "$unit"
+            substituteInPlace "$unit" --replace-fail /usr/bin/${name} "$out/bin/${name}"
+            install -Dm644 packaging/org.${name}.conf $out/share/dbus-1/system.d/org.${name}.conf
+            install -Dm644 packaging/org.${name}.policy $out/share/polkit-1/actions/org.${name}.policy
+          '';
+          meta.license = lib.licenses.mit;
+        }) { };
+    in {
+      users.users.${name} = {
+        isSystemUser = true;
+        group = name;
+        extraGroups = [ "dmail" ];
+      };
+      users.groups.${name} = { };
+      services.dbus.packages = [ package ];
+      systemd.packages = [ package ];
+      environment.systemPackages = [ package ];
+      systemd.services.${name}.wantedBy = [ "multi-user.target" ];
     };
-  };
 in
-{
-  users.users.divergence = {
-    isSystemUser = true;
-    group = "divergence";
-    # dmail's bus policy lets group dmail read Data1 and Modem1.
-    extraGroups = [ "dmail" ];
-    description = "Mobile data usage";
-  };
-  users.groups.divergence = { };
-
-  services.dbus.packages = [ divergence ];
-  systemd.packages = [ divergence ];
-  # The CLI-less daemon on PATH for a look, and its polkit action in
-  # /run/current-system/sw/share/polkit-1/actions.
-  environment.systemPackages = [ divergence ];
-
-  systemd.services.divergence.wantedBy = [ "multi-user.target" ];
-}
+lib.mkMerge [
+  (service "divergence" inputs.divergence-source [ ])
+  # build.rs compiles the header-free filter with clang -target bpfel.
+  (service "netgate" inputs.netgate-source [ build.llvmPackages.clang-unwrapped ])
+]
