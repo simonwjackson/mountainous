@@ -3,6 +3,11 @@
 off_log = "/tmp/between"
 
 
+def forget_requests():
+    cloud.succeed("systemctl restart fake-tailscale")
+    cloud.wait_for_open_port(8000)
+
+
 def offline(m):
     online(m.succeed("hostname").strip(), False)
 
@@ -40,7 +45,7 @@ with subtest("the first try, broken off before `free`"):
     # The runbook has it typed again when that sentence did not come.
     code, out = line(aka, "vault leave")
     assert code == 0 and "the voters have no record" in out, out
-    cloud.succeed("systemctl restart fake-tailscale")
+    forget_requests()
     assert line(aka, "vault import /root/plain && systemctl start vault-keeper-vault")[0] == 0
     time.sleep(5)
     aka.succeed("systemctl stop vault-keeper-vault")
@@ -68,7 +73,7 @@ with subtest("with `leave` before it, everything is there"):
     aka.succeed("systemctl stop vault-keeper-vault")
     offline(aka)
     assert "the voters have no record" in line(aka, "vault leave")[1]
-    cloud.succeed("systemctl restart fake-tailscale")
+    forget_requests()
     code, out = line(aka, "vault import /root/plain && systemctl start vault-keeper-vault && vault free && vault here")
     assert code == 0, out
     assert lost(off_log) == 0
@@ -101,7 +106,7 @@ with subtest("a machine that was away while the others left starts nothing alone
     assert code != 0 and "the voters have a record" in out, out
     code, out = line(yari, "vault leave")
     assert "the voters have no record" in out, out
-    cloud.succeed("systemctl restart fake-tailscale")
+    forget_requests()
     online("aka", True)
     aka.succeed("systemctl start vault-keeper-vault")
     time.sleep(8)
