@@ -72,11 +72,11 @@ let
   command =
     name: k:
     pkgs.writeShellScriptBin name ''
-      # ${name} status | move HOST | here [anyway] | restart
+      # ${name} status | move HOST | here [anyway] | restart | new-key
       if [ "$(id -u)" != 0 ]; then exec sudo -- "$0" "$@"; fi
       case "''${1:-status}" in
-        status | move | here | restart) ;;
-        *) echo "usage: ${name} status | move HOST | here [anyway] | restart" >&2; exit 2 ;;
+        status | move | here | restart | new-key) ;;
+        *) echo "usage: ${name} status | move HOST | here [anyway] | restart | new-key" >&2; exit 2 ;;
       esac
       exec ${lib.getExe package} "''${1:-status}" ${settings name k} "''${2:-}"
     '';

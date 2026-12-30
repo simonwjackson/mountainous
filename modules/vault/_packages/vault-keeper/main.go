@@ -51,7 +51,7 @@ type Config struct {
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) < 3 {
-		log.Fatal("usage: vault-keeper run|status|move|here|restart|import|export CONFIG [HOST|FOLDER]")
+		log.Fatal("usage: vault-keeper run|status|move|here|restart|new-key|import|export|copy CONFIG [HOST|FOLDER]")
 	}
 	var c Config
 	data, err := os.ReadFile(os.Args[2])
@@ -94,7 +94,16 @@ func main() {
 			}
 			time.Sleep(time.Second)
 		}
-	case "status", "move", "here", "restart":
+	case "copy":
+		// This machine's copy as it is, also an old one and without a keeper: for
+		// people, never for the backup.
+		store := NewStore(c.StateDir)
+		if err := store.Export(argument); err != nil {
+			log.Fatal(err)
+		}
+		state, _ := store.Get()
+		fmt.Printf("State %d.%d, made %s.\n", state.Term, state.Seq, ago(state.At))
+	case "status", "move", "here", "restart", "new-key":
 		if err := call(c.Socket, os.Args[1], argument); err != nil {
 			log.Fatal(err)
 		}

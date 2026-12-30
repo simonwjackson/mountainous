@@ -513,13 +513,19 @@ func (t *Term) end(ctx context.Context, to string) {
 	}
 }
 
-// restart ends Vaultwarden and starts it again on the same files.
-func (t *Term) restart() error {
+// restart ends Vaultwarden and starts it again on the same files. Between the
+// two it does what `change` says.
+func (t *Term) restart(change func() error) error {
 	t.publishing.Lock()
 	defer t.publishing.Unlock()
 	t.gate.Close(10 * time.Second)
 	t.server.Load().Stop()
-	server, err := StartServer(context.Background(), t.k.config.Server, t.live.dir)
+	var err error
+	if change != nil {
+		err = change()
+	}
+	server, failed := StartServer(context.Background(), t.k.config.Server, t.live.dir)
+	err = errors.Join(err, failed)
 	if err != nil {
 		t.lose(err)
 		return err

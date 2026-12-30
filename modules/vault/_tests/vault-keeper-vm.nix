@@ -40,7 +40,7 @@ let
         ../_lib/voters.nix
         ../_lib/keeper.nix
       ];
-      virtualisation.memorySize = 1024;
+      virtualisation.memorySize = 700;
       environment.systemPackages = [
         pkgs.iptables
         pkgs.sqlite
@@ -90,6 +90,7 @@ pkgs.testers.runNixOSTest {
     rakku = common;
     yari = common;
     cloud = {
+      virtualisation.memorySize = 512;
       environment.systemPackages = [ pkgs.python3 ];
       networking.firewall.enable = false;
       systemd.services.fake-tailscale = {

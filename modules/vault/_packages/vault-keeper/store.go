@@ -316,6 +316,15 @@ func (l *Live) confirm() error {
 	return os.Rename(next, l.dir+".safe")
 }
 
+// forgetKey deletes the key that signs logins.
+func (l *Live) forgetKey() error {
+	keys, err := filepath.Glob(filepath.Join(l.dir, "rsa_key*"))
+	for _, key := range keys {
+		err = errors.Join(err, os.Remove(key))
+	}
+	return err
+}
+
 // Token changes with every commit: it is the head of SQLite's WAL index, which
 // counts the changes. Vaultwarden keeps its database in WAL mode.
 func (l *Live) Token() string {

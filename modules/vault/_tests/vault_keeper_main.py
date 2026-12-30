@@ -27,6 +27,18 @@ def backup():
     return int(aka.succeed("sqlite3 /root/dump/data/db.sqlite3 'select count(*) from ciphers'"))
 
 
+def serve(folder, log, told):
+    """A plain Vaultwarden on this folder has every login that was told to be saved."""
+    aka.succeed(
+        f"systemd-run -q --unit plain --collect -E DATA_FOLDER={folder} -E ROCKET_PORT=9000 -E ROCKET_ADDRESS=0.0.0.0 "
+        f"-E WEB_VAULT_ENABLED=false -E I_REALLY_WANT_VOLATILE_STORAGE=true {SERVER}")
+    cloud.wait_until_succeeds(f"curl -fs http://{IP['aka']}:9000/alive", timeout=60)
+    out = json.loads(cloud.succeed(f"{WRITER} check http://{IP['aka']}:9000 {log}"))
+    aka.succeed("systemctl stop plain")
+    print("RESTORED", out["told"], "lost", out["lost"])
+    assert out["told"] == told > 0 and out["lost"] == 0
+
+
 def saved(log):
     return int(cloud.succeed(f"grep -c '\tsaved\t' {log} || true"))
 
@@ -54,6 +66,12 @@ with subtest("the backup goes on while another machine holds the vault"):
         assert inside >= told > 0
 
     case("backup", ["aka", "yari"], elsewhere)
+    told = saved("/tmp/backup")
+    backup()
+    aka.succeed("echo made-up >/root/password; restic init -q -r /root/repo --password-file /root/password")
+    aka.succeed("restic backup -q -r /root/repo --password-file /root/password /root/dump")
+    print(aka.succeed("SNAPSHOT_FOLDER=/root/dump vault-restore /root/repo /root/restored </root/password"))
+    serve("/root/restored/data", "/tmp/backup", told)
     cut(aka, ["192.168.1.3", "192.168.1.4", "192.168.1.5"])
     config = aka.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
     print(aka.fail(f"mkdir -p /root/late; timeout 60 {KEEPER} export {config} /root/late 2>&1"))
@@ -161,5 +179,20 @@ with subtest("every copy is the same"):
     sums = {n: m.succeed("sha256sum /var/lib/vault-keeper-vault/copy/db-*.sqlite3 | cut -d' ' -f1").strip() for n, m in hosts.items()}
     print(sums)
     assert len(set(sums.values())) == 1, sums
+
+with subtest("a new key ends every session"):
+    key = "cat /var/lib/vault-keeper-vault/live-*/rsa_key.pem | sha256sum"
+    before = aka.succeed(key)
+    print(aka.succeed("vault new-key"))
+    assert aka.succeed(key) != before
+    wait_ready("yari")
+
+with subtest("back to the plain server, as the runbook says"):
+    log = save("last")
+    for m in (fuji, yari, aka):
+        m.succeed("systemctl stop vault-keeper-vault")
+    config = aka.succeed("systemctl cat vault-keeper-vault | grep -o '/nix/store/[^ ]*json'").strip()
+    print(aka.succeed(f"mkdir -p /root/back/data; {KEEPER} copy {config} /root/back/data"))
+    serve("/root/back/data", log, saved(log))
 
 print("ALL", json.dumps(results))

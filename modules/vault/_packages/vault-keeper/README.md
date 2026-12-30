@@ -42,9 +42,23 @@ A state is the whole database (SQLite's online backup; only changed pages
 travel), the attachments, the Sends, the key that signs logins, and the
 certificate of the name.
 
+Every term has a random id, and every state carries its line: the terms it was
+made from, each with its last number (`State.Line`). So a machine can tell
+whether a new state contains its own copy. If not, the copy goes to `aside/`
+first, however many terms later that is, and only the machine that the voters
+name as the holder may send such a state. Files beside the database are kept by
+their contents, so a renewed certificate never changes a copy from before.
+
+Voters without a record of the vault start nothing: somebody types `vault here`
+where the newest copy is. A machine says that it is ready only while Tailscale
+would let it take the name. The holder checks every 10 s what nobody would notice
+(`watch.go`): changes on one machine alone, a stand-in or a voter that is away, a
+disk that takes nothing.
+
 A machine never starts from the files that Vaultwarden worked on. It starts from
 the last whole copy, in a new folder. What an ended holder has beyond that copy
-goes to `aside/`, Simon hears of it, and nothing is merged or deleted.
+goes to `aside/`, Simon hears of it, and nothing is merged or deleted. Somebody may
+have been told that it is saved, and the message says so.
 
 ## By hand
 

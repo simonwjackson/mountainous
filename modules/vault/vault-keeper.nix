@@ -125,6 +125,8 @@ in
     in
     {
       imports = [ machine ];
+      # The runbook looks at a copy with it, on each of them.
+      environment.systemPackages = [ self.packages.${system}.vault-serve ];
       mountainous.vaultKeeperPackage = self.packages.${system}.vault-keeper;
       mountainous.vaultKeepers.vault-test = {
         inherit order visitors;

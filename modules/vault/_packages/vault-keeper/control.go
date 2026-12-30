@@ -29,6 +29,7 @@ func (k *Keeper) Control() http.Handler {
 	handle("/move", k.move)
 	handle("/here", k.here)
 	handle("/restart", k.restart)
+	handle("/new-key", k.newKey)
 	handle("/fresh", k.fresh)
 	return mux
 }
@@ -285,7 +286,24 @@ func (k *Keeper) restart(ctx context.Context, _ string, out io.Writer) error {
 	if t == nil || !t.served() {
 		return fmt.Errorf("the vault is not on %s", k.config.Host)
 	}
-	return t.restart()
+	return t.restart(nil)
+}
+
+// newKey ends every session: Vaultwarden makes a new key to sign logins with
+// when it finds none. For a machine that was stolen.
+func (k *Keeper) newKey(ctx context.Context, _ string, out io.Writer) error {
+	t := k.current()
+	if t == nil || !t.served() {
+		return fmt.Errorf("the vault is not on %s", k.config.Host)
+	}
+	if err := t.restart(t.live.forgetKey); err != nil {
+		return err
+	}
+	if err := t.safe(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "The vault has a new key. Everybody has to sign in again.")
+	return nil
 }
 
 // fresh returns when this machine's copy has all that is saved, whoever holds
