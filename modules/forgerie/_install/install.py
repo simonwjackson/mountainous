@@ -14,7 +14,7 @@
 One turn: the newest commit that passed its landing check (`forgerie-server checked`), if it is newer than what runs. Only Forgerie changes: the
 commit of mountainous that runs, with a new pin, never what else waits on main-candidate. `forgerie-back trial` says whether a short trial is
 enough; "long", an error or no answer puts nothing in and is written down. Then: the build on aka, one start on a copy of the store, the dry run
-with the account's own units, which may name nothing but Forgerie and D-Bus. It waits for the claims and for a moment without a landing, copies
+with the account's own units, which may name nothing but Forgerie and D-Bus. It waits for the claims (not for landings), copies
 server.sqlite, and leaves the rest to forgerie-update, with its way back. After a version that went back it switches itself off, and that version is
 never tried again. After a build or a start that failed it waits an hour, or for another commit. At most one restart an
 hour, whoever made the last one, and none from 2:50 to 4:15 AM, when the nightly copy runs.
@@ -117,25 +117,23 @@ def once(now,new):
     p=subprocess.run([*U.ROOT,f'bash {HERE}/once.sh {U.package(now)} {U.package(new)}'],stdin=open(HERE+'/once.py'),capture_output=True,text=True,timeout=1500)
     if p.returncode or 'ALL GOOD' not in p.stdout.splitlines(): raise Trouble('once:'+new,'the new version did not start well on a copy of the chats: '+' | '.join([l.strip() for l in p.stdout.splitlines() if 'FAILED' in l or 'NOT GOOD' in l] or [p.stderr.strip()[-300:]])[:600])
     say('it started once on a copy of the chats, and answered')
-def landings():
-    c=sqlite3.connect(f'file:{U.DATA}/server.sqlite?mode=ro',uri=True,timeout=10); r=[x[0] for x in c.execute("select id from subagents where land='landing'")]; c.close(); return r
 def held():
     p=server('claims')
     if p.returncode: raise Stop('the server does not say who holds what')
     return [l.split()[0] for l in p.stdout.splitlines() if l.split()[0] in ['server',*CLAIMS] and ME not in l]
 def free(minutes=20):
-    """Waits for a moment in which nobody lands and nobody holds one of the claims, and takes ours."""
+    """Waits until nobody holds one of the claims, and takes ours. A landing holds nothing up: its check goes on over the restart."""
     end=time.time()+60*minutes; last=None
     while True:
         if is_off(): raise Stop('switched off')
         if night(): raise Stop('the nightly copy comes first')
-        w=[*held(),*('landing '+x for x in landings())]
+        w=held()
         if not w:
             got=[]
             for c in CLAIMS:
                 if server('claim',c,'--for','60m','--as',ME,'--note','a new version of Forgerie goes in').returncode: break
                 got.append(c)
-            if len(got)==len(CLAIMS) and not landings(): return
+            if len(got)==len(CLAIMS): return
             give(got)
         if w!=last: say('waits for:',', '.join(w)); last=w
         if time.time()>end: raise Stop('no free moment in 20 minutes; the next turn tries again')

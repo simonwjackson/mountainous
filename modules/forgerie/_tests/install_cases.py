@@ -8,7 +8,7 @@ def commit(at,name,words): open(f'{at}/{name}','a').write(words+'\n'); git(at,'a
 A,B,C,D=(commit(T+'/rs','a',w) for w in('one','two','three','four'))
 M=commit(T+'/mtn','flake.nix',f'forgerie-rs.url = "git+ssh://x?ref=main&rev={A}";'); subprocess.run(['git','clone','-q','--bare',T+'/mtn',T+'/hub.git'],check=True); I.HUB=T+'/hub.git'; git(T+'/mtn','push','-q',I.HUB,'main:main-candidate')
 os.makedirs(T+'/bin'); open(T+'/bin/nix','w').write('#!/bin/sh\nexit 0\n'); open(T+'/bin/notify','w').write(f'#!/bin/sh\necho "$*" >>{T}/pushed\n'); [os.chmod(f'{T}/bin/{n}',0o755) for n in('nix','notify')]; os.environ['PATH']=T+'/bin:'+os.environ['PATH']
-W=types.SimpleNamespace(now='/sys-a',checked=A,trial=0,age=99999,held=[],landing=[],end='GOOD: it runs',night=False,went=[],claims=[],each=None,cut=False,stopped=True,busy=False,began=True)
+W=types.SimpleNamespace(now='/sys-a',checked=A,trial=0,age=99999,held=[],end='GOOD: it runs',night=False,went=[],claims=[],each=None,cut=False,stopped=True,busy=False,began=True)
 P=lambda code=0,out='',err='': subprocess.CompletedProcess([],code,out,err)
 def server(*a):
     if a[0]=='checked': return P(0,f'{W.checked} 2026-12-30T12:00:00Z\n') if W.checked else P(3)
@@ -24,7 +24,7 @@ def go(now,new):
     if W.end.startswith('GOOD'): W.now=new
     return W.end,W.stopped
 def sleep(_): W.each and W.each()
-proven=I.proven; I.server=server; I.run=run; I.go=go; I.night=lambda:W.night; I.since_start=lambda:W.age; I.landings=lambda:W.landing; I.copy=lambda c:None; I.once=lambda *_:None; I.look=lambda *_:None; I.time.sleep=sleep; U.there=lambda:W.now; I.busy=lambda:W.busy; I.began=lambda at:W.began; I.proven=lambda x,m,f:(x,{'mountainous':m,'forgerie':f})
+proven=I.proven; I.server=server; I.run=run; I.go=go; I.night=lambda:W.night; I.since_start=lambda:W.age; I.copy=lambda c:None; I.once=lambda *_:None; I.look=lambda *_:None; I.time.sleep=sleep; U.there=lambda:W.now; I.busy=lambda:W.busy; I.began=lambda at:W.began; I.proven=lambda x,m,f:(x,{'mountainous':m,'forgerie':f})
 I.build=lambda now,base,c:('/sys-'+c[:4],M)
 def events(): return [json.loads(l) for l in open(T+'/state/events.jsonl')] if os.path.exists(T+'/state/events.jsonl') else []
 def pushed(): return open(T+'/pushed').read().count('--name') if os.path.exists(T+'/pushed') else 0
@@ -48,7 +48,7 @@ W.checked=D; W.end='STOP: another one holds the claim'; W.stopped=False; turn('i
 W.end='stopped; nothing was changed'; turn('switched off while the update waits for its claim: no trouble',1,[]); hour(); assert D not in I.read('back',{}); W.stopped=True
 def fails(*_): raise I.Trouble('build:x','it does not build')
 b=I.build; I.build=fails; turn('a build fails',0,['error'],1); I.build=b; turn('and it waits an hour after that',0,[]); hour()
-W.end='BACK: the version before runs'; W.landing=['x']; W.each=lambda:W.landing.clear(); turn('it waits for a landing; the new one goes back',1,['went-back'],1); W.each=None
+W.end='BACK: the version before runs'; turn('the new one goes back',1,['went-back'],1)
 E1=commit(T+'/rs','a','five'); W.checked=E1; W.end='GOOD: it runs'; turn('after one that went back it is off',0,[]); I.main(['on'])
 W.checked=D; turn('the version that went back is not tried again',0,[]); assert C in git(T+'/hub.git','show','main-candidate:flake.nix')
 W.checked=E1; W.cut=True

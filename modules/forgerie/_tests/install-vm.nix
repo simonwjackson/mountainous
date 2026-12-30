@@ -10,7 +10,7 @@ let
     import sys; sys.path.insert(0,sys.argv[1])
     import install as I
     LINE=[c*40 for c in 'abcdef']
-    I.build=lambda now,base,c:(open('/var/t/build').read().strip(),'0'*40); I.once=I.look=I.copy=lambda *_:None; I.landings=lambda:[]; I.land=lambda c:'landed'
+    I.build=lambda now,base,c:(open('/var/t/build').read().strip(),'0'*40); I.once=I.look=I.copy=lambda *_:None; I.land=lambda c:'landed'
     I.night=lambda:False; I.since_start=lambda:99999; I.within=lambda a,b:LINE.index(a)<=LINE.index(b); I.git=lambda *a,**k:'one change'
     real=I.run; I.run=lambda *a,**k: real('echo','short') if a[0]=='forgerie-back' else real(*a,**k)
     I.main(['turn'])
