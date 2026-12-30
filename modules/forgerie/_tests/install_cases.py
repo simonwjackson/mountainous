@@ -24,7 +24,7 @@ def go(now,new):
     if W.end.startswith('GOOD'): W.now=new
     return W.end,W.stopped
 def sleep(_): W.each and W.each()
-I.server=server; I.run=run; I.go=go; I.night=lambda:W.night; I.since_start=lambda:W.age; I.landings=lambda:W.landing; I.copy=lambda c:None; I.once=lambda *_:None; I.look=lambda *_:None; I.time.sleep=sleep; U.there=lambda:W.now; I.busy=lambda:W.busy; I.began=lambda at:W.began; I.proven=lambda x,m,f:(x,{'mountainous':m,'forgerie':f})
+proven=I.proven; I.server=server; I.run=run; I.go=go; I.night=lambda:W.night; I.since_start=lambda:W.age; I.landings=lambda:W.landing; I.copy=lambda c:None; I.once=lambda *_:None; I.look=lambda *_:None; I.time.sleep=sleep; U.there=lambda:W.now; I.busy=lambda:W.busy; I.began=lambda at:W.began; I.proven=lambda x,m,f:(x,{'mountainous':m,'forgerie':f})
 I.build=lambda now,base,c:('/sys-'+c[:4],M)
 def events(): return [json.loads(l) for l in open(T+'/state/events.jsonl')] if os.path.exists(T+'/state/events.jsonl') else []
 def pushed(): return open(T+'/pushed').read().count('--name') if os.path.exists(T+'/pushed') else 0
@@ -69,4 +69,14 @@ open(T+'/bin/notify','w').write('#!/bin/sh\nexit 1\n'); W.end='BACK: x'
 try: turn('the push does not go out',1,['went-back'])
 except SystemExit: pass
 assert I.read('last',{})['end']=='began'; open(T+'/bin/notify','w').write(f'#!/bin/sh\necho "$*" >>{T}/pushed\n'); turn('the next turn sends it, and only that',0,[],1); assert I.read('last',{})['end'].startswith('BACK'); I.main(['on'])
-J=commit(T+'/rs','a','nine'); I.main(['built','/sys-j',M,J]); I.main(['ran','/sys-j']); W.now='/sys-j'; W.checked=J; turn('a switch by hand of a system that is known: no trouble',0,[]); assert I.read('base',{})['forgerie']==J; print('ALL GOOD')
+J=commit(T+'/rs','a','nine'); I.main(['built','/sys-j',M,J]); I.main(['ran','/sys-j']); W.now='/sys-j'; W.checked=J; turn('a switch by hand of a system that is known: no trouble',0,[]); assert I.read('base',{})['forgerie']==J
+print('== a system is written down only when it comes from the commits named')   # the work tree is real; `nix eval` names a system after the flake.nix that it finds there
+I.proven=proven; open(T+'/bin/nix','w').write('#!/bin/sh\n[ "$3" = eval ] || exit 0\nprintf /made-; sha256sum flake.nix | cut -c1-12 | tr -d "\\n"\n')
+import hashlib; made=lambda c: '/made-'+hashlib.sha256((git(T+'/mtn','show',c+':flake.nix')+'\n').encode()).hexdigest()[:12]
+open(T+'/mtn/flake.nix','w').write(f'forgerie-rs.url = "git+ssh://x?ref=main&rev={J}";\n'); git(T+'/mtn','commit','-qam','pin'); N=git(T+'/mtn','rev-parse','HEAD'); before=I.read('base',{})
+def refused(why,*a):
+    try: I.main(['base',*a])
+    except SystemExit as e: assert why in str(e.code),e.code
+    else: assert False,'not refused'
+    assert I.read('base',{})==before
+refused('does not pin',made(N),N,A); refused('makes',made(M),N,J); I.main(['base',made(N),N[:9],J[:9]]); assert I.read('base',{})=={'system':made(N),'mountainous':N,'forgerie':J}; assert len(git(T+'/mtn','worktree','list').splitlines())==1; print('ALL GOOD')

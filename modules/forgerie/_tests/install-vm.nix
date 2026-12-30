@@ -101,5 +101,11 @@ import ./update-vm.nix {
         ready("f", "next"); begun("it has to stay now"); cut(); turn(); runs("next")
         assert events()[-1]["kind"] == "installed" and events()[-1]["to"] == "f"*40, events()
         turn(); assert len(events()) == 4
+
+    with subtest("a switch by hand: forgerie-update says after GOOD what is to run"):
+        chat.succeed(f"""runuser -u forgerie -- sh -c 'echo "{{\\"/var/t/good\\":{{\\"mountainous\\":\\"{"1"*40}\\",\\"forgerie\\":\\"{"f"*40}\\"}}}}" >{S}/builds.json'""")
+        begin("good"); says("GOOD:"); ends("good")
+        base = json.loads(chat.succeed(f"cat {S}/base.json")); assert base == {"system": "/var/t/good", "mountainous": "1"*40, "forgerie": "f"*40}, base
+        turn(); assert len(events()) == 4, events()
   '';
 }
