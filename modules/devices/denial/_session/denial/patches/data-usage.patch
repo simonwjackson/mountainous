@@ -1,12 +1,144 @@
+diff --git a/dart_shell/test/desktop/data_saver_test.dart b/dart_shell/test/desktop/data_saver_test.dart
+new file mode 100644
+index 00000000..1fea6ab0
+--- /dev/null
++++ b/dart_shell/test/desktop/data_saver_test.dart
+@@ -0,0 +1,125 @@
++import 'dart:async';
++
++import 'package:denial_desktop/src/features/default_shell/panel_composition.dart';
++import 'package:denial_desktop/src/widgets/connectivity/data_saver.dart';
++import 'package:denial_desktop/src/widgets/shade/plugin_status_marks.dart';
++import 'package:denial_desktop/src/widgets/shade/quick_settings_tiles.dart';
++import 'package:denial_flutter_sdk/localization.dart';
++import 'package:denial_flutter_sdk/system_services.dart';
++import 'package:flutter/widgets.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++// No real netgate is reached.
++class _Netgate implements DataSaverService {
++  _Netgate(this.initial);
++
++  final bool? initial;
++  final List<bool> calls = [];
++  final _states = StreamController<bool?>.broadcast();
++  bool allowed = true;
++
++  @override
++  Stream<bool?> get states => _states.stream;
++
++  @override
++  Future<void> start() async {
++    // As the real one: the answer comes after the first listener.
++    await null;
++    _states.add(initial);
++  }
++
++  @override
++  Future<void> setEnabled(bool enabled) async {
++    calls.add(enabled);
++    if (!allowed) throw StateError('refused');
++    _states.add(enabled);
++  }
++
++  @override
++  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
++}
++
++/// The tile as the grid places it, and the marks of the status bar.
++Future<void> _pump(WidgetTester tester, _Netgate netgate) async {
++  await tester.pumpWidget(
++    ProviderScope(
++      overrides: [
++        dataSaverServiceProvider.overrideWithValue(netgate),
++        statusMarksProvider.overrideWithValue(const [DataSaverStatusMark()]),
++      ],
++      child: MediaQuery(
++        data: const MediaQueryData(size: Size(412, 915)),
++        child: Directionality(
++          textDirection: TextDirection.ltr,
++          child: Localizations(
++            locale: const Locale('en'),
++            delegates: AppLocalizations.localizationsDelegates,
++            child: Column(
++              children: [
++                const PluginStatusMarks(),
++                Consumer(
++                  builder: (_, ref, _) => ref.watch(dataSaverAvailableProvider)
++                      ? const SizedBox.square(
++                          dimension: 80,
++                          child: DataSaverTile(),
++                        )
++                      : const SizedBox.shrink(),
++                ),
++              ],
++            ),
++          ),
++        ),
++      ),
++    ),
++  );
++  await _settle(tester);
++}
++
++// The liquid in a lit tile may never come to rest, so no pumpAndSettle.
++Future<void> _settle(WidgetTester tester) async {
++  for (var frame = 0; frame < 40; frame++) {
++    await tester.pump(const Duration(milliseconds: 50));
++  }
++}
++
++Finder get _mark => find.byKey(const ValueKey('denial_desktop.dataSaver'));
++
++bool _lit(WidgetTester tester) =>
++    tester.widget<QuickTile>(find.byType(QuickTile)).active;
++
++void main() {
++  testWidgets('without netgate there is no tile and no mark', (tester) async {
++    await _pump(tester, _Netgate(null));
++    expect(find.byType(DataSaverTile), findsNothing);
++    expect(_mark, findsNothing);
++  });
++
++  testWidgets('a tap turns it on, with its mark, and off', (tester) async {
++    final netgate = _Netgate(false);
++    await _pump(tester, netgate);
++    expect(_lit(tester), isFalse);
++    expect(_mark, findsNothing);
++
++    await tester.tap(find.byType(DataSaverTile));
++    await _settle(tester);
++    expect(_lit(tester), isTrue);
++    expect(_mark, findsOneWidget);
++
++    await tester.tap(find.byType(DataSaverTile));
++    await _settle(tester);
++    expect(netgate.calls, [true, false]);
++    expect(_lit(tester), isFalse);
++    expect(_mark, findsNothing);
++  });
++
++  testWidgets('refused, it keeps showing what netgate said', (tester) async {
++    final netgate = _Netgate(false)..allowed = false;
++    await _pump(tester, netgate);
++    await tester.tap(find.byType(DataSaverTile));
++    await _settle(tester);
++    expect(netgate.calls, [true]);
++    expect(_lit(tester), isFalse);
++    expect(tester.widget<QuickTile>(find.byType(QuickTile)).enabled, isTrue);
++  });
++}
 diff --git a/dart_shell/test/desktop/mobile_data_limit_test.dart b/dart_shell/test/desktop/mobile_data_limit_test.dart
 new file mode 100644
-index 00000000..b604edd6
+index 00000000..4586b379
 --- /dev/null
 +++ b/dart_shell/test/desktop/mobile_data_limit_test.dart
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,177 @@
 +import 'package:denial_desktop/src/widgets/connectivity/mobile_data_tile.dart';
 +import 'package:denial_flutter_sdk/localization.dart';
 +import 'package:denial_flutter_sdk/popups.dart';
++import 'package:denial_flutter_sdk/settings.dart';
 +import 'package:denial_flutter_sdk/shell_theme.dart';
 +import 'package:denial_flutter_sdk/system_services.dart';
 +import 'package:flutter/widgets.dart';
@@ -27,13 +159,15 @@ index 00000000..b604edd6
 +  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 +}
 +
++class _Settings extends ShellSettingsController {
++  @override
++  ShellSettings build() => const ShellSettings();
++}
++
 +class _Divergence implements DataUsageService {
 +  _Divergence(this.calls);
 +
 +  final List<String> calls;
-+
-+  @override
-+  Future<void> addToLimit(int bytes) async => calls.add('AddToLimit $bytes');
 +
 +  @override
 +  Future<void> overrideCycle() async => calls.add('OverrideCycle');
@@ -55,6 +189,7 @@ index 00000000..b604edd6
 +  await tester.pumpWidget(
 +    ProviderScope(
 +      overrides: [
++        shellSettingsProvider.overrideWith(_Settings.new),
 +        mobileNetworkServiceProvider.overrideWithValue(_Modem(calls)),
 +        dataUsageServiceProvider.overrideWithValue(_Divergence(calls)),
 +        mobileNetworkProvider.overrideWith(
@@ -142,35 +277,21 @@ index 00000000..b604edd6
 +    expect(calls, isEmpty);
 +  });
 +
-+  // divergence has not seen the link go down yet, so it would not turn data
-+  // on again by itself.
-+  for (final (label, call) in [
-+    ('Add 1 GB', 'AddToLimit 1000000000'),
-+    ('No limit until Jan 1', 'OverrideCycle'),
-+  ]) {
-+    testWidgets('reached with data off asks too: $label', (tester) async {
-+      final calls = await _tapTile(
-+        tester,
-+        DataUsageState.reached,
-+        dataOn: false,
-+      );
-+      expect(find.text('Mobile data is off'), findsOneWidget);
-+      expect(calls, isEmpty);
-+      await _choose(tester, label);
-+      expect(calls, [call, 'SetEnabled true']);
-+    });
-+  }
-+
-+  testWidgets('Add 1 GB raises the limit', (tester) async {
++  testWidgets('Turn it on lifts the limit', (tester) async {
 +    final calls = await _tapTile(tester, DataUsageState.cut, dataOn: false);
-+    await _choose(tester, 'Add 1 GB');
-+    expect(calls, ['AddToLimit 1000000000']);
++    expect(find.text('No limit until Jan 1'), findsWidgets);
++    await _choose(tester, 'Turn it on');
++    expect(calls, ['OverrideCycle']);
 +  });
 +
-+  testWidgets('No limit until Jan 1 lifts the limit', (tester) async {
-+    final calls = await _tapTile(tester, DataUsageState.cut, dataOn: false);
-+    await _choose(tester, 'No limit until Jan 1');
-+    expect(calls, ['OverrideCycle']);
++  // divergence has not seen the link go down yet, so it would not turn data
++  // on again by itself.
++  testWidgets('reached with data off asks too', (tester) async {
++    final calls = await _tapTile(tester, DataUsageState.reached, dataOn: false);
++    expect(find.text('Mobile data is off'), findsOneWidget);
++    expect(calls, isEmpty);
++    await _choose(tester, 'Turn it on');
++    expect(calls, ['OverrideCycle', 'SetEnabled true']);
 +  });
 +
 +  for (final (state, dataOn) in [
@@ -192,10 +313,48 @@ index 00000000..b604edd6
 +  }
 +}
 diff --git a/packages/denial_flutter_sdk/lib/l10n/app_en.arb b/packages/denial_flutter_sdk/lib/l10n/app_en.arb
-index 2bed0f8b..6440acca 100644
+index 2bed0f8b..ade5391c 100644
 --- a/packages/denial_flutter_sdk/lib/l10n/app_en.arb
 +++ b/packages/denial_flutter_sdk/lib/l10n/app_en.arb
-@@ -6121,7 +6121,7 @@
+@@ -6112,6 +6112,37 @@
+       }
+     }
+   },
++  "mobileDataLeftToday": "{amount} left today",
++  "@mobileDataLeftToday": {
++    "description": "Mobile data tile set to the day: what is left of the day's share of the data limit.",
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "mobileDataLeftTodayShort": "Day {amount}",
++  "@mobileDataLeftTodayShort": {
++    "description": "mobileDataLeftToday on a narrow tile.",
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "mobileDataOverToday": "{amount} over today",
++  "@mobileDataOverToday": {
++    "description": "Mobile data tile set to the day: how far past the day's share the use is. Data stays on.",
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "mobileDataOverTodayShort": "Over today",
++  "@mobileDataOverTodayShort": {
++    "description": "mobileDataOverToday on a narrow tile, where no amount fits."
++  },
+   "mobileDataUsed": "{amount} used",
+   "@mobileDataUsed": {
+     "description": "Mobile data tile: data used this billing cycle, with no limit set.",
+@@ -6121,7 +6152,7 @@
        }
      }
    },
@@ -204,7 +363,7 @@ index 2bed0f8b..6440acca 100644
    "@mobileDataOffAtLimit": {
      "description": "Mobile data tile: the data limit turned mobile data off.",
      "placeholders": {
-@@ -6130,11 +6130,11 @@
+@@ -6130,11 +6161,11 @@
        }
      }
    },
@@ -218,7 +377,7 @@ index 2bed0f8b..6440acca 100644
    "@mobileDataNoLimitUntil": {
      "description": "Mobile data tile: turned on after the limit; no limit until the cycle starts over on this day.",
      "placeholders": {
-@@ -6146,6 +6146,81 @@
+@@ -6146,6 +6177,63 @@
        }
      }
    },
@@ -247,18 +406,13 @@ index 2bed0f8b..6440acca 100644
 +      }
 +    }
 +  },
-+  "mobileDataAddToLimit": "Add {amount}",
-+  "@mobileDataAddToLimit": {
-+    "description": "Answer after the data limit: raises the limit by this amount and turns mobile data on.",
-+    "placeholders": {
-+      "amount": {
-+        "type": "String"
-+      }
-+    }
++  "mobileDataTurnOn": "Turn it on",
++  "@mobileDataTurnOn": {
++    "description": "Answer after the data limit: turns mobile data on, with no limit until the cycle starts over."
 +  },
-+  "mobileDataLiftLimit": "No limit until {month} {day}",
-+  "@mobileDataLiftLimit": {
-+    "description": "Answer after the data limit: turns mobile data on with no limit until the cycle starts over on this day.",
++  "mobileDataTurnOnDetail": "No limit until {month} {day}",
++  "@mobileDataTurnOnDetail": {
++    "description": "Under mobileDataTurnOn: no limit until the cycle starts over on this day.",
 +    "placeholders": {
 +      "month": {
 +        "type": "String"
@@ -271,19 +425,6 @@ index 2bed0f8b..6440acca 100644
 +  "mobileDataLeaveOff": "Leave it off",
 +  "@mobileDataLeaveOff": {
 +    "description": "Answer after the data limit: mobile data stays off."
-+  },
-+  "mobileDataAddToLimitDetail": "Turns off again at {amount}",
-+  "@mobileDataAddToLimitDetail": {
-+    "description": "Under mobileDataAddToLimit: the new data limit.",
-+    "placeholders": {
-+      "amount": {
-+        "type": "String"
-+      }
-+    }
-+  },
-+  "mobileDataLiftLimitDetail": "Data stays on",
-+  "@mobileDataLiftLimitDetail": {
-+    "description": "Under mobileDataLiftLimit."
 +  },
 +  "mobileDataLeaveOffDetail": "Until {month} {day}",
 +  "@mobileDataLeaveOffDetail": {
@@ -301,10 +442,48 @@ index 2bed0f8b..6440acca 100644
    "@dataSaver": {
      "description": "Data Saver: its quick tile and status-bar mark."
 diff --git a/packages/denial_flutter_sdk/lib/l10n/app_zh.arb b/packages/denial_flutter_sdk/lib/l10n/app_zh.arb
-index 18c5d767..1c577066 100644
+index 18c5d767..e158c002 100644
 --- a/packages/denial_flutter_sdk/lib/l10n/app_zh.arb
 +++ b/packages/denial_flutter_sdk/lib/l10n/app_zh.arb
-@@ -1346,7 +1346,7 @@
+@@ -1337,6 +1337,37 @@
+       }
+     }
+   },
++  "mobileDataLeftToday": "今日剩余 {amount}",
++  "@mobileDataLeftToday": {
++    "description": "Mobile data tile set to the day: what is left of the day's share of the data limit.",
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "mobileDataLeftTodayShort": "今日 {amount}",
++  "@mobileDataLeftTodayShort": {
++    "description": "mobileDataLeftToday on a narrow tile.",
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "mobileDataOverToday": "今日超出 {amount}",
++  "@mobileDataOverToday": {
++    "description": "Mobile data tile set to the day: how far past the day's share the use is. Data stays on.",
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "mobileDataOverTodayShort": "今日已超出",
++  "@mobileDataOverTodayShort": {
++    "description": "mobileDataOverToday on a narrow tile, where no amount fits."
++  },
+   "mobileDataUsed": "已用 {amount}",
+   "@mobileDataUsed": {
+     "description": "Mobile data tile: data used this billing cycle, with no limit set.",
+@@ -1346,7 +1377,7 @@
        }
      }
    },
@@ -313,7 +492,7 @@ index 18c5d767..1c577066 100644
    "@mobileDataOffAtLimit": {
      "description": "Mobile data tile: the data limit turned mobile data off.",
      "placeholders": {
-@@ -1355,7 +1355,7 @@
+@@ -1355,7 +1386,7 @@
        }
      }
    },
@@ -322,7 +501,7 @@ index 18c5d767..1c577066 100644
    "@mobileDataLimitStillOn": {
      "description": "Mobile data tile: the data limit was reached but mobile data could not be turned off."
    },
-@@ -1371,6 +1371,81 @@
+@@ -1371,6 +1402,63 @@
        }
      }
    },
@@ -351,18 +530,13 @@ index 18c5d767..1c577066 100644
 +      }
 +    }
 +  },
-+  "mobileDataAddToLimit": "增加 {amount}",
-+  "@mobileDataAddToLimit": {
-+    "description": "Answer after the data limit: raises the limit by this amount and turns mobile data on.",
-+    "placeholders": {
-+      "amount": {
-+        "type": "String"
-+      }
-+    }
++  "mobileDataTurnOn": "开启",
++  "@mobileDataTurnOn": {
++    "description": "Answer after the data limit: turns mobile data on, with no limit until the cycle starts over."
 +  },
-+  "mobileDataLiftLimit": "{month}{day}日前不限量",
-+  "@mobileDataLiftLimit": {
-+    "description": "Answer after the data limit: turns mobile data on with no limit until the cycle starts over on this day.",
++  "mobileDataTurnOnDetail": "{month}{day}日前不限量",
++  "@mobileDataTurnOnDetail": {
++    "description": "Under mobileDataTurnOn: no limit until the cycle starts over on this day.",
 +    "placeholders": {
 +      "month": {
 +        "type": "String"
@@ -375,19 +549,6 @@ index 18c5d767..1c577066 100644
 +  "mobileDataLeaveOff": "保持关闭",
 +  "@mobileDataLeaveOff": {
 +    "description": "Answer after the data limit: mobile data stays off."
-+  },
-+  "mobileDataAddToLimitDetail": "达到 {amount} 时再次关闭",
-+  "@mobileDataAddToLimitDetail": {
-+    "description": "Under mobileDataAddToLimit: the new data limit.",
-+    "placeholders": {
-+      "amount": {
-+        "type": "String"
-+      }
-+    }
-+  },
-+  "mobileDataLiftLimitDetail": "数据保持开启",
-+  "@mobileDataLiftLimitDetail": {
-+    "description": "Under mobileDataLiftLimit."
 +  },
 +  "mobileDataLeaveOffDetail": "直到{month}{day}日",
 +  "@mobileDataLeaveOffDetail": {
@@ -405,10 +566,41 @@ index 18c5d767..1c577066 100644
    "@dataSaver": {
      "description": "Data Saver: its quick tile and status-bar mark."
 diff --git a/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations.dart b/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations.dart
-index f477f327..9b3a1932 100644
+index f477f327..e79acda6 100644
 --- a/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations.dart
 +++ b/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations.dart
-@@ -8147,21 +8147,87 @@ abstract class AppLocalizations {
+@@ -8138,6 +8138,30 @@ abstract class AppLocalizations {
+   /// **'{amount} left'**
+   String mobileDataLeft(String amount);
+ 
++  /// Mobile data tile set to the day: what is left of the day's share of the data limit.
++  ///
++  /// In en, this message translates to:
++  /// **'{amount} left today'**
++  String mobileDataLeftToday(String amount);
++
++  /// mobileDataLeftToday on a narrow tile.
++  ///
++  /// In en, this message translates to:
++  /// **'Day {amount}'**
++  String mobileDataLeftTodayShort(String amount);
++
++  /// Mobile data tile set to the day: how far past the day's share the use is. Data stays on.
++  ///
++  /// In en, this message translates to:
++  /// **'{amount} over today'**
++  String mobileDataOverToday(String amount);
++
++  /// mobileDataOverToday on a narrow tile, where no amount fits.
++  ///
++  /// In en, this message translates to:
++  /// **'Over today'**
++  String get mobileDataOverTodayShort;
++
+   /// Mobile data tile: data used this billing cycle, with no limit set.
+   ///
+   /// In en, this message translates to:
+@@ -8147,21 +8171,75 @@ abstract class AppLocalizations {
    /// Mobile data tile: the data limit turned mobile data off.
    ///
    /// In en, this message translates to:
@@ -460,35 +652,23 @@ index f477f327..9b3a1932 100644
 +  /// **'You reached your {amount} limit. Wi‑Fi and texts still work.'**
 +  String mobileDataCutBody(String amount);
 +
-+  /// Answer after the data limit: raises the limit by this amount and turns mobile data on.
++  /// Answer after the data limit: turns mobile data on, with no limit until the cycle starts over.
 +  ///
 +  /// In en, this message translates to:
-+  /// **'Add {amount}'**
-+  String mobileDataAddToLimit(String amount);
++  /// **'Turn it on'**
++  String get mobileDataTurnOn;
 +
-+  /// Answer after the data limit: turns mobile data on with no limit until the cycle starts over on this day.
++  /// Under mobileDataTurnOn: no limit until the cycle starts over on this day.
 +  ///
 +  /// In en, this message translates to:
 +  /// **'No limit until {month} {day}'**
-+  String mobileDataLiftLimit(String month, int day);
++  String mobileDataTurnOnDetail(String month, int day);
 +
 +  /// Answer after the data limit: mobile data stays off.
 +  ///
 +  /// In en, this message translates to:
 +  /// **'Leave it off'**
 +  String get mobileDataLeaveOff;
-+
-+  /// Under mobileDataAddToLimit: the new data limit.
-+  ///
-+  /// In en, this message translates to:
-+  /// **'Turns off again at {amount}'**
-+  String mobileDataAddToLimitDetail(String amount);
-+
-+  /// Under mobileDataLiftLimit.
-+  ///
-+  /// In en, this message translates to:
-+  /// **'Data stays on'**
-+  String get mobileDataLiftLimitDetail;
 +
 +  /// Under mobileDataLeaveOff: the day the cycle starts over and mobile data comes back on.
 +  ///
@@ -500,10 +680,35 @@ index f477f327..9b3a1932 100644
    ///
    /// In en, this message translates to:
 diff --git a/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_en.dart b/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_en.dart
-index 925d43fc..03188208 100644
+index 925d43fc..d20ca2a8 100644
 --- a/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_en.dart
 +++ b/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_en.dart
-@@ -4569,17 +4569,60 @@ class AppLocalizationsEn extends AppLocalizations {
+@@ -4562,6 +4562,24 @@ class AppLocalizationsEn extends AppLocalizations {
+     return '$amount left';
+   }
+ 
++  @override
++  String mobileDataLeftToday(String amount) {
++    return '$amount left today';
++  }
++
++  @override
++  String mobileDataLeftTodayShort(String amount) {
++    return 'Day $amount';
++  }
++
++  @override
++  String mobileDataOverToday(String amount) {
++    return '$amount over today';
++  }
++
++  @override
++  String get mobileDataOverTodayShort => 'Over today';
++
+   @override
+   String mobileDataUsed(String amount) {
+     return '$amount used';
+@@ -4569,17 +4587,50 @@ class AppLocalizationsEn extends AppLocalizations {
  
    @override
    String mobileDataOffAtLimit(String amount) {
@@ -538,25 +743,15 @@ index 925d43fc..03188208 100644
 +  }
 +
 +  @override
-+  String mobileDataAddToLimit(String amount) {
-+    return 'Add $amount';
-+  }
++  String get mobileDataTurnOn => 'Turn it on';
 +
 +  @override
-+  String mobileDataLiftLimit(String month, int day) {
++  String mobileDataTurnOnDetail(String month, int day) {
      return 'No limit until $month $day';
    }
  
 +  @override
 +  String get mobileDataLeaveOff => 'Leave it off';
-+
-+  @override
-+  String mobileDataAddToLimitDetail(String amount) {
-+    return 'Turns off again at $amount';
-+  }
-+
-+  @override
-+  String get mobileDataLiftLimitDetail => 'Data stays on';
 +
 +  @override
 +  String mobileDataLeaveOffDetail(String month, int day) {
@@ -567,10 +762,35 @@ index 925d43fc..03188208 100644
    String get dataSaver => 'Data Saver';
  
 diff --git a/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_zh.dart b/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_zh.dart
-index 043518e1..1cb0081f 100644
+index 043518e1..4a80474c 100644
 --- a/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_zh.dart
 +++ b/packages/denial_flutter_sdk/lib/l10n/generated/app_localizations_zh.dart
-@@ -4371,17 +4371,60 @@ class AppLocalizationsZh extends AppLocalizations {
+@@ -4364,6 +4364,24 @@ class AppLocalizationsZh extends AppLocalizations {
+     return '剩余 $amount';
+   }
+ 
++  @override
++  String mobileDataLeftToday(String amount) {
++    return '今日剩余 $amount';
++  }
++
++  @override
++  String mobileDataLeftTodayShort(String amount) {
++    return '今日 $amount';
++  }
++
++  @override
++  String mobileDataOverToday(String amount) {
++    return '今日超出 $amount';
++  }
++
++  @override
++  String get mobileDataOverTodayShort => '今日已超出';
++
+   @override
+   String mobileDataUsed(String amount) {
+     return '已用 $amount';
+@@ -4371,17 +4389,50 @@ class AppLocalizationsZh extends AppLocalizations {
  
    @override
    String mobileDataOffAtLimit(String amount) {
@@ -605,25 +825,15 @@ index 043518e1..1cb0081f 100644
 +  }
 +
 +  @override
-+  String mobileDataAddToLimit(String amount) {
-+    return '增加 $amount';
-+  }
++  String get mobileDataTurnOn => '开启';
 +
 +  @override
-+  String mobileDataLiftLimit(String month, int day) {
++  String mobileDataTurnOnDetail(String month, int day) {
 +    return '$month$day日前不限量';
 +  }
 +
 +  @override
 +  String get mobileDataLeaveOff => '保持关闭';
-+
-+  @override
-+  String mobileDataAddToLimitDetail(String amount) {
-+    return '达到 $amount 时再次关闭';
-+  }
-+
-+  @override
-+  String get mobileDataLiftLimitDetail => '数据保持开启';
 +
 +  @override
 +  String mobileDataLeaveOffDetail(String month, int day) {
@@ -633,53 +843,514 @@ index 043518e1..1cb0081f 100644
    @override
    String get dataSaver => '省流量';
  
+diff --git a/packages/denial_flutter_sdk/lib/settings.dart b/packages/denial_flutter_sdk/lib/settings.dart
+index e74abc56..e45437df 100644
+--- a/packages/denial_flutter_sdk/lib/settings.dart
++++ b/packages/denial_flutter_sdk/lib/settings.dart
+@@ -72,6 +72,7 @@ export 'src/settings/shell_settings.dart'
+         LockWallpaperPlacement,
+         LockShortcut,
+         MinimizedWindowPlacement,
++        MobileDataTileShows,
+         MobileShadeStyle,
+         ScrollingLayoutWheelUpDirection,
+         ShellAccentSource,
+@@ -85,6 +86,7 @@ export 'src/settings/shell_settings.dart'
+         ShellLocalePreference,
+         ShellLocalizationSettings,
+         ShellLockScreenSettings,
++        ShellMobileDataSettings,
+         ShellNightLightSchedule,
+         ShellNightLightSettings,
+         ShellOskLandscapeStrip,
+diff --git a/packages/denial_flutter_sdk/lib/src/services/data_saver_service.dart b/packages/denial_flutter_sdk/lib/src/services/data_saver_service.dart
+new file mode 100644
+index 00000000..ed117877
+--- /dev/null
++++ b/packages/denial_flutter_sdk/lib/src/services/data_saver_service.dart
+@@ -0,0 +1,116 @@
++import 'dart:async';
++
++import 'package:dbus/dbus.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// netgate, Phonewave's per-app mobile data block, on the system bus. Its
++/// name may still change; the path and the interface follow it.
++const netgateName = 'org.netgate';
++final netgatePath = '/${netgateName.replaceAll('.', '/')}';
++const netgatePolicyInterface = '$netgateName.Policy1';
++
++final dataSaverServiceProvider = Provider<DataSaverService>((ref) {
++  final service = DataSaverService();
++  ref.onDispose(() => unawaited(service.dispose()));
++  return service;
++});
++
++/// Whether Data Saver is on; null on a device without netgate.
++final dataSaverProvider = StreamProvider<bool?>((ref) {
++  final service = ref.watch(dataSaverServiceProvider);
++  unawaited(service.start());
++  return service.states;
++});
++
++/// Reads and sets netgate's Data Saver: while it is on, apps that are not on
++/// screen get no mobile data unless the user let them. netgate is a system
++/// service and is never started from here.
++class DataSaverService {
++  DataSaverService({DBusClient? client})
++    : _client = client ?? DBusClient.system(),
++      _ownsClient = client == null;
++
++  final DBusClient _client;
++  final bool _ownsClient;
++  final _states = StreamController<bool?>.broadcast();
++  final List<StreamSubscription<dynamic>> _subscriptions = [];
++  bool _started = false;
++  bool _disposed = false;
++  bool _published = false;
++  int _reads = 0;
++  bool? current;
++  static const _timeout = Duration(seconds: 5);
++
++  Stream<bool?> get states => _states.stream;
++
++  DBusRemoteObject get _object => DBusRemoteObject(
++    _client,
++    name: netgateName,
++    path: DBusObjectPath(netgatePath),
++  );
++
++  Future<void> start() async {
++    if (_started || _disposed) return;
++    _started = true;
++    _subscriptions
++      ..add(
++        _object.propertiesChanged.listen((signal) {
++          if (signal.propertiesInterface == netgatePolicyInterface &&
++              (signal.changedProperties.containsKey('DataSaver') ||
++                  signal.invalidatedProperties.contains('DataSaver'))) {
++            unawaited(_read());
++          }
++        }, onError: (_) => unawaited(_read())),
++      )
++      ..add(
++        _client.nameOwnerChanged
++            .where((event) => event.name == netgateName)
++            .listen((_) => unawaited(_read())),
++      );
++    await _read();
++  }
++
++  /// Turns Data Saver on or off. Throws when netgate refuses: it asks polkit,
++  /// and the active user may.
++  Future<void> setEnabled(bool enabled) => _object
++      .callMethod(netgatePolicyInterface, 'SetDataSaver', [
++        DBusBoolean(enabled),
++      ], replySignature: DBusSignature(''))
++      .timeout(_timeout);
++
++  /// Only the latest read counts: an earlier one may answer after it.
++  Future<void> _read() async {
++    final read = ++_reads;
++    bool? state;
++    try {
++      if (await _client.nameHasOwner(netgateName).timeout(_timeout)) {
++        final value = await _object
++            .getProperty(
++              netgatePolicyInterface,
++              'DataSaver',
++              signature: DBusSignature('b'),
++            )
++            .timeout(_timeout);
++        state = value.asBoolean();
++      }
++    } on Object {
++      // Not allowed on the bus, gone between the two calls, or stuck.
++      state = null;
++    }
++    if (_disposed || read != _reads || (_published && state == current)) {
++      return;
++    }
++    _published = true;
++    current = state;
++    _states.add(state);
++  }
++
++  Future<void> dispose() async {
++    _disposed = true;
++    for (final subscription in _subscriptions) {
++      await subscription.cancel();
++    }
++    if (_ownsClient) await _client.close();
++    await _states.close();
++  }
++}
 diff --git a/packages/denial_flutter_sdk/lib/src/services/data_usage_service.dart b/packages/denial_flutter_sdk/lib/src/services/data_usage_service.dart
-index 1d9ecad9..d77f8245 100644
+index 1d9ecad9..34310b18 100644
 --- a/packages/denial_flutter_sdk/lib/src/services/data_usage_service.dart
 +++ b/packages/denial_flutter_sdk/lib/src/services/data_usage_service.dart
-@@ -31,8 +31,9 @@ final dataUsageProvider = StreamProvider<DataUsageSnapshot>((ref) {
+@@ -31,8 +31,8 @@ final dataUsageProvider = StreamProvider<DataUsageSnapshot>((ref) {
  /// [events], and the bus name coming or going reads it again. Without
  /// divergence on the bus the snapshot is [DataUsageSnapshot.available]
  /// false and nothing is started: divergence is a system service, never
 -/// activated from here. The shell only reads; Settings changes the
 -/// limits.
-+/// activated from here. After a cut-off [addToLimit] and [overrideCycle]
-+/// turn data on again; the warning and the limit themselves are set
-+/// elsewhere.
++/// activated from here. After a cut-off [overrideCycle] turns data on
++/// again; the warning and the limit themselves are set elsewhere.
  class DataUsageService {
    DataUsageService({DBusClient? client})
      : _client = client ?? DBusClient.system(),
-@@ -125,6 +126,28 @@ class DataUsageService {
+@@ -125,6 +125,18 @@ class DataUsageService {
      if (event != null && !_disposed) _events.add(event);
    }
  
-+  /// Raises the limit [bytes] above what is used, or above the old limit when
-+  /// that is higher. divergence then turns data it had cut on again and cuts
-+  /// it at the new limit. Throws when divergence refuses.
-+  Future<void> addToLimit(int bytes) =>
-+      _call('AddToLimit', [DBusUint64(bytes)]);
-+
 +  /// No limit until the cycle ends: divergence turns data it had cut on
 +  /// again and keeps the limit for the next cycle. Throws when divergence
-+  /// refuses.
-+  Future<void> overrideCycle() => _call('OverrideCycle');
-+
-+  /// divergence asks polkit whether the caller may (the active user may).
-+  Future<void> _call(String method, [List<DBusValue> values = const []]) =>
-+      _object
-+          .callMethod(
-+            divergenceUsageInterface,
-+            method,
-+            values,
-+            replySignature: DBusSignature(''),
-+          )
-+          .timeout(_timeout);
++  /// refuses: it asks polkit, and the active user may.
++  Future<void> overrideCycle() => _object
++      .callMethod(
++        divergenceUsageInterface,
++        'OverrideCycle',
++        const [],
++        replySignature: DBusSignature(''),
++      )
++      .timeout(_timeout);
 +
    /// Reads every property again; one read at a time, a request during a
    /// read runs once after it.
    Future<void> refresh() {
+diff --git a/packages/denial_flutter_sdk/lib/src/services/data_usage_snapshot.dart b/packages/denial_flutter_sdk/lib/src/services/data_usage_snapshot.dart
+index 1d7d5e8e..51b08b00 100644
+--- a/packages/denial_flutter_sdk/lib/src/services/data_usage_snapshot.dart
++++ b/packages/denial_flutter_sdk/lib/src/services/data_usage_snapshot.dart
+@@ -47,6 +47,9 @@ class DataUsageSnapshot {
+     this.warningBytes = 0,
+     this.limitBytes = 0,
+     this.state = DataUsageState.ok,
++    this.dayUsed = 0,
++    this.dayAllowance = 0,
++    this.hasDayAllowance = false,
+   });
+ 
+   /// From `GetAll` on `org.divergence.Usage1`; missing properties keep
+@@ -78,6 +81,12 @@ class DataUsageSnapshot {
+         final value? => DataUsageState.parse(value),
+         null => previous.state,
+       },
++      dayUsed: _bytesOr(properties['DayUsed'], previous.dayUsed),
++      dayAllowance: _bytesOr(properties['DayAllowance'], previous.dayAllowance),
++      hasDayAllowance: switch (properties['HasDayAllowance']) {
++        DBusBoolean(:final value) => value,
++        _ => previous.hasDayAllowance,
++      },
+     );
+   }
+ 
+@@ -108,6 +117,21 @@ class DataUsageSnapshot {
+   final int limitBytes;
+   final DataUsageState state;
+ 
++  /// Since local midnight, without the carrier's correction.
++  final int dayUsed;
++
++  /// The day's share of what the limit left at midnight. Passing it turns
++  /// nothing off.
++  final int dayAllowance;
++
++  /// False without a limit, and while it is lifted.
++  final bool hasDayAllowance;
++
++  /// The share of the day's allowance used, 0 to 1.
++  double get dayUsedFraction => dayAllowance > 0
++      ? (dayUsed / dayAllowance).clamp(0.0, 1.0).toDouble()
++      : 1;
++
+   bool get hasLimit => limitBytes > 0;
+ 
+   /// What is left before the limit, never below 0.
+@@ -131,7 +155,10 @@ class DataUsageSnapshot {
+       other.total == total &&
+       other.warningBytes == warningBytes &&
+       other.limitBytes == limitBytes &&
+-      other.state == state;
++      other.state == state &&
++      other.dayUsed == dayUsed &&
++      other.dayAllowance == dayAllowance &&
++      other.hasDayAllowance == hasDayAllowance;
+ 
+   @override
+   int get hashCode => Object.hash(
+@@ -147,6 +174,9 @@ class DataUsageSnapshot {
+     warningBytes,
+     limitBytes,
+     state,
++    dayUsed,
++    dayAllowance,
++    hasDayAllowance,
+   );
+ 
+   @override
+diff --git a/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart b/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart
+index b21db785..e8e737f6 100644
+--- a/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart
++++ b/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart
+@@ -84,6 +84,41 @@ enum ShellTemperatureUnit { celsius, fahrenheit }
+ 
+ enum ShellWeatherMode { off, auto, manual }
+ 
++/// What the Mobile data tile's line and bar are about.
++enum MobileDataTileShows {
++  /// What is left of the limit until the billing cycle starts over.
++  cycle,
++
++  /// What is left of the day's share of it.
++  today,
++}
++
++/// Mobile data in the shell (`mobileData`).
++@immutable
++class ShellMobileDataSettings {
++  const ShellMobileDataSettings({this.tileShows = MobileDataTileShows.cycle});
++
++  final MobileDataTileShows tileShows;
++
++  Map<String, Object> toJson() => <String, Object>{'tileShows': tileShows.name};
++
++  factory ShellMobileDataSettings.fromJson(Object? raw) =>
++      ShellMobileDataSettings(
++        tileShows: _enumValue(
++          MobileDataTileShows.values,
++          _map(raw)['tileShows'],
++          const ShellMobileDataSettings().tileShows,
++        ),
++      );
++
++  @override
++  bool operator ==(Object other) =>
++      other is ShellMobileDataSettings && other.tileShows == tileShows;
++
++  @override
++  int get hashCode => tileShows.hashCode;
++}
++
+ @immutable
+ class ShellWeatherSettings {
+   const ShellWeatherSettings({
+@@ -1970,6 +2005,7 @@ class ShellSettings {
+     this.phoneTriggers = const ShellPhoneTriggerSettings(),
+     this.weather = const ShellWeatherSettings(),
+     this.display = const ShellDisplaySettings(),
++    this.mobileData = const ShellMobileDataSettings(),
+     this.plugins = const ShellPluginSettings(),
+     this.appsScale = 1.0,
+   });
+@@ -1993,6 +2029,7 @@ class ShellSettings {
+   final ShellPhoneTriggerSettings phoneTriggers;
+   final ShellWeatherSettings weather;
+   final ShellDisplaySettings display;
++  final ShellMobileDataSettings mobileData;
+   final ShellPluginSettings plugins;
+ 
+   /// App size (`apps.scale`): how many times larger than the shell deniald
+@@ -2020,6 +2057,7 @@ class ShellSettings {
+     ShellPhoneTriggerSettings? phoneTriggers,
+     ShellWeatherSettings? weather,
+     ShellDisplaySettings? display,
++    ShellMobileDataSettings? mobileData,
+     ShellPluginSettings? plugins,
+     double? appsScale,
+   }) {
+@@ -2040,6 +2078,7 @@ class ShellSettings {
+       phoneTriggers: phoneTriggers ?? this.phoneTriggers,
+       weather: weather ?? this.weather,
+       display: display ?? this.display,
++      mobileData: mobileData ?? this.mobileData,
+       plugins: plugins ?? this.plugins,
+       appsScale: appsScale ?? this.appsScale,
+     );
+@@ -2148,6 +2187,10 @@ class ShellSettings {
+       patch['display'] = display.toJson();
+     }
+ 
++    if (mobileData != previous.mobileData) {
++      patch['mobileData'] = mobileData.toJson();
++    }
++
+     if (plugins != previous.plugins) {
+       patch['plugins'] = <String, Object>{
+         for (final MapEntry(:key, :value) in plugins.values.entries)
+@@ -2176,6 +2219,7 @@ class ShellSettings {
+       'phoneTriggers': phoneTriggers.toJson(),
+       'weather': weather.toJson(),
+       'display': display.toJson(),
++      'mobileData': mobileData.toJson(),
+       'plugins': plugins.toJson(),
+     };
+   }
+@@ -2594,6 +2638,7 @@ class ShellSettings {
+       phoneTriggers: ShellPhoneTriggerSettings.fromJson(json['phoneTriggers']),
+       weather: ShellWeatherSettings.fromJson(json['weather']),
+       display: ShellDisplaySettings.fromJson(json['display']),
++      mobileData: ShellMobileDataSettings.fromJson(json['mobileData']),
+       plugins: ShellPluginSettings.fromJson(json['plugins']),
+       appsScale: _appsScale(_map(json['apps'])['scale']),
+     );
+@@ -2623,6 +2668,7 @@ class ShellSettings {
+         other.phoneTriggers == phoneTriggers &&
+         other.weather == weather &&
+         other.display == display &&
++        other.mobileData == mobileData &&
+         other.plugins == plugins &&
+         other.appsScale == appsScale;
+   }
+@@ -2644,6 +2690,7 @@ class ShellSettings {
+     phoneTriggers,
+     weather,
+     display,
++    mobileData,
+     plugins,
+     appsScale,
+   );
+diff --git a/packages/denial_flutter_sdk/lib/system_services.dart b/packages/denial_flutter_sdk/lib/system_services.dart
+index 7d8ade60..5ef3227b 100644
+--- a/packages/denial_flutter_sdk/lib/system_services.dart
++++ b/packages/denial_flutter_sdk/lib/system_services.dart
+@@ -51,6 +51,8 @@ export 'src/services/brightness_service.dart'
+ export 'src/services/clipboard_history_service.dart'
+     show ClipboardHistoryService, clipboardHistoryServiceProvider;
+ export 'src/services/cpu_usage_service.dart' show cpuUsageServiceProvider;
++export 'src/services/data_saver_service.dart'
++    show DataSaverService, dataSaverProvider, dataSaverServiceProvider;
+ export 'src/services/data_usage_service.dart'
+     show
+         DataUsageEvent,
+diff --git a/packages/denial_flutter_sdk/test/data_saver_service_test.dart b/packages/denial_flutter_sdk/test/data_saver_service_test.dart
+new file mode 100644
+index 00000000..6516c0cb
+--- /dev/null
++++ b/packages/denial_flutter_sdk/test/data_saver_service_test.dart
+@@ -0,0 +1,119 @@
++import 'dart:async';
++import 'dart:io';
++
++import 'package:dbus/dbus.dart';
++import 'package:test/test.dart';
++
++import 'package:denial_flutter_sdk/src/services/data_saver_service.dart';
++
++class _FakeNetgate extends DBusObject {
++  _FakeNetgate() : super(DBusObjectPath(netgatePath));
++
++  bool on = false;
++  bool allowed = true;
++
++  @override
++  Future<DBusMethodResponse> getProperty(String interface, String name) async =>
++      interface == netgatePolicyInterface && name == 'DataSaver'
++      ? DBusGetPropertyResponse(DBusBoolean(on))
++      : DBusMethodErrorResponse.unknownProperty();
++
++  @override
++  Future<DBusMethodResponse> handleMethodCall(DBusMethodCall call) async {
++    if (call.interface != netgatePolicyInterface ||
++        call.name != 'SetDataSaver') {
++      return DBusMethodErrorResponse.unknownMethod();
++    }
++    if (!allowed) {
++      return DBusMethodErrorResponse('org.freedesktop.DBus.Error.AccessDenied');
++    }
++    on = call.values.single.asBoolean();
++    await emitPropertiesChanged(
++      netgatePolicyInterface,
++      changedProperties: {'DataSaver': DBusBoolean(on)},
++    );
++    return DBusMethodSuccessResponse();
++  }
++}
++
++void main() {
++  late DBusServer server;
++  late DBusAddress address;
++  late DBusClient shell;
++  late DBusClient daemon;
++  late DataSaverService service;
++
++  setUp(() async {
++    server = DBusServer();
++    address = await server.listenAddress(
++      DBusAddress.unix(dir: Directory.systemTemp),
++    );
++    shell = DBusClient(address);
++    daemon = DBusClient(address);
++    service = DataSaverService(client: shell);
++  });
++
++  tearDown(() async {
++    await service.dispose();
++    await shell.close();
++    await daemon.close();
++    await server.close();
++  });
++
++  Future<_FakeNetgate> startNetgate() async {
++    final object = _FakeNetgate();
++    await daemon.registerObject(object);
++    await daemon.requestName(netgateName);
++    return object;
++  }
++
++  Future<bool?> next(bool? state) => service.states
++      .firstWhere((value) => value == state)
++      .timeout(const Duration(seconds: 5));
++
++  test('the path and the interface follow the name', () {
++    expect(netgatePath, '/org/netgate');
++    expect(netgatePolicyInterface, 'org.netgate.Policy1');
++  });
++
++  test('without netgate there is no state', () async {
++    final first = service.states.first;
++    await service.start();
++    expect(await first, isNull);
++  });
++
++  test('turns on and off, and follows netgate', () async {
++    final netgate = await startNetgate();
++    await service.start();
++    expect(service.current, isFalse);
++    final on = next(true);
++    await service.setEnabled(true);
++    await on;
++    expect(netgate.on, isTrue);
++    final off = next(false);
++    await service.setEnabled(false);
++    await off;
++    expect(netgate.on, isFalse);
++  });
++
++  test('comes with netgate and goes with it', () async {
++    await service.start();
++    final up = next(false);
++    await startNetgate();
++    await up;
++    final gone = next(null);
++    await daemon.close();
++    await gone;
++    expect(service.current, isNull);
++  });
++
++  test('says when netgate refuses', () async {
++    (await startNetgate()).allowed = false;
++    await service.start();
++    await expectLater(
++      service.setEnabled(true),
++      throwsA(isA<DBusMethodResponseException>()),
++    );
++    expect(service.current, isFalse);
++  });
++}
 diff --git a/packages/denial_flutter_sdk/test/data_usage_service_test.dart b/packages/denial_flutter_sdk/test/data_usage_service_test.dart
-index 9b9c7397..907632bd 100644
+index 9b9c7397..09ec2795 100644
 --- a/packages/denial_flutter_sdk/test/data_usage_service_test.dart
 +++ b/packages/denial_flutter_sdk/test/data_usage_service_test.dart
 @@ -26,6 +26,20 @@ class _FakeDivergence extends DBusObject {
@@ -703,19 +1374,54 @@ index 9b9c7397..907632bd 100644
    @override
    Future<DBusMethodResponse> getAllProperties(String interface) async =>
        interface == divergenceUsageInterface
-@@ -151,6 +165,25 @@ void main() {
+@@ -117,6 +131,37 @@ void main() {
+     expect(usage.limitBytes, 10000000000);
+   });
+ 
++  test('reads the day, with no allowance when divergence has none', () async {
++    final divergence = await startDivergence();
++    await service.start();
++    expect(service.current.hasDayAllowance, isFalse);
++    final given = next((s) => s.hasDayAllowance);
++    await divergence.change({
++      'DayUsed': const DBusUint64(45000000),
++      'DayAllowance': const DBusUint64(755000000),
++      'HasDayAllowance': const DBusBoolean(true),
++    });
++    final day = await given;
++    expect((day.dayUsed, day.dayAllowance), (45000000, 755000000));
++    expect(day.dayUsedFraction, closeTo(0.06, 0.001));
++    final none = next((s) => !s.hasDayAllowance);
++    await divergence.change({
++      'DayAllowance': const DBusUint64(0),
++      'HasDayAllowance': const DBusBoolean(false),
++    });
++    expect((await none).dayUsed, 45000000);
++  });
++
++  // divergence sends each property in a signal of its own.
++  test('the allowance is right when its two properties come apart', () async {
++    final divergence = await startDivergence();
++    await service.start();
++    final given = next((s) => s.hasDayAllowance);
++    await divergence.change({'DayAllowance': const DBusUint64(755000000)});
++    await divergence.change({'HasDayAllowance': const DBusBoolean(true)});
++    expect((await given).dayAllowance, 755000000);
++  });
++
+   test('comes up when divergence starts after the shell', () async {
+     await service.start();
+     expect(service.current.available, isFalse);
+@@ -151,6 +196,22 @@ void main() {
      expect((limit as DataUsageLimitReached).cut, isTrue);
    });
  
-+  test('raises the limit and lifts it for the cycle', () async {
++  test('lifts the limit for the cycle', () async {
 +    final divergence = await startDivergence();
-+    await service.addToLimit(1000000000);
 +    await service.overrideCycle();
-+    final [add, lift] = divergence.calls;
-+    expect(add.name, 'AddToLimit');
-+    expect(add.values, [const DBusUint64(1000000000)]);
-+    expect(lift.name, 'OverrideCycle');
-+    expect(lift.values, isEmpty);
++    final call = divergence.calls.single;
++    expect(call.name, 'OverrideCycle');
++    expect(call.values, isEmpty);
 +  });
 +
 +  test('says when divergence refuses', () async {
@@ -729,14 +1435,196 @@ index 9b9c7397..907632bd 100644
    group('formatDataAmount', () {
      test('reads as the tile shows it', () {
        expect(formatDataAmount(6800000000, locale: 'en'), '6.8 GB');
+diff --git a/packages/denial_flutter_sdk/test/mobile_data_tile_setting_test.dart b/packages/denial_flutter_sdk/test/mobile_data_tile_setting_test.dart
+new file mode 100644
+index 00000000..8901abdd
+--- /dev/null
++++ b/packages/denial_flutter_sdk/test/mobile_data_tile_setting_test.dart
+@@ -0,0 +1,24 @@
++import 'package:denial_flutter_sdk/settings.dart';
++import 'package:test/test.dart';
++
++void main() {
++  test('the Mobile data tile shows the cycle until today is chosen', () {
++    final defaults = ShellSettings.fromJson(<String, dynamic>{});
++    expect(defaults.mobileData.tileShows, MobileDataTileShows.cycle);
++    final today = ShellSettings.fromJson(<String, dynamic>{
++      'mobileData': <String, dynamic>{'tileShows': 'today'},
++    });
++    expect(today.mobileData.tileShows, MobileDataTileShows.today);
++    expect(ShellSettings.fromJson(today.toJson()), today);
++    expect(today.differenceFrom(defaults), <String, Object?>{
++      'mobileData': <String, Object?>{'tileShows': 'today'},
++    });
++  });
++
++  test('a value from a later version reads as the cycle', () {
++    final later = ShellSettings.fromJson(<String, dynamic>{
++      'mobileData': <String, dynamic>{'tileShows': 'week'},
++    });
++    expect(later.mobileData.tileShows, MobileDataTileShows.cycle);
++  });
++}
+diff --git a/plugins/denial_desktop/lib/src/desktop/settings_application.dart b/plugins/denial_desktop/lib/src/desktop/settings_application.dart
+index c1ca942d..b4deb0f2 100644
+--- a/plugins/denial_desktop/lib/src/desktop/settings_application.dart
++++ b/plugins/denial_desktop/lib/src/desktop/settings_application.dart
+@@ -78,6 +78,9 @@ enum ConnectionSettingsPage {
+ /// Settings' catalog.
+ const dataUsageSettingsPage = 'data-usage';
+ 
++/// Mobile network › Apps and mobile data: what each app used and may use.
++const dataAppsSettingsPage = 'data-apps';
++
+ /// Opens Settings on [page] from the shade: the shade closes and a running
+ /// Settings window comes forward. Nothing opens under the lock screen.
+ void openDenialSettingsPage(WidgetRef ref, String page) {
+diff --git a/plugins/denial_desktop/lib/src/features/default_shell/default_shell_app.dart b/plugins/denial_desktop/lib/src/features/default_shell/default_shell_app.dart
+index bb1d1e75..f47cb49f 100644
+--- a/plugins/denial_desktop/lib/src/features/default_shell/default_shell_app.dart
++++ b/plugins/denial_desktop/lib/src/features/default_shell/default_shell_app.dart
+@@ -30,6 +30,7 @@ import 'package:denial_flutter_sdk/wallpaper.dart';
+ 
+ import '../../wallpaper/widgets/mobile_wallpaper_selector_layer.dart';
+ import '../../widgets/connectivity/bluetooth_detail_surface.dart';
++import '../../widgets/connectivity/data_saver.dart';
+ import '../../widgets/lock/lock_screen_layer.dart' show LockScreenEditorLayer;
+ import '../../widgets/notification_banner.dart';
+ import '../../widgets/phone_trigger_points_layer.dart';
+@@ -90,7 +91,11 @@ class DenialShellApp extends StatelessWidget {
+         dashboardCardsProvider.overrideWithValue(dashboardCards),
+         quickTilesProvider.overrideWithValue(quickTiles),
+         settingsPageOpenerProvider.overrideWithValue(openDenialSettingsPage),
+-        statusMarksProvider.overrideWithValue(statusMarks),
++        // Denial's own mark stands next to Wi-Fi, after the plugins'.
++        statusMarksProvider.overrideWithValue([
++          ...statusMarks,
++          const DataSaverStatusMark(),
++        ]),
+         lockWidgetsProvider.overrideWithValue(lockWidgets),
+         desktopPetHoldsProvider.overrideWithValue(desktopPetHolds),
+         desktopPetShadowsProvider.overrideWithValue(desktopPetShadows),
+diff --git a/plugins/denial_desktop/lib/src/state/mobile_quick_tile_layout.dart b/plugins/denial_desktop/lib/src/state/mobile_quick_tile_layout.dart
+index 4c6f1ef9..ca8f5525 100644
+--- a/plugins/denial_desktop/lib/src/state/mobile_quick_tile_layout.dart
++++ b/plugins/denial_desktop/lib/src/state/mobile_quick_tile_layout.dart
+@@ -10,6 +10,7 @@ abstract final class MobileQuickTileIds {
+   static const String brightness = 'builtin:brightness';
+   static const String volume = 'builtin:volume';
+   static const String mobileData = 'builtin:mobile_data';
++  static const String dataSaver = 'builtin:data_saver';
+   static const String powerProfile = 'builtin:power_profile';
+   static const String dnd = 'builtin:dnd';
+   static const String autoRotate = 'builtin:auto_rotate';
+@@ -28,6 +29,7 @@ abstract final class MobileQuickTileIds {
+     brightness,
+     volume,
+     mobileData,
++    dataSaver,
+     powerProfile,
+     dnd,
+     autoRotate,
+diff --git a/plugins/denial_desktop/lib/src/widgets/connectivity/data_saver.dart b/plugins/denial_desktop/lib/src/widgets/connectivity/data_saver.dart
+index 793d8a8c..d5c6f8c6 100644
+--- a/plugins/denial_desktop/lib/src/widgets/connectivity/data_saver.dart
++++ b/plugins/denial_desktop/lib/src/widgets/connectivity/data_saver.dart
+@@ -1,10 +1,6 @@
+-/// Data Saver: a square tile beside Mobile data and a status-bar mark
+-/// while it is on. Built and tested, but shown nowhere yet (Simon,
+-/// 2026-12-22): it keeps apps off mobile data in the background, and that
+-/// block (per-app, step 5 of the data saver design) does not exist. A
+-/// switch that blocks nothing would mislead. To show it, add
+-/// [DataSaverTile] to the quick-settings grid and [DataSaverStatusMark] to
+-/// the status marks, and back [dataSaverProvider] with the setting.
++/// Data Saver: a square tile beside Mobile data, and a status-bar mark while
++/// it is on. It keeps apps that are not on screen off mobile data, through
++/// netgate; on a device without netgate neither shows.
+ library;
+ 
+ import 'package:material_ui/material_ui.dart' show Icons;
+@@ -13,38 +9,51 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ import 'package:denial_flutter_sdk/localization.dart';
+ import 'package:denial_flutter_sdk/status_bar.dart';
++import 'package:denial_flutter_sdk/system_services.dart';
+ 
+ import '../../desktop/settings_application.dart';
+ import '../shade/quick_settings_tiles.dart';
+ 
+-/// Whether Data Saver is on. Held in memory until the per-app block brings
+-/// its setting.
+-final dataSaverProvider = NotifierProvider<DataSaverSwitch, bool>(
+-  DataSaverSwitch.new,
++/// Whether this device has Data Saver: without netgate the grid has no tile.
++final dataSaverAvailableProvider = Provider<bool>(
++  (ref) => ref.watch(dataSaverProvider).value != null,
+ );
+ 
+-class DataSaverSwitch extends Notifier<bool> {
+-  @override
+-  bool build() => false;
++/// Tap turns Data Saver on or off; a long press opens the apps it is about.
++class DataSaverTile extends ConsumerStatefulWidget {
++  const DataSaverTile({super.key});
+ 
+-  void toggle() => state = !state;
++  @override
++  ConsumerState<DataSaverTile> createState() => _DataSaverTileState();
+ }
+ 
+-/// Tap turns Data Saver on or off; a long press opens Data usage.
+-class DataSaverTile extends ConsumerWidget {
+-  const DataSaverTile({super.key});
++class _DataSaverTileState extends ConsumerState<DataSaverTile> {
++  bool _busy = false;
+ 
+   @override
+-  Widget build(BuildContext context, WidgetRef ref) {
+-    final on = ref.watch(dataSaverProvider);
++  Widget build(BuildContext context) {
++    final on = ref.watch(dataSaverProvider).value;
+     return QuickTile(
+       icon: Icons.data_saver_on_rounded,
+       title: context.l10n.dataSaver,
+-      active: on,
+-      onTap: () => ref.read(dataSaverProvider.notifier).toggle(),
+-      onLongPress: () => openDenialSettingsPage(ref, dataUsageSettingsPage),
++      active: on ?? false,
++      enabled: on != null && !_busy,
++      busy: _busy,
++      onTap: () => _set(!on!),
++      onLongPress: () => openDenialSettingsPage(ref, dataAppsSettingsPage),
+     );
+   }
++
++  Future<void> _set(bool enabled) async {
++    setState(() => _busy = true);
++    try {
++      await ref.read(dataSaverServiceProvider).setEnabled(enabled);
++    } on Object {
++      // Refused or gone: the tile keeps showing what netgate last said.
++    } finally {
++      if (mounted) setState(() => _busy = false);
++    }
++  }
+ }
+ 
+ /// Data Saver's mark, before Wi-Fi in the status bar and on the lock
+@@ -57,7 +66,7 @@ class DataSaverStatusMark implements ShellStatusMark {
+ 
+   @override
+   StatusMarkState? watch(BuildContext context, WidgetRef ref) =>
+-      ref.watch(dataSaverProvider)
++      ref.watch(dataSaverProvider).value ?? false
+       ? StatusMarkState(
+           icon: Icons.data_saver_on_rounded,
+           label: context.l10n.dataSaver,
 diff --git a/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_limit_dialog.dart b/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_limit_dialog.dart
 new file mode 100644
-index 00000000..bcd2cd8b
+index 00000000..9c197a1f
 --- /dev/null
 +++ b/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_limit_dialog.dart
-@@ -0,0 +1,171 @@
-+import 'dart:math' as math;
-+
+@@ -0,0 +1,153 @@
 +import 'package:flutter/widgets.dart';
 +import 'package:flutter_riverpod/flutter_riverpod.dart';
 +import 'package:material_ui/material_ui.dart' show Icons;
@@ -751,22 +1639,17 @@ index 00000000..bcd2cd8b
 +import 'mobile_connection_dialog.dart';
 +import 'mobile_data_usage.dart';
 +
-+/// What "Add 1 GB" adds, in the decimal units the tile shows.
-+const mobileDataLimitStep = 1000 * 1000 * 1000;
-+
-+/// Asked before mobile data the limit turned off goes on again: raise the
-+/// limit, lift it until the cycle ends, or leave data off. It closes by itself
-+/// once the cut-off is over, by whatever hand.
++/// Asked before mobile data the limit turned off goes on again: with
++/// no limit until the cycle ends, or not at all. It closes by itself once
++/// the cut-off is over, by whatever hand.
 +class MobileDataLimitDialog extends ConsumerWidget {
 +  const MobileDataLimitDialog({
-+    required this.onAdd,
-+    required this.onLift,
++    required this.onTurnOn,
 +    required this.onClose,
 +    super.key,
 +  });
 +
-+  final VoidCallback onAdd;
-+  final VoidCallback onLift;
++  final VoidCallback onTurnOn;
 +  final VoidCallback onClose;
 +
 +  @override
@@ -781,15 +1664,8 @@ index 00000000..bcd2cd8b
 +    final l10n = context.l10n;
 +    final locale = Localizations.localeOf(context).languageCode;
 +    String amount(int bytes) => formatDataAmount(bytes, locale: locale);
-+    // As divergence counts it: above what is used, or above a higher limit.
-+    final raised =
-+        math.max(usage.total, usage.limitBytes) + mobileDataLimitStep;
 +    final end = usage.cycleEnd;
 +    final month = end == null ? null : shortMonth(l10n, end.month);
-+    void answer(VoidCallback act) {
-+      onClose();
-+      act();
-+    }
 +
 +    return ShadeDialogFrame(
 +      height: null,
@@ -816,20 +1692,17 @@ index 00000000..bcd2cd8b
 +            onTap: onTap,
 +          ),
 +        );
-+        final add = choice(
-+          Icons.add_rounded,
-+          l10n.mobileDataAddToLimit(amount(mobileDataLimitStep)),
-+          l10n.mobileDataAddToLimitDetail(amount(raised)),
-+          () => answer(onAdd),
-+          emphasized: true,
-+        );
-+        final lift = choice(
++        final turnOn = choice(
 +          Icons.signal_cellular_4_bar_rounded,
++          l10n.mobileDataTurnOn,
 +          end == null
 +              ? l10n.mobileDataNoLimitShort
-+              : l10n.mobileDataLiftLimit(month!, end.day),
-+          l10n.mobileDataLiftLimitDetail,
-+          () => answer(onLift),
++              : l10n.mobileDataTurnOnDetail(month!, end.day),
++          () {
++            onClose();
++            onTurnOn();
++          },
++          emphasized: true,
 +        );
 +        final leave = choice(
 +          Icons.close_rounded,
@@ -850,15 +1723,14 @@ index 00000000..bcd2cd8b
 +                  Row(
 +                    spacing: grid.gutter,
 +                    children: [
-+                      Expanded(child: add),
-+                      Expanded(child: lift),
++                      Expanded(child: turnOn),
++                      Expanded(child: leave),
 +                    ],
 +                  )
 +                else ...[
-+                  add,
-+                  lift,
++                  turnOn,
++                  leave,
 +                ],
-+                leave,
 +              ],
 +            ),
 +          ),
@@ -907,10 +1779,15 @@ index 00000000..bcd2cd8b
 +  );
 +}
 diff --git a/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_tile.dart b/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_tile.dart
-index 5a5bd53f..8d6402d3 100644
+index 5a5bd53f..26f6d69f 100644
 --- a/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_tile.dart
 +++ b/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_tile.dart
-@@ -7,7 +7,9 @@ import 'package:denial_flutter_sdk/system_services.dart';
+@@ -3,11 +3,14 @@ import 'package:flutter/widgets.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ import 'package:denial_flutter_sdk/localization.dart';
++import 'package:denial_flutter_sdk/settings.dart';
+ import 'package:denial_flutter_sdk/system_services.dart';
  
  import '../../desktop/settings_application.dart';
  import '../shade/quick_settings_tiles.dart';
@@ -920,7 +1797,19 @@ index 5a5bd53f..8d6402d3 100644
  import 'mobile_data_usage.dart';
  
  class MobileDataTile extends ConsumerStatefulWidget {
-@@ -67,6 +69,7 @@ class _MobileDataTileState extends ConsumerState<MobileDataTile> {
+@@ -43,6 +46,11 @@ class _MobileDataTileState extends ConsumerState<MobileDataTile> {
+             usage: usage,
+             l10n: l10n,
+             locale: Localizations.localeOf(context).languageCode,
++            shows: ref.watch(
++              shellSettingsProvider.select(
++                (settings) => settings.mobileData.tileShows,
++              ),
++            ),
+           );
+     final subtitle = _failed
+         ? l10n.mobileChangeFailed
+@@ -67,6 +75,7 @@ class _MobileDataTileState extends ConsumerState<MobileDataTile> {
            : Icons.network_cell_rounded,
        title: l10n.mobileData,
        subtitle: subtitle,
@@ -928,7 +1817,7 @@ index 5a5bd53f..8d6402d3 100644
        meter: line?.meter,
        active: state.enabled && state.radioPowered,
        enabled: state.canToggle && !_busy,
-@@ -76,23 +79,58 @@ class _MobileDataTileState extends ConsumerState<MobileDataTile> {
+@@ -76,23 +85,55 @@ class _MobileDataTileState extends ConsumerState<MobileDataTile> {
        onLongPress: usage.available
            ? () => openDenialSettingsPage(ref, dataUsageSettingsPage)
            : () => ConnectionSettingsPage.mobile.open(ref),
@@ -965,11 +1854,11 @@ index 5a5bd53f..8d6402d3 100644
 +    final modem = ref.read(mobileNetworkServiceProvider);
 +    // divergence turns on only data it has seen go down. While it still says
 +    // `reached` it has not, so the tile turns data on after the answer.
-+    Future<void> answer(Future<void> Function() change) async {
++    Future<void> turnOn() async {
 +      final unseen =
 +          mounted &&
 +          ref.read(dataUsageProvider).value?.state == DataUsageState.reached;
-+      await change();
++      await divergence.overrideCycle();
 +      if (unseen) await modem.setEnabled(true);
 +    }
 +
@@ -979,10 +1868,7 @@ index 5a5bd53f..8d6402d3 100644
 +      keyName: 'mobile-data-limit',
 +      debugLabel: 'Mobile data limit',
 +      builder: (_, handle) => MobileDataLimitDialog(
-+        onAdd: () => _run(
-+          () => answer(() => divergence.addToLimit(mobileDataLimitStep)),
-+        ),
-+        onLift: () => _run(() => answer(divergence.overrideCycle)),
++        onTurnOn: () => _run(turnOn),
 +        onClose: handle.close,
 +      ),
 +    );
@@ -1005,10 +1891,18 @@ index 5a5bd53f..8d6402d3 100644
 +  }
  }
 diff --git a/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_usage.dart b/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_usage.dart
-index 897e5df0..bcb127c9 100644
+index 897e5df0..cc22a6f8 100644
 --- a/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_usage.dart
 +++ b/plugins/denial_desktop/lib/src/widgets/connectivity/mobile_data_usage.dart
-@@ -8,9 +8,17 @@ import '../shade/quick_settings_tiles.dart' show QuickTileMeter;
+@@ -1,6 +1,7 @@
+ import 'package:flutter/foundation.dart';
+ 
+ import 'package:denial_flutter_sdk/localization.dart';
++import 'package:denial_flutter_sdk/settings.dart';
+ import 'package:denial_flutter_sdk/system_services.dart';
+ 
+ import '../shade/quick_settings_tiles.dart' show QuickTileMeter;
+@@ -8,9 +9,17 @@ import '../shade/quick_settings_tiles.dart' show QuickTileMeter;
  /// The Mobile data tile's line and bar from divergence's count.
  @immutable
  class MobileDataUsageLine {
@@ -1027,7 +1921,7 @@ index 897e5df0..bcb127c9 100644
    final QuickTileMeter? meter;
  
    /// The limit took mobile data down: the tile shows the crossed-out
-@@ -21,14 +29,16 @@ class MobileDataUsageLine {
+@@ -21,14 +30,16 @@ class MobileDataUsageLine {
    bool operator ==(Object other) =>
        other is MobileDataUsageLine &&
        other.subtitle == subtitle &&
@@ -1046,7 +1940,7 @@ index 897e5df0..bcb127c9 100644
  }
  
  /// What the tile says about the cycle's use, or null to keep its usual line
-@@ -36,10 +46,10 @@ class MobileDataUsageLine {
+@@ -36,11 +47,14 @@ class MobileDataUsageLine {
  /// missing modem keep their line, and so does a device without divergence.
  ///
  /// - With a limit: what is left, and a bar of what is used.
@@ -1058,9 +1952,36 @@ index 897e5df0..bcb127c9 100644
 +///   "Still on, over limit".
 +/// - Turned on after the limit: "No limit to Jan 1", the bar full in
  ///   ink.
++/// - With [shows] on today: what is left of the day's share, or how far past
++///   it, and the bar follows; the cycle while divergence gives no share. The
++///   lines at the limit are the same.
  /// - No limit: what is used, with no bar.
  /// - Mobile data off by hand, before the limit: "Off", with the bar.
-@@ -67,21 +77,22 @@ MobileDataUsageLine? mobileDataUsageLine({
+ MobileDataUsageLine? mobileDataUsageLine({
+@@ -48,6 +62,7 @@ MobileDataUsageLine? mobileDataUsageLine({
+   required DataUsageSnapshot usage,
+   required AppLocalizations l10n,
+   String? locale,
++  MobileDataTileShows shows = MobileDataTileShows.cycle,
+ }) {
+   if (!usage.available ||
+       network.modemPath == null ||
+@@ -59,7 +74,13 @@ MobileDataUsageLine? mobileDataUsageLine({
+   final dataOn = network.enabled;
+   // As divergence judges it: switched off and no session up.
+   final linkDown = !network.enabled && !network.connected;
+-  final used = QuickTileMeter(fraction: usage.usedFraction);
++  final today =
++      shows == MobileDataTileShows.today &&
++      usage.hasLimit &&
++      usage.hasDayAllowance;
++  final used = QuickTileMeter(
++    fraction: today ? usage.dayUsedFraction : usage.usedFraction,
++  );
+   const full = QuickTileMeter(fraction: 1, atLimit: true);
+   switch (usage.state) {
+     // Also `reached` once the link is down: dmail is quicker to say so
+@@ -67,21 +88,22 @@ MobileDataUsageLine? mobileDataUsageLine({
      case DataUsageState.cut || DataUsageState.reached when linkDown:
        return MobileDataUsageLine(
          l10n.mobileDataOffAtLimit(amount(usage.limitBytes)),
@@ -1090,7 +2011,26 @@ index 897e5df0..bcb127c9 100644
          meter: const QuickTileMeter(fraction: 1),
        );
      case DataUsageState.ok || DataUsageState.warning:
-@@ -100,3 +111,14 @@ MobileDataUsageLine? mobileDataUsageLine({
+@@ -95,8 +117,33 @@ MobileDataUsageLine? mobileDataUsageLine({
+   if (!usage.hasLimit) {
+     return MobileDataUsageLine(l10n.mobileDataUsed(amount(usage.total)));
+   }
++  if (today) {
++    final left = usage.dayAllowance - usage.dayUsed;
++    return left >= 0
++        ? MobileDataUsageLine(
++            l10n.mobileDataLeftToday(amount(left)),
++            short: l10n.mobileDataLeftTodayShort(amount(left)),
++            meter: used,
++          )
++        : MobileDataUsageLine(
++            l10n.mobileDataOverToday(amount(-left)),
++            short: l10n.mobileDataOverTodayShort,
++            meter: used,
++          );
++  }
+   return MobileDataUsageLine(
+     l10n.mobileDataLeft(amount(usage.leftBytes)),
      meter: used,
    );
  }
@@ -1105,6 +2045,42 @@ index 897e5df0..bcb127c9 100644
 +/// turned it off: `reached` too, until divergence next counts.
 +bool atDataLimit(DataUsageSnapshot usage) =>
 +    usage.state == DataUsageState.cut || usage.state == DataUsageState.reached;
+diff --git a/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_panel.dart b/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_panel.dart
+index 5148cf30..bb9cc1a9 100644
+--- a/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_panel.dart
++++ b/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_panel.dart
+@@ -38,6 +38,7 @@ import 'package:denial_flutter_sdk/tokens.dart';
+ import '../../color_tuning/desktop_saturation.dart';
+ import '../../desktop/settings_application.dart';
+ import '../connectivity/bluetooth_detail_surface.dart';
++import '../connectivity/data_saver.dart';
+ import '../connectivity/wifi_detail_surface.dart';
+ import '../connectivity/mobile_data_tile.dart';
+ import '../notification_open.dart';
+@@ -1088,6 +1089,7 @@ class _QuickSettingsTilesSection extends LiveGatedConsumerWidget {
+     final flashlightAvailable = ref.watch(
+       flashlightProvider.select((state) => state.available),
+     );
++    final dataSaverAvailable = ref.watch(dataSaverAvailableProvider);
+     final singleOutput = ref.watch(
+       sceneDisplayLayoutProvider(ShellPart.of(context))
+           .select((layout) => (layout?.outputs.length ?? 0) <= 1),
+@@ -1165,6 +1167,15 @@ class _QuickSettingsTilesSection extends LiveGatedConsumerWidget {
+         child: MobileDataTile(active: true),
+       ),
+     );
++    if (dataSaverAvailable) {
++      addItem(
++        const QuickSettingsGridItem(
++          id: MobileQuickTileIds.dataSaver,
++          span: QuickTileSpan.square,
++          child: DataSaverTile(),
++        ),
++      );
++    }
+     if (hasPowerProfile) {
+       addItem(
+         const QuickSettingsGridItem(
 diff --git a/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_tiles.dart b/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_tiles.dart
 index 8d924718..b83516fd 100644
 --- a/plugins/denial_desktop/lib/src/widgets/shade/quick_settings_tiles.dart
@@ -1250,23 +2226,80 @@ index 00000000..8173378b
 +  Widget _line(String line) =>
 +      Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
 +}
+diff --git a/plugins/denial_desktop/test/data_saver_test.dart b/plugins/denial_desktop/test/data_saver_test.dart
+deleted file mode 100644
+index 0a6a3160..00000000
+--- a/plugins/denial_desktop/test/data_saver_test.dart
++++ /dev/null
+@@ -1,19 +0,0 @@
+-import 'package:denial_desktop/src/widgets/connectivity/data_saver.dart';
+-import 'package:flutter_riverpod/flutter_riverpod.dart';
+-import 'package:test/test.dart';
+-
+-void main() {
+-  test('Data Saver starts off and the tile turns it on and off', () {
+-    final container = ProviderContainer();
+-    addTearDown(container.dispose);
+-    expect(container.read(dataSaverProvider), isFalse);
+-    container.read(dataSaverProvider.notifier).toggle();
+-    expect(container.read(dataSaverProvider), isTrue);
+-    container.read(dataSaverProvider.notifier).toggle();
+-    expect(container.read(dataSaverProvider), isFalse);
+-  });
+-
+-  test('its mark has an id of its own', () {
+-    expect(const DataSaverStatusMark().id, 'denial_desktop.dataSaver');
+-  });
+-}
 diff --git a/plugins/denial_desktop/test/mobile_data_usage_test.dart b/plugins/denial_desktop/test/mobile_data_usage_test.dart
-index ac9d9a7f..07c7bed0 100644
+index ac9d9a7f..7bbed9eb 100644
 --- a/plugins/denial_desktop/test/mobile_data_usage_test.dart
 +++ b/plugins/denial_desktop/test/mobile_data_usage_test.dart
-@@ -1,8 +1,10 @@
+@@ -1,8 +1,11 @@
  import 'package:denial_desktop/src/widgets/connectivity/mobile_data_usage.dart';
  import 'package:denial_desktop/src/widgets/shade/quick_settings_tiles.dart'
 -    show QuickTileMeter;
 +    show QuickTileMeter, QuickTileMeterBar;
  import 'package:denial_flutter_sdk/localization.dart';
++import 'package:denial_flutter_sdk/settings.dart';
 +import 'package:denial_flutter_sdk/shell_color_scheme.dart';
  import 'package:denial_flutter_sdk/system_services.dart';
 +import 'package:flutter/painting.dart' show Color;
  import 'package:test/test.dart';
  
  const _gb = 1000 * 1000 * 1000;
-@@ -74,14 +76,15 @@ void main() {
+@@ -22,6 +25,8 @@ void main() {
+     int total = 3200000000,
+     int limit = 10 * _gb,
+     DataUsageState state = DataUsageState.ok,
++    int dayUsed = 45000000,
++    bool hasDay = true,
+   }) => DataUsageSnapshot(
+     available: true,
+     total: total,
+@@ -29,16 +34,21 @@ void main() {
+     warningBytes: 8 * _gb,
+     state: state,
+     cycleEnd: DateTime(2027, 1, 1),
++    dayUsed: dayUsed,
++    dayAllowance: hasDay ? 755000000 : 0,
++    hasDayAllowance: hasDay,
+   );
+ 
+   MobileDataUsageLine? line(
+     DataUsageSnapshot usage, {
+     MobileNetworkSnapshot network = dataOn,
++    MobileDataTileShows shows = MobileDataTileShows.cycle,
+   }) => mobileDataUsageLine(
+     network: network,
+     usage: usage,
+     l10n: l10n,
+     locale: 'en',
++    shows: shows,
+   );
+ 
+   test('without divergence the tile keeps its usual line', () {
+@@ -74,14 +84,15 @@ void main() {
      expect(shown.meter, const QuickTileMeter(fraction: 0.8));
    });
  
@@ -1284,7 +2317,7 @@ index ac9d9a7f..07c7bed0 100644
          meter: QuickTileMeter(fraction: 1, atLimit: true),
          cutOff: true,
        ),
-@@ -90,7 +93,7 @@ void main() {
+@@ -90,7 +101,7 @@ void main() {
  
    test('"Off" only when the link went down: cut but up reads still on', () {
      final shown = line(usage(total: 10 * _gb, state: DataUsageState.cut))!;
@@ -1293,7 +2326,7 @@ index ac9d9a7f..07c7bed0 100644
      expect(shown.cutOff, isFalse);
    });
  
-@@ -99,7 +102,7 @@ void main() {
+@@ -99,7 +110,7 @@ void main() {
        usage(total: 10 * _gb, state: DataUsageState.reached),
        network: dataOff,
      )!;
@@ -1302,7 +2335,7 @@ index ac9d9a7f..07c7bed0 100644
      expect(shown.cutOff, isTrue);
    });
  
-@@ -112,14 +115,15 @@ void main() {
+@@ -112,14 +123,15 @@ void main() {
        usage(total: 10 * _gb, state: DataUsageState.cut),
        network: goingDown,
      )!;
@@ -1320,7 +2353,7 @@ index ac9d9a7f..07c7bed0 100644
          meter: QuickTileMeter(fraction: 1, atLimit: true),
        ),
      );
-@@ -129,7 +133,8 @@ void main() {
+@@ -129,7 +141,8 @@ void main() {
      expect(
        line(usage(total: 10200000000, state: DataUsageState.overridden)),
        const MobileDataUsageLine(
@@ -1330,10 +2363,56 @@ index ac9d9a7f..07c7bed0 100644
          meter: QuickTileMeter(fraction: 1),
        ),
      );
-@@ -145,4 +150,19 @@ void main() {
+@@ -145,4 +158,65 @@ void main() {
    test('no limit: what is used, no bar', () {
      expect(line(usage(limit: 0)), const MobileDataUsageLine('3.2 GB used'));
    });
++
++  group('set to today', () {
++    const today = MobileDataTileShows.today;
++
++    test('what is left of the day, and its bar', () {
++      expect(
++        line(usage(), shows: today),
++        const MobileDataUsageLine(
++          '710 MB left today',
++          short: 'Day 710 MB',
++          meter: QuickTileMeter(fraction: 45 / 755),
++        ),
++      );
++    });
++
++    test('past the day: how far, a full bar, not red', () {
++      expect(
++        line(usage(dayUsed: 900000000), shows: today),
++        const MobileDataUsageLine(
++          '145 MB over today',
++          short: 'Over today',
++          meter: QuickTileMeter(fraction: 1),
++        ),
++      );
++    });
++
++    test('without an allowance it shows the cycle', () {
++      final none = usage(hasDay: false);
++      expect(line(none, shows: today), line(none));
++      expect(line(none, shows: today)!.subtitle, '6.8 GB left');
++    });
++
++    test('off, still on and lifted look the same in both', () {
++      for (final (state, network) in [
++        (DataUsageState.cut, dataOff),
++        (DataUsageState.reached, dataOn),
++        (DataUsageState.overridden, dataOn),
++      ]) {
++        final at = usage(total: 10 * _gb, state: state);
++        expect(
++          line(at, network: network, shows: today),
++          line(at, network: network),
++        );
++      }
++    });
++  });
 +
 +  test('the limit red follows the ink, not the appearance', () {
 +    expect(
