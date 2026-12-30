@@ -18,9 +18,9 @@ loss sign in to each AI provider again. Each host's `notHere` names the rest;
 Before each run the sender asks the store for its room. With less than 15 GB left it
 sends nothing, deletes nothing, and says so.
 
-Every alarm of the fleet goes through ntfy on Rakku. So **"No new state backup from rakku"
-cannot arrive when Rakku itself is dead**; then all other messages stop too. On Yari
-`systemctl status state-backup-fresh` still shows it.
+Every alarm of the fleet goes through ntfy on Rakku. When Rakku itself is dead, "No new
+state backup from rakku" and the others come through Matrix instead
+(`modules/monitoring/notifications/alarm-relay.nix`).
 
 ## Look, and back up now
 

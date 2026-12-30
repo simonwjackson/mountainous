@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	ns "github.com/simonwjackson/mountainous/notify-sync"
 )
@@ -66,7 +67,8 @@ func run(args []string) error {
 		if fs.NArg() > 1 && *body == "" {
 			*body = fs.Arg(1)
 		}
-		seq, err := c.Send(ctx, ns.SendInput{Name: *name, Summary: *summary, Body: *body, Actions: acts, Resident: *resident})
+		seq, err := ns.SendWithSecondWay(ctx, c, ns.SendInput{Name: *name, Summary: *summary, Body: *body, Actions: acts, Resident: *resident},
+			cf.Relay(), 10*time.Second, func(s string) { fmt.Fprintln(os.Stderr, s) })
 		if err != nil {
 			return err
 		}

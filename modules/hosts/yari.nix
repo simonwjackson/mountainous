@@ -42,6 +42,8 @@ in
       "matrix-instagram"
       # Link previews for Whomever, behind the Matrix name.
       "whomever-proxy"
+      # Alarms into Matrix when ntfy on Rakku does not take them.
+      "alarm-relay"
       # The encrypted copy of the password vault, and its watch.
       "vault-store"
       # Who runs the vault: a vote, and a try-out with made-up logins.
@@ -68,7 +70,8 @@ in
           files = each [
             "openclaw"
             "tailscale" # the front door knows each gateway by its node
-          ];
+          ]
+          ++ [ "/var/lib/alarm-relay" ];
           # Made again, or signed in again.
           leaveOut = each [
             "openclaw/browser"

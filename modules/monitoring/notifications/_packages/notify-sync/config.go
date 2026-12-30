@@ -4,14 +4,33 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// The fleet's ntfy, and the relay that takes an alarm when that does not
+// (cmd/alarm-relay). Any other ntfy, as in a test, has no second way.
+const (
+	fleetNtfy  = "https://ntfy.hummingbird-lake.ts.net"
+	fleetRelay = "http://yari.hummingbird-lake.ts.net:2587"
+)
+
+// Relay is where a copy goes, or nothing.
+func (f ClientFlags) Relay() string {
+	if relay, set := os.LookupEnv("NOTIFY_RELAY_URL"); set {
+		return strings.TrimRight(relay, "/")
+	}
+	if strings.TrimRight(*f.base, "/") == fleetNtfy {
+		return fleetRelay
+	}
+	return ""
+}
 
 type ClientFlags struct{ base, public, token, button *string }
 
 func RegisterClientFlags(fs *flag.FlagSet) ClientFlags {
 	base := os.Getenv("NOTIFY_URL")
 	if base == "" {
-		base = "https://ntfy.hummingbird-lake.ts.net"
+		base = fleetNtfy
 	}
 	public := os.Getenv("NOTIFY_PUBLIC_URL")
 	if public == "" {
