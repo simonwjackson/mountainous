@@ -108,25 +108,61 @@ with subtest("too little room: refused before anything changes"):
     assert there() == old and starts() == old
     case("too little room on / or /boot: refused, with the numbers", began)
 
-with subtest("a vote of the vault is away: refused, unless it is this machine's own"):
+with subtest("votes of the vault: another's that stays away holds a switch back, unless somebody says why"):
     began = time.monotonic()
-    target.succeed("touch /run/vote-away")
+    away = lambda which, when="": target.succeed(f"rm -f /run/votes-asked; echo {which} >/run/vote-away{when}")
+    all_there = lambda: target.succeed("rm -f /run/vote-away* /run/votes-asked")
+    away("100.64.0.9")
     out, _ = switch("good", 2)
-    assert "not every vote is there now: https://100.64.0.9:2379 is unhealthy" in out, out
+    assert "other votes do not answer: third." in out and "100.64" not in out, out
+    target.succeed("grep -x 3 /run/votes-asked; [ ! -e /run/fleet-switch ]")
+    out, _ = switch("good", 0, more="--prepare")
+    assert "would be REFUSED now" in out and "do not answer: third" in out, out
+    for words in ("''", "' '", "'?'"):
+        out, _ = switch("good", 2, more=f"--votes-away {words}")
+        assert "needs words" in out, out
     target.succeed("[ ! -e /run/fleet-switch ]")
     assert there() == old and starts() == old
+    case("another vote is away: refused by name, --prepare says so, and the flag needs words", began)
+
+    began = time.monotonic()
+    out, _ = switch("good", 0, minutes="4", more="""--votes-away 'its disk is 100% full, $HOME "too"'""")
+    assert out.index("NO MAJORITY until etcd is back on target") < out.index("the vault has NO MAJORITY until etcd is back here"), out
+    reason = """third: its disk is 100% full, $HOME "too\""""
+    status = hub.succeed("fleet status target")
+    assert f"votes-away: {reason}" in status, status
+    target.succeed("grep -F 'it was switched all the same: its disk is 100% full, $HOME \"too\"' /nix/var/fleet-switch/log")
+    # Back to the older system, after the confirmation: a new switch, so it asks too.
+    out, _ = switch(old, 2)
+    assert "other votes do not answer: third." in out, out
+    out, _ = switch(old, 0, minutes="4", more="--votes-away 'the new one is no good'")
+    assert there() == old and starts() == old
+    all_there()
+    case("another vote is away, with a reason: GOOD, also to the older system; the reason is in the record and the log", began)
+
+    began = time.monotonic()
+    away("100.64.0.1")  # its etcd runs, and does not answer
+    out, _ = switch("good", 0)
+    assert "MAJORITY" not in out, out
+    assert "votes-away" not in hub.succeed("fleet status target")
+    all_there()
     target.succeed("systemctl stop etcd")
-    out, _ = switch("good2", 0)
-    assert "own vote for the vault is away already" in out, out
-    target.succeed("rm /run/vote-away")
     switch(old, 0)
     target.succeed("systemctl start etcd")
-    case("a vote of the vault is away: refused; its own: GOOD", began)
+    # An election: nobody answers once, then another one is slow.
+    all_there()
+    target.succeed("printf '100.64.0.1\n100.64.0.8\n100.64.0.9\n' >/run/vote-away-1; echo 100.64.0.8 >/run/vote-away-2; echo 100.64.0.9 >/run/vote-away-3")
+    out, _ = switch("good", 0)
+    target.succeed("grep -x 3 /run/votes-asked")
+    all_there()
+    switch(old, 0)
+    assert there() == old and starts() == old
+    case("its own vote is broken or stopped, or the votes elect: GOOD without a word", began)
 
 with subtest("the other votes go away in the middle: the way back never asks them"):
     began = time.monotonic()
     begin("good", "--minutes 4 --calm 60")
-    target.succeed("touch /run/vote-away")
+    target.succeed("echo 100.64.0.9 >/run/vote-away")
     hub.succeed("fleet back target")
     hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
     assert there() == old and starts() == old
@@ -134,7 +170,7 @@ with subtest("the other votes go away in the middle: the way back never asks the
     target.succeed("rm /run/vote-away")
     # By itself too: what it is there for stops, and nobody asks for the way back.
     begin("good", "--minutes 4 --calm 60")
-    target.succeed("touch /run/vote-away; systemctl stop web.service")
+    target.succeed("echo 100.64.0.9 >/run/vote-away; systemctl stop web.service")
     hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
     assert there() == old and starts() == old
     target.succeed("systemctl is-active web.service")
@@ -142,7 +178,7 @@ with subtest("the other votes go away in the middle: the way back never asks the
     # And with no caller at all, when the time is up.
     target.succeed("rm /run/vote-away")
     begin("good", "--minutes 1.5 --calm 60")
-    target.succeed("touch /run/vote-away")
+    target.succeed("echo 100.64.0.9 >/run/vote-away")
     hub.succeed("pkill -9 -f [f]leet.py")
     target.wait_until_succeeds(f"[ $(readlink -f /run/current-system) = {old} ]", timeout=200)
     nothing_left()
