@@ -90,6 +90,8 @@ pkgs.testers.runNixOSTest {
     };
     # Real: 5 min.
     systemd.services.forgerie-falls.environment.APART = lib.mkForce "40";
+    # The last subtest starts it by hand. By the clock it would count the falls that the others make, and be a failed unit in them.
+    systemd.timers.forgerie-falls.wantedBy = lib.mkForce [ ];
     environment.systemPackages = [
       begin
       (lib.hiPrio (
