@@ -119,6 +119,8 @@ let
               Type = "oneshot";
               PrivateMounts = true;
               MemoryHigh = "2G";
+              MemoryMax = "4G";
+              MemorySwapMax = "1G";
               Nice = 10;
             };
           } more
@@ -350,6 +352,8 @@ let
               # The only copy of this work goes before what the agents compute.
               Slice = "urgent.slice";
               MemoryHigh = "2G";
+              MemoryMax = "4G";
+              MemorySwapMax = "1G";
               TimeoutStartSec = "14min";
             };
           }

@@ -130,6 +130,8 @@ in
             StateDirectory = "commits-copy";
             Slice = "urgent.slice";
             MemoryHigh = "2G";
+            MemoryMax = "4G";
+            MemorySwapMax = "1G";
             # A big new repository takes minutes. What was sent before a cut counts.
             TimeoutStartSec = "30min";
           };
