@@ -96,3 +96,20 @@ A voter that lost its disk comes back the same way, after `vault-voters member r
 ## A machine is given up
 
 Take it out of `order`, and delete its certificate and its node `vault-HOST` in Tailscale.
+
+## Before the real vault moves in
+
+Nobody has done these yet. A fresh reviewer looks first.
+
+1. **The node `vault` in Tailscale.** A keeper refuses to start while another machine has the name. So the
+   proxy on Aka stops and its node is deleted. That also ends the copy of its key on Unzen. The credential
+   that the keepers use can delete it. The address changes, the name does not.
+2. **Shares.** Each machine has a node of its own, `vault-aka`, `vault-yari` and `vault-fuji`. A person in
+   another tailnet needs a share of each one, once.
+3. **The certificate.** Take the one of the proxy along (`/var/lib/tsnet-proxy-vault/tailnet/certs`), because
+   Let's Encrypt makes only five a week for one name.
+4. **`vault-invite`** restarts `vaultwarden.service`; it has to say `vault restart` then.
+5. **The backup** on Aka has to read `vault-keeper export`, a folder made from Aka's own copy, also while
+   another machine runs the vault. It must fail when that copy is behind.
+6. **The first copy** comes from the stopped server's folder with `vault-keeper import`, as in the VM test.
+   The old folder stays until a restore from the new backup was checked.

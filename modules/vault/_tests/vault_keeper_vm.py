@@ -190,7 +190,6 @@ def oracle_away():
     for name in ("yari", "fuji"):
         cloud.succeed(f"curl -fs --json '{{\"online\": false}}' http://localhost:8000/device/{name}/online")
     aka.wait_until_fails(f"curl -fs -m 2 http://{ADDRESS['aka']}/api/config", timeout=60)
-    time.sleep(2)
     print(aka.succeed("vault here"))
 
 

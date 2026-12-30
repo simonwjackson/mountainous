@@ -36,7 +36,10 @@ func (k *Keeper) current() *Term { k.mu.Lock(); defer k.mu.Unlock(); return k.te
 func ago(t time.Time) string { return time.Since(t).Round(time.Second).String() + " ago" }
 
 func (k *Keeper) status(ctx context.Context, _ string, out io.Writer) error {
-	if t := k.current(); t != nil {
+	t := k.current()
+	if t != nil && !(t.served() && t.gate.open()) {
+		fmt.Fprintf(out, "%s starts or stops the vault at this moment.\n", k.config.Host)
+	} else if t != nil {
 		how := ""
 		if t.byHand {
 			how = ", started by hand, without the voters"
@@ -52,6 +55,9 @@ func (k *Keeper) status(ctx context.Context, _ string, out io.Writer) error {
 	view, err := k.voters.Look(ctx)
 	if err != nil {
 		fmt.Fprintln(out, "The voters do not answer.")
+		if t == nil {
+			fmt.Fprintf(out, "The vault does not run here. To start it without them: %s here\n", k.config.Front.Name)
+		}
 		return nil
 	}
 	if view.Holder != nil {
@@ -69,6 +75,9 @@ func (k *Keeper) status(ctx context.Context, _ string, out io.Writer) error {
 		word := "away"
 		if r, ok := view.Ready[host]; ok && able(r, view.Head) {
 			word = "ready to take over"
+		} else if ok && view.Head != nil && r.Term == view.Head.Term && view.Head.Seq-r.Seq <= 20 && !older(r.Version, view.Head.Version) {
+			// People save at this moment, and its note comes about once a second.
+			word = "follows, a moment behind"
 		} else if ok {
 			word = "there, but its copy or its version is behind"
 		}
@@ -114,9 +123,19 @@ func (k *Keeper) here(ctx context.Context, word string, out io.Writer) error {
 		return fmt.Errorf("usage: vault here [anyway]")
 	}
 	anyway := word == "anyway"
-	if t := k.current(); t != nil {
-		fmt.Fprintf(out, "The vault is on %s already.\n", k.config.Host)
-		return nil
+	for until := boot() + 40*time.Second; ; time.Sleep(200 * time.Millisecond) {
+		t := k.current()
+		if t == nil {
+			break
+		}
+		if t.served() && t.gate.open() {
+			fmt.Fprintf(out, "The vault is on %s already.\n", k.config.Host)
+			return nil
+		}
+		// It starts or stops at this moment: wait for the end of that.
+		if boot() > until {
+			return fmt.Errorf("the vault on %s neither runs nor stops: journalctl -u vault-keeper-%s", k.config.Host, k.config.Instance)
+		}
 	}
 	state, _ := k.store.Get()
 	if state.Hash == "" {
