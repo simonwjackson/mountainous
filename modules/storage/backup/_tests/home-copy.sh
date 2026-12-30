@@ -198,6 +198,11 @@ printf '#!%s\ncase " $* " in *" --prune "*) exit 1 ;; esac\nexec %s "$@"\n' "$BA
 printf '#!%s\necho "$*" >>%s/chown\n' "$BASH" "$work" >"$work/broken/chown"; chmod +x "$work"/broken/*
 if PATH=$work/broken:$PATH thin --really --doubles-seen >/dev/null 2>&1; then exit 1; fi; [ "$(cat "$work/chown")" = "-R $OWNER: $REPO" ]
 if bash -eu "$THIN" </dev/null 2>"$work/err"; then exit 1; fi; grep -q "no password" "$work/err"
+# The wrapper around restic: a store that does not answer is asked again; what restic said and how it ended stays the same.
+printf '#!%s\necho x >>%s/tries; n=$(wc -l <%s/tries); echo "out $n"; [ "$n" -ge "$GOOD" ] || { echo "Fatal: unable to open repository at rclone:: exit status 255" >&2; exit 1; }; echo word >&2; exit "$1"\n' "$BASH" "$work" "$work" >"$work/busy"; chmod +x "$work/busy"
+busy() { rm -f "$work/tries"; rc=0; GOOD=$1 WAITS="0 0" "$PATIENT" "$work/busy" "$2" >"$work/out" 2>"$work/err" || rc=$?; }
+busy 3 0; [ "$rc" = 0 ]; grep -qx word "$work/err"; [ "$(wc -l <"$work/tries")" = 3 ]; busy 9 0; [ "$rc" = 1 ]; [ "$(wc -l <"$work/tries")" = 3 ]; for e in 1 3; do busy 1 "$e"; [ "$rc" = "$e" ]; [ "$(wc -l <"$work/tries")" = 1 ]; [ "$(cat "$work/out")" = "out 1" ]; done
+echo "ok: a store that does not answer is asked again, and nothing else is"
 echo "ok: a thinning that breaks off gives the files back to their owner, and without a password nothing starts"
 if thin --other 2>/dev/null; then exit 1; fi
 echo "ok: thinning stops at a future date and at two on one day, shows first, and then does it"

@@ -40,15 +40,33 @@ let
       "-o ConnectTimeout=20"
       "-o ServerAliveInterval=30"
     ];
+  # sshd punishes a whole address for each sign-in that breaks off, and drops all that comes from it for 15 s and more. When fuji is full, its
+  # build launcher breaks off its own, and the copies went with them (aka, 2026-12-29). Only addresses of the tailnet; the key is asked as ever.
+  exempt.PerSourcePenaltyExemptList = "100.64.0.0/10,fd7a:115c:a1e0::/48";
 in
 {
   inherit
+    exempt
     homeOf
     optionsOf
     serveOf
     readOf
     serveOrReadOf
     ;
+
+  # Puts itself before restic: tries again when the store does not answer.
+  patient =
+    pkgs:
+    lib.getExe (
+      pkgs.writeShellApplication {
+        name = "patient";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+        text = builtins.readFile ./patient.sh;
+      }
+    );
 
   # restic's option for the way from the sender to its account on `store`.
   sftp =
@@ -190,6 +208,7 @@ in
         "d ${home} 0755 root root -"
         "d ${home}/repo 0700 ${account} ${account} -"
       ];
+      services.openssh.settings = exempt;
       services.openssh.extraConfig = lib.mkIf (!appendOnly && clientKey != null) (
         lib.mkAfter ''
           Match User ${account}

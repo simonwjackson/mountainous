@@ -76,6 +76,7 @@ in
             ];
             RUN = ./home-copy-run.sh;
             WORKRUN = ./home-copy-work.sh;
+            PATIENT = (backups lib).patient pkgs;
             THIN = ./home-copy-thin.sh;
           }
           ''
@@ -113,7 +114,7 @@ in
         ];
         text = ''
           export RESTIC_CACHE_DIR=/permafrost/cache/restic-work
-          exec restic -r rclone: -o ${lib.escapeShellArg workWay} \
+          exec ${(backups lib).patient pkgs} restic -r rclone: -o ${lib.escapeShellArg workWay} \
             --password-file ${password} "$@"
         '';
       };
@@ -125,7 +126,7 @@ in
         ];
         text = ''
           export RESTIC_CACHE_DIR=/permafrost/cache/restic-home
-          exec restic -r rclone: -o ${lib.escapeShellArg way} \
+          exec ${(backups lib).patient pkgs} restic -r rclone: -o ${lib.escapeShellArg way} \
             --password-file ${password} "$@"
         '';
       };

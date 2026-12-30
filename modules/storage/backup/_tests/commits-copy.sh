@@ -42,13 +42,16 @@ for n in part thin; do f=$(echo "$TOP$R/one/$n.git.files"/*); own=$(git -C "$R/o
 echo "ok: a partial and a shallow clone come back from their remote and the file"
 # One old file content is lost: what is there goes over all the same, and the log names it.
 git init -q -b main "$R/one/hole"; c "$R/one/hole" lost; c "$R/one/hole" kept; o=$(git -C "$R/one/hole" rev-parse main:lost); rm -f "$R/one/hole/.git/objects/${o:0:2}/${o:2}"; good; says "COULD NOT BE PUSHED.*one/hole"; [ -n "$(ls "$TOP$R/one/hole.git.files")" ]; [ "$(cat "$TOP/.lost")" = "$R/one/hole/.git" ]; good; says "0 had news"
-mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; c "$R/one/hole" later; good; says "1 sent"; if grep -q "COULD NOT" "$work/out"; then exit 1; fi; [ "$(wc -l <"$TOP/.lost")" = 1 ]
+mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; git -C "$R/one/hole" update-ref refs/heads/main "$(git -C "$R/one/hole" commit-tree -p main -m later 'main^{tree}')"; good; says "1 sent"; if grep -q "COULD NOT" "$work/out"; then exit 1; fi; [ "$(wc -l <"$TOP/.lost")" = 1 ]
 echo "ok: one with a lost object goes as a file, is told once, and a remote's branch that lost its commit stops nothing"
 c "$R/one/part" more; export LIMIT=10; run; unset LIMIT; [ "$rc" = 1 ]; grep -q "over the limit" "$work/err"; [ "$(cat "$TOP/.bad")" = "$R/one/part/.git" ]; good; [ ! -e "$TOP/.bad" ]; echo "ok: files over the limit are a failure"
 # One that cannot be read, or a store that does not answer: no word "good", and every run tries again.
 git init -q -b main "$R/one/bad"; c "$R/one/bad" x; mv "$R/one/bad/.git/objects" "$work/objects"; mkdir "$R/one/bad/.git/objects"; c "$A" next
 run; [ "$rc" = 1 ]; [ ! -e "$TOP/.good" ]; says "1 sent, 1 bad"; grep -q "ITS COMMITS ARE NOT COPIED: $R/one/bad/.git" "$work/err"; rm -r "$R/one/bad/.git/objects"; mv "$work/objects" "$R/one/bad/.git/objects"; good; says "1 had news, 1 sent"
-touch "$work/off"; run; [ "$rc" != 0 ]; c "$A" unsent; run; [ "$rc" = 1 ]; rm "$work/off"; good; says "1 sent"; echo "ok: a failure is tried again each time, and holds up no other"
+export WAITS="0 0"; touch "$work/off"; run; [ "$rc" != 0 ]; c "$A" unsent; run; [ "$rc" = 1 ]; rm "$work/off"; good; says "1 sent"; echo "ok: a failure is tried again each time, and holds up no other"
+# The store is busy for a moment: at the start, and in the middle of a run.
+for n in 1 2; do c "$A" "busy$n"; mv "$SSH" "$SSH.real"; printf '#!%s\necho x >>%s/calls; [ "$(wc -l <%s/calls)" != %s ] || exit 255; exec %s.real "$@"\n' "$BASH" "$work" "$work" "$n" "$SSH" >"$SSH"; chmod +x "$SSH"; : >"$work/calls"; good; says "1 sent, 0 bad"; mv "$SSH.real" "$SSH"; has "$A" "$(git -C "$A" rev-parse HEAD)"; done
+echo "ok: a store that is busy for a moment fails nothing"
 # What the alarm says.
 mkdir "$work/said" "$work/bin"; printf '#!%s\necho "$@" >>%s/told\n' "$BASH" "$work" >"$work/bin/notify"; chmod +x "$work/bin/notify"
 fresh() { rc=0; : >"$work/told"; STATE_DIRECTORY=$work/said PATH=$work/bin:$PATH bash -e "$FRESH" || rc=$?; }

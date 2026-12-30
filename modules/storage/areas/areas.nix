@@ -58,7 +58,7 @@ let
           ];
           text = ''
             export RESTIC_CACHE_DIR=/permafrost/cache/restic-${name}
-            exec restic -r rclone: -o ${
+            exec ${(backups lib).patient pkgs} restic -r rclone: -o ${
               lib.escapeShellArg (
                 (backups lib).appendOnly {
                   inherit account;

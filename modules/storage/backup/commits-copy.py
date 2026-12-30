@@ -78,6 +78,12 @@ def there(word,given=None,file=subprocess.DEVNULL):
     """One word to the other side; its answer, or None when that failed."""
     p=subprocess.run([*os.environ['SSH'].split(),TO.removeprefix('ssh://'),word],stdout=subprocess.PIPE,**({'stdin':file} if given is None else {'input':given.encode(errors='surrogateescape')}))
     return None if p.returncode else p.stdout.decode().strip()
+def answers():
+    """The store's id. A busy one gets some time: 20, 40 and 60 s. None: it does not answer."""
+    for wait in [*map(int,os.environ.get('WAITS','20 40 60').split()),None]:
+        at=there('id')
+        if at or wait is None: return at
+        print(f'the store does not answer; again in {wait} s',flush=True); time.sleep(wait)
 def send_file(store,refs,more,want,missing='allow-promisor'):
     with tempfile.TemporaryFile(dir=os.environ['STATE_DIRECTORY']) as f:
         f.write(''.join(f'{s} {r}\n' for s,r in [*refs,*((s,n) for n,s in more.items()),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'); f.flush()
@@ -90,9 +96,9 @@ def send(store,refs,more):
     git(store,'push','--quiet','--no-verify','--force','--prune',TO+place(store),*(f'+refs/{t}/*:refs/{t}/*' for t in sorted(tops)))
     if more: git(store,'push','--quiet','--no-verify','--force',TO+place(store),*(f'+{s}:{n}' for n,s in more.items()))
 def main():
-    f=os.environ['STATE_DIRECTORY']+'/seen.json'; S=json.loads(text(f) or '{}'); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=[]; moved=sent=0
+    f=os.environ['STATE_DIRECTORY']+'/seen.json'; S=json.loads(text(f) or '{}'); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=[]; moved=sent=0; gone=False   # gone: it waited for the store once and in vain, so not again for each repository
     # What was sent counts only for the store it went to: another one, or an empty one, has another id and gets everything.
-    at=there('id') or sys.exit('NOTHING WAS COPIED: the store does not answer'); seen=S.get('seen',{}) if S.get('id')==at else {}; lost=set(S.get('lost',[])) if S.get('id')==at else set()
+    at=answers() or sys.exit('NOTHING WAS COPIED: the store does not answer'); seen=S.get('seen',{}) if S.get('id')==at else {}; lost=set(S.get('lost',[])) if S.get('id')==at else set()
     def keep():
         with open(f+'.new','w') as o: json.dump({'id':at,'seen':{s:v for s,v in seen.items() if s in known},'lost':sorted(lost&known)},o)
         os.replace(f+'.new',f)
@@ -105,7 +111,13 @@ def main():
             except Bad: refs=held(s,refs); want=alone(s,refs,more)
             if want:
                 part=os.path.exists(s+'/shallow') or git(s,'config','--get-regexp',r'^(remote\..*\.promisor|extensions\.partialclone)$',ok=(0,1))
-                try: send_file(s,refs,more,want) if part else send(s,refs,more)
+                go=lambda: send_file(s,refs,more,want) if part else send(s,refs,more)
+                try:
+                    try: go()
+                    except Bad:   # the store, or this repository?
+                        if gone: raise
+                        if not answers(): gone=True; raise
+                        go()
                 except Bad as e:   # an old object is lost here, or the push is refused: all that is there goes as a file
                     send_file(s,refs,more,want,'allow-any')
                     if s not in lost:   # told once
@@ -118,5 +130,5 @@ def main():
             bad.append(s); seen.pop(s,None); keep(); print(f'ITS COMMITS ARE NOT COPIED: {s}: {e}',file=sys.stderr)
     keep(); print(f'{len(all_)} repositories, {moved} had news, {sent} sent, {len(bad)} bad, {time.time()-t:.0f} s')
     if bad: there('bad',''.join(s.replace('\n','?')+'\n' for s in bad)); return 1
-    return there('good') is None
+    return not answers() or there('good') is None
 sys.exit(main())

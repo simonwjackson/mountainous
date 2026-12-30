@@ -143,10 +143,12 @@ in
   nixos.modules.commits-store =
     {
       config,
+      lib,
       pkgs,
       ...
     }:
     {
+      services.openssh.settings = (import ./_lib/backup-store.nix { inherit lib; }).exempt;
       users.groups.${account} = { };
       users.users.${account} = {
         isSystemUser = true;
