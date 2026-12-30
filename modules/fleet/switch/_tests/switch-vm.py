@@ -22,7 +22,8 @@ def reached():
 
 def nothing_left():
     # The record is written first; the machine is done when /run says so too (it is empty after a start).
-    target.wait_until_succeeds("[ ! -e /run/fleet-switch ] || grep -xE 'good|back|left|alarm' /run/fleet-switch/state", timeout=20)
+    # After going back it first watches its units for 30 s.
+    target.wait_until_succeeds("[ ! -e /run/fleet-switch ] || grep -xE 'good|back|left|alarm' /run/fleet-switch/state", timeout=120)
     target.succeed("! systemctl is-active fleet-switch-back.timer")
     target.succeed("cat /proc/sys/kernel/panic | grep -x 0; [ ! -e /run/fleet-switch/watchdog ]")
     target.succeed("busctl get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec | grep -x 't 0'")
