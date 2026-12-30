@@ -41,6 +41,9 @@ let
         ../_lib/keeper.nix
       ];
       virtualisation.memorySize = 700;
+      # The power that these machines lose is QEMU's, so what they wrote is safe
+      # without a flush of the real disk, which can be slow.
+      virtualisation.fileSystems."/".options = [ "barrier=0" ];
       environment.systemPackages = [
         pkgs.iptables
         pkgs.sqlite
