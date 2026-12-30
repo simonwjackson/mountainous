@@ -31,7 +31,8 @@ in
           options.resultsUrl = lib.mkOption {
             type = lib.types.str;
             readOnly = true;
-            default = "http://${name}:${toString port}";
+            # The full name: at home the short one may lead past the tailnet, where the firewall keeps the port closed.
+            default = "http://${name}.hummingbird-lake.ts.net:${toString port}";
             description = "Where it offers them.";
           };
         }

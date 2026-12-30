@@ -140,7 +140,7 @@ the root:
 
 ```sh
 P=/nix/store/kd7ywni4svbyiyvsw7jwcx9y6lvykbwk-nixos-system-yari-26.11.20260923.4975466
-nix copy --from http://aka:5097 $P
+nix copy --from http://aka.hummingbird-lake.ts.net:5097 $P
 nix-store --realise $P --add-root /nix/var/nix/gcroots/openclaw-before-in-place-handoff
 ```
 

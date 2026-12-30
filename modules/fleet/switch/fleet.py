@@ -41,7 +41,7 @@ NOT_HERE = {
     "zao": "zao is not on main-candidate; it is never switched from here",
 }
 BUILDER = "aka"
-STORE = f"http://{BUILDER}:5097"  # modules/fleet/builds/build-results.nix
+STORE = f"http://{BUILDER}.hummingbird-lake.ts.net:5097"  # modules/fleet/builds/build-results.nix
 ALWAYS = ["sshd.service", "tailscaled.service"]
 SYSTEM = r"/nix/store/[a-z0-9]{32}-nixos-system-[0-9A-Za-z._+-]+"
 GOOD, WENT_BACK, UNCHANGED, LOOK = 0, 1, 2, 3
