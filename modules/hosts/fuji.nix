@@ -29,6 +29,7 @@ in
       "store-room"
       "forgerie"
       "forgerie-falls"
+      "forgerie-install"
       "forgerie-launch-settings"
       "forgerie-library"
       "areas"
