@@ -246,7 +246,7 @@
     };
 
     # Forgerie's server, runner and launcher for the chat server. A fixed commit: a new version is a new commit here.
-    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=ae7ae30b4d40b03950837d26adcd57bbba055f91";
+    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=5ec9212d629db25b6864bdbe927c970a6e2f634d";
     # Simon's own apps: bare repositories on Unzen, two copies on the pool
     # (docs/operations/apps-off.md). Only Pyxis runs; the inputs of the apps that
     # are off are locked and not fetched, so that one line brings an app back.
