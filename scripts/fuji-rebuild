@@ -49,6 +49,8 @@ data) # The chats' files first. Their marker, and with it the server, last: its 
   case $word in "" | chats-now) ;; *) stop "the word is chats-now, or none" ;; esac
   f "now=$word"'; pin=/permafrost/state/fuji-rebuild.night; test ! -e /var/lib/forgerie/.chat-store || test -s $pin || { echo "there are chats here already"; exit 1; }; for m in /var/lib/forgerie /var/lib/agents /var/lib/agents/code /var/lib/agents/.cache /var/lib/forgerie/workspaces; do mountpoint -q $m; done
     systemctl stop areas-often.timer home-copy.timer home-copy-work.timer
+    # Not in every system that is kept. It would push the branches of the night over the newer ones on aka.
+    systemctl stop commits-copy.timer commits-copy.service 2>/dev/null || true
     # The same night after a cut: a copy made meanwhile would be of the half.
     [ -s $pin ] || { n=$(restic-areas-night snapshots --tag night --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); test -n "$n"; mkdir -p ${pin%/*}; echo "$n" >$pin; sync -f $pin; }
     n=$(cat $pin); o=$(restic-areas-often snapshots --tag often --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); echo "night $n, chats $o"
@@ -63,10 +65,25 @@ data) # The chats' files first. Their marker, and with it the server, last: its 
       t restic-areas-night restore $n:/agents --quiet --target /var/lib/agents
       t restic-areas-often restore $o:/chats --quiet --exclude /.chat-store --target /var/lib/forgerie
     fi
+    # All that aka has of each repository, as refs/aka/: heads, and kept, worktree-heads and stashes, which are no branches.
+    commits() { local p at d bad=0 all; g() { runuser -u forgerie -- env HOME=/var/lib/agents GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10" "$@" </dev/null; }
+      all=$(g ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 root@aka "find /srv/fuji-git -type d \\( -name \"*.git\" -o -name \"*.git.files\" \\) -prune")
+      while read -r p; do at=${p#/srv/fuji-git}
+        case $p in "") continue ;; *.files) echo "by hand, it lies there as files (docs/operations/home-copy.md): $at"; continue ;; esac
+        at=${at%.git}; for d in "$at/.git" "$at.git" "$at" ""; do [ -z "$d" ] || [ ! -e "$d/HEAD" ] || break; done
+        [ -n "$d" ] || { echo "newer than the night, only on aka: $p"; continue; }
+        g git --git-dir="$d" fetch --quiet --no-tags --no-auto-maintenance --no-write-fetch-head --upload-pack="git -c safe.directory=\\* upload-pack" "root@aka:$p" "+refs/*:refs/aka/*" "^refs/remotes/*" "^refs/aka/*" || { echo "NOT FETCHED: $p"; bad=1; }
+      done <<<"$all"
+      [ $bad = 0 ] || { echo "the copies to aka stay off until all is fetched: give data again"; exit 1; }; }
     [ -z "$now" ] || server
-    t restic-areas-night restore $n:/code --quiet --target /var/lib/agents/code
-    t restic-areas-night restore $n:/work --quiet --target /var/lib/forgerie/workspaces
-    if restic-areas-night ls $n /cache | grep -q ^/cache; then t restic-areas-night restore $n:/cache --quiet --target /var/lib/agents/.cache; fi
-    server; systemctl start areas-often.timer home-copy.timer home-copy-work.timer; rm $pin'; ok "all is back" ;;
+    # Once they are back never again: the agents write there from then on.
+    if [ ! -e $pin.back ]; then
+      t restic-areas-night restore $n:/code --quiet --target /var/lib/agents/code
+      t restic-areas-night restore $n:/work --quiet --target /var/lib/forgerie/workspaces
+      if restic-areas-night ls $n /cache | grep -q ^/cache; then t restic-areas-night restore $n:/cache --quiet --target /var/lib/agents/.cache; fi
+      sync -f $pin; touch $pin.back; sync -f $pin
+    fi
+    server; t commits
+    systemctl start areas-often.timer home-copy.timer home-copy-work.timer; if systemctl cat commits-copy.timer >/dev/null 2>&1; then systemctl start commits-copy.timer; fi; rm $pin $pin.back'; ok "all is back" ;;
 *) sed -n 2,8p "$0"; exit 64 ;;
 esac

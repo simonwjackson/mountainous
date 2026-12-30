@@ -60,7 +60,7 @@ That was aka's own disk, without a network between. fuji's disk writes about 96 
 
 What is still missing then, in this order:
 
-1. Commits since the night: `/srv/fuji-git` on aka has every repository that had commits of its own (`NOTE.md` there). In the restored repository: `git fetch root@aka:/srv/fuji-git/<path>.git 'refs/heads/*:refs/remotes/aka/*'`, then look at each branch that is ahead.
+1. Commits since the night: `/srv/fuji-git` on aka has every repository that had commits of its own (`NOTE.md` there). `data` fetches them at its end, before the copies to aka start again, and moves no branch. In each repository: `git for-each-ref refs/aka`. `refs/aka/heads/` are the branches: look at each that is ahead. `refs/aka/kept/` is what was rewritten or deleted since, `refs/aka/worktree-heads/` and `refs/aka/stashes/` are no branches either. `data` names the repositories that are only on aka, and those that lie there as files: docs/operations/home-copy.md, how to take one back.
 2. Uncommitted files since the night: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back` (docs/operations/home-copy.md).
 3. Workers' folders that were sent away: they stay on aka and zao; the note in each says how to fetch it.
 4. The vault's voter: see above. `node_modules` and Rust's build folders are made again at the next use.
@@ -88,5 +88,5 @@ It is locked to two keys, and either opens it: the key of zao's copy (`/root/key
 
 - The installer holds 481 MB of the 1 GB of `/boot`. When all is well for a week: `rm -r /boot/fuji-installer /boot/loader/entries/fuji-installer.conf`.
 - Never `wipe` a second time after `data`.
-- A copy that runs before all is back takes the half as the whole. `data` stops the timers and starts them again; when it was cut, look: `systemctl list-timers`.
+- A copy that runs before all is back takes the half as the whole. `data` stops the timers and starts them again when the commits are fetched; when it was cut, give it again. A restart of the machine in between starts them too: then `systemctl stop commits-copy.timer home-copy.timer home-copy-work.timer` and give `data` again.
 - Without the network, the way in is Oracle's serial console; the installer has a root shell there.
