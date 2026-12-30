@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# fuji-rebuild SYSTEM STEP [WORDS]    sets fuji up again, one step at a time (docs/operations/fuji-fresh-install.md). Each says OK or STOP.
+#   SYSTEM  new | before: the two that `forgerie-update` keeps on aka (~/fuji-systems); or a path in aka's store
+#   The machine is there, and only its disk is wiped:  look put restart in-ram wipe who system install first after data
+#   The machine is lost, a new one runs the installer: look here wipe identity system install first after data
+# `wipe` needs the sentence as its word, and only Simon's yes gives it. Before `wipe` nothing of the old disk is changed.
+# Give it from a machine that may log in to fuji and to aka as root. HOST: where the installer answers. DISK: the disk to wipe.
+set -euo pipefail
+H=${HOST:-root@fuji}; A=${AKA:-simon@aka}; R=${AKA_ROOT:-root@aka}; DISK=${DISK:-/dev/disk/by-id/scsi-360dcd7caf93c46798175207d39b51cf7}; KEPT=${KEPT:-fuji-systems}
+FILE=${IDENTITY:-/root/fuji-identity/fuji-identity-20261229.tar.age}; KEY=${KEY:-/root/keys/zao-lean-20261228.key}; AGE=${AGE:-/home/simon/keys/age-tool/bin/age}
+O="-F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath=none -o ServerAliveInterval=15 -o UserKnownHostsFile=${KNOWN:-$HOME/.ssh/known_hosts}"
+f() { ssh $O "$H" 'export PATH=/run/wrappers/bin:/run/current-system/sw/bin:$PATH; set -euo pipefail; '"$1"; }
+ok() { echo "OK $*"; }; stop() { echo "STOP $*"; exit 1; }
+[ $# -ge 2 ] || { sed -n 2,8p "$0"; exit 64; }
+case $1 in new | before) SYS=$(ssh $O "$A" "readlink $KEPT/$1") ;; /nix/store/*-nixos-system-fuji-*) SYS=$1 ;; *) stop "no system: $1" ;; esac
+IMG=$(ssh $O "$A" "readlink $KEPT/installer"); step=$2; word=${3-}
+case $step in
+look) ssh $O "$A" "cd $IMG && sha256sum -c sums && nix path-info $SYS"; f 'uname -r; lsblk -o NAME,SIZE,PARTLABEL,MOUNTPOINTS; ls -l /dev/disk/by-id | tail -n +2 | tr -s " " | cut -d" " -f9-'; ok "$SYS" ;;
+put) # onto /boot, for ONE start; the entry of now stays the default
+  f 'mkdir -p /boot/fuji-installer'
+  for n in kernel initrd cmdline; do ssh $O "$A" "cat $IMG/$n" | f "cat >/boot/fuji-installer/$n"; done
+  ssh $O "$A" "cat $IMG/entry.conf" | f 'cat >/boot/loader/entries/fuji-installer.conf; sync -f /boot'
+  a=$(ssh $O "$A" "cd $IMG && sha256sum kernel initrd cmdline") b=$(f 'echo 3 >/proc/sys/vm/drop_caches; cd /boot/fuji-installer && sha256sum kernel initrd cmdline'); [ "$a" = "$b" ] || stop "what lies on /boot differs"
+  f 'bootctl set-oneshot fuji-installer.conf; grep "^default" /boot/loader/loader.conf'; ok "on /boot; the next start takes it once" ;;
+restart) f 'systemctl reboot' || true; ok "restarting; look at the console" ;;
+in-ram) f 'fuji-wipe look; ls /etc/ssh/ssh_host_ed25519_key /var/lib/tailscale/tailscaled.state; ls /run/old-nixos; mkdir -p /run/d; mount -t btrfs -o ro,rescue=nologreplay,subvol=/@permafrost /dev/disk/by-partlabel/disk-main-root /run/d; cp /run/d/etc/machine-id /run/old-machine-id; umount /run/d; test -s /run/old-machine-id; fuji-wipe keep'; ok "who fuji is and the installer are in RAM" ;;
+here) # a new machine: nothing of fuji is on its disk. The installer's files for the new /boot come from aka, and the disk is named by hand
+  f "test -b $DISK; test ! -e /dev/disk/by-partlabel/disk-main-root; mkdir -p /run/keep"
+  for n in kernel initrd cmdline; do ssh $O "$A" "cat $IMG/$n" | f "cat >/run/keep/$n"; done
+  a=$(ssh $O "$A" "cd $IMG && sha256sum kernel initrd cmdline") b=$(f 'cd /run/keep && sha256sum kernel initrd cmdline'); [ "$a" = "$b" ] || stop "what came differs"
+  f "readlink -f $DISK >/run/keep/disk; touch /run/keep/good /run/keep/new-machine; lsblk -no NAME,SIZE,MOUNTPOINTS $DISK"; ok "the installer is in RAM; next: wipe" ;;
+wipe) [ "$word" = "wipe fuji, Simon said yes" ] || stop "without the sentence nothing happens"
+  # Both in one go, on fuji itself: a broken line does not leave the disk without a start.
+  f "systemd-run --quiet --wait --pipe --collect bash -c 'export PATH=/run/current-system/sw/bin; { test -e /run/keep/new-machine || test -s /run/old-machine-id && test -s /etc/ssh/ssh_host_ed25519_key; } && fuji-wipe format $DISK \"$word\" && fuji-wipe boot'"; ok "new disk; it starts into the installer" ;;
+who) f 'fuji-wipe mount >/dev/null; umask 077; p=/mnt/permafrost; install -d -m 755 $p $p/etc $p/etc/ssh $p/var $p/var/lib $p/var/lib/nixos; cp /etc/ssh/ssh_host_ed25519_key* $p/etc/ssh/; chmod 600 $p/etc/ssh/ssh_host_ed25519_key; chmod 644 $p/etc/ssh/ssh_host_ed25519_key.pub
+  cp /run/old-machine-id $p/etc/machine-id; chmod 444 $p/etc/machine-id; cp -a /run/old-nixos/. $p/var/lib/nixos/; cp -a /var/lib/tailscale/. /mnt/var/lib/tailscale/; chmod 700 /mnt/var/lib/tailscale; sync
+  cmp /etc/ssh/ssh_host_ed25519_key $p/etc/ssh/ssh_host_ed25519_key; ls -ln $p/etc $p/etc/ssh /mnt/var/lib/tailscale | cut -c1-80'; ok "who fuji is lies on the new disk" ;;
+identity) # from the encrypted copy, onto the new disk and into no other file. Word `new-sign-in`: without Tailscale's state
+  case $word in "") x= ;; new-sign-in) x="--exclude=var/lib/tailscale" ;; *) stop "the word is new-sign-in, or none" ;; esac
+  f 'fuji-wipe mount >/dev/null'
+  ssh $O "$R" "$AGE -d -i $KEY $FILE" | f "cd /mnt && tar -xp --numeric-owner --transform='s#^var/lib/nixos#permafrost/var/lib/nixos#' $x; chmod 755 permafrost permafrost/etc permafrost/etc/ssh permafrost/var permafrost/var/lib; sync; ssh-keygen -lf permafrost/etc/ssh/ssh_host_ed25519_key.pub; test -s permafrost/etc/machine-id; ls var/lib/tailscale"
+  ok "who fuji is lies on the new disk" ;;
+system) ssh $O "$A" "NIX_SSHOPTS='$([ -n "${KNOWN-}" ] && echo "$O" || echo '-F /dev/null -o BatchMode=yes')' nix copy --no-check-sigs --substitute-on-destination --to 'ssh-ng://$H?remote-store=/mnt' $SYS"; f "test -x /mnt$SYS/init"; ok "the system is there" ;;
+install) f "nixos-install --root /mnt --system $SYS --no-root-passwd --no-channel-copy; ls /mnt/boot/loader/entries; grep ^default /mnt/boot/loader/loader.conf; umount -R /mnt; sync"; ok "installed; next: first" ;;
+first) f 'systemctl reboot' || true; ok "restarting into the new fuji" ;;
+after) f 'uname -r; readlink /run/current-system; findmnt -rn -t btrfs -o TARGET,OPTIONS | grep -vc ",ssd," || true; systemctl --failed --no-legend; ls /run/secrets | wc -l; btrfs device stats /nix; free -m | sed -n 2p' ;;
+data) # The chats first, and their marker last: only with it the server starts. Then the rest, while Forgerie runs already
+  f 'test ! -e /var/lib/forgerie/.chat-store || { echo "there are chats here already"; exit 1; }; for m in /var/lib/forgerie /var/lib/agents /var/lib/agents/code /var/lib/agents/.cache /var/lib/forgerie/workspaces; do mountpoint -q $m; done
+    systemctl stop areas-often.timer home-copy.timer home-copy-work.timer
+    n=$(restic-areas-night snapshots --tag night --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); o=$(restic-areas-often snapshots --tag often --host fuji --latest 1 --json | grep -oE "\"short_id\":\"[0-9a-f]+\"" | tail -1 | cut -d\" -f4); echo "night $n, chats $o"
+    t() { local a=$SECONDS; "$@"; echo "$((SECONDS - a)) s: ${*: -1}"; }
+    t restic-areas-night restore $n:/agents --quiet --target /var/lib/agents
+    t restic-areas-often restore $o:/chats --quiet --exclude /.chat-store --target /var/lib/forgerie
+    restic-areas-often restore $o:/chats --quiet --include /.chat-store --target /var/lib/forgerie; test -s /var/lib/forgerie/server.sqlite; test -e /var/lib/forgerie/.chat-store
+    systemctl --user -M forgerie@ restart forgerie-launch; systemctl --user -M forgerie@ start forgerie-rs-server; systemctl start areas-often.timer; echo "Forgerie starts"
+    t restic-areas-night restore $n:/code --quiet --target /var/lib/agents/code
+    t restic-areas-night restore $n:/work --quiet --target /var/lib/forgerie/workspaces
+    if restic-areas-night ls $n /cache | grep -q ^/cache; then t restic-areas-night restore $n:/cache --quiet --target /var/lib/agents/.cache; fi
+    systemctl start home-copy.timer home-copy-work.timer'; ok "all is back" ;;
+*) sed -n 2,8p "$0"; exit 64 ;;
+esac

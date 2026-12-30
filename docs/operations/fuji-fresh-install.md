@@ -1,41 +1,69 @@
-# fuji's fresh install
+# fuji, set up again
 
-Wipes fuji's disk and sets it up again from the flake: layout `disks/fuji.nix`, kernel 6.18.71. **Only with Simon's own yes, for that day.** Nothing here has run on fuji. Times marked *measured* were measured on Dec 27 and 28, 2026; the others are estimates and get their number from the trial on a throw-away disk (rotational=1).
+For the day when fuji's disk is wiped, or when the machine itself is lost. **A wipe of a machine that still runs needs Simon's own yes, for that day.** The wipe was done once on fuji (Dec 28, 2026). The copies were restored whole once, on aka (Dec 29, 2026). Both together, on Oracle's machine, never.
 
-Every step is given over ssh from another machine (zao, as `simonwjackson`, `ssh root@fuji`), one at a time, and looked at before the next. zao, unzen and aka stay on. The serial console is the second way in: `~/fuji-restart/connect` on zao; the installer has a root shell there.
+`scripts/fuji-rebuild SYSTEM STEP` does each step and says OK or STOP. Look at each before the next. `SYSTEM` is `new`: the system that ran last, which `forgerie-update` keeps on aka beside the one before (`~/fuji-systems`), so nothing has to be built. Give it from a checkout of this repository on a machine that may log in to fuji and, as root, to aka.
 
-## Before
+What is lost: of the chats usually less than 5 minutes; commits usually less than 10 minutes, those of a new repository up to 2 hours (`/srv/fuji-git` on aka); uncommitted files up to 15 minutes; everything else what is newer than the last night (3:05 AM).
 
-| | Has to be true |
-| --- | --- |
-| Chats | They live on zao, `zao-chats` said GOOD, and one restore of it was opened |
-| Copies | `work-2`, `rest`, `tailscale`, `new-1` lie compared on unzen AND aka (`aka:~/wipe-facts/wipe-table.tsv` says what is where) |
-| Secrets | The saved ssh host key opens `secrets/hosts/fuji.yaml` (tried on Dec 27) |
-| Files | The installer's `sums` are the ones that 8d35 tested |
-| fuji | Runs from the read-only entry; that stays the default of `/boot` until step 7 |
+## What only Simon can do
 
-## Steps
+- Say yes to a wipe.
+- **Oracle's console:** see whether the machine is gone or only does not start; make a new one; open the serial console.
+- Remove the old fuji in Tailscale's admin page, when the new one signs in anew.
+- Sign in again where a sign-in from last night's copy is no longer taken.
 
-| # | Step | Time | If it fails: the way back |
+## The machine is there: only its disk is wiped
+
+| # | Step | Time | If it fails |
 | --- | --- | --- | --- |
-| 1 | Last copy: `~/code` and the settings as they are now, disk and RAM layers together, in one file to unzen, compared; then to aka | about 15 min (14 GB at 15 to 20 MB/s, *measured*) | Nothing changed. Do it again |
-| 2 | Installer to `/boot/fuji-installer/`, its entry, `bootctl set-oneshot fuji-installer.conf`; read back and compared. Needs 481 MB of the 904 MB free | 1 min | Remove the folder and the entry; the read-only entry is still the default |
-| 3 | `reboot`. fuji comes back in RAM, at its own address | 2 to 5 min | Nothing on the disk changed. A reset takes the read-only entry; the console shows why |
-| 4 | `fuji-wipe look`: kernel 6.18.71, nothing mounted. Then the checks of the copies again | 2 min | `reboot`: the read-only entry |
-| 5 | `fuji-wipe keep`: the installer's own files into RAM | 10 s | `reboot`: the read-only entry |
+| 1 | `areas-often` and `home-copy` once by hand, so that the copies are of now; the server off before the last one | 1 min and 45 min | Nothing changed |
+| 2 | `look`, `put`, `restart`: the installer comes up in RAM at fuji's own address | 20 s, then 82 s (VM) | A reset takes the entry of before; nothing on the disk changed |
+| 3 | `in-ram`: who fuji is, and the installer's own files | 6 s (VM) | A reset |
 | | **From here the old disk is gone** | | |
-| 6 | `fuji-wipe format /dev/disk/by-id/scsi-360dcd7caf93c46798175207d39b51cf7 "wipe fuji, Simon said yes"` | under 1 min | It can be given again. **If fuji dies before step 7 is through, nothing on the disk boots:** then only Oracle's own tools help (a new boot volume, or this one attached to another instance) |
-| 7 | At once: `fuji-wipe boot`. The installer is the default of the new `/boot` | 10 s | Again. After it a crash comes back into the installer |
-| 8 | `fuji-wipe mount`, then who fuji is: host key, machine-id, user numbers, Tailscale, from `rest/permafrost-rest`, `rest/permafrost-var-lib-nixos.tar` and `tailscale/tailscale.tar` | 1 min | Again. Before this a crash means: only the console, no Tailscale. After it the installer is at its own address again |
-| 9 | The system into `/mnt`: from aka `nix copy --no-check-sigs --substitute-on-destination --to 'ssh-ng://root@fuji?remote-store=/mnt' <system>` | 2 to 5 min (4.7 GB; the public cache gives 70 MB/s, *measured*) | Again; it goes on where it was |
-| 10 | `nixos-install --root /mnt --system <system> --no-root-passwd --no-channel-copy`. The installer's entry stays in the menu | 1 min | Again; or choose the installer in the menu |
-| 11 | `umount -R /mnt`, `reboot`: the new fuji | 1 to 2 min | Menu: "fuji installer (in RAM)", then from step 8 |
-| 12 | Look: kernel, `ssd` on every btrfs mount, 15 GB without a partition, no failed unit, secrets there | 2 min | The installer |
-| 13 | The copies on, in this order and within 3 hours (else aka alarms once an hour): aka's switch, `restic-work init` on fuji, `systemctl start home-copy-work` | 5 min | Take `work.folder` out again and switch both |
-| 14 | Data back, 4 streams: code, settings, the rest of the homes, work copies | about 20 min (60 GB at 56 to 60 MB/s, *measured* into /dev/null; the disk may be slower) | Again; the copies stay |
-| 15 | `systemctl start home-copy`: the first night by hand; then count what it holds against the disk | about 30 min | The older versions on aka stay |
+| 4 | `wipe "wipe fuji, Simon said yes"` | 20 s (VM) | Again. If fuji dies between the two halves, nothing on the disk starts: then as for a lost machine |
+| 5 | `who` | 1 s (VM) | Again. After it the installer answers at its own address also after a crash |
+| 6 | `system`, `install`, `first` | on fuji 87 s for steps 4 to 6 together, by its timestamps | Menu: "fuji installer (in RAM)", then from 5 |
+| 7 | `after`: no failed unit but the vault's voter, secrets there | 1 min | |
+| 8 | `data`: next part | | |
 
-fuji is away from step 3 to 11: about 15 to 25 minutes. Nobody waits for it: Forgerie runs on zao.
+## The machine is lost
+
+**First look whether its boot volume is still there** (Oracle's console, Block Storage, Boot Volumes). If it is, make a new machine from that volume: then nothing has to be restored. If not:
+
+1. **Simon, in Oracle's console:** a new machine, shape `VM.Standard.A1.Flex`, 4 cores and 24 GB, Ubuntu for ARM, boot volume 200 GB, the fleet's public SSH key, and a public address with port 22 open. Oracle can answer "out of capacity": then try again later or in another availability domain. How long that takes nobody knows.
+2. Make sure that the old machine can never start again (terminated). Else use `new-sign-in` in step 5.
+3. The installer into its RAM, from Ubuntu: `apt install kexec-tools`, copy `kernel`, `initrd` and `cmdline` from aka's `~/fuji-systems/installer` there, then `kexec -l kernel --initrd=initrd --command-line="$(cat cmdline)"` and `systemctl kexec`. **Not tried on Oracle for this installer.** A plain `kexec -e` hung on both of our machines there; `systemctl kexec` went well once. A reset in Oracle's console brings Ubuntu back.
+4. It answers at the public address with a host key of its own. `HOST=root@<address> DISK=/dev/disk/by-id/<name>`: `look` shows the names. Then `here`, and `wipe "wipe fuji, Simon said yes"`.
+5. `identity`, or `identity new-sign-in`.
+6. `system`, `install`, `first`. From now on it answers as fuji. Close port 22 in Oracle's console.
+7. Write the disk's new name into `mountainous.permafrost.device` (`modules/hosts/fuji.nix`). The system starts without that: it finds its partitions by their labels.
+8. `after`, `data`.
+
+Tried whole in a VM on Dec 29, with that day's system, a made-up identity and an empty disk: `here` 29 s, `wipe` 32 s, `identity` 2 s, `system` 585 s (aka was busy; 129 s the day before with a smaller one), `install` 47 s, then the new fuji started from its own disk in 67 s. The VM emulated ARM on a slower machine. It cannot show Oracle: the kexec from Ubuntu, the network there, and the real keys. `data` has never run as a step on fuji; its restores ran on aka.
+
+## The data back
+
+`data` does all of this by itself. The marker `.chat-store` comes last, and only with it the server starts. Never make it by hand.
+
+| What | From | Size | Time on aka, Dec 29, at the lowest priority |
+| --- | --- | --- | --- |
+| Home (settings, sign-ins) | last night | 16,583 files, 0.9 GB | 6 s |
+| Chats | minutes ago | 468,837 files, 21.7 GB | 145 s |
+| Forgerie starts and answers | | 47 chats in its list | 14 s |
+| Code | last night | 420,947 files, 40 GB | 119 s |
+| Workers' folders | last night | 2,177,438 files, 95 GB | 609 s |
+
+That was aka's own disk, without a network between. fuji's disk writes about 96 MB/s at best, so there the chats need at least 4 minutes, and all of it at least 27. Forgerie runs meanwhile, but a worker whose folder is not back yet does not find its files.
+
+**The server goes on with what was cut as soon as it starts.** So never start restored chats on another machine that has a network while fuji can still run.
+
+What is still missing then, in this order:
+
+1. Commits since the night: `/srv/fuji-git` on aka has every repository that had commits of its own (`NOTE.md` there). In the restored repository: `git fetch root@aka:/srv/fuji-git/<path>.git 'refs/heads/*:refs/remotes/aka/*'`, then look at each branch that is ahead.
+2. Uncommitted files since the night: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back` (docs/operations/home-copy.md).
+3. Workers' folders that were sent away: they stay on aka and zao; the note in each says how to fetch it.
+4. The vault's voter: see above. `node_modules` and Rust's build folders are made again at the next use.
 
 ## Who fuji is: the encrypted copy
 
@@ -46,22 +74,19 @@ One file has them: `/root/fuji-identity/fuji-identity-20261229.tar.age`, on aka 
 It is locked to two keys, and either opens it: the key of zao's copy (`/root/keys/zao-lean-20261228.key` on aka and `/permafrost/state/keys` on fuji), or zao's own SSH key. The key and the file lie on the same machine there, so the lock only helps when the file goes somewhere else.
 
 - Look, on aka: `age -d -i /root/keys/zao-lean-20261228.key /root/fuji-identity/fuji-identity-20261229.tar.age | tar -tv`
-- Use it in step 8, in place of the three files named there, straight into the mounted new disk and never into a file on the way. From aka:
-  `age -d -i <key> <file> | ssh root@<installer> 'cd /mnt && tar -xp --numeric-owner'`
-- The paths in it are `permafrost/etc/ssh`, `permafrost/etc/machine-id`, `var/lib/nixos` and `var/lib/tailscale`. `var/lib/nixos` belongs below `/mnt/permafrost`: move it there. `var/lib/tailscale` belongs into its own subvolume, so mount that first.
-- The three older files of step 8 are locked to the same two keys on aka since Dec 29: `rest/permafrost-rest.tar.zst.age`, `rest/permafrost-var-lib-nixos.tar.age` and `tailscale/tailscale.tar.age`, in `/home/fuji-rescue-20261227`.
+- `scripts/fuji-rebuild new identity` puts it straight onto the mounted new disk, never into a file on the way.
+- Three older files, from before the wipe of Dec 28, are locked to the same two keys on aka since Dec 29: `rest/permafrost-rest.tar.zst.age`, `rest/permafrost-var-lib-nixos.tar.age` and `tailscale/tailscale.tar.age`, in `/home/fuji-rescue-20261227`.
 - Make it again after a change of the host key, after new accounts, and after a new sign-in to Tailscale.
+
+**The vault voter's key is not in it.** A voter that lost its disk gets a new key and a new certificate, after `vault-voters member remove`: `docs/operations/vault-stand-ins.md`, "Another voter".
 
 **Tailscale's state only when the old fuji can never run again:** its disk is wiped, or the instance is deleted. Two machines with one state are one machine to Tailscale: they take the connection from each other, and neither can be reached reliably.
 
-**A new sign-in is better** when the old one may still start, when somebody else may have seen the state, or when it does not connect with it. Then leave `var/lib/tailscale` out of the copy, remove the old fuji in Tailscale's admin page so that the name is free, and let the new one join by itself (`modules/fleet/access/secrets.nix`). It gets another address: change `mountainous.forgerie.listen` in `modules/hosts/fuji.nix`.
+**A new sign-in is better** when the old one may still start, when somebody else may have seen the state, or when it does not connect with it. Then give the step the word `new-sign-in`, remove the old fuji in Tailscale's admin page so that the name is free, and let the new one join by itself (`modules/fleet/access/secrets.nix`). It gets another address: change `mountainous.forgerie.listen` in `modules/hosts/fuji.nix`.
 
 ## Traps
 
-- **The old server must not start.** The saved `~/.config/systemd/user` has `forgerie-rs-server`, `forgerie-back` and `forgerie-launch` switched on. In step 14 leave out `default.target.wants/forgerie-*` and `timers.target.wants/code-mirror.timer`, and look: `systemctl --user -M simonwjackson@ list-unit-files 'forgerie*'`. The chats come back later, by a move of their own.
-- The btrfs of the installer and of the new system are both 6.18.71. No step starts a balance.
-- The 1 GB of `/boot` holds the installer (481 MB) and the generations. When all is well for a week: `rm -r /boot/fuji-installer /boot/loader/entries/fuji-installer.conf`.
-- Never `fuji-wipe format` a second time after step 14.
-- The chats may grow for now (Simon, Dec 28). They were 10.2 GB of files, 7.6 GB on the disk. When they pass 40 GB: say so, and look at the room on the disk again.
-- The nightly copy refuses a subvolume that is empty (code 5). So it fails until the work copies are back (step 14).
-- Log in to the old fuji only as root, and never restart it into another entry than the one of step 2.
+- The installer holds 481 MB of the 1 GB of `/boot`. When all is well for a week: `rm -r /boot/fuji-installer /boot/loader/entries/fuji-installer.conf`.
+- Never `wipe` a second time after `data`.
+- A copy that runs before all is back takes the half as the whole. `data` stops the timers and starts them again; when it was cut, look: `systemctl list-timers`.
+- Without the network, the way in is Oracle's serial console; the installer has a root shell there.
