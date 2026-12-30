@@ -15,7 +15,8 @@ id) # Of this store. A new or empty one has another, and then everything is sent
 good) rm -f "$TOP/.bad"; exec touch "$TOP/.good" ;;
 bad) head -c 65536 >"$TOP/.bad.new"; exec mv "$TOP/.bad.new" "$TOP/.bad" ;; # which repositories failed
 lost) head -c 4096 >>"$TOP/.lost"; exit 0 ;; # one that has lost objects
-whole) exec touch "$TOP/.whole" ;; # home-copy-work.sh looked at all of the uncommitted work
+whole) rm -f "$TOP/.part"; exec touch "$TOP/.whole" ;; # home-copy-work.sh looked at all of the uncommitted work
+part) head -c 65536 >"$TOP/.part.new"; exec mv "$TOP/.part.new" "$TOP/.part" ;; # what it could not read
 esac
 if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^git-receive-pack\ \'(/[^\'[:cntrl:]]+\.git)\'$ ]] && [[ "${BASH_REMATCH[1]}/" != *"/../"* ]]; then
   at=$TOP${BASH_REMATCH[1]}

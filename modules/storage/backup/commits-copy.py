@@ -54,7 +54,8 @@ def look(store):
             ds.sort(); [one(f'{d}/{f}') for f in sorted(fs)]
     return h.hexdigest()
 def alone(store,refs,more):
-    """None, or for rev-list what it has that no remote on a host of HOSTS is known to have."""
+    """None, or for rev-list what it has that no remote on a host of HOSTS is known to keep. For work done here (branches, worktrees, stashes) that is
+    only what the remote's main branch holds: another branch there can be deleted, and git here would not know. For tags any branch of it will do."""
     url={}; to=[]   # every address of a remote has to be one of HOSTS
     for x in git(store,'config','-z','--get-regexp',r'^remote\..*\.(url|pushurl|fetch)$',ok=(0,1)).split('\0')[:-1]:
         k,_,v=x.partition('\n'); n,what=k[7:].rsplit('.',1)
@@ -64,9 +65,11 @@ def alone(store,refs,more):
         m=re.match(r'(?:https?|ssh|git|git\+ssh)://(?:[^/@]*@)?([^/:]+)',u) or re.match(r'(?:[\w.-]+@)?([\w.-]+):(?!//)',u)
         return bool(m) and m[1].lower() in HOSTS
     ok=[d for n,d in to if n in url and all(map(safe,url[n])) and d.startswith('refs/remotes/')]
-    away=[s for s,r in refs if any(fnmatch.fnmatchcase(r,p) for p in ok)]; mine=[s for s,r in refs if s not in set(away)]+[*more.values()]
-    want='\n'.join([*mine,*('^'+s for s in away)])+'\n'
-    return want if mine and git(store,'rev-list','-n1','--stdin',given=want).strip() else None
+    away={r:s for s,r in refs if any(fnmatch.fnmatchcase(r,p) for p in ok)}; own=[s for s,r in refs if r not in away and not r.startswith('refs/tags/')]+[*more.values()]; tags=[s for s,r in refs if r.startswith('refs/tags/')]
+    main=[next((away[p[:-1]+b] for b in('HEAD','main','master') if p[:-1]+b in away),None) for p in ok if p.endswith('/*')]
+    def left(what,but): return bool(what) and bool(git(store,'rev-list','-n1','--stdin',given='\n'.join([*what,*('^'+s for s in but)])+'\n').strip())
+    main=[s for s in main if s]; tagged=left(tags,away.values())
+    return '\n'.join([*own,*(tags if tagged else []),*('^'+s for s in main)])+'\n' if tagged or left(own,main) else None
 def held(store,refs):
     """The refs whose commit is there. A remote-tracking one that lost its commit is no work of anybody here; any other one is."""
     gone={l.split()[0] for l in git(store,'cat-file','--batch-check',given='\n'.join(s for s,_ in refs)+'\n').splitlines() if l.endswith(' missing')}
@@ -87,7 +90,7 @@ def answers():
 def send_file(store,refs,more,want,missing='allow-promisor'):
     with tempfile.TemporaryFile(dir=os.environ['STATE_DIRECTORY']) as f:
         f.write(''.join(f'{s} {r}\n' for s,r in [*refs,*((s,n) for n,s in more.items()),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'); f.flush()
-        p=subprocess.run(['git','-c','core.fsmonitor=false','-c','pack.threads=2','--git-dir='+store,'pack-objects','--revs','--stdout','--quiet','--window=0','--missing='+missing],input=want.encode(),stdout=f,stderr=subprocess.PIPE,env=E,cwd='/')
+        p=subprocess.run(['git','-c','core.fsmonitor=false','-c','pack.threads=1','--git-dir='+store,'pack-objects','--revs','--stdout','--quiet','--window=0','--missing='+missing],input=want.encode(),stdout=f,stderr=subprocess.PIPE,env=E,cwd='/')
         if p.returncode: raise Bad('git pack-objects: '+p.stderr.decode(errors='replace')[:300])
         f.seek(0); name=hashlib.file_digest(f,'sha256').hexdigest(); f.seek(0)
         if there(f"file '{place(store)}' {name}",file=f) is None: raise Bad('its file did not arrive, or its files there are over the limit')
@@ -102,7 +105,9 @@ def main():
     def keep():
         with open(f+'.new','w') as o: json.dump({'id':at,'seen':{s:v for s,v in seen.items() if s in known},'lost':sorted(lost&known)},o)
         os.replace(f+'.new',f)
-    news=[(s,n) for s in all_ for n in[look(s)] if seen.get(s)!=n]
+    # Once a week each is sent again, not all on one day: the store could have lost one of them and still be the same store. Then a push finds nothing to do.
+    week=lambda s: str(int((t+int(hashlib.sha256(s.encode(errors='surrogateescape')).hexdigest()[:8],16)%604800)//604800))
+    news=[(s,n) for s in all_ for n in[look(s)+' '+week(s)] if seen.get(s)!=n]
     for s,now in sorted(news,key=lambda x:x[0] not in seen):   # those that were sent before go first: a big new one holds up none of them
         moved+=1
         try:

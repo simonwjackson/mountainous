@@ -53,6 +53,8 @@ in
       "state-backup-store"
     ];
     module = { config, lib, ... }: {
+      # Keys only. PasswordAuthentication is off everywhere, but PAM would still ask for one this way.
+      services.openssh.settings.KbdInteractiveAuthentication = false;
       mountainous.features.state-backup =
         let
           gateways = lib.filterAttrs (_: c: c.config.systemd.services ? openclaw-gateway) config.containers;

@@ -203,10 +203,10 @@ let
           default = config.sops.secrets.home-copy-password.path;
           defaultText = "the host's home-copy-password";
         };
-        whole = mkOption {
+        tell = mkOption {
           type = types.nullOr types.str;
           default = null;
-          description = "Command that tells the store that a run looked at all of the uncommitted work.";
+          description = "Command that takes a word to the store: whether a run could look at all of the uncommitted work.";
         };
         storeKey = mkOption {
           type = types.str;
@@ -337,7 +337,7 @@ let
               pkgs.util-linux
             ];
             environment = {
-              WHOLE = lib.mkIf (set.whole != null) set.whole;
+              TELL = lib.mkIf (set.tell != null) set.tell;
               WORK = one.path;
               NAME = config.networking.hostName;
               LIMIT = toString (50 * 1024 * 1024);

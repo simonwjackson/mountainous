@@ -5,23 +5,25 @@
 # Git lists as the owner, never as root: a repository can name programs that git then starts.
 # What is skipped is named, except what git ignores: that is in the nightly copy only. Ends with 1 when a repository could not be read: the version is there, without it.
 set -o pipefail
-list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level}' EXIT
+list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level,bad}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
 files=0 bad=0 deleted=0
+: >"$list.bad"; flag() { bad=1; printf '%s\n' "${1//$'\n'/?}" >>"$list.bad"; } # what this look could not read: the store hears of it at the end
 # Looking may take this long. Then the copy is made with what was found and, for the rest, the names of the last whole look: a run that systemd
 # stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
 # The next one begins where this one stopped, so that not always the same are left.
-late=; late() { [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] && late=1; }
+# LATEST seconds after the start is the end in any case: after a slow search the rest of the 14 minutes has to be enough for the sending.
+late=; late() { { [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] || [ "$SECONDS" -ge "${LATEST:-540}" ]; } && late=1; }
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
 # find ends with 1 when single files are gone or cannot be read; those are told apart below. More than that: it was killed or never ran.
 # Somebody works here: a folder that was found and is deleted by now is no loss, and not damaged either (5 runs on fuji, 2026-12-29).
 away() { [ ! -e "$1" ] && [ ! -L "$1" ] && echo "gone before the copy: $1"; }
-whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; bad=1; }; }
+whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; flag "$2"; }; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
   local f kind size line code=0
@@ -42,7 +44,7 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
   exec 3>&-
   # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
   while IFS= read -r line; do
-    case $line in *': No such file or directory' | *': Not a directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
+    case $line in *': No such file or directory' | *': Not a directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; flag "$1" ;; esac
   done <"$list.lost"
   rm -f "$list.lost"
 }
@@ -78,20 +80,20 @@ look() { # REPOSITORY
   top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
   if [ "$top" != "$one" ] && { [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; }; then
     if away "$one"; then return 0; fi
-    echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; bad=1; return 0
+    echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; flag "$one"; return 0
   fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
   if { $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
     # `diff` names from the top of the repository, and that is this folder.
     add "$one" <"$list.one"
   elif away "$one"; then return 0
-  else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; bad=1; fi
+  else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; flag "$one"; fi
   # A last commit that cannot be read: git then takes every file for new, or stops. A new repository has none yet, and that is no fault:
   # its branch is named in HEAD, and no file and no packed ref says where it stands.
   if ! $AS "${G[@]}" -C "$one" cat-file -e 'HEAD^{commit}' 2>/dev/null; then
     ref=$($AS "${G[@]}" -C "$one" symbolic-ref -q HEAD) || ref=
     if [ -z "$ref" ] || [ -e "$(cd "$one" && $AS "${G[@]}" rev-parse --path-format=absolute --git-path "$ref")" ] || $AS "${G[@]}" -C "$one" show-ref --verify -q "$ref"; then
-      away "$one" || { echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; bad=1; }
+      away "$one" || { echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; flag "$one"; }
     fi
   fi
 }
@@ -102,11 +104,11 @@ plain() { # FOLDER
   local f kind code level=("$1") next
   : >"$list.rest"
   while [ "${#level[@]}" -gt 0 ]; do
-    if late; then break; fi
+    if late; then cut=1; break; fi
     code=0; printf '%s\0' "${level[@]}" >"$list.level"
     LC_ALL=C find -files0-from "$list.level" -mindepth 1 -maxdepth 1 -printf '%y%p\0' >"$list.all" 2>"$err" || code=$?
     # A folder that is deleted between two levels is work going on. Any other refusal is not.
-    while IFS= read -r f; do case $f in *': No such file or directory') ;; *) echo "NOT COPIED, cannot be looked at: $f" >&2; bad=1 ;; esac; done <"$err"
+    while IFS= read -r f; do case $f in *': No such file or directory') ;; *) echo "NOT COPIED, cannot be looked at: $f" >&2; flag "$1" ;; esac; done <"$err"
     whole "$code" "$1"
     # A folder that says that it is a cache: all in it is made again.
     local -A cache=()
@@ -132,14 +134,27 @@ plain() { # FOLDER
 for one in "$WORK" "${lost[@]}"; do todo+=("plain $one"); done
 # From here on, not from the start: when the search above is slow, each run still gets on.
 begin=$SECONDS
-from=0; if [ -s "$STAMP/from" ]; then at=$(cat "$STAMP/from"; echo x); for i in "${!todo[@]}"; do [ "${todo[$i]}x" != "$at" ] || from=$i; done; fi
+# `during` names the place that was being looked at when the last run was cut or killed, `from` the one that it did not come to. When two looks
+# in a row end in the same place, it is left out for a day, by name: else no run would ever come past it.
+read_() { REPLY=; [ ! -s "$1" ] || IFS= read -r -d '' REPLY <"$1" || true; }
+find "$STAMP/skip" -mmin +1440 -delete 2>/dev/null || true
+read_ "$STAMP/during"; at=$REPLY; read_ "$STAMP/stuck"
+if [ -z "$at" ]; then rm -f "$STAMP/stuck"; read_ "$STAMP/from"; at=$REPLY
+elif [ "$at" = "$REPLY" ]; then printf '%s\0' "$at" >>"$STAMP/skip"; rm -f "$STAMP/stuck"
+else printf %s "$at" >"$STAMP/stuck"; fi
+declare -A skip=()
+if [ -e "$STAMP/skip" ]; then while IFS= read -r -d '' one; do skip[$one]=1; done <"$STAMP/skip"; fi
+from=0 cut='' skipped=''; for i in "${!todo[@]}"; do [ "${todo[$i]}" != "$at" ] || from=$i; done
 for one in "${todo[@]:from}" "${todo[@]:0:from}"; do
-  if ! late; then case $one in "plain "*) plain "${one#plain }" ;; *) look "$one" ;; esac; fi
-  if [ -n "$late" ]; then printf %s "$one" >"$STAMP/from"; break; fi
+  if late; then printf %s "$one" >"$STAMP/from"; : >"$STAMP/during"; break; fi
+  if [ -n "${skip[$one]:-}" ]; then echo "LEFT OUT FOR A DAY, two looks in a row were cut here: ${one#plain }" >&2; flag "${one#plain }"; skipped=1; continue; fi
+  printf %s "$one" >"$STAMP/during"
+  case $one in "plain "*) plain "${one#plain }" ;; *) look "$one" ;; esac
+  [ -z "$cut" ] || break
 done
-rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from"
-if [ -n "$late" ]; then
-  echo "CUT: looking took more than ${LOOK:-420} s, so new files of the last folders are missing in this version" >&2; bad=1
+rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from" "$STAMP/during" "$STAMP/stuck"
+if [ -n "$late" ]; then echo "CUT: looking took too long, so new files of the last folders are missing in this version" >&2; bad=1; fi
+if [ -n "$late$skipped" ]; then
   if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
 fi
 # After a cut one too: what it found new must not fall out of the next one that is cut elsewhere.
@@ -176,6 +191,8 @@ case $rc in
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;
 *) echo "NOTHING WAS COPIED: restic ended with $rc, see above. A store is made once, by hand: docs/operations/home-copy.md" >&2; exit "$rc" ;;
 esac
-# The store's own alarm sees only that a version came. This tells it that one came after a whole look (commits-fresh.sh).
-if [ -z "$late" ] && [ -n "${WHOLE:-}" ]; then $WHOLE || { echo "THE STORE COULD NOT BE TOLD that this look was whole" >&2; bad=1; }; fi
+# The store's own alarm sees only that a version came. This tells it that one came after a whole look, or what could not be read (commits-fresh.sh).
+if [ -n "${TELL:-}" ]; then
+  if [ -s "$list.bad" ]; then sort -u "$list.bad" | $TELL part; elif [ -z "$late" ]; then $TELL whole </dev/null; fi || { echo "THE STORE COULD NOT BE TOLD how this look ended" >&2; bad=1; }
+fi
 exit "$bad"

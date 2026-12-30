@@ -7,13 +7,16 @@ tell() { # NAME SUMMARY BODY
   fail=1; [ -z "$(find "$STATE_DIRECTORY/$1" -mmin -240 2>/dev/null)" ] || return 0
   notify send --name "commits-store-$1" --summary "$2" --body "$3"; touch "$STATE_DIRECTORY/$1"
 }
+some() { # FILE: the first names in it, and how many more
+  local n; n=$(wc -l <"$TOP/$1"); echo "$(head -n 3 "$TOP/$1" | paste -sd ' ')$([ "$n" -le 3 ] || echo " and $((n - 3)) more")"
+}
 if ! old .good 30; then rm -f "$STATE_DIRECTORY/commits"
 elif old .bad 30; then tell commits "Commits on fuji have no second copy" "No run came to its end for 30 minutes. On fuji: journalctl -u commits-copy."
 else
-  n=$(wc -l <"$TOP/.bad")
-  tell commits "Commits of $n repositories on fuji have no second copy" "These fail, all others are copied: $(head -n 3 "$TOP/.bad" | paste -sd ' ')$([ "$n" -le 3 ] || echo " and $((n - 3)) more"). On fuji: journalctl -u commits-copy."
+  tell commits "Commits of $(wc -l <"$TOP/.bad") repositories on fuji have no second copy" "These fail, all others are copied: $(some .bad). On fuji: journalctl -u commits-copy."
 fi
 if ! old .whole 180; then rm -f "$STATE_DIRECTORY/work"
+elif ! old .part 180; then tell work "Not all uncommitted work on fuji is copied" "This could not be read for 3 hours, all else is copied: $(some .part). On fuji: journalctl -u home-copy-work."
 else tell work "Not all uncommitted work on fuji is copied" "For 3 hours no run looked at all of it, so new files can be missing. On fuji: journalctl -u home-copy-work."; fi
 # One that has lost objects: once, for good.
 touch "$TOP/.lost" "$STATE_DIRECTORY/lost"

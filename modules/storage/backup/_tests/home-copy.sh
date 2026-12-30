@@ -112,11 +112,22 @@ echo "ok: a folder that vanished with its files is no alarm, any other one is"
 wrap :; wrun; [ "$rc" = 0 ]; got | sort >"$work/whole"; LOOK=0 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; got | sort | diff "$work/whole" - ; wrun; [ "$rc" = 0 ]
 echo "ok: a look that is cut keeps what it had"
 # Cut again and again: each goes on where the one before stopped, so something new at the end of the list comes too. Only a whole one says so.
-told() { rm -f "$work/whole-look"; WHOLE="touch $work/whole-look" "$@"; }
-told wrun; [ -e "$work/whole-look" ]; printf '#!%s\nsleep 0.2; exec env "$@"\n' "$BASH" >"$work/slow"; chmod +x "$work/slow"; echo new >"$W/chat/plain/after-all"; echo new >"$W/chat/clean/after-all"; n=0
-until got >"$work/got"; grep -q plain/after-all "$work/got" && grep -q clean/after-all "$work/got"; do n=$((n + 1)); [ "$n" -lt 15 ]; rc=0; rm -f "$work/whole-look"; WHOLE="touch $work/whole-look" WORK=$W LIMIT=2000 AS=$work/slow LOOK=1 STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 1 ]; [ ! -e "$work/whole-look" ]; done
-[ "$n" -gt 1 ]; rm "$W/chat/plain/after-all" "$W/chat/clean/after-all"; told wrun; [ "$rc" = 0 ]; [ -e "$work/whole-look" ]; [ ! -e "$work/stamp/from" ]; WHOLE=false wrun; [ "$rc" = 1 ]
+printf '#!%s\ncat >%s/tell.$1\n' "$BASH" "$work" >"$work/tell"; chmod +x "$work/tell"; export TELL=$work/tell; told() { rm -f "$work"/tell.*; "$@"; }
+told wrun; [ -e "$work/tell.whole" ]; printf '#!%s\nsleep 0.2; exec env "$@"\n' "$BASH" >"$work/slow"; chmod +x "$work/slow"; echo new >"$W/chat/plain/after-all"; echo new >"$W/chat/clean/after-all"; n=0
+slow() { rc=0; WORK=$W LIMIT=2000 AS=$work/slow LOOK=1 STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
+until got >"$work/got"; grep -q plain/after-all "$work/got" && grep -q clean/after-all "$work/got"; do n=$((n + 1)); [ "$n" -lt 15 ]; told slow; [ "$rc" = 1 ]; [ ! -e "$work/tell.whole" ]; done
+[ "$n" -gt 1 ]; rm "$W/chat/plain/after-all" "$W/chat/clean/after-all"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; [ ! -e "$work/stamp/from" ]; TELL=false wrun; [ "$rc" = 1 ]
 echo "ok: a cut look goes on where the last one stopped ($n runs), and only a whole one is told"
+# The end is also 9 minutes after the start, however short the look was: here a slow search has used them up.
+LATEST=0 told wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; [ ! -e "$work/tell.whole" ]; told wrun; [ "$rc" = 0 ]
+# Killed twice while it looks at the same repository: the third run leaves that out by name, copies the rest, and keeps what it knew of it.
+got >"$work/got"; grep -q "chat/tree/sub/new file" "$work/got"; printf '#!%s\ncase "$*" in *"-C %s/chat/tree ls-files"*) kill -9 $PPID ;; esac; exec env "$@"\n' "$BASH" "$W" >"$work/hang"; chmod +x "$work/hang"
+hang() { rc=0; WORK=$W LIMIT=2000 AS=$work/hang STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
+for i in 1 2; do printf %s "$W/chat/tree" >"$work/stamp/during"; [ "$i" = 1 ] || printf %s "$W/chat/tree" >"$work/stamp/stuck"; done
+echo late >"$W/chat/plain/later"; told hang; [ "$rc" = 1 ]; grep -q "LEFT OUT FOR A DAY.*: $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree" "$work/tell.part"; [ ! -e "$work/tell.whole" ]; got >"$work/got"; grep -q plain/later "$work/got"; grep -q "chat/tree/sub/new file" "$work/got"
+told wrun; [ "$rc" = 1 ]; [ -e "$work/tell.part" ]; touch -d '-25 hours' "$work/stamp/skip"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; rm "$W/chat/plain/later"
+printf %s "$W/chat/tree" >"$work/stamp/during"; wrun; [ "$rc" = 0 ]; [ ! -e "$work/stamp/skip" ]; [ ! -e "$work/stamp/during" ]
+echo "ok: a place where two looks were cut is left out for a day, by name"
 # A file that a program writes anew is away for a moment: once more, and then it is in the version. Never there twice: an alarm.
 echo anew >"$W/chat/plain/anew"; rm -f "$work/once"; wrap "[ -e '$work/once' ] || { touch '$work/once'; $(said "$W/chat/plain/anew"); }"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }
 grep -qx "away for a moment, and back: $W/chat/plain/anew" "$work/out"; got | grep -q chat/plain/anew; wrap "$(said "$W/chat/plain/anew")"; wrun; [ "$rc" = 3 ]; rm "$W/chat/plain/anew"
@@ -140,7 +151,7 @@ git init -q "$W/chat/short"; echo x >"$W/chat/short/new"; printf '#!%s\ncase "$*
 wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone before the copy: $W/chat/short" "$work/out"; got | grep -q "chat/beside.md"; rm "$work/bin/find"; hash -r
 echo "ok: a repository that was deleted meanwhile is no alarm"
 printf '#!%s\ncase "$PWD $*" in "%s "*"-files0-from - "*) kill -9 $$ ;; esac\nexec %s "$@"\n' "$BASH" "$W" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
-wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 137: $W" "$work/err"
+told wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 137: $W" "$work/err"; [ ! -e "$work/tell.whole" ]; grep -qx "$W" "$work/tell.part"
 printf '#!%s\ncase "$*" in *"-name .git -print0"*) exit 127 ;; esac\nexec %s "$@"\n' "$BASH" "$real" >"$work/bin/find"; wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 127: $W" "$work/err"; rm "$work/bin/find"; hash -r
 echo "ok: a find that was killed or did not start is an alarm, never a good run with less in it"
 echo "ok: what a move put aside is no work copy"
@@ -155,7 +166,7 @@ for f in target c node_modules; do grep -qx "LEFT OUT, made again: $W/chat/orpha
 echo "ok: a worktree whose repository is gone is copied without git, named, and no alarm"
 # A clone inside a work copy with a damaged .git, in a folder that the outer one ignores (8d35: git answered for the outer one, code 0).
 mkdir -p "$W/chat/tree/build/dmg"; git init -q "$W/chat/tree/build/dmg"; echo mine >"$W/chat/tree/build/dmg/own"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/tree/build/dmg/own"
-rm "$W/chat/tree/build/dmg/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "its .git is damaged: $W/chat/tree/build/dmg: git answers for $W/chat/tree$" "$work/err"; got | grep -q "chat/beside.md"; rm -rf "$W/chat/tree/build/dmg"
+rm "$W/chat/tree/build/dmg/.git/HEAD"; wrun; [ "$rc" = 1 ]; grep -q "its .git is damaged: $W/chat/tree/build/dmg: git answers for $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree/build/dmg" "$work/tell.part"; got | grep -q "chat/beside.md"; rm -rf "$W/chat/tree/build/dmg"
 echo "ok: a damaged clone inside a work copy is named and ends with 1"
 # unlock fails, the copy does not: it is made, and the run ends with 1 and says what was wrong.
 mv "$work/bin/restic-work" "$work/bin/real-work"; printf '#!%s\n[ "$1" != unlock ] || { echo "Fatal: no unlock today" >&2; exit 1; }\nexec real-work "$@"\n' "$BASH" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"

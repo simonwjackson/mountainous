@@ -99,7 +99,7 @@ in
         };
       };
       config = {
-        mountainous.areasCopy.whole = "${ssh} ${account}@${cfg.store} whole";
+        mountainous.areasCopy.tell = "${ssh} ${account}@${cfg.store}";
         systemd.services.commits-copy = {
           description = "Push the commits that no other machine has to ${cfg.store}";
           wants = [ "network-online.target" ];

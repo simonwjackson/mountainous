@@ -28,6 +28,9 @@ echo "ok: one with a far remote goes over only once it has a commit of its own"
 git clone -q "$A" "$R/two/x" 2>/dev/null; git -C "$A" remote add x "$R/two/x"; git -C "$A" fetch -q x; good; has "$R/two/x" "$(git -C "$R/two/x" rev-parse HEAD)"; git -C "$A" remote remove x
 git -C "$R/two/x" switch -qc work; c "$R/two/x" done; w=$(git -C "$R/two/x" rev-parse HEAD); git -C "$R/two/x" push -q origin work 2>/dev/null; git -C "$A" branch -qD work; good; has "$R/two/x" "$w"
 echo "ok: a remote on this machine is no second copy"
+# What was done here is held only by the main branch there: another one can be deleted, and git here would not know.
+git clone -q "$work/elsewhere/far" "$R/one/h"; git -C "$R/one/h" remote set-url origin git@far.example:x; git -C "$R/one/h" switch -qc pr; c "$R/one/h" pr1; git -C "$R/one/h" update-ref refs/remotes/origin/pr pr; good; says "1 sent"; has "$R/one/h" "$(git -C "$R/one/h" rev-parse pr)"
+git -C "$R/one/h" update-ref refs/remotes/origin/main pr; good; says "1 had news, 0 sent"; rm -rf "$R/one/h" "$TOP$R/one/h.git"; echo "ok: a branch that is pushed and not in main there goes over"
 for u in simon@unzen:x ssh://simon@zao/x git@github.example:x; do git clone -q "$work/elsewhere/far" "$R/one/h"; git -C "$R/one/h" remote set-url origin "$u"; good; says "1 sent"; rm -rf "$R/one/h" "$TOP$R/one/h.git"; done
 git clone -q "$work/elsewhere/far" "$R/one/h"; git -C "$R/one/h" remote set-url origin git@far.example:x; git -C "$R/one/h" remote set-url --push origin simon@unzen:x; good; says "1 sent"; rm -rf "$R/one/h"
 echo "ok: only a named host counts, also for where a push goes"
@@ -35,6 +38,8 @@ git -C "$A" switch -qc t; c "$A" only; o=$(git -C "$A" rev-parse HEAD); git -C "
 echo "ok: a ref directly below refs/ goes over"
 good; says " 0 had news"; mv "$TOP" "$work/oldtop"; mkdir "$TOP"; good; says " 0 bad"; has "$A" "$o"; has "$R/two/x" "$w"; rm -rf "$TOP"; mv "$work/oldtop" "$TOP"; good; good; says " 0 had news"
 echo "ok: a store that was lost gets everything again"
+# One repository was lost there, and the store is the same: within a week it goes over again.
+rm -rf "$B"; good; says " 0 had news"; [ ! -e "$B" ]; sed -i 's/ [0-9][0-9]*"/ 1"/g' "$STATE_DIRECTORY/seen.json"; good; has "$A" "$o"; good; says " 0 had news"; echo "ok: each goes over again once a week"
 # A partial and a shallow clone lack what only their remote has.
 far=$work/elsewhere/far; git -C "$far" config uploadpack.allowFilter true; echo f3 >"$far/f1"; git -C "$far" commit -qam f3
 git clone -q --filter=blob:none "file://$far" "$R/one/part"; git clone -q --depth 1 "file://$far" "$R/one/thin"; for n in part thin; do git -C "$R/one/$n" remote set-url origin "git@far.example:$n"; c "$R/one/$n" "$n-own"; done; good; says "2 had news, 2 sent"
@@ -59,6 +64,7 @@ touch "$TOP/.whole"; : >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; [ ! -s "$work/told" 
 touch -d '-40 min' "$TOP/.good"; fresh; [ "$rc" = 1 ]; grep -q "No run came to its end" "$work/told"; fresh; [ "$rc" = 1 ]; [ ! -s "$work/told" ]; rm "$work/said/commits"
 printf '/r/%s/.git\n' 1 2 3 4 >"$TOP/.bad"; fresh; grep -q "Commits of 4 repositories.*/r/1/.git /r/2/.git /r/3/.git and 1 more" "$work/told"; touch "$TOP/.good"; rm "$TOP/.bad"
 touch -d '-4 hours' "$TOP/.whole"; fresh; [ "$rc" = 1 ]; grep -q "Not all uncommitted work" "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"; echo /r/hole >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; grep -q "/r/hole" "$work/told"; fresh; [ ! -s "$work/told" ]
+touch -d '-4 hours' "$TOP/.whole"; printf '/r/x\n' | SSH_ORIGINAL_COMMAND=part "$STORE"; fresh; [ "$rc" = 1 ]; grep -q "could not be read for 3 hours.*: /r/x\." "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"; [ ! -e "$TOP/.part" ]
 echo "ok: the alarm says whether nothing came or which fail, when no look was whole, and a lost object once"
 # The disk is lost.
 git -C "$A" show-ref | grep -vE "refs/(stash|keepme)$" >"$work/refs"; rm -rf "$R" "$STATE_DIRECTORY"; git -C "$B" fsck --full --strict >/dev/null 2>&1; git -C "$B" show-ref | grep -vE 'refs/(kept|stashes|worktree-heads|top)/' | diff - "$work/refs"
