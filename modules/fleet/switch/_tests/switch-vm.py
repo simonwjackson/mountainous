@@ -81,6 +81,7 @@ print(target.send_monitor_command("block_resize drive1 16G"))
 print(target.succeed("root=$(findmnt -no SOURCE /); part=$(cat /sys/class/block/$(basename $(readlink -f $root))/partition); growpart /dev/vda $part; resize2fs $root; df -h / /boot"))
 host = target.succeed("cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub").strip()
 hub.succeed(f"echo 'target {host}' >/root/.ssh/known_hosts")
+hub.succeed("mkdir -p $MOUNTAINOUS/modules/hosts; cd $MOUNTAINOUS; echo '{ }' >modules/hosts/target.nix; git init -q; git add .; git -c user.name=t -c user.email=t@t commit -qm t")
 target.wait_until_succeeds("systemctl --user -M ann@ is-active hers.service", timeout=60)
 reached()
 assert there() == old and starts() == old
@@ -90,6 +91,8 @@ with subtest("what is refused, and changes nothing"):
     out, began = switch("other-start", 2)
     assert "what only a start of the machine can try: kernel-params" in out
     out, _ = switch("/nix/store/00000000000000000000000000000000-nixos-system-target-1", 2)
+    code, out = hub.execute(f"MOUNTAINOUS=/nowhere fleet switch target --system {new['good']} --prepare 2>&1")
+    assert code == 0 and "cannot read modules/hosts/target.nix" in out and "does not restart by itself" in out, out
     code, out = hub.execute("fleet switch fuji abc 2>&1")
     assert code == 2 and "forgerie-update" in out
     assert there() == old and starts() == old
@@ -215,6 +218,17 @@ with subtest("a service that no target starts stops with what it needs"):
     assert not re.search(r"^would .*leaner", out, re.M), "the dry run says it now"
     assert "does not restart by itself" in out, out
     target.succeed("systemctl is-active leaner.service helper.service", "grep -x no /run/fleet-switch/restart", "grep -x leaner.service /run/fleet-switch/others")
+    # It needs longer than its start is waited for: it is there in the end, and that is what counts. Two jobs end meanwhile.
+    target.succeed("systemctl start long-job.service timed-job.service")
+    time.sleep(125)
+    target.succeed("touch /run/leaner-slow; systemctl is-active long-job.service timed-job.service")
+    out, _ = switch(old, 0, minutes="5", more="--patience 120")
+    assert re.search(r"was started once: leaner\.service", out) and not re.search(r"was started once:.*-job", out), out
+    target.succeed("rm /run/leaner-slow; systemctl is-active leaner.service")
+    for job in ("long-job", "timed-job"):
+        target.succeed(f"! systemctl is-active {job}.service", f"[ $(wc -l </run/runs-of-{job}) = 1 ]", f"! grep {job} /run/fleet-switch/others")
+    switch("helper-changes", 0)
+    target.succeed("systemctl start leaner.service")  # it ran too short a time to be on the list
     time.sleep(125)
     target.succeed("touch /run/leaner-bad")
     out, _ = switch(old, 1)
@@ -223,7 +237,7 @@ with subtest("a service that no target starts stops with what it needs"):
     time.sleep(125)
     switch(old, 0)
     target.succeed("systemctl is-active leaner.service")
-    case("a service over D-Bus or by hand stops with what it needs: started once, and named; when it cannot start: back", began)
+    case("a service over D-Bus or by hand stops with what it needs: started once, and named, also when it is slow; a job does not run twice; when it cannot start: back", began)
 
 with subtest("a unit has only stopped"):
     went_back("quiet-ends", "quiet.service ran before and does not run")

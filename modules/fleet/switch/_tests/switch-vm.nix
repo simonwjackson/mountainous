@@ -18,6 +18,12 @@ let
     security.pki.certificateFiles = [ "${certificate}/cert.pem" ];
   };
   sh = "${pkgs.bash}/bin/sh";
+  job = ''
+    PATH=${pkgs.coreutils}/bin
+    echo one more run >>/run/runs-of-$(basename $0 | cut -d- -f2-)
+    was=$(readlink -f /run/current-system)
+    while [ "$(readlink -f /run/current-system)" = "$was" ]; do sleep 0.2; done
+  '';
   # Runs a while, then does it.
   soon = what: {
     wantedBy = [ "multi-user.target" ];
@@ -65,7 +71,12 @@ pkgs.testers.runNixOSTest {
     };
     networking.firewall.allowedTCPPorts = [ 443 ];
     networking.firewall.allowedUDPPorts = [ 3478 ];
-    environment.systemPackages = [ fleet ];
+    environment.systemPackages = [
+      fleet
+      pkgs.git
+    ];
+    # The caller reads there whether a machine may restart.
+    environment.variables.MOUNTAINOUS = "/root/mountainous";
   };
 
   nodes.target =
@@ -172,8 +183,19 @@ pkgs.testers.runNixOSTest {
         requires = [ "helper.service" ];
         after = [ "helper.service" ];
         serviceConfig = {
-          ExecStartPre = "${sh} -c '[ ! -e /run/leaner-bad ]'";
+          Restart = "on-failure";
+          TimeoutStartSec = 200;
+          ExecStartPre = "${sh} -c '[ ! -e /run/leaner-slow ] || ${pkgs.coreutils}/bin/sleep 80; [ ! -e /run/leaner-bad ]'";
           ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+        };
+      };
+      # Jobs, which a second start would run a second time: by hand, and by a timer. They end when another system comes.
+      systemd.services.long-job.serviceConfig.ExecStart = "${pkgs.writeShellScript "long-job" job}";
+      systemd.services.timed-job = {
+        startAt = "yearly";
+        serviceConfig = {
+          Restart = "on-failure";
+          ExecStart = "${pkgs.writeShellScript "timed-job" job}";
         };
       };
       systemd.services.starts-leaner = {
