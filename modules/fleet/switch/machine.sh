@@ -440,6 +440,19 @@ untried() {
   [ -z "$parts" ] || echo "this machine has not started since its $parts changed: a restart as the last way back would be the first one with them"
 }
 
+# votes: on a machine that votes on who holds the vault, every other vote has to be there: its own goes for a moment when its
+# etcd starts again, and one of three may be away. Its own vote may be missing already, then nothing gets worse. Two switches
+# that ask within the same second both see all votes: against that there is the claim `vault-votes`.
+# Only `begin` asks. The way back never does: a machine that is not well goes back whoever else is away.
+votes() {
+  local out
+  command -v vault-voters >/dev/null || return 0
+  systemctl is-active --quiet etcd.service || { echo "note: this machine's own vote for the vault is away already"; return 0; }
+  out=$(timeout 30 vault-voters endpoint health --cluster 2>&1) && return 0
+  echo "this machine votes on who holds the vault, and not every vote is there now: $(grep -v ' is healthy' <<<"${out:-no answer within 30 s}" | cut -c1-200 | paste -sd' ')"
+  return 1
+}
+
 begin() {
   local id=$1 new=$2 seconds=$3 restart=$4 start=$5 by=$6 commit=$7 old why other
   local patience=$8
@@ -455,6 +468,8 @@ begin() {
   if [ -e /run/nixos/switch-to-configuration.lock ] && ! flock -w 30 /run/nixos/switch-to-configuration.lock true; then refuse "somebody else switches this machine right now"; fi
 
   enough_room "$new"
+  why=$(votes) || refuse "$why. Try again when they are: vault-voters endpoint health --cluster"
+  [ -z "$why" ] || echo "$why"
 
   rm -rf $R; mkdir -m 700 $R
   cp "$0" $R/machine.sh

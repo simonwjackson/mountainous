@@ -108,6 +108,48 @@ with subtest("too little room: refused before anything changes"):
     assert there() == old and starts() == old
     case("too little room on / or /boot: refused, with the numbers", began)
 
+with subtest("a vote of the vault is away: refused, unless it is this machine's own"):
+    began = time.monotonic()
+    target.succeed("touch /run/vote-away")
+    out, _ = switch("good", 2)
+    assert "not every vote is there now: https://100.64.0.9:2379 is unhealthy" in out, out
+    target.succeed("[ ! -e /run/fleet-switch ]")
+    assert there() == old and starts() == old
+    target.succeed("systemctl stop etcd")
+    out, _ = switch("good2", 0)
+    assert "own vote for the vault is away already" in out, out
+    target.succeed("rm /run/vote-away")
+    switch(old, 0)
+    target.succeed("systemctl start etcd")
+    case("a vote of the vault is away: refused; its own: GOOD", began)
+
+with subtest("the other votes go away in the middle: the way back never asks them"):
+    began = time.monotonic()
+    begin("good", "--minutes 4 --calm 60")
+    target.succeed("touch /run/vote-away")
+    hub.succeed("fleet back target")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
+    assert there() == old and starts() == old
+    nothing_left()
+    target.succeed("rm /run/vote-away")
+    # By itself too: what it is there for stops, and nobody asks for the way back.
+    begin("good", "--minutes 4 --calm 60")
+    target.succeed("touch /run/vote-away; systemctl stop web.service")
+    hub.wait_until_succeeds("! pgrep -f [f]leet.py", timeout=200)
+    assert there() == old and starts() == old
+    target.succeed("systemctl is-active web.service")
+    nothing_left()
+    # And with no caller at all, when the time is up.
+    target.succeed("rm /run/vote-away")
+    begin("good", "--minutes 1.5 --calm 60")
+    target.succeed("touch /run/vote-away")
+    hub.succeed("pkill -9 -f [f]leet.py")
+    target.wait_until_succeeds(f"[ $(readlink -f /run/current-system) = {old} ]", timeout=200)
+    nothing_left()
+    assert there() == old and starts() == old
+    target.succeed("rm /run/vote-away")
+    case("the other votes go away during a switch: it goes back by hand, by itself, and without a caller", began)
+
 with subtest("a folder bound to another place is no change of the disks"):
     out, began = switch("more-disk", 2)
     assert "what only a start of the machine can try: etc/fstab" in out, out

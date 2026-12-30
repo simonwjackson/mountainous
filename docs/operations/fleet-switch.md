@@ -12,9 +12,10 @@ python3 modules/fleet/switch/fleet.py switch yakushi --system /nix/store/…-nix
 
 These run from a checkout and build nothing on the caller. Give `--repo`, or set `MOUNTAINOUS`, when the commit is in another checkout. Exit code: 0 good, 1 it went back, 2 nothing was changed, 3 a person has to look.
 
-**rakku, yari and fuji are the three votes of the vault: never switch two of them at once.** The command does not check that. Take
-the claim `vault-votes` in Forgerie before each switch of one of them, `forgerie-update` too, and give it back when the switch has
-ended. Before the real vault depends on these votes, the command itself has to look at them.
+**rakku, yari and fuji are the three votes of the vault: never switch two of them at once.** On rakku and yari the command
+asks all three just before it changes something, and refuses when another one does not answer. It cannot see a switch that begins in the
+same second, and `forgerie-update` on fuji does not ask yet: `vault-voters endpoint health --cluster` does it by hand. So take the claim `vault-votes` in Forgerie before each switch of one of them, `forgerie-update` too, and give it back when the switch has
+ended.
 
 ## How it goes
 
