@@ -223,6 +223,7 @@ stdenvNoCC.mkDerivation {
   pname = "denial-shell";
   version = denialSource.shortRev or "source";
   src = source;
+  patches = [ ./patches/data-usage.patch ];
   # The Flutter tool runs which on start.
   nativeBuildInputs = [
     yq-go
