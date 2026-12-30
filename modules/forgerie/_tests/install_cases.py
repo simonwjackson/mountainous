@@ -88,11 +88,16 @@ def refused(why,*a):
 refused('does not pin',made(N),N,A); refused('makes',made(M),N,J); I.main(['base',made(N),N[:9],J[:9]]); assert I.read('base',{})=={'system':made(N),'mountainous':N,'forgerie':J}; assert len(git(T+'/mtn','worktree','list').splitlines())==1
 I.proven=lambda x,m,f:(x,{'mountainous':m,'forgerie':f}); A2,B2,C2,D2,E2=(commit(T+'/rs','a',w) for w in('A2','B2','C2','D2','E2')); W.now='/sys-A2'; W.end='GOOD: it runs'; I.main(['base','/sys-A2',M,A2]); I.write('back',{}); W.long=[C2]
 W.checked=D2; turn('a long one between: not by itself',0,['long'])
-I.main(['tried',B2,C2]); turn('tried from a later one than what runs: does not count',0,[])
-I.main(['tried',A2,C2]); W.long=[C2,D2]; turn('another long one after the trial: does not count',0,[])
+I.write('tried',{'from':B2,'to':C2}); turn('tried from a later one than what runs: does not count',0,[])
+def long(system,out,code=0):
+    I.cage=lambda program,now,new: P(code,out)
+    try: I.main(['long',system])
+    except SystemExit as e: return str(e.code)
+U.package=lambda x,*a:x; os.makedirs(T+'/state',exist_ok=True); print('== the long trial'); assert 'built from' in long('/sys-C2','ALL GOOD\n'); I.main(['built','/sys-C2',M,C2]); old=I.read('tried',{})
+assert 'NOT GOOD' in long('/sys-C2','x\nNOT GOOD: it fell\n') and 'NOT GOOD' in long('/sys-C2','ALL GOOD\n',1) and 'NOT GOOD' in long('/sys-C2','') and I.read('tried',{})==old
+n=len(events()); assert long('/sys-C2','the new one: 3 of 3 chats read\nALL GOOD\n') is None; t=I.read('tried',{}); assert (t['from'],t['to'])==(A2,C2) and '3 of 3' in open(t['log']).read() and [e['kind'] for e in events()[n:]]==['tried']
+W.long=[C2,D2]; turn('another long one after the trial: does not count',0,[])
 W.long=[C2]; turn('the long trial counts for a later one that is short from it',1,['installed']); assert W.went[-1]=='/sys-'+D2[:4]
 W.checked=E2; turn('and after that it is short again by itself',1,['installed'])
-try: I.main(['tried',C2,A2])
-except SystemExit as e: assert 'does not come after' in str(e.code)
-else: assert False
+I.main(['built','/sys-A2',M,A2]); assert 'does not come after' in long('/sys-A2','ALL GOOD\n')
 print('ALL GOOD')

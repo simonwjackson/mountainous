@@ -18,8 +18,9 @@
                                 start, and when `go` was killed. It checks the new system, and goes back if needed.
 
 How much to try before `go` (Simon, 2026-12-30): new work must only build and start. So: the system is built, its server starts once on a copy
-of the store, and the dry run names nothing unexpected. The long trial, there and back on all chats with _tests/update-trial.sh, only when something could
+of the store, and the dry run names nothing unexpected. The long trial, there and back on all chats with `forgerie-install long SYSTEM`, only when something could
 be lost for good: when crates/back/formats.json or the server's store code (crates/server/src/store*, without its tests) is another one.
+_tests/update-trial.sh is something else: it tries this program, on a made-up store.
 
 It waits for no quiet moment (docs/adr/0018 of forgerie-rs): a cut turn goes on by itself, a bash call and a process run on beside the server, a cut
 model call is asked again. Only a cut edit, write or codemode call comes back to its agent as interrupted, so it looks up to 30 s for a moment without one.

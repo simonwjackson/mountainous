@@ -10,7 +10,7 @@ let
   falls = config.mountainous.forgerieFalls;
   state = "/permafrost/state/forgerie-install";
   scripts = pkgs.runCommand "forgerie-install-scripts" { } ''
-    mkdir $out; cp ${../update.py} $out/update.py; cp ${../_install/install.py} $out/install.py; cp ${../_install/once.py} $out/once.py; cp ${../_install/once.sh} $out/once.sh
+    mkdir $out; cp ${../update.py} $out/update.py; cp ${../_install/install.py} $out/install.py; cp ${../_install/once.py} $out/once.py; cp ${../_install/once.sh} $out/once.sh; cp ${../_install/long.py} $out/long.py
   '';
   install = pkgs.writeShellApplication {
     name = "forgerie-install";

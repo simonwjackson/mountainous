@@ -7,7 +7,8 @@
   forgerie-install on
   forgerie-install built SYSTEM MOUNTAINOUS FORGERIE   before a switch by hand: what that system is built from. When forgerie-update then says GOOD, it is
                                written down as the one that is to run. `forgerie-update COMMIT` does this by itself
-  forgerie-install tried FROM TO                       the long trial of TO was good, from FROM and back to it. It counts for each later commit that is short from TO
+  forgerie-install long SYSTEM  the long trial of a system that `built` knows: all chats, read by what runs, by the new one, and both once more, on a
+                               snapshot. When it was good, it is written down with its log, and counts for each later commit that is short from it
   forgerie-install base SYSTEM MOUNTAINOUS FORGERIE    the same after the switch. While another system runs than was written down last, nothing goes
                                in, and it says so once: whoever put it in had a reason. Both look whether the system really comes from those commits
   forgerie-install turn [--look]   what the timer does; --look: up to the restart, and not further
@@ -24,7 +25,7 @@ To go back by hand: `forgerie-install off`, `forgerie-update go OLD-SYSTEM`, the
 next build of fuji from there brings the newer one back), and `forgerie-install built` before the switch, or `base` after it, with the old system: the version that ran last is then never put in
 by itself. `forgerie-install on` when a later one is wanted.
 
-What happens is one JSON line each in events.jsonl beside the state: at, kind (installed, long, by-hand, error, went-back), from, to, changes, words. Never a
+What happens is one JSON line each in events.jsonl beside the state: at, kind (installed, long, tried, by-hand, error, went-back), from, to, changes, words. Never a
 message in a chat: it would stand there as if Simon had written it, and agents take his words for permission. INSTALL_TELL, if set, is a command that
 gets the same line on its standard input. An error and a version that went back also go to Simon's phone: the chats may be what is broken.
 """
@@ -89,7 +90,7 @@ def wanted():
     if f.get('commit')==c and time.time()-f['at']<HOUR: raise Stop(f'{c[:9]} failed {(time.time()-f["at"])/60:.0f} min ago; again after an hour, or with another commit')
     code,why=trial(base['forgerie'],c)
     if code and (t:=long_tried(base['forgerie'],c)): code,why=0,f'short since {t[:9]}, whose long trial was good'
-    if code: raise Trouble('long:'+base['forgerie'],f'{c[:9]} is not put in by itself: {why or "forgerie-back gave no answer"}. It needs the long trial, by hand, and then `forgerie-install tried {base["forgerie"][:9]} COMMIT`; until that is in, nothing newer goes in either.')
+    if code: raise Trouble('long:'+base['forgerie'],f'{c[:9]} is not put in by itself: {why or "forgerie-back gave no answer"}. It needs the long trial, by hand, `forgerie-install long SYSTEM`; until that is in, nothing newer goes in either.')
     return now,base,c,why
 def pin(tree,commit):
     f=tree+'/flake.nix'; s=open(f).read(); n,k=re.subn(r'(forgerie-rs\.url = "[^"]*rev=)[0-9a-f]{40}"',rf'\g<1>{commit}"',s)
@@ -124,10 +125,25 @@ def look(now,new):
     out=[l for l in said if l.startswith('would') and not l.startswith('would activate the configuration')]+U.of_the_account(now,new)
     if more:=[l for l in out if l.strip() not in MAY]: raise Trouble('dry:'+new,'the dry run names more than Forgerie: '+' | '.join(more)[:600])
     say('the dry run names only Forgerie and D-Bus')
+def cage(program,now,new):
+    return subprocess.run([*U.ROOT,f'bash {HERE}/once.sh {U.package(now)} {U.package(new)}'],stdin=open(f'{HERE}/{program}'),capture_output=True,text=True,timeout=1800)
 def once(now,new):
-    p=subprocess.run([*U.ROOT,f'bash {HERE}/once.sh {U.package(now)} {U.package(new)}'],stdin=open(HERE+'/once.py'),capture_output=True,text=True,timeout=1500)
+    p=cage('once.py',now,new)
     if p.returncode or 'ALL GOOD' not in p.stdout.splitlines(): raise Trouble('once:'+new,'the new version did not start well on a copy of the chats: '+' | '.join([l.strip() for l in p.stdout.splitlines() if 'FAILED' in l or 'NOT GOOD' in l] or [p.stderr.strip()[-300:]])[:600])
     say('it started once on a copy of the chats, and answered')
+def long(new):
+    """The long trial, from what runs to that system and back. Only this writes `tried`: nobody's word does."""
+    new=os.path.realpath(new); now=U.there(); base=read('base',{}); k=read('builds',{}).get(new)
+    if base.get('system')!=now: sys.exit('nobody said what the running system is built from: forgerie-install base')
+    if not k: sys.exit('nobody said what that system is built from: forgerie-install built')
+    f,t=base['forgerie'],k['forgerie']; v=os.statvfs('/nix')
+    if f==t or not within(f,t): sys.exit(f'{t[:9]} does not come after {f[:9]}')
+    if v.f_bavail*v.f_frsize<25<<30: sys.exit('less than 25 GB are free')
+    if night(): sys.exit('the nightly copy comes first')
+    hold(); log=f'{S}/long-{t[:9]}.log'; say('the long trial of',t[:9],'from',f[:9]); p=cage('long.py',now,new); good=p.returncode==0 and p.stdout.splitlines()[-1:]==['ALL GOOD']
+    open(log,'w').write(f'from {f} {U.package(now)}\nto {t} {U.package(new)}\n{p.stdout}{p.stderr[-2000:]}'); print(p.stdout,end='')
+    if not good: sys.exit(f'NOT GOOD, and not written down: {p.stderr.strip()[-300:]} The log: {log}')
+    write('tried',{'from':f,'to':t,'at':int(time.time()),'log':log}); NOW.update({'from':f,'to':t}); tell('tried','tried:'+t,f'The long trial of {t[:9]} from {f[:9]} was good: {log}')
 def held():
     p=server('claims')
     if p.returncode: raise Stop('the server does not say who holds what')
@@ -227,10 +243,12 @@ def tell(kind,key,words):
         else: done(key+' tell')
     if bad: say('IT WAS WRITTEN DOWN, BUT NOT TOLD:',' | '.join(bad)); sys.exit(1)
 PUSHED={'went-back':'A new Forgerie went back','error':'Forgerie does not update itself','by-hand':'Forgerie does not update itself: another system runs'}
-def turn(only_look=False):
+def hold():
     global LOCK; LOCK=open(S+'/lock','w')
     try: fcntl.flock(LOCK,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError: raise Stop('another turn is at it')
+def turn(only_look=False):
+    hold()
     if not only_look and cut(): return
     if is_off() and not only_look: raise Stop('switched off')
     if night(): raise Stop('the nightly copy comes first')
@@ -277,11 +295,9 @@ def main(a):
         try: x,k=proven(*a[1:])
         except Trouble as e: sys.exit(e.args[1])
         write('builds',dict([*read('builds',{}).items(),(x,k)][-20:])); a[0]=='base' and runs(x,k); print('written')
-    elif len(a)==3 and a[0]=='tried':
-        try: f,t=(git('rev-parse','--verify',x+'^{commit}') for x in a[1:])
-        except Trouble as e: sys.exit(e.args[1])
-        if f==t or not within(f,t): sys.exit(f'{t[:9]} does not come after {f[:9]}')
-        write('tried',{'from':f,'to':t,'at':int(time.time())}); print('written')
+    elif len(a)==2 and a[0]=='long':
+        try: long(a[1])
+        except Stop as e: sys.exit(e.args[0])
     elif len(a)==2 and a[0]=='ran':   # forgerie-update, after its GOOD
         if k:=read('builds',{}).get(a[1]): runs(a[1],k)
     elif len(a)==2 and a[0]=='fell':   # forgerie-update, after it went back from that system. A turn of this program's own sees to it in `settle`
