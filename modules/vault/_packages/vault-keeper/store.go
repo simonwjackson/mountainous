@@ -76,6 +76,12 @@ func NewStore(dir string) *Store {
 			panic(err)
 		}
 	}
+	return ReadStore(dir)
+}
+
+// ReadStore makes nothing: root reads a copy with it, and a folder of root's
+// would lock the keeper out.
+func ReadStore(dir string) *Store {
 	s := &Store{dir: dir}
 	if raw, err := os.ReadFile(filepath.Join(dir, "copy.json")); err == nil {
 		var state State

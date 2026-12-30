@@ -85,7 +85,7 @@ func main() {
 		}
 		// A change can come in between; then the next try has the new state.
 		for try := 0; ; try++ {
-			err := NewStore(c.StateDir).Export(argument)
+			err := ReadStore(c.StateDir).Export(argument)
 			if err == nil {
 				return
 			}
@@ -97,7 +97,7 @@ func main() {
 	case "copy":
 		// This machine's copy as it is, also an old one and without a keeper: for
 		// people, never for the backup.
-		store := NewStore(c.StateDir)
+		store := ReadStore(c.StateDir)
 		if err := store.Export(argument); err != nil {
 			log.Fatal(err)
 		}
