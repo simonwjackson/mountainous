@@ -180,7 +180,7 @@ class Watch:
     def __init__(self, machine, switch, system, wants, answers=None):
         self.machine, self.switch, self.system, self.wants = machine, switch, system, wants
         self.answers = wants["answers"] if answers is None else answers
-        self.restarts = None
+        self.restarts, self.lives = None, {}
 
     def look(self):
         """(state, what is not well)."""
@@ -200,11 +200,15 @@ class Watch:
         bad = [f"{first['running']} runs"] if first["running"] != self.system else []
         bad += [f"{line[1]} failed" for line in lines if line[0] == "failed"]
         bad += [f"{line[1]} ran before and has stopped" for line in lines if line[0] == "gone"]
-        bad += [f"{line[1]} is {(line + ['not to be asked'])[2]}" for line in lines if line[0] == "unit" and line[2:] != ["active"]]
+        bad += [f"{line[1]} is {(line + ['not to be asked'])[2]}" for line in lines if line[0] == "unit" and line[2:3] != ["active"]]
+        # The id of each start: also for an account's units, which `restarts` does not hold.
+        lives = {line[1]: line[3] for line in lines if line[0] == "unit" and len(line) > 3}
+        bad += [f"{unit} started again" for unit, life in lives.items() if self.lives.get(unit, life) != life]
+        self.lives = lives
         bad += ["the machine's timer is gone: it would not go back by itself" for line in lines if line[0] == "timer"]
         now = {line[1]: int(line[2]) for line in lines if line[0] == "restarts"}
         if self.restarts is not None:
-            bad += [f"{unit} started again" for unit, count in now.items() if count > self.restarts.get(unit, 0)]
+            bad += [f"{unit} started again" for unit, count in now.items() if count > self.restarts.get(unit, 0) and f"{unit} started again" not in bad]
         self.restarts = now
         return "trying", bad + silent(self.machine.address, self.answers)
 

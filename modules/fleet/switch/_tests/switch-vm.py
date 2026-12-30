@@ -155,6 +155,17 @@ with subtest("a unit of the system before takes longer than two minutes to come 
     target.succeed("systemctl is-active slow-up.service; rm /run/slow-up")
     case("a unit needs three minutes to come back: the machine waits, and does not restart", began)
 
+with subtest("after going back a unit crashes again and again"):
+    boot = target.succeed("cat /proc/sys/kernel/random/boot_id").strip()
+    target.succeed("touch /run/brittle")
+    # Not well at any time before the restart, which takes the reason away.
+    out, began = switch("brittle-back", 1, minutes="4", restarts=True)
+    assert booted_since(boot) and there() == old and starts() == old
+    target.succeed("grep 'brittle.service does not run, or starts again and again' /nix/var/fleet-switch/log")
+    target.wait_until_succeeds("systemctl is-active brittle.service web.service", timeout=60)
+    reached()
+    case("after going back a unit crashes every two seconds: it is not taken for well", began)
+
 with subtest("the system before names nothing that answers"):
     out, began = switch("names-nothing", 0)
     out, _ = switch("web-silent", 1)

@@ -60,9 +60,20 @@ of_account() {
   local name=$1; shift
   timeout -k 5 20 systemctl --user -M "$name@" "$@"
 }
-# is_active UNIT, or ACCOUNT:UNIT for one of an account's own.
-is_active() {
-  case $1 in *:*) of_account "${1%%:*}" is-active "${1#*:}" ;; *) systemctl is-active "$1" ;; esac 2>/dev/null
+# life UNIT, or ACCOUNT:UNIT for one of an account's own: its state, and the id of this one start of it.
+life() {
+  local ask=(show -p ActiveState -p InvocationID)
+  case $1 in *:*) of_account "${1%%:*}" "${ask[@]}" "${1#*:}" ;; *) systemctl "${ask[@]}" "$1" ;; esac 2>/dev/null </dev/null |
+    awk -F= '{ v[$1] = $2 } END { print (v["ActiveState"] ? v["ActiveState"] : "unknown"), v["InvocationID"] }'
+}
+# unsteady UNIT...: those that do not run on: not active, or begun anew within ten seconds. One look is not enough: a unit that
+# crashes and starts again and again is active in between.
+unsteady() {
+  local u
+  local -A first
+  for u; do first[$u]=$(life "$u"); done
+  sleep 10
+  for u; do [[ ${first[$u]} == "active "* && ${first[$u]} == "$(life "$u")" ]] || echo "$u"; done
 }
 armed() { systemctl is-active -q fleet-switch-back.timer; }
 at_work() { # a step runs right now
@@ -453,7 +464,7 @@ begin() {
   failed >$R/failed
   looping >$R/looping
   [ ! -s $R/looping ] || echo "starts again and again already, so it does not count against the new system: $(paste -sd' ' $R/looping)"
-  for u; do ! is_active "$u" >/dev/null || echo "$u"; done >$R/units
+  comm -13 <(unsteady "$@" | sort) <(printf '%s\n' "$@" | sort -u) >$R/units
   units_of "$new" | comm -23 - <(ends_with "$new") >$R/ran
   neighbours >$R/neighbours
   [ -s $R/neighbours ] || echo "no neighbour in the tailnet answers: after going back, the machine cannot tell by itself whether its network works"
@@ -503,7 +514,7 @@ look() {
     $0 == "" { if (n > 0 || s == "auto-restart") print i, n; i = "" } END { if (i != "" && (n > 0 || s == "auto-restart")) print i, n }' |
     while read -r u n; do grep -qxF "$u" $R/looping || echo "restarts $u $n"; done
   shift
-  for u; do echo "unit $u $(is_active "$u")"; done
+  for u; do echo "unit $u $(life "$u")"; done
 }
 
 confirm() {
@@ -533,16 +544,16 @@ confirm() {
 well() { # the machine's own view of the system before
   local u
   [ "$(running)" = "$old" ] || { echo "it does not run"; return 1; }
-  while read -r u; do is_active "$u" </dev/null >/dev/null || { echo "$u does not run"; return 1; }; done <$R/units
+  u=$(unsteady $(cat $R/units) | paste -sd' ')
+  [ -z "$u" ] || { echo "$u does not run, or starts again and again"; return 1; }
   on_tailnet || { echo "it is not on the tailnet"; return 1; }
 }
 
 # reachable: whether a person can still get in from outside, as far as the machine itself can tell. Else it says why not.
 reachable() {
   local u
-  for u in sshd.service tailscaled.service; do
-    ! grep -qx "$u" $R/units || is_active "$u" >/dev/null || { echo "$u does not run"; return 1; }
-  done
+  u=$(unsteady $(grep -xE '(sshd|tailscaled)\.service' $R/units) | paste -sd' ')
+  [ -z "$u" ] || { echo "$u does not run, or starts again and again"; return 1; }
   on_tailnet || { echo "no neighbour in the tailnet answers"; return 1; }
 }
 # restart_into: the system that a restart would bring, when that is sure and it is there. Else it says why not.

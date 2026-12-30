@@ -174,6 +174,17 @@ pkgs.testers.runNixOSTest {
         unitConfig.ConditionUser = "ann";
         serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       };
+      # When a test asks for it, it crashes every two seconds and starts again at once: nearly every single look finds it active.
+      systemd.services.brittle = {
+        wantedBy = [ "multi-user.target" ];
+        unitConfig.StartLimitIntervalSec = 0;
+        path = [ pkgs.coreutils ];
+        script = "[ ! -e /run/brittle ] || { sleep 2; exit 1; }; exec sleep infinity";
+        serviceConfig = {
+          Restart = "always";
+          RestartSec = "50ms";
+        };
+      };
       # When a test asks for it, it comes up only 190 s after that, by trying again.
       systemd.services.slow-up = {
         wantedBy = [ "multi-user.target" ];
@@ -199,6 +210,7 @@ pkgs.testers.runNixOSTest {
           "web.service"
           "ann:hers.service"
           "slow-up.service"
+          "brittle.service"
         ];
       };
 
@@ -268,6 +280,10 @@ pkgs.testers.runNixOSTest {
         slow-back = {
           mountainous.switch.patience = 240;
           systemd.services.slow-up.environment.NEW = "1";
+        };
+        brittle-back.systemd.services = {
+          brittle.environment.NEW = "1";
+          web.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/false";
         };
         names-nothing.mountainous.switch = {
           answers = lib.mkForce [ ];
