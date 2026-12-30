@@ -5,12 +5,15 @@
 # Git lists as the owner, never as root: a repository can name programs that git then starts.
 # What is skipped is named, except what git ignores: that is in the nightly copy only. Ends with 1 when a repository could not be read: the version is there, without it.
 set -o pipefail
-list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest}' EXIT
+list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
 files=0 bad=0 deleted=0
+# Looking may take this long. Then the copy is made with what was found and, for the rest, the names of the last whole look: a run that systemd
+# stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
+late=; late() { [ "$SECONDS" -ge "${LOOK:-420}" ] && late=1; }
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
@@ -24,6 +27,7 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
   (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost") >"$list.seen" || code=$?
   [ "$code" -le 1 ] || away "$1" || whole "$code" "$1"
   # Cut by hand: read would take the spaces at the ends of a name away, and restic would then call it gone.
+  exec 3>>"$list" # opened once: for each name it took a tenth of the look
   while IFS= read -r -d '' line; do
     kind=${line%% *}; line=${line#* }; size=${line%% *}; f=${line#* }
     case $kind in
@@ -32,15 +36,15 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
     d) continue ;; # a repository inside this one, which has its own turn
     *) echo "SKIPPED, no file: $1/$f"; continue ;;
     esac
-    printf '%s\0' "$1/$f" >>"$list"; files=$((files + 1))
+    printf '%s\0' "$1/$f" >&3; files=$((files + 1))
   done <"$list.seen"
+  exec 3>&-
   # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
   while IFS= read -r line; do
     case $line in *': No such file or directory' | *': Not a directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; bad=1 ;; esac
   done <"$list.lost"
   rm -f "$list.lost"
 }
-made=(-name node_modules -o -name target -o -name .venv -o -name .direnv)
 # trustctime and checkStat: git compares only time and size of a file with what it remembers. Else, after the work copies came from another
 # machine, every inode is new, and git reads each file of each repository whole, at every run, since nothing here may write its index
 # (2026-12-28 on fuji; tried: 400 of 400 files read, with these two none). The price: a file that kept its size and its time, to the
@@ -53,8 +57,10 @@ repos=0 code=0
 lost=()
 find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune >"$list.git" || code=$?
 whole "$code" "$WORK"
+declare -A repo=()
 while IFS= read -r -d '' one; do
-  one=${one%/.git}
+  one=${one%/.git}; repo[$one]=1
+  if late; then continue; fi
   # A worktree whose repository is gone (9 of 600 on fuji, 8d35): git can say nothing about it, now or ever, and its files are still
   # somebody's. So it is copied like a folder without git, below. Only this one case: a repository that is there and broken is an alarm.
   if [ -f "$one/.git" ] && IFS= read -r at <"$one/.git" && [ "${at#gitdir: }" != "$at" ]; then
@@ -65,7 +71,7 @@ while IFS= read -r -d '' one; do
   # With a damaged .git git goes up and answers for the repository around it, which may ignore this folder: then all here was skipped
   # without a word. So first: does git take this folder for the top of a repository?
   top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
-  if [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; then
+  if [ "$top" != "$one" ] && { [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; }; then
     if away "$one"; then continue; fi
     echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; bad=1; continue
   fi
@@ -88,17 +94,43 @@ rm -f "$list.one"
 # What lies in no repository: files beside the work copies, folders without git, and the worktrees from above. There no git says what is
 # made again; the names do, and a folder that says it is a cache.
 plain() { # FOLDER
-  local f code=0
+  # One find for each level, not two processes for each folder: those took 8 of 13 minutes on fuji (2026-12-29).
+  local f kind code level=("$1") next
   : >"$list.rest"
-  find "$1" -mindepth 1 -type d -path "$WORK/.*" -printf 'h%p\0' -prune -o -type d -exec test -e '{}/.git' ';' -prune -o -type d \( "${made[@]}" -o -exec test -f '{}/CACHEDIR.TAG' ';' \) -printf 'd%p\0' -prune -o -type d -name .git -prune -o ! -type d -printf 'f%p\0' >"$list.all" || code=$?
-  whole "$code" "$1"
-  while IFS= read -r -d '' f; do
-    case $f in d*) echo "LEFT OUT, made again: ${f#d}" ;; h*) echo "ONLY AT NIGHT, no chat's folder: ${f#h}" ;; *) printf '%s\0' "${f#"f$WORK"/}" >>"$list.rest" ;; esac
-  done <"$list.all"
-  add "$WORK" <"$list.rest"; rm -f "$list.rest"
+  while [ "${#level[@]}" -gt 0 ]; do
+    if late; then break; fi
+    code=0; printf '%s\0' "${level[@]}" >"$list.level"
+    LC_ALL=C find -files0-from "$list.level" -mindepth 1 -maxdepth 1 -printf '%y%p\0' >"$list.all" 2>"$err" || code=$?
+    # A folder that is deleted between two levels is work going on. Any other refusal is not.
+    while IFS= read -r f; do case $f in *': No such file or directory') ;; *) echo "NOT COPIED, cannot be looked at: $f" >&2; bad=1 ;; esac; done <"$err"
+    whole "$code" "$1"
+    # A folder that says that it is a cache: all in it is made again.
+    local -A cache=()
+    while IFS= read -r -d '' f; do case $f in f*/CACHEDIR.TAG) f=${f#f}; f=${f%/*}; [ "$f" = "$1" ] || { cache[$f]=1; echo "LEFT OUT, made again: $f"; } ;; esac; done <"$list.all"
+    next=()
+    exec 4>>"$list.rest"
+    while IFS= read -r -d '' f; do
+      kind=${f:0:1}; f=${f:1}
+      if [ "${#cache[@]}" -gt 0 ] && [ -n "${cache[${f%/*}]:-}" ]; then continue; fi
+      if [ "$kind" != d ]; then printf '%s\0' "${f#"$WORK"/}" >&4; continue; fi
+      case $f in
+      "$WORK"/.*) echo "ONLY AT NIGHT, no chat's folder: $f" ;;
+      */node_modules | */target | */.venv | */.direnv) [ -n "${repo[$f]:-}" ] || echo "LEFT OUT, made again: $f" ;;
+      */.git) ;;
+      *) [ -n "${repo[$f]:-}" ] || next+=("$f") ;;
+      esac
+    done <"$list.all"
+    exec 4>&-
+    level=("${next[@]}")
+  done
+  add "$WORK" <"$list.rest"; rm -f "$list.rest" "$list.level"
 }
 plain "$WORK"
 for one in "${lost[@]}"; do plain "$one"; done
+if [ -n "$late" ]; then
+  echo "CUT: looking took more than ${LOOK:-420} s, so new files of the last folders are missing in this version" >&2; bad=1
+  if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
+else cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last"; fi
 echo "$files files in no commit, $repos repositories; $deleted names that git or the look has, and that are deleted or gone by now"
 # 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list, or a folder
 # of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no

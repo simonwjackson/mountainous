@@ -1,4 +1,4 @@
-# Slices at the root for work that others go before.
+# Slices at the root: for work that others go before, and for the little that goes before others.
 #
 # A weight counts only among the children of one parent, and so does a policy: the idle policy of a unit in system.slice orders the
 # threads inside that unit, and its CPUWeight is held against the other units of system.slice. Against user.slice, where people and
@@ -14,6 +14,15 @@
       sliceConfig = {
         CPUWeight = 20;
         IOWeight = 20;
+      };
+    };
+    # The only copy of work that somebody just did, every few minutes: goes before the users. At load 50 two runs in a row were cut at their
+    # limit and had copied nothing (Fuji, 2026-12-29).
+    urgent = {
+      description = "Copies that may not wait for other work";
+      sliceConfig = {
+        CPUWeight = 400;
+        IOWeight = 400;
       };
     };
     # Copies: go last too, but have to end. A twentieth of what users get; launch.nix gives those 10 on a machine that builds.

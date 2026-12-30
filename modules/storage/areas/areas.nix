@@ -340,8 +340,9 @@ let
             script = builtins.readFile ../backup/home-copy-work.sh;
             serviceConfig = {
               Type = "oneshot";
-              # No weight below the others': it has to be done before the next one (Fuji, 2026-12-29: it was not).
-              MemoryHigh = "1G";
+              # The only copy of this work goes before what the agents compute.
+              Slice = "urgent.slice";
+              MemoryHigh = "2G";
               TimeoutStartSec = "14min";
             };
           }

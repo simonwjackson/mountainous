@@ -108,6 +108,9 @@ said() { echo "echo 'error: stat $1: no such file or directory' >&2; echo 'Warni
 mkdir -p "$W/chat/plain/dir"; echo a >"$W/chat/plain/dir/a"; wrap "rm -rf '$W/chat/plain/dir'; $(said "$W/chat/plain/dir")"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone during the copy: $W/chat/plain/dir" "$work/out"
 wrap "$(said "$W/chat/nobody")"; wrun; [ "$rc" = 3 ]; wrap "$(said "$W/chat/plain")"; wrun; [ "$rc" = 3 ]
 echo "ok: a folder that vanished with its files is no alarm, any other one is"
+# Looking takes too long: the version comes all the same, with the names of the last whole look, and the run ends with 1.
+wrap :; wrun; [ "$rc" = 0 ]; got | sort >"$work/whole"; LOOK=0 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; got | sort | diff "$work/whole" - ; wrun; [ "$rc" = 0 ]
+echo "ok: a look that is cut keeps what it had"
 # A file that a program writes anew is away for a moment: once more, and then it is in the version. Never there twice: an alarm.
 echo anew >"$W/chat/plain/anew"; rm -f "$work/once"; wrap "[ -e '$work/once' ] || { touch '$work/once'; $(said "$W/chat/plain/anew"); }"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }
 grep -qx "away for a moment, and back: $W/chat/plain/anew" "$work/out"; got | grep -q chat/plain/anew; wrap "$(said "$W/chat/plain/anew")"; wrun; [ "$rc" = 3 ]; rm "$W/chat/plain/anew"
@@ -118,7 +121,7 @@ echo "ok: every other complaint of restic stays an alarm, and so does a 3 withou
 real=$(command -v find); echo soon >"$W/chat/plain/soon"; cat >"$work/bin/find" <<STUB
 #!$BASH
 case "\$PWD \$*" in
-"$W "*-files0-from*) if [ -e "$work/deny" ]; then "$real" "\$@"; echo "find: '$W/chat/plain/soon': Permission denied" >&2; exit 1; fi; rm -f "$W/chat/plain/soon" ;;
+"$W "*"-files0-from - "*) if [ -e "$work/deny" ]; then "$real" "\$@"; echo "find: '$W/chat/plain/soon': Permission denied" >&2; exit 1; fi; rm -f "$W/chat/plain/soon" ;;
 esac
 exec "$real" "\$@"
 STUB
@@ -130,7 +133,7 @@ mkdir -p "$W/.aside/x"; git init -q "$W/.aside/x/r"; echo broken >"$W/.aside/x/r
 git init -q "$W/chat/short"; echo x >"$W/chat/short/new"; printf '#!%s\ncase "$*" in *"-name .git -print0"*) "%s" "$@"; rm -rf "%s"; exit ;; esac\nexec %s "$@"\n' "$BASH" "$real" "$W/chat/short" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
 wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone before the copy: $W/chat/short" "$work/out"; got | grep -q "chat/beside.md"; rm "$work/bin/find"; hash -r
 echo "ok: a repository that was deleted meanwhile is no alarm"
-printf '#!%s\ncase "$PWD $*" in "%s "*-files0-from*) kill -9 $$ ;; esac\nexec %s "$@"\n' "$BASH" "$W" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
+printf '#!%s\ncase "$PWD $*" in "%s "*"-files0-from - "*) kill -9 $$ ;; esac\nexec %s "$@"\n' "$BASH" "$W" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
 wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 137: $W" "$work/err"
 printf '#!%s\ncase "$*" in *"-name .git -print0"*) exit 127 ;; esac\nexec %s "$@"\n' "$BASH" "$real" >"$work/bin/find"; wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 127: $W" "$work/err"; rm "$work/bin/find"; hash -r
 echo "ok: a find that was killed or did not start is an alarm, never a good run with less in it"
