@@ -137,13 +137,16 @@ begin=$SECONDS
 # `during` names the place that was being looked at when the last run was cut or killed, `from` the one that it did not come to. When two looks
 # in a row end in the same place, it is left out for a day, by name: else no run would ever come past it.
 read_() { REPLY=; [ ! -s "$1" ] || IFS= read -r -d '' REPLY <"$1" || true; }
-find "$STAMP/skip" -mmin +1440 -delete 2>/dev/null || true
 read_ "$STAMP/during"; at=$REPLY; read_ "$STAMP/stuck"
 if [ -z "$at" ]; then rm -f "$STAMP/stuck"; read_ "$STAMP/from"; at=$REPLY
-elif [ "$at" = "$REPLY" ]; then printf '%s\0' "$at" >>"$STAMP/skip"; rm -f "$STAMP/stuck"
+elif [ "$at" = "$REPLY" ]; then printf '%(%s)T %s\0' -1 "$at" >>"$STAMP/skip"; rm -f "$STAMP/stuck"
 else printf %s "$at" >"$STAMP/stuck"; fi
 declare -A skip=()
-if [ -e "$STAMP/skip" ]; then while IFS= read -r -d '' one; do skip[$one]=1; done <"$STAMP/skip"; fi
+printf -v day '%(%s)T' -1; day=$((day - 86400))
+if [ -e "$STAMP/skip" ]; then
+  while IFS= read -r -d '' one; do [ "${one%% *}" -le "$day" ] || skip[${one#* }]=${one%% *}; done <"$STAMP/skip"
+  : >"$STAMP/skip"; for one in "${!skip[@]}"; do printf '%s %s\0' "${skip[$one]}" "$one" >>"$STAMP/skip"; done
+fi
 from=0 cut='' skipped=''; for i in "${!todo[@]}"; do [ "${todo[$i]}" != "$at" ] || from=$i; done
 for one in "${todo[@]:from}" "${todo[@]:0:from}"; do
   if late; then printf %s "$one" >"$STAMP/from"; : >"$STAMP/during"; break; fi
@@ -193,6 +196,7 @@ case $rc in
 esac
 # The store's own alarm sees only that a version came. This tells it that one came after a whole look, or what could not be read (commits-fresh.sh).
 if [ -n "${TELL:-}" ]; then
-  if [ -s "$list.bad" ]; then sort -u "$list.bad" | $TELL part; elif [ -z "$late" ]; then $TELL whole </dev/null; fi || { echo "THE STORE COULD NOT BE TOLD how this look ended" >&2; bad=1; }
+  # A cut look has a line for that: else the names alone would mean that all the rest is copied.
+  if [ -s "$list.bad" ] || [ -n "$late" ]; then { [ -z "$late" ] || echo "(cut)"; sort -u "$list.bad"; } | $TELL part; else $TELL whole </dev/null; fi || { echo "THE STORE COULD NOT BE TOLD how this look ended" >&2; bad=1; }
 fi
 exit "$bad"

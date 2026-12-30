@@ -47,7 +47,7 @@ for n in part thin; do f=$(echo "$TOP$R/one/$n.git.files"/*); own=$(git -C "$R/o
 echo "ok: a partial and a shallow clone come back from their remote and the file"
 # One old file content is lost: what is there goes over all the same, and the log names it.
 git init -q -b main "$R/one/hole"; c "$R/one/hole" lost; c "$R/one/hole" kept; o=$(git -C "$R/one/hole" rev-parse main:lost); rm -f "$R/one/hole/.git/objects/${o:0:2}/${o:2}"; good; says "COULD NOT BE PUSHED.*one/hole"; [ -n "$(ls "$TOP$R/one/hole.git.files")" ]; [ "$(cat "$TOP/.lost")" = "$R/one/hole/.git" ]; good; says "0 had news"
-mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; git -C "$R/one/hole" update-ref refs/heads/main "$(git -C "$R/one/hole" commit-tree -p main -m later 'main^{tree}')"; good; says "1 sent"; if grep -q "COULD NOT" "$work/out"; then exit 1; fi; [ "$(wc -l <"$TOP/.lost")" = 1 ]
+git -C "$R/one/hole" tag -a v -m v; mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; git -C "$R/one/hole" update-ref refs/heads/main "$(git -C "$R/one/hole" commit-tree -p main -m later 'main^{tree}')"; good; says "1 sent"; if grep -q "COULD NOT" "$work/out"; then exit 1; fi; [ "$(wc -l <"$TOP/.lost")" = 1 ]
 echo "ok: one with a lost object goes as a file, is told once, and a remote's branch that lost its commit stops nothing"
 c "$R/one/part" more; export LIMIT=10; run; unset LIMIT; [ "$rc" = 1 ]; grep -q "over the limit" "$work/err"; [ "$(cat "$TOP/.bad")" = "$R/one/part/.git" ]; good; [ ! -e "$TOP/.bad" ]; echo "ok: files over the limit are a failure"
 # One that cannot be read, or a store that does not answer: no word "good", and every run tries again.
@@ -65,6 +65,10 @@ touch -d '-40 min' "$TOP/.good"; fresh; [ "$rc" = 1 ]; grep -q "No run came to i
 printf '/r/%s/.git\n' 1 2 3 4 >"$TOP/.bad"; fresh; grep -q "Commits of 4 repositories.*/r/1/.git /r/2/.git /r/3/.git and 1 more" "$work/told"; touch "$TOP/.good"; rm "$TOP/.bad"
 touch -d '-4 hours' "$TOP/.whole"; fresh; [ "$rc" = 1 ]; grep -q "Not all uncommitted work" "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"; echo /r/hole >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; grep -q "/r/hole" "$work/told"; fresh; [ ! -s "$work/told" ]
 touch -d '-4 hours' "$TOP/.whole"; printf '/r/x\n' | SSH_ORIGINAL_COMMAND=part "$STORE"; fresh; [ "$rc" = 1 ]; grep -q "could not be read for 3 hours.*: /r/x\." "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"; [ ! -e "$TOP/.part" ]
+touch -d '-4 hours' "$TOP/.whole"; rm -f "$work/said/work"; printf '(cut)\n/r/x\n' >"$TOP/.part"; fresh; grep -q "no look came to its end.*could not be read: /r/x\." "$work/told"; if grep -qE "all else|\(cut\)" "$work/told"; then exit 1; fi; rm "$work/said/work"; echo '(cut)' >"$TOP/.part"; fresh; grep -q "can be missing. On fuji" "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"
+# The weekly look: whole at first; one with a lost object is named.
+bash -e "$FSCK" >/dev/null; [ ! -s "$TOP/.broken" ]; cp -a "$TOP$R/two/x.git" "$work/keep"; find "$TOP$R/two/x.git/objects" -type f ! -path '*/info/*' | sort | head -n 1 | { read -r f; chmod u+w "$f"; : >"$f"; }
+rc=0; bash -e "$FSCK" >/dev/null || rc=$?; [ "$rc" = 1 ]; grep -qx ".$R/two/x.git" "$TOP/.broken"; fresh; grep -q "damaged.*two/x.git" "$work/told"; rm -rf "$TOP$R/two/x.git"; mv "$work/keep" "$TOP$R/two/x.git"; bash -e "$FSCK" >/dev/null; fresh; [ "$rc" = 0 ]; echo "ok: a damaged copy is found and told"
 echo "ok: the alarm says whether nothing came or which fail, when no look was whole, and a lost object once"
 # The disk is lost.
 git -C "$A" show-ref | grep -vE "refs/(stash|keepme)$" >"$work/refs"; rm -rf "$R" "$STATE_DIRECTORY"; git -C "$B" fsck --full --strict >/dev/null 2>&1; git -C "$B" show-ref | grep -vE 'refs/(kept|stashes|worktree-heads|top)/' | diff - "$work/refs"

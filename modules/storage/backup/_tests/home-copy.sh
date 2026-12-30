@@ -115,7 +115,7 @@ echo "ok: a look that is cut keeps what it had"
 printf '#!%s\ncat >%s/tell.$1\n' "$BASH" "$work" >"$work/tell"; chmod +x "$work/tell"; export TELL=$work/tell; told() { rm -f "$work"/tell.*; "$@"; }
 told wrun; [ -e "$work/tell.whole" ]; printf '#!%s\nsleep 0.2; exec env "$@"\n' "$BASH" >"$work/slow"; chmod +x "$work/slow"; echo new >"$W/chat/plain/after-all"; echo new >"$W/chat/clean/after-all"; n=0
 slow() { rc=0; WORK=$W LIMIT=2000 AS=$work/slow LOOK=1 STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
-until got >"$work/got"; grep -q plain/after-all "$work/got" && grep -q clean/after-all "$work/got"; do n=$((n + 1)); [ "$n" -lt 15 ]; told slow; [ "$rc" = 1 ]; [ ! -e "$work/tell.whole" ]; done
+until got >"$work/got"; grep -q plain/after-all "$work/got" && grep -q clean/after-all "$work/got"; do n=$((n + 1)); [ "$n" -lt 15 ]; told slow; [ "$rc" = 1 ]; [ ! -e "$work/tell.whole" ]; [ "$(head -n 1 "$work/tell.part")" = "(cut)" ]; done
 [ "$n" -gt 1 ]; rm "$W/chat/plain/after-all" "$W/chat/clean/after-all"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; [ ! -e "$work/stamp/from" ]; TELL=false wrun; [ "$rc" = 1 ]
 echo "ok: a cut look goes on where the last one stopped ($n runs), and only a whole one is told"
 # The end is also 9 minutes after the start, however short the look was: here a slow search has used them up.
@@ -125,7 +125,9 @@ got >"$work/got"; grep -q "chat/tree/sub/new file" "$work/got"; printf '#!%s\nca
 hang() { rc=0; WORK=$W LIMIT=2000 AS=$work/hang STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; }
 for i in 1 2; do printf %s "$W/chat/tree" >"$work/stamp/during"; [ "$i" = 1 ] || printf %s "$W/chat/tree" >"$work/stamp/stuck"; done
 echo late >"$W/chat/plain/later"; told hang; [ "$rc" = 1 ]; grep -q "LEFT OUT FOR A DAY.*: $W/chat/tree$" "$work/err"; grep -qx "$W/chat/tree" "$work/tell.part"; [ ! -e "$work/tell.whole" ]; got >"$work/got"; grep -q plain/later "$work/got"; grep -q "chat/tree/sub/new file" "$work/got"
-told wrun; [ "$rc" = 1 ]; [ -e "$work/tell.part" ]; touch -d '-25 hours' "$work/stamp/skip"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; rm "$W/chat/plain/later"
+told wrun; [ "$rc" = 1 ]; [ -e "$work/tell.part" ]; grep -zq " $W/chat/tree$" "$work/stamp/skip"
+# Each has its own day: an older one comes back, and the newer one stays out.
+printf '%s %s\0' "$(date -d '-25 hours' +%s)" "$W/chat/tree" "$(date -d '-2 hours' +%s)" "$W/chat/clean" >"$work/stamp/skip"; told wrun; [ "$rc" = 1 ]; [ "$(cat "$work/tell.part")" = "$W/chat/clean" ]; rm "$work/stamp/skip"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; rm "$W/chat/plain/later"
 printf %s "$W/chat/tree" >"$work/stamp/during"; wrun; [ "$rc" = 0 ]; [ ! -e "$work/stamp/skip" ]; [ ! -e "$work/stamp/during" ]
 echo "ok: a place where two looks were cut is left out for a day, by name"
 # A file that a program writes anew is away for a moment: once more, and then it is in the version. Never there twice: an alarm.

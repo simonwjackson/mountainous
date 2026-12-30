@@ -112,8 +112,7 @@ def main():
         moved+=1
         try:
             refs=[l.split(' ',1) for l in git(s,'for-each-ref','--format=%(objectname) %(refname)').splitlines()]; more=heads(s)|{'refs/top/'+r[5:]:c for c,r in refs if r.count('/')==1}   # refs/keepme: git takes no such name in a push
-            try: want=alone(s,refs,more)
-            except Bad: refs=held(s,refs); want=alone(s,refs,more)
+            refs=held(s,refs); want=alone(s,refs,more)
             if want:
                 part=os.path.exists(s+'/shallow') or git(s,'config','--get-regexp',r'^(remote\..*\.promisor|extensions\.partialclone)$',ok=(0,1))
                 go=lambda: send_file(s,refs,more,want) if part else send(s,refs,more)

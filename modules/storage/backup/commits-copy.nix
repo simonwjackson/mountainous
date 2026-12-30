@@ -47,6 +47,7 @@ in
             ];
             COPY = ./commits-copy.py;
             FRESH = ./commits-fresh.sh;
+            FSCK = ./commits-fsck.sh;
             STORE = store pkgs;
           }
           ''
@@ -185,6 +186,31 @@ in
             "button:${config.sops.secrets.notify-button-token.path}"
           ];
           TimeoutStartSec = "2min";
+        };
+      };
+      systemd.services.commits-store-fsck = {
+        description = "Look whether the copies of commits can still be read";
+        path = [
+          pkgs.findutils
+          pkgs.git
+          pkgs.gnused
+        ];
+        environment.TOP = top;
+        script = builtins.readFile ./commits-fsck.sh;
+        serviceConfig = {
+          Type = "oneshot";
+          User = account;
+          Nice = 19;
+          CPUWeight = 1;
+          IOSchedulingClass = "idle";
+          TimeoutStartSec = "6h";
+        };
+      };
+      systemd.timers.commits-store-fsck = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "Sun 11:00";
+          Persistent = true;
         };
       };
       systemd.timers.commits-store-fresh = {

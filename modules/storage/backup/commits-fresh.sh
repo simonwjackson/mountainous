@@ -8,7 +8,7 @@ tell() { # NAME SUMMARY BODY
   notify send --name "commits-store-$1" --summary "$2" --body "$3"; touch "$STATE_DIRECTORY/$1"
 }
 some() { # FILE: the first names in it, and how many more
-  local n; n=$(wc -l <"$TOP/$1"); echo "$(head -n 3 "$TOP/$1" | paste -sd ' ')$([ "$n" -le 3 ] || echo " and $((n - 3)) more")"
+  local n; n=$(grep -cvx '(cut)' "$TOP/$1" || true); echo "$(grep -vx '(cut)' "$TOP/$1" | head -n 3 | paste -sd ' ')$([ "$n" -le 3 ] || echo " and $((n - 3)) more")"
 }
 if ! old .good 30; then rm -f "$STATE_DIRECTORY/commits"
 elif old .bad 30; then tell commits "Commits on fuji have no second copy" "No run came to its end for 30 minutes. On fuji: journalctl -u commits-copy."
@@ -16,8 +16,13 @@ else
   tell commits "Commits of $(wc -l <"$TOP/.bad") repositories on fuji have no second copy" "These fail, all others are copied: $(some .bad). On fuji: journalctl -u commits-copy."
 fi
 if ! old .whole 180; then rm -f "$STATE_DIRECTORY/work"
+elif ! old .part 180 && grep -qx '(cut)' "$TOP/.part"; then
+  names=$(some .part); tell work "Not all uncommitted work on fuji is copied" "For 3 hours no look came to its end, so new files can be missing.${names:+ This could not be read: $names.} On fuji: journalctl -u home-copy-work."
 elif ! old .part 180; then tell work "Not all uncommitted work on fuji is copied" "This could not be read for 3 hours, all else is copied: $(some .part). On fuji: journalctl -u home-copy-work."
 else tell work "Not all uncommitted work on fuji is copied" "For 3 hours no run looked at all of it, so new files can be missing. On fuji: journalctl -u home-copy-work."; fi
+# What the weekly look at the copies themselves found (commits-fsck.sh).
+if [ ! -s "$TOP/.broken" ]; then rm -f "$STATE_DIRECTORY/broken"
+else tell broken "Copies of commits are damaged" "On this machine, below $TOP: $(some .broken). Move such a folder away, and fuji sends it again within a week."; fi
 # One that has lost objects: once, for good.
 touch "$TOP/.lost" "$STATE_DIRECTORY/lost"
 sort -u "$TOP/.lost" | { grep -vxFf "$STATE_DIRECTORY/lost" || true; } | while IFS= read -r one; do
