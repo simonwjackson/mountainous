@@ -35,9 +35,9 @@ the folder. It touches no service.
 
 ```sh
 ssh -F /dev/null root@yari cat /run/secrets/state-backup-password |
-  ssh -F /dev/null root@aka runuser -u state-backup -- state-restore-drill /var/lib/state-backup/repo
+  ssh -F /dev/null root@aka runuser -u state-backup -- env DRILL_DIR=/var/lib/state-backup/drill state-restore-drill /var/lib/state-backup/repo
 ssh -F /dev/null root@rakku cat /run/secrets/state-backup-password |
-  ssh -F /dev/null root@yari runuser -u state-backup -- state-restore-drill /var/lib/state-backup/repo
+  ssh -F /dev/null root@yari runuser -u state-backup -- env DRILL_DIR=/var/lib/state-backup/drill state-restore-drill /var/lib/state-backup/repo
 ```
 
 ## The password without its host

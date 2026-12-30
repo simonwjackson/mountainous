@@ -5,6 +5,7 @@
 # Restores into a new scratch folder, opens every database in it, compares each
 # with what the backup recorded, loads the PostgreSQL dumps into a throwaway
 # server, and removes the folder, also after a failure. It prints no names.
+# The folder is on the store's disk: /var/tmp is memory on some hosts, and too small.
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
   echo "usage: state-restore-drill REPOSITORY [SNAPSHOT] <password" >&2
   exit 2
@@ -16,7 +17,7 @@ fi
 RESTIC_PASSWORD=$(cat)
 export RESTIC_PASSWORD
 umask 077
-work=$(mktemp -d "${DRILL_DIR:-/var/tmp}/state-restore-drill.XXXXXX")
+work=$(mktemp -d "${DRILL_DIR:-/var/lib/state-backup/drill}/state-restore-drill.XXXXXX")
 # shellcheck disable=SC2329 # the trap calls it
 cleanup() {
   if [ -e "$work/pg/postmaster.pid" ]; then pg_ctl -D "$work/pg" -m immediate stop >/dev/null || true; fi

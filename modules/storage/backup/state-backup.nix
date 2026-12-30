@@ -359,7 +359,10 @@ in
           onCalendar = "15:40";
           notify = self.packages.${pkgs.stdenv.hostPlatform.system}.notify-sync;
         } args)
-        { environment.systemPackages = [ (scripts pkgs).drill ]; }
+        {
+          environment.systemPackages = [ (scripts pkgs).drill ];
+          systemd.tmpfiles.rules = [ "d /var/lib/${account}/drill 0700 ${account} ${account} -" ];
+        }
         (lib.optionalAttrs (options.environment ? persistence) {
           environment.persistence."${
             if config.mountainous ? permafrost then "/permafrost" else "/tundra/permafrost"
