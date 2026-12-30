@@ -12,8 +12,9 @@ nodes that were seen within 30 days. By hand: `systemctl start tailnet-key-ends`
 - **A service in use:** switch the end date off, as root on aka: `tailnet-key-end off NAME`. Its name, address and sign-in stay. The key is then good
   until the node is removed from the tailnet, so not for something that nobody runs.
 - **The way back:** `tailnet-key-end on NAME`. The day from before counts again. When that day is over the key has ended at once, and the
-  service has to sign in anew.
+  service has to sign in anew: so it refuses then, unless you add `--ends-now`.
 - `tailnet-key-end look NAME` only looks. It uses the fleet's OAuth client (`devices:core`) and stops at the first refusal.
+- With several names it looks up all of them first; a wrong one changes nothing.
 
 ## Which ones
 
