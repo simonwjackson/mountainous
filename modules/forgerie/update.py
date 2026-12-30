@@ -8,6 +8,8 @@
                                 The launcher is restarted too when it is another one; what it runs goes on.
                                 Good is only: the processes that run are the new build, they answer, and the server stays for 2 min
                                 (docs/design/server-health-check.md of forgerie-rs). If not, the system before comes back, checked the same way.
+                                A system that changes Tailscale, sshd or the network has to have the Forgerie that runs. After it, other machines
+                                have to answer over the tailnet, and one of them has to get in here; when none does, the system before comes back.
                                 Both systems are kept on aka first (~/fuji-systems), for the day when fuji is lost.
                                 It holds the claim `server` meanwhile; while another one holds it, it waits, 30 min at most.
   forgerie-update status        where it is, or how it ended
@@ -28,6 +30,7 @@ The agent that calls `go` does not wait for it: its own turn is cut too, and goe
 import glob,json,os,re,shutil,signal,sqlite3,subprocess,sys,tempfile,time
 E=os.environ.get; DATA=E('UPDATE_DATA','/var/lib/forgerie'); UNIT=E('UPDATE_UNIT','forgerie-rs-server'); LAUNCH=E('UPDATE_LAUNCH','forgerie-launch'); PORT=int(E('UPDATE_PORT','4410')); USER='forgerie'
 HOME=E('UPDATE_HOME','/var/lib/agents'); WATCH=float(E('UPDATE_WATCH','120')); PATIENCE=float(E('UPDATE_PATIENCE','180')); HOUR=float(E('UPDATE_HOUR','3600')); LIMIT=float(E('UPDATE_LIMIT','1800')); SNAP=E('UPDATE_SNAPSHOTS','/permafrost/snapshots'); PROFILE='/nix/var/nix/profiles/system'; STOP=E('UPDATE_STOP','/run/forgerie-update.stop')
+NEAR=E('UPDATE_NEAR','aka yari').split(); REACH=float(E('UPDATE_REACH','240')); SILENT=float(E('UPDATE_SILENT','90'))
 STATE=E('UPDATE_STATE',os.path.dirname(SNAP)+'/state/forgerie-update.json')   # / is in memory on fuji; this is on the disk
 RS=E('FORGERIE_RS','/var/lib/agents/code/sandbox/forgerie-rs'); MTN=E('MOUNTAINOUS','/var/lib/agents/code/github/simonwjackson/mountainous'); HUB='git@github.com:simonwjackson/mountainous.git'
 ROOT=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','root@fuji']; AKA=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','simon@aka']
@@ -181,6 +184,43 @@ def no_way_back(new,old):
                     if n[w][k]['readBy']>1: return f'the build of now does not know its {k} ({w})'   # a first format of something new: the build before leaves it alone
                 elif n[w][k]['readBy']>o[w][k]['writes']: return f'the build of now cannot read its {k} ({w})'
     except (OSError,ValueError,KeyError,TypeError): return 'the builds do not say what they can read'
+NET=['tailscaled.service','sshd.service','sshd@.service','sshd.socket','systemd-networkd.service','systemd-resolved.service','NetworkManager.service','dhcpcd.service','firewall.service','nftables.service','network-setup.service','network-addresses-*.service']
+def of_the_network(old,new):
+    """What of the way into this machine is another one in the new system."""
+    def text(x,what):
+        out=[]
+        for f in sorted(glob.glob(f'{x}/etc/{what}')+glob.glob(f'{x}/etc/{what}.d/*')):
+            if os.path.isfile(f): out.append((f[len(x):],open(f,errors='replace').read()))
+        return out
+    return [w.split('/')[-1] for w in ['systemd/system/'+n for n in NET]+['ssh/sshd_config','systemd/network/*','systemd/resolved.conf'] if text(old,w)!=text(new,w)]
+def near():
+    """The address of this machine in the tailnet, and the other machines that answer now, by address: names may be gone after the switch."""
+    me=(run('tailscale','ip','-4').stdout.split() or [''])[0] if shutil.which('tailscale') else ''
+    all={n:(run('getent','ahostsv4',n).stdout.split() or [''])[0] for n in NEAR}
+    return {'me':me,'others':{n:a for n,a in all.items() if a and pings(a)}}
+def pings(at): return not run('ping','-c','1','-W','4',at).returncode
+def gets_in(net):
+    """Whether one of them gets to the server's port and to sshd here. None: nobody could be asked."""
+    said=None
+    for at in net['others'].values() if net['me'] else ():
+        c=f"for p in {PORT} 22; do timeout 5 bash -c \"exec 3<>/dev/tcp/{net['me']}/$p\" 2>/dev/null || exit 7; done"
+        try: p=run('runuser','-u',USER,'--','env','HOME='+HOME,'ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=5','-o','StrictHostKeyChecking=accept-new','simon@'+at,c,timeout=25,stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired: continue
+        if p.returncode==0: return True
+        if p.returncode==7: said=False
+    return said
+def cut_off(net):
+    """None when others are there for `REACH` seconds and get in; else why not. The server's own port says nothing about this: it answers on a machine that nobody reaches."""
+    if not net: return
+    first=last=time.time(); said=False
+    while True:
+        out=any(pings(a) for a in net['others'].values()); inside=gets_in(net) if out else None; now=time.time()
+        if out and inside is not False:
+            last=now
+            if not said: say('others answer over the tailnet'+(', and get in here' if inside else ', but none could say whether it gets in here')+'; that has to stay'); said=True
+            if now-first>=REACH: return
+        elif now-last>=SILENT: return 'no other machine answers over the tailnet' if not out else 'other machines do not get in here'
+        time.sleep(5)
 def of_the_account(old,new):
     """What a switch does to the account's own units that run. It restarts each one that changed, and its dry run does not name them (2026-12-29)."""
     def text(path,unit):
@@ -225,6 +265,12 @@ def go(new):
     old=there(); prof=os.path.realpath(PROFILE); pkg=package(old); package(new); say('from',old,'to',new)
     if kept(): say('STOP: an update from before is not finished: `forgerie-update finish`. Nothing was changed'); return 1
     if w:=no_way_back(new,old): say(f'STOP: there would be no way back: {w}. Nothing was changed'); return 1
+    net=None
+    if parts:=of_the_network(old,new):
+        if package(new)!=pkg: say(f'STOP: it changes the way into this machine ({", ".join(parts)}) and Forgerie too. Each needs a switch of its own: after going back an older server would have newer chats. Nothing was changed'); return 1
+        net=near()
+        if not net['others']: say(f'STOP: it changes the way into this machine ({", ".join(parts)}), and none of {", ".join(NEAR)} answers now, so I could not tell whether it still can be reached. Nothing was changed'); return 1
+        say('it changes the way into this machine:',', '.join(parts)+'. These answer now:',', '.join(net['others']))
     on_the_way=False
     try:
         if not mine(time.time()+LIMIT,pkg): say('stopped; nothing was changed' if os.path.exists(STOP) else 'STOP: another one holds the claim `server` for longer than I wait; nothing was changed'); return 1
@@ -233,7 +279,7 @@ def go(new):
         if there()!=old or os.path.realpath(PROFILE)!=prof: say(f'STOP: somebody installed another system meanwhile, {there()}; nothing was changed'); return 1
         on_the_way=True
     finally: on_the_way or release(pkg)
-    return to_the_end(lambda: change(old,new))
+    return to_the_end(lambda: change(old,new,net))
 def to_the_end(what):
     """From here on only the machine's own shutdown stops it, and then what `finish` needs stays on the disk."""
     for x in(signal.SIGINT,signal.SIGHUP): signal.signal(x,signal.SIG_IGN)
@@ -259,7 +305,7 @@ def finish():
         if s['tries']>=3: return again(f'ALARM: it was cut {s["tries"]+1} times; I stop here. {hands}')
         note(**{**s,'tries':s['tries']+1}); claim(package(now))
         if now==new and s['back']: return back(old,new,snap,'it was on its way back when it was cut')
-        if now==new: return judge(old,new,snap,on(new,0),'after it was cut')
+        if now==new: return judge(old,new,snap,on(new,0) or lost(s.get('net')),'after it was cut')
         if bad:=on(old,0): return again(f'ALARM: the version before is not good either: {bad[0]}. I stop here. {hands}',False)
         say('BACK: the update was cut; the version before runs, answers and stays, with all chats as they are'+also()); return 1
     code=to_the_end(rest)
@@ -282,15 +328,16 @@ def on(x,stopped):
     if l and (l:=launcher(x,1)): ALSO.append(l)   # no reason to take a good server back, and the version before may have the same trouble
 ALSO=[]
 def also(): return f'. BUT {ALSO[0]}, so no build can start: a person has to look' if ALSO else ''
-def change(old,new):
+def change(old,new,net=None):
     snap=f'{SNAP}/before-update.{time.strftime("%Y%m%dT%H%M%S",time.gmtime())}'; t0=time.time()
-    try: keep(old=old,new=new,snap=snap,back=False,tries=0)
+    try: keep(old=old,new=new,snap=snap,back=False,tries=0,net=net)
     except OSError as e: say(f'STOP: I cannot write down what a restart of the machine would need: {e}; nothing was changed'); return 1
     say('the server stops'); stopped,why=off()
     if why: return again(f'STOP: {why}; nothing was changed')
     p=run('btrfs','subvolume','snapshot','-r',DATA,snap)
     if p.returncode: return again(f'STOP: no snapshot, so nothing was changed: {p.stderr.strip()[-200:]}')
-    bad=on(new,stopped); return judge(old,new,snap,bad,f'{time.time()-t0:.0f} s after the stop')
+    bad=on(new,stopped) or lost(net); return judge(old,new,snap,bad,f'{time.time()-t0:.0f} s after the stop')
+def lost(net): return (w,True) if (w:=cut_off(net)) else None
 def judge(old,new,snap,bad,when):
     if not bad:
         say(f'GOOD: the new version runs, answers and stays, {when}{also()}')
@@ -303,11 +350,12 @@ def judge(old,new,snap,bad,when):
 def back(old,new,snap,why):
     hands=f'A person has to look; a copy of the chats from before is {snap}'
     say('NOT GOOD:',why,'- the version before comes back, the chats stay as they are')
-    note(old=old,new=new,snap=snap,back=True,tries=(kept() or {}).get('tries',0))
+    net=(kept() or {}).get('net'); note(old=old,new=new,snap=snap,back=True,tries=(kept() or {}).get('tries',0),net=net)
     stopped,w=off()
     if w: return again(f'ALARM: no way back: {w}. {hands}')
     bad=on(old,stopped)
     if bad: return again(f'ALARM: the version before is not good either: {bad[0]}. I stop here. {hands}',there()!=old)
+    if w:=cut_off(net): say(f'ALARM: the version before is in and its server is good, but {w}. A person has to look, from outside'); return 1
     say('BACK: the version before runs, answers and stays, with all chats as they are'+also()); return 1
 def after():
     """The unit's last step, however the script ended. While the machine shuts down: nothing."""

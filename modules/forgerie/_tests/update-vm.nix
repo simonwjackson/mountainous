@@ -32,6 +32,7 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "forgerie-update";
+  nodes.other.virtualisation.memorySize = 512;
   nodes.chat = {
     imports = [
       forgerie
@@ -71,13 +72,26 @@ pkgs.testers.runNixOSTest {
           echo "ExecStart=$d/pkg/bin/forgerie-server" >$d/etc/systemd/user/forgerie-rs-server.service
           : >$d/falls
         done
+        # The same Forgerie as `old`, another tailscaled: one that cuts the machine off, and one that does not; and one with another Forgerie.
+        for s in cut fine both; do
+          mkdir -p /var/t/$s; cp -r /var/t/old/etc /var/t/$s/etc; ln -s /var/t/old/pkg /var/t/$s/pkg; : >/var/t/$s/falls
+          mkdir -p /var/t/$s/etc/systemd/system; echo "# $s" >/var/t/$s/etc/systemd/system/tailscaled.service
+        done
+        sed -i s,/var/t/old,/var/t/good, /var/t/both/etc/systemd/user/forgerie-rs-server.service
         echo 25 >/var/t/falls/falls; ln -s /var/t/old /var/t/now
       '';
     };
     systemd.settings.Manager.DefaultEnvironment = lib.concatStringsSep " " [
       "UPDATE_NOW=/var/t/now"
-      "UPDATE_SWITCH=${pkgs.writeShellScript "switch" "ln -sfn $1 /var/t/now; sync"}"
+      "UPDATE_SWITCH=${pkgs.writeShellScript "switch" ''
+        ln -sfn $1 /var/t/now; sync; export PATH=/run/current-system/sw/bin
+        while iptables -D OUTPUT -p icmp -j DROP 2>/dev/null; do :; done
+        case $1 in */cut) iptables -I OUTPUT -p icmp -j DROP ;; esac
+      ''}"
       "UPDATE_WATCH=40"
+      "UPDATE_NEAR=other"
+      "UPDATE_REACH=20"
+      "UPDATE_SILENT=20"
       "UPDATE_GENTLE=0"
     ];
     users.groups.github = { };
@@ -94,6 +108,7 @@ pkgs.testers.runNixOSTest {
     systemd.timers.forgerie-falls.wantedBy = lib.mkForce [ ];
     environment.systemPackages = [
       begin
+      pkgs.iptables
       (lib.hiPrio (
         pkgs.writeShellScriptBin "btrfs" ''[ "$2" != snapshot ] || exec cp -a "$4" "$5"; rm -rf "$3"''
       ))
@@ -125,7 +140,7 @@ pkgs.testers.runNixOSTest {
         chat.succeed("systemctl --user -M forgerie@ is-active forgerie-rs-server", "head -n 1 /var/lib/forgerie/words | grep kept")
         chat.succeed("[ $(systemctl --failed --no-legend | grep -vc 'forgerie-update.service') = 0 ]")
 
-    up()
+    start_all(); other.wait_for_unit("multi-user.target"); up()
     with subtest("without an update, a start finishes nothing"):
         chat.fail("systemctl is-active forgerie-update", f"{lines()} | grep -q .")
 
@@ -151,6 +166,25 @@ pkgs.testers.runNixOSTest {
         chat.start(); up()
         chat.succeed("journalctl -b -1 -u forgerie-update -o cat | grep -F 'I start nothing more'")
         says("an update was cut"); says("GOOD:"); ends("good")
+
+    chat.succeed("ln -sfn /var/t/old /var/t/now; systemctl --user -M forgerie@ restart forgerie-rs-server")
+
+    with subtest("a new network and a new Forgerie do not go in together, and nothing goes in while no other machine answers"):
+        for system, words in [("both", "Each needs a switch of its own"), ("fine", "none of other answers now")]:
+            other.succeed("iptables -I INPUT -p icmp -j DROP" if system == "fine" else "true")
+            since = chat.succeed("date +%s").strip(); chat.succeed(f"begin {system}"); says(words); ends("old")
+        other.succeed("iptables -D INPUT -p icmp -j DROP")
+
+    with subtest("a system that cuts the machine off goes back by itself, though its server is good"):
+        begin("cut"); says("NOT GOOD: no other machine answers over the tailnet"); says("BACK:"); ends("old")
+        chat.succeed("ping -c 1 -W 4 other")
+
+    with subtest("cut off, and the power goes: it still goes back"):
+        begin("cut"); chat.crash(); chat.start(); up(); chat.succeed("iptables -I OUTPUT -p icmp -j DROP")
+        says("an update was cut"); says("NOT GOOD: no other machine answers"); says("BACK:"); ends("old")
+
+    with subtest("a new network that works stays"):
+        begin("fine"); says("others answer over the tailnet"); says("GOOD:"); ends("fine")
 
     with subtest("a server that keeps falling and answers in between is noticed, a restart by hand is not"):
         chat.succeed("systemctl stop forgerie-falls.timer; journalctl --rotate; journalctl --vacuum-time=1s")

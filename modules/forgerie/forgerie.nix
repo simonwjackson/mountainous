@@ -49,10 +49,13 @@ in
       update = pkgs.writeShellApplication {
         name = "forgerie-update";
         runtimeInputs = [
+          pkgs.getent
           pkgs.git
+          pkgs.iputils
           pkgs.nix
           pkgs.openssh
           pkgs.python3
+          pkgs.util-linux
         ];
         text = ''exec python3 ${./update.py} "$@"'';
       };
