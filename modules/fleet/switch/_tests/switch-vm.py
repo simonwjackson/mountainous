@@ -108,6 +108,15 @@ with subtest("too little room: refused before anything changes"):
     assert there() == old and starts() == old
     case("too little room on / or /boot: refused, with the numbers", began)
 
+with subtest("a folder bound to another place is no change of the disks"):
+    out, began = switch("more-disk", 2)
+    assert "what only a start of the machine can try: etc/fstab" in out, out
+    target.succeed("mkdir -p /var/kept")
+    out, _ = switch("more-bound", 0)
+    target.succeed("findmnt /var/lib/bound")
+    switch(old, 0)
+    case("a new bind mount: GOOD, and mounted; another file system: refused", began)
+
 with subtest("not well: it goes back"):
     # What restarted while the machine started has to be long ago: the case is a machine with nothing on that list.
     time.sleep(125)

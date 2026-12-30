@@ -377,7 +377,9 @@ compare() { # it takes the lock of every switch, so not while one is under way
 start_parts() { # what only a start tries
   local f
   for f in kernel initrd kernel-modules; do echo "$f $(readlink -f "$1/$f")"; done
-  for f in kernel-params etc/fstab etc/crypttab; do echo "$f $(cat "$1/$f" 2>/dev/null | cksum)"; done
+  for f in kernel-params etc/crypttab; do echo "$f $(cat "$1/$f" 2>/dev/null | cksum)"; done
+  # A folder that is bound to another place is tried by the switch itself: with / in RAM each service with state has one.
+  echo "etc/fstab $(awk '!/^#/ && $4 !~ /(^|,)r?bind(,|$)/' "$1/etc/fstab" 2>/dev/null | cksum)"
 }
 
 # start_changes FROM TO: the parts in which their starts differ.

@@ -241,6 +241,16 @@ pkgs.testers.runNixOSTest {
           systemd.services.dropped.enable = false;
           systemd.services.on-demand.serviceConfig.Environment = "NEW=1";
         };
+        # As a new service with state brings it on a machine with / in RAM; and a disk that is not just that.
+        more-bound.virtualisation.fileSystems."/var/lib/bound" = {
+          device = "/var/kept";
+          fsType = "none";
+          options = [ "bind" ];
+        };
+        more-disk.virtualisation.fileSystems."/more" = {
+          device = "none";
+          fsType = "tmpfs";
+        };
         other-start.boot.kernelParams = [ "quiet" ];
         no-entry.boot.loader.systemd-boot.extraInstallCommands = "exit 1";
       };
