@@ -196,6 +196,33 @@ func TestAnOutageThatComesBack(t *testing.T) {
 	}
 }
 
+// The same with a single "back" that ntfy took at once after it.
+func TestOneShortBack(t *testing.T) {
+	w := start(t)
+	w.says(t, "f", "off", 10)
+	w.says(t, "f", "back", 1)
+	w.says(t, "f", "off", 10)
+	if w.heard() != "off, back, off" {
+		t.Fatal(w.heard())
+	}
+}
+
+// As the bridge watch does: two alarms, tried in turn. Real news still comes.
+func TestTwoAlarmsInTurn(t *testing.T) {
+	w := start(t)
+	for range 60 {
+		w.says(t, "bridge", "one", 1)
+		w.says(t, "bridge", "two", 1)
+	}
+	if w.heard() != "one, two" {
+		t.Fatal(w.heard())
+	}
+	w.says(t, "bridge", "three", 3)
+	if w.heard() != "one, two, three" {
+		t.Fatal(w.heard())
+	}
+}
+
 // The word that it is back went through ntfy, so nobody here heard it.
 func TestTheSameWordsAfterSilence(t *testing.T) {
 	w := start(t)

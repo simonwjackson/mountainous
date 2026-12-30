@@ -168,6 +168,9 @@ func (r *Relay) take(a ns.Alarm) error {
 	r.tidy(now)
 	// Without the body: senders count the minutes in it while they try again.
 	said, known := r.state.Said[a.Name][a.Summary]
+	if known && r.endOthers(a.Name, a.Summary, said) {
+		known = false
+	}
 	said.Last = now
 	if known && said.Given && now.Sub(said.First) < repeatAfter {
 		r.state.Said[a.Name][a.Summary] = said
@@ -185,8 +188,10 @@ func (r *Relay) take(a ns.Alarm) error {
 		r.state.All, r.state.Senders[a.Name] = all, one
 		said.First, said.Given = now, false
 	}
-	// What this sender said before is over: when it says that again, it is news.
-	r.state.Said[a.Name] = map[string]Said{a.Summary: said}
+	if r.state.Said[a.Name] == nil {
+		r.state.Said[a.Name] = map[string]Said{}
+	}
+	r.state.Said[a.Name][a.Summary] = said
 	r.save()
 	text := a.Summary
 	if a.Body != "" {
@@ -204,6 +209,21 @@ func (r *Relay) take(a ns.Alarm) error {
 	r.state.Said[a.Name][a.Summary] = said
 	r.save()
 	return nil
+}
+
+// endOthers forgets what a sender said before, once it repeats this message and did
+// not try the other in between: when it says the other again, that is news. Two that
+// it tries in turn both stay. It returns true when one that ended began after this
+// message: down, back, down. Then this one is news too, or "back" would be the last word.
+func (r *Relay) endOthers(name, summary string, said Said) bool {
+	news := false
+	for other, old := range r.state.Said[name] {
+		if other != summary && old.Last.Before(said.Last) {
+			delete(r.state.Said[name], other)
+			news = news || old.First.After(said.First)
+		}
+	}
+	return news
 }
 
 // tidy forgets what no sender repeats any more, and full hours.

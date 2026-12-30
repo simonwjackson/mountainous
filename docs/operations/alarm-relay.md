@@ -20,3 +20,6 @@ Unzen's storage and media alarms do not use the second way yet. They show ntfy t
 their own (`storage-alerts-token`, `media-subscriber-token`), and the relay takes only the
 agents' token, `notify-agent-token`. So with Rakku dead they are lost. Give those services
 the agents' token for the relay, or let the relay know theirs.
+
+The relay knows an alarm by its sender and title, not by its text. So `storage-alert` must
+name the disk or the problem in the title, or a second problem is taken for the first one.
