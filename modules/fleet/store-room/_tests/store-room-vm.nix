@@ -47,6 +47,13 @@ let
     for p; do [ -e "$p" ] && used=$((used + 100)); done
     echo $((used * 1048576)) > /tmp/sys/x/allocation/metadata/bytes_used
   '';
+  room = {
+    imports = [ storeRoom ];
+    # This disk is always smaller than the last defence.
+    nix.settings.min-free = lib.mkForce 0;
+    systemd.services.store-room.serviceConfig.ExecStartPre =
+      pkgs.writeShellScript "hold" "while [ -e /tmp/hold ]; do sleep 0.2; done";
+  };
   common = {
     nix.settings = {
       experimental-features = [ "nix-command" ];
@@ -109,10 +116,13 @@ pkgs.testers.runNixOSTest {
         maxJobs = 4;
       }
     ];
-    specialisation.room.configuration = {
-      imports = [ storeRoom ];
-      # This disk is always smaller than the last defence.
-      nix.settings.min-free = lib.mkForce 0;
+    specialisation = {
+      room.configuration = room;
+      # The same, but more has to stay free than there is.
+      full.configuration = {
+        imports = [ room ];
+        mountainous.storeRoom.floorGiB = 1000;
+      };
     };
   };
 
@@ -366,10 +376,76 @@ pkgs.testers.runNixOSTest {
         print("MEASURED marks:", marks)
         size, free = map(int, chat.succeed("stat -fc '%b %S %a' /nix/store | awk '{print $1*$2, $3*$2}'").split())
         assert marks["size"] == size and marks["floor"] == size // 10 < marks["young"] <= marks["low"] < marks["high"], marks
-        # Below everybody's work: the slice hangs at the root and is idle itself, not only the threads in it.
+        # Behind what people do: the slice hangs at the root and has the weight itself.
         assert chat.succeed("systemctl show store-room -p Slice --value").strip() == "housekeeping.slice"
         chat.succeed("systemd-run --slice=housekeeping.slice sleep 60; systemd-run --slice=copies.slice sleep 60")
-        assert chat.succeed("cat /sys/fs/cgroup/housekeeping.slice/cpu.idle /sys/fs/cgroup/copies.slice/cpu.weight").split() == ["1", "5"]
+        assert chat.succeed("cat /sys/fs/cgroup/housekeeping.slice/cpu.weight /sys/fs/cgroup/copies.slice/cpu.weight").split() == ["20", "5"]
+
+    with subtest("a full machine: a command that adds a path while a clean-up holds the lock is answered soon"):
+        def burn(what):
+            for n in range(8):
+                chat.succeed(f"systemd-run --user -M agent@ --collect --unit=burn{n} ${pkgs.runtimeShell} -c 'while :; do :; done'" if what else f"systemctl --user -M agent@ stop burn{n}")
+            if what:
+                assert chat.succeed("sleep 1; systemctl --user -M agent@ is-active burn{0..7}").split() == ["active"] * 8
+
+        def probe(name):
+            """How long an agent waits until the store has a new path."""
+            chat.succeed(f"echo {name} > /tmp/{name}; chmod a+r /tmp/{name}")
+            began = time.monotonic()
+            code, out = chat.execute(agent(f"timeout 90 nix-store --store daemon --add /tmp/{name}"))
+            return round(time.monotonic() - began, 1), code
+
+        def cleaning(weight):
+            """The waits of all that ask while 3000 paths go."""
+            chat.succeed(f"systemctl set-property --runtime housekeeping.slice CPUWeight={weight}")
+            chat.succeed(f"rm -rf /tmp/many /tmp/full; mkdir -p /tmp/many /tmp/full; cd /tmp/many; for n in $(seq 3000); do echo {weight} $n > lot$n; done; nix-store --add lot* > /tmp/lot")
+            chat.succeed("${pkgs.sqlite}/bin/sqlite3 /nix/var/nix/db/db.sqlite \"update ValidPaths set registrationTime = strftime('%s','now') - 40 * 86400 where path like '%-lot%'\"")
+            burn(True)
+            # 400 MB, of which 50 are free, whatever goes: it takes all there is, without a pause.
+            chat.succeed("systemd-run --unit=lot --slice=housekeeping.slice -E PATH=/run/current-system/sw/bin -p Type=oneshot --no-block ${python} ${../store-room.py} --state /tmp/full/record.json --disk 'echo 419430400 52428800'")
+            waits, left = [], lambda: int(chat.succeed("n=0; for p in $(sed -n '1~100p' /tmp/lot); do [ -e $p ] && n=$((n + 1)); done; echo $n"))
+            began = time.monotonic()
+            while chat.succeed("systemctl show lot -p ActiveState --value").strip() == "activating" and time.monotonic() - began < 120:
+                waits.append(probe(f"p{weight}x{len(waits)}"))
+            took, rest = round(time.monotonic() - began), left()
+            burn(False)
+            chat.wait_until_succeeds("systemctl show lot -p ActiveState --value | grep -qv activating", timeout=300)
+            chat.execute("systemctl reset-failed lot")
+            return waits, took, rest
+
+        burn(True)
+        alone = [probe(f"alone{n}") for n in range(3)]
+        burn(False)
+        low, took, rest = cleaning(20)
+        print("MEASURED waits in seconds, with their exit codes; the machine full, nobody cleans:", alone)
+        print(f"MEASURED while 3000 paths go, weight 20: {low}; the clean-up took {took} s, {rest} of 30 are left")
+        assert low and all(code == 0 for _, code in alone + low) and rest == 0, (alone, low, rest)
+        assert max(low)[0] < 30, low
+        idle, took, rest = cleaning("idle")
+        print(f"MEASURED the same with an idle weight: {idle}; after {took} s {rest} of 30 are left")
+        chat.succeed("systemctl set-property --runtime housekeeping.slice CPUWeight=20")
+
+    with subtest("a switch during a run neither stops it nor waits for it"):
+        run = lambda: [chat.succeed(f"systemctl show store-room -p {what} --value").strip() for what in ("ActiveState", "InvocationID")]
+        chat.succeed("systemctl stop store-room.timer; touch /tmp/hold; systemctl start --no-block store-room")
+        chat.wait_until_succeeds("systemctl show store-room -p ActiveState --value | grep -q activating")
+        before, began = run(), time.monotonic()
+        chat.succeed("/run/booted-system/specialisation/full/bin/switch-to-configuration test 2>&1")
+        print("MEASURED the switch, in seconds:", round(time.monotonic() - began))
+        assert run() == before and "activating" in before, (before, run())
+        assert "--floor-gib 1000" in chat.succeed("systemctl cat store-room")
+        chat.succeed("systemctl stop store-room.timer; rm /tmp/hold")
+        # It was held before its program began, and systemd takes that from the new unit: more than there is has to stay free.
+        chat.wait_until_succeeds("systemctl show store-room -p ActiveState --value | grep -q '^failed'", timeout=60)
+        assert run()[-1] == before[-1], (before, run())
+
+    with subtest("below the floor it gets a full weight, gives it back, and fails so that an alarm comes"):
+        chat.succeed("systemd-run --unit=watch ${pkgs.runtimeShell} -c 'while :; do ${pkgs.coreutils}/bin/cat /sys/fs/cgroup/housekeeping.slice/cpu.weight 2>/dev/null; ${pkgs.coreutils}/bin/sleep 0.05; done > /tmp/weights'")
+        code, out = chat.execute("systemctl start store-room")
+        print("CASE below the floor:", code, chat.succeed("journalctl -u store-room --no-pager -o cat | tail -8; sort /tmp/weights | uniq -c"))
+        assert code != 0 and "100" in chat.succeed("cat /tmp/weights").split()
+        assert chat.succeed("systemctl show store-room -p Result --value").strip() == "exit-code"
+        assert chat.succeed("systemctl show housekeeping.slice -p CPUWeight --value").strip() == "20"
         assert abs(marks["free"] - free) < 200 * 1048576 and abs(marks["at"] - time.time()) < 86400, marks
   '';
 }

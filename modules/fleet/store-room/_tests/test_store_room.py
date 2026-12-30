@@ -19,30 +19,37 @@ floor = 20 * GIB
 
 # What it reckoned with until then: everything that came onto the disk. On the 28th the chats and the code moved there.
 disk = [(b[0], max(0, b[1] - a[1])) for a, b in zip(fuji["record"], fuji["record"][1:])]
-assert floor + room.growth(disk, HOUR) > 84 * GIB
+assert floor + room.growth([(at, more, more, 0) for at, more in disk], HOUR, room.stored) > 84 * GIB
 free = fuji["size"] - fuji["record"][-1][1]
 assert free > 51 * GIB
 
 # The same record, as this version finds it: it says nothing of the store, so the stand-ins hold, and 60 GiB free start nothing.
 assert room.steps(fuji["record"]) == []
+S, M = room.stored, room.stored_metadata
 low = room.marks(fuji["size"], floor, [])[2]
 assert 29 * GIB < low < 30 * GIB < free, low / GIB
 
 # And with the size that the store had at each look, as its database told on the 29th.
 rows = [[*row, store] for row, store in zip(fuji["record"], fuji["store"])]
-added = [(at, more) for at, more, _ in room.steps(rows)]
+added = room.steps(rows)
 found = room.marks(fuji["size"], floor, added)
 print("fuji: floor, young, low, high in GiB:", [round(x / GIB, 1) for x in found])
 assert found[0] == floor < found[1] <= found[2] < 26 * GIB and found[3] < free
 # The metadata of what moved in is not the store's either.
-all_meta = room.growth([(b[0], max(0, b[2] - a[2])) for a, b in zip(rows, rows[1:])], HOUR) / GIB
-meta = room.growth([(at, more) for at, _, more in room.steps(rows)], HOUR) / GIB
-print("fuji: the store's most metadata in one hour, GiB:", round(meta, 2), "of", round(all_meta, 2))
-assert meta < 0.7 * all_meta
+moved = [step for step in added if step[0] <= rows[0][0] + HOUR]
+came, share = [room.growth(moved, HOUR, of) / GIB for of in (lambda disk, store, metadata: metadata, M)]
+print("fuji: GiB of metadata in the hour of the move, and the store's:", round(came, 2), round(share, 2))
+assert came > 1 and share < 0.1
+
+# A build fills its folder first. That goes in the step in which the output, 4 GiB, comes into the store.
+build = [[0, 50 * GIB, None, 30 * GIB], [600, 70 * GIB, None, 30 * GIB], [1200, 54 * GIB, None, 34 * GIB]]
+assert room.growth(room.steps(build), HOUR, S) == 4 * GIB
 
 # One day that filled the store itself is no usual day, but the hour after such a one still fits above `low`.
-days = [(d * DAY + h * HOUR, (2 if d != 3 else 30 if h == 5 else 0) * GIB) for d in range(8) for h in range(24)]
-assert room.usual(days) == 2 * GIB
+days = [
+    (d * DAY + h * HOUR, *[(2 if d != 3 else 30 if h == 5 else 0) * GIB] * 2, 0) for d in range(8) for h in range(24)
+]
+assert room.usual(days, S) == 2 * GIB
 assert [round(x / GIB) for x in room.marks(200 * GIB, 0, days)] == [20, 25, 50, 100]
 
 
@@ -51,6 +58,7 @@ class Disk:
 
     def __init__(self, folder, used, low=None):
         self.dir, self.used, self.store, self.looks = Path(folder), used, {}, 0
+        self.pauses, self.takes = [], 0  # takes: how many seconds Nix needs for a batch
         self.clock = 1_800_000_000.0
         if low:  # a store that took so much in one hour of an otherwise quiet week
             begin = self.clock - 7 * DAY
@@ -76,7 +84,12 @@ class Disk:
         by = {p: needed for p, (_, _, needed) in self.store.items() if needed}
         return [p for p in order if age[p] < now - DAY], [p for p in order if age[p] >= now - DAY], age, sizes, set(), by
 
+    def wait(self, seconds):
+        self.pauses.append(seconds)
+        self.clock += seconds
+
     def delete(self, batch):
+        self.clock += self.takes
         for path in batch:
             os.unlink(path)
             del self.store[path]
@@ -86,7 +99,7 @@ class Disk:
         delete = lambda batch: (self.delete(batch), (self.dir / "disk").write_text(f"{200 * GIB} {round(self.free() * GIB)}"))
         room.garbage, room.delete = self.garbage, delete
         room.root_shells, room.rooted_shells, room.store_size = lambda now: 0, lambda: [], lambda: None
-        room.time = type("Clock", (), {"time": lambda: self.clock, "monotonic": lambda: self.clock})
+        room.time = type("Clock", (), {"time": lambda: self.clock, "monotonic": lambda: self.clock, "sleep": self.wait})
         sys.argv = ["store-room", "--state", str(self.dir / "record.json"), "--disk", f"cat {self.dir}/disk", *more]
         with contextlib.redirect_stdout(io.StringIO()) as out:
             code = room.main()
@@ -149,6 +162,25 @@ with case("the time is over: it ends, takes nothing more and does not rest") as 
     assert code == 0 and d.there() == ["old"] and "the next run goes on" in out, out
     d.run()
     assert d.there() == []
+    d.add("old", 30, 1)
+    d.used = 185
+    code, out = d.run("--minutes", "-1")
+    assert code == 1 and d.there() == ["old"] and "less than the floor is free" in out, "below the floor somebody has to know"
+
+with case("it pauses for as long as a batch took, a minute at most, and not when the disk is short") as folder:
+    d = Disk(folder, 150, low=70)
+    for n in range(4):
+        d.add(f"old{n}", 40 - n, 3)
+    d.takes = 7
+    d.run("--urgent", f"touch {folder}/urgent")
+    assert d.there() == [] and d.pauses == [0, 7, 7, 7] and not os.path.exists(f"{folder}/urgent"), d.pauses
+    d.clock += 7 * HOUR
+    for n in range(4):
+        d.add(f"old{n}", 40 - n, 3)
+    d.used, d.pauses, d.takes = 172, [], 90
+    d.run("--urgent", f"touch {folder}/urgent")
+    # 16 are free, then 19, 22, 25: from `young` on it pauses again.
+    assert d.pauses == [0, 0, 0, 60] and os.path.exists(f"{folder}/urgent"), d.pauses
 
 with case("a dry run writes nothing") as folder:
     d = Disk(folder, 175)

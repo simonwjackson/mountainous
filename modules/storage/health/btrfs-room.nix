@@ -6,6 +6,7 @@ let
     systemd.services.btrfs-room = {
       description = "Room for the metadata of btrfs";
       path = [ pkgs.btrfs-progs ];
+      restartIfChanged = false;
       serviceConfig = {
         Type = "oneshot";
         StateDirectory = "btrfs-room";

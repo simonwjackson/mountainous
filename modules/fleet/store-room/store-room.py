@@ -17,8 +17,8 @@ else cleans on this disk begins above `low`. All in bytes, `at` in seconds:
 
     {"at": 1798334400, "size": …, "free": …, "floor": …, "young": …, "low": …, "high": …}
 
-Growth is what the Nix store added in the last 14 days: of each step on record the
-smaller of what the disk and what the store grew by. What somebody else puts on the
+Growth is what the Nix store added in the last 14 days: of an hour or a day the
+smaller of what came onto the disk and what came into the store. What somebody else puts on the
 disk is no measure for the store. On 2026-12-28 chats and code moved to Fuji, 64 GB
 within an hour, and `low` stood at 84 of 184 GB for a day: every look took all of
 today's garbage, and every command made it again. Until a day is on record, a
@@ -39,6 +39,12 @@ today's tools before last month's.
 A mark can lie higher than garbage reaches. When nothing old is left and less than
 `low` is free, the next looks do nothing for six hours, or until `young`
 (rest.json). A run ends after --minutes, and the next one goes on.
+
+While Nix deletes it holds a lock, and a command that adds a path has to be answered
+by the one that deletes. So this must never starve: it has a low weight, not an idle
+one (background-slices.nix), a full one from --urgent on when less than `young` is
+free, and it spares others by a pause after each batch, as long as the batch took.
+Then nobody holds the lock.
 
 Btrfs can run out of room for its metadata while many GB are free: files count
 there, not bytes. So metadata has marks of its own, made in the same way: floor
@@ -83,6 +89,7 @@ KEEP_RECORD = 14 * DAY
 KEEP_SHELL = 7 * DAY
 KEEP_LOCKS = 14 * DAY
 REST = 6 * HOUR
+PAUSE = 60
 # Of a hash, so many letters are enough to tell it from the others.
 CUT = 16
 SHELLS = Path("/nix/var/nix/gcroots/dev-shells")
@@ -95,41 +102,47 @@ FEW_PATHS = 200
 
 
 def steps(record):
-    """What the store added to the disk between two looks: [time, bytes, bytes of metadata]. `record`: [time, used, metadata in use
-    or None, size of the store unpacked], in order. A step without the store's size, as all had until 2026-12-29, tells nothing."""
-    found = []
-    for before, now in zip(record, record[1:]):
-        if len(before) < 4 or len(now) < 4:
-            continue
-        disk, store = now[1] - before[1], max(0, now[3] - before[3])
-        added = min(max(0, disk), store)
-        # Of the metadata the same share.
-        share = added / disk if disk > 0 else float(store > 0)
-        meta = max(0, now[2] - before[2]) * share if None not in (before[2], now[2]) else 0
-        found.append((now[0], added, meta))
-    return found
+    """What came between two looks: (time, bytes on the disk, bytes in the store, bytes of metadata). `record`: [time, used, metadata
+    in use or None, size of the store unpacked], in order. A step without the store's size, as all had until 2026-12-29, tells nothing."""
+    more = lambda before, now: max(0, now - before) if None not in (before, now) else 0
+    return [
+        (now[0], more(before[1], now[1]), more(before[3], now[3]), more(before[2], now[2]))
+        for before, now in zip(record, record[1:])
+        if len(before) == len(now) == 4
+    ]
 
 
-def growth(added, window):
-    """The most that was added within `window` seconds. `added`: (time, bytes), in order."""
-    most = total = start = 0
-    for at, more in added:
-        total += more
+def stored(disk, store, _):
+    """What the store added to the disk. Taken of the sums and not of each step: a build fills its folder first, and that goes in the
+    step in which the output comes into the store."""
+    return min(disk, store)
+
+
+def stored_metadata(disk, store, metadata):
+    """The store's share of the metadata that came."""
+    return metadata * min(1, store / disk) if disk else metadata * (store > 0)
+
+
+def growth(added, window, of):
+    """The most that was added within `window` seconds. `added`: steps(), `of`: stored or stored_metadata."""
+    most, start, sums = 0, 0, [0, 0, 0]
+    for at, *more in added:
+        sums = [a + b for a, b in zip(sums, more)]
         while added[start][0] <= at - window:
-            total -= added[start][1]
+            sums = [a - b for a, b in zip(sums, added[start][1:])]
             start += 1
-        most = max(most, total)
+        most = max(most, of(*sums))
     return most
 
 
-def usual(added):
+def usual(added, of):
     """The busiest hour of a usual day: one day that filled the disk does not count."""
     days = {}
-    for at, more in added:
-        days.setdefault(int((added[-1][0] - at) // DAY), []).append((at, more))
+    for step in added:
+        days.setdefault(int((added[-1][0] - step[0]) // DAY), []).append(step)
     # The day at either end can be a short one.
     whole = [day for day in days.values() if day[-1][0] - day[0][0] >= DAY / 2]
-    return statistics.median_low([growth(day, HOUR) for day in whole or days.values()])
+    return statistics.median_low([growth(day, HOUR, of) for day in whole or days.values()])
 
 
 def known(added):
@@ -137,12 +150,12 @@ def known(added):
 
 
 def marks(size, floor, added):
-    """floor, young, low and high in bytes. `added`: (time, bytes)."""
+    """floor, young, low and high in bytes."""
     floor = max(floor, size // 10)
     # A quiet week is no promise for the next hour.
-    hour = max(usual(added), size // 40) if known(added) else size // 20
-    most = max(hour, growth(added, HOUR)) if known(added) else hour
-    day = growth(added, DAY) if known(added) else size // 10
+    hour = max(usual(added, stored), size // 40) if known(added) else size // 20
+    most = max(hour, growth(added, HOUR, stored)) if known(added) else hour
+    day = growth(added, DAY, stored) if known(added) else size // 10
     low = floor + most
     # Never aim at more than half of the disk.
     return floor, floor + hour, low, max(low, min(low + day, size // 2))
@@ -150,9 +163,9 @@ def marks(size, floor, added):
 
 def metadata_marks(room, added):
     """young, low and high for the room that btrfs has for metadata."""
-    hour = usual(added) if known(added) else room.least
-    low = room.least + (max(hour, growth(added, HOUR)) if known(added) else room.least)
-    high = low + (growth(added, DAY) if known(added) else room.least)
+    hour = usual(added, stored_metadata) if known(added) else room.least
+    low = room.least + (max(hour, growth(added, HOUR, stored_metadata)) if known(added) else room.least)
+    high = low + (growth(added, DAY, stored_metadata) if known(added) else room.least)
     # Never aim at more than half of what there can be.
     return room.least + hour, low, max(low, min(high, room.most / 2))
 
@@ -439,6 +452,7 @@ def arguments():
     args.add_argument("--copies", action="store_true", help="only source copies older than a day, without need")
     args.add_argument("--btrfs-room", type=Path, help="btrfs-room.py, which knows the room for metadata")
     args.add_argument("--repair", help="a command that makes room for metadata without deleting anything")
+    args.add_argument("--urgent", help="a command that gives this more of the machine; asked when less than `young` is free")
     args.add_argument("--sys", default="/sys/fs/btrfs", help="for tests: where the kernel tells of btrfs")
     args.add_argument("--fs", help="for tests: the name of the folder in --sys")
     args.add_argument("--disk", help="for tests: a command that prints the size and the free bytes")
@@ -468,6 +482,15 @@ def attempt(what):
         print(f"goes on without: {error}", flush=True)
 
 
+def room_on(command):
+    """The size of the store's disk and what is free on it."""
+    if command:
+        return tuple(map(int, subprocess.check_output(command, shell=True, text=True).split()))
+    os.sync()
+    disk = os.statvfs("/nix/store")
+    return disk.f_blocks * disk.f_frsize, disk.f_bavail * disk.f_frsize
+
+
 def main():
     args = arguments()
     say = lambda text: print(text, flush=True)
@@ -478,13 +501,7 @@ def main():
 
     metadata = metadata_of(args)
 
-    def look():
-        if args.disk:
-            return tuple(map(int, subprocess.check_output(args.disk, shell=True, text=True).split()))
-        os.sync()
-        disk = os.statvfs("/nix/store")
-        return disk.f_blocks * disk.f_frsize, disk.f_bavail * disk.f_frsize
-
+    look = lambda: room_on(args.disk)
     begin, now = time.monotonic(), time.time()
     size, free = look()
 
@@ -508,12 +525,12 @@ def main():
 
     attempt(lambda: note(now, free))
     added = steps(record)
-    floor, young_low, low, high = marks(size, args.floor_gib * GIB, [(at, more) for at, more, _ in added])
+    floor, young_low, low, high = marks(size, args.floor_gib * GIB, added)
     say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, young {young_low / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
     attempt(tell)
     meta_young = meta_low = meta_high = 0
     if metadata:
-        meta_young, meta_low, meta_high = metadata_marks(metadata(), [(at, more) for at, _, more in added])
+        meta_young, meta_low, meta_high = metadata_marks(metadata(), added)
         say(
             f"metadata: room for {metadata().left / GIB:.1f} GiB; young {meta_young / GIB:.1f}, "
             f"low {meta_low / GIB:.1f}, high {meta_high / GIB:.1f}"
@@ -542,20 +559,27 @@ def main():
         if has(low, meta_low):
             return 0
 
+    if args.urgent and not args.dry_run and not has(young_low, meta_young):
+        subprocess.run(args.urgent, shell=True)
     if args.generations and not args.dry_run:
         nix("nix-env", "-p", "/nix/var/nix/profiles/system", "--delete-generations", args.generations)
 
+    pause = 0
+
     def take(paths, age, sizes, goal, meta_goal, is_young=False):
-        nonlocal free
+        nonlocal free, pause
         missing = lambda: goal - free if goal > free else None
         for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
             if late() or has(goal, meta_goal):
                 break
+            time.sleep(pause)
+            started = time.monotonic()
             delete(batch)
             if is_young:
                 taken.update((p, time.time()) for p in batch if not os.path.lexists(p))
                 attempt(lambda: write(beside("taken.json"), taken))
             free = look()[1]
+            pause = min(PAUSE, time.monotonic() - started) if has(young_low, meta_young) else 0
 
     def clean():
         old, young, age, sizes, copies, referrers = garbage(now, locks, args.dry_run)
@@ -606,8 +630,9 @@ def main():
         say(f"{args.minutes:.0f} minutes are over; the next run goes on")
     elif not has(low, meta_low):
         attempt(lambda: write(beside("rest.json"), {"until": time.time() + REST}))
-    if free < floor and not late():
-        say("the store has nothing more to give: something else fills this disk")
+    if free < floor:
+        # It fails also when only the time was too short: the snapshots go by now, and somebody has to know.
+        say("less than the floor is free" if late() else "the store has nothing more to give: something else fills this disk")
         return 1
     return 0
 

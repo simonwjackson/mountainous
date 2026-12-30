@@ -32,8 +32,9 @@ that needs it. Garbage of the last day goes last, only below `young`, and until 
 second such hour fits: at the floor the snapshots begin to go. On 2026-12-26, 29.9
 of the 31.6 GiB of garbage on Fuji was younger than a day.
 
-**Only the store's own growth counts** (since 2026-12-29): of each step the smaller
-of what the disk and what the store grew by. On 2026-12-28 Fuji's chats and code
+**Only the store's own growth counts** (since 2026-12-29): of an hour or a day the
+smaller of what came onto the disk and what came into the store. Not of each look: a
+build fills its folder first, which goes as the output comes into the store. On 2026-12-28 Fuji's chats and code
 moved onto the fresh disk, 64 GB within an hour. `low` then stood at 84 GiB with 51
 free and nothing old left. So one run took today's garbage from 3:05 PM until
 somebody stopped it, every command made it again, and the copy of uncommitted work
@@ -44,10 +45,18 @@ timed out. Therefore also:
 - What was taken and is back within a day stays. Below the floor it goes again:
   otherwise the snapshots would go in its place.
 - A run ends after 20 minutes, between two batches, and the next goes on. systemd
-  ends one that hangs after 45.
+  ends one that hangs after 45. When less than the floor is free by then, it fails,
+  and Beszel tells Simon.
 - Cleaning runs in `housekeeping.slice` and the nightly copies in `copies.slice`,
   both at the root (`modules/fleet/_lib/background-slices.nix`): a unit's own idle
   policy or weight says nothing against `user.slice`.
+- Cleaning has a low weight (20), never an idle one. While Nix deletes, a command
+  that adds a path waits for an answer from the process that deletes; one that
+  starves would stop everybody. Below `young` it has a full weight. Else it pauses
+  after each batch for as long as the batch took, a minute at most, and then nobody
+  holds the lock.
+- A switch leaves a run alone (`restartIfChanged = false`), of the copies too: it
+  would stop it and wait for the next one, longer than `fleet switch` waits.
 
 Nix's own `min-free` and `max-free` alone do not do this. They take garbage in
 the order of the folder, so today's tools before last month's, and where
@@ -108,8 +117,8 @@ nothing.
 - For a day after a change of the record's form (2026-12-29), a twentieth and a
   tenth of the disk stand in for the growth.
 - Garbage that turns old while the looks rest goes up to six hours later.
-- While everybody works, cleaning may crawl, and a command that wants a path that
-  is just being deleted waits for it.
+- While everybody works, cleaning is slow, and a command that adds a path waits
+  longer for its answer. The VM test measures how long.
 - Putting chunks together moves data while builds run, with a rest of 15 seconds
   between two steps, and it cannot help where the data itself fills the disk. On a
   disk with the scheduler `none`, as Fuji has, idle priority does nothing.

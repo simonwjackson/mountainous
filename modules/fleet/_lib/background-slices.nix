@@ -7,12 +7,13 @@
 # IOWeight does something only where the disk's scheduler is bfq; Fuji's has none.
 {
   systemd.slices = {
-    # Cleaning: may wait for as long as somebody works.
+    # Cleaning. Not "idle": who deletes from the Nix store holds its lock, and a command that adds a path waits for an answer from
+    # that process. store-room.py asks for more when the disk runs short.
     housekeeping = {
-      description = "Cleaning, when nobody else wants the machine";
+      description = "Cleaning, behind what people do";
       sliceConfig = {
-        CPUWeight = "idle";
-        IOWeight = 1;
+        CPUWeight = 20;
+        IOWeight = 20;
       };
     };
     # Copies: go last too, but have to end. A twentieth of what users get; launch.nix gives those 10 on a machine that builds.

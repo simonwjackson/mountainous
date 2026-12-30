@@ -189,6 +189,8 @@ in
         environment.systemPackages = [ restic ] ++ lib.optional (cfg.work.folder != null) resticWork;
         systemd.services.home-copy = {
           description = "Copy /home, encrypted, to ${cfg.store}";
+          # A switch would stop a copy and wait for the next one to end, up to 8 hours.
+          restartIfChanged = false;
           wants = [ "network-online.target" ];
           after = [
             "network-online.target"
@@ -240,6 +242,7 @@ in
         };
         systemd.services.home-copy-work = lib.mkIf (cfg.work.folder != null) {
           description = "Copy what is in no commit in the work copies, encrypted, to ${cfg.store}";
+          restartIfChanged = false;
           wants = [ "network-online.target" ];
           after = [
             "network-online.target"

@@ -11,6 +11,8 @@ let
     MemoryHigh = "1G";
     Slice = "housekeeping.slice";
   };
+  # A switch would stop a run and wait for the next one to end, longer than `fleet switch` waits.
+  names.restartIfChanged = false;
   slices = ../_lib/background-slices.nix;
   storeRoom =
     {
@@ -22,6 +24,9 @@ let
     let
       cfg = config.mountainous.storeRoom;
       gib = 1024 * 1024 * 1024;
+      weight =
+        n:
+        "${pkgs.systemd}/bin/systemctl set-property --runtime housekeeping.slice CPUWeight=${toString n} IOWeight=${toString n}";
     in
     {
       imports = [ slices ];
@@ -62,13 +67,16 @@ let
                 "${../../storage/health/btrfs-room.py}"
                 "--repair"
                 "${pkgs.systemd}/bin/systemctl start btrfs-room.service"
+                "--urgent"
+                (weight 100)
               ]
               ++ lib.optionals (cfg.oldGenerations != null) [
                 "--generations"
                 cfg.oldGenerations
               ]
             );
-            IOSchedulingClass = "idle";
+            # However it ended.
+            ExecStopPost = weight 20;
             # It ends by itself after 20 minutes (--minutes), between two batches; this is for one that hangs. systemd has no
             # RuntimeMaxSec for a oneshot.
             TimeoutStartSec = "45min";

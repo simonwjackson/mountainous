@@ -96,6 +96,8 @@ let
         lib.mkIf (which != { }) (
           lib.recursiveUpdate {
             description = "Copy areas, encrypted, to ${set.store} (${mode})";
+            # A switch would stop a copy and wait for the next one to end, at night up to 8 hours.
+            restartIfChanged = false;
             wants = [ "network-online.target" ];
             after = [
               "network-online.target"
@@ -314,6 +316,7 @@ let
           in
           {
             description = "Copy what is in no commit in the work copies, encrypted, to ${set.store}";
+            restartIfChanged = false;
             wants = [ "network-online.target" ];
             after = [
               "network-online.target"
