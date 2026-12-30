@@ -78,16 +78,21 @@ class Machine:
         half = (HERE / "machine.sh").read_bytes()
         self.script = f"/run/fleet-switch.{hashlib.sha256(half).hexdigest()[:12]}.sh"
         self.half = half
+        self.refused = 0.0  # when it last refused our key
 
     def ssh(self, command, timeout, stdin=None):
         """(exit code, stdout, stderr). 255: not reached. Each call is a connection of its own."""
         argv = ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
         argv += ["-o", "ControlPath=none", "-o", f"HostKeyAlias={self.name}", f"root@{self.address}", command]
+        # sshd shuts out for minutes who is refused more often than every five seconds, and with him all who come from there.
+        time.sleep(max(0.0, self.refused + 10 - time.time()))
         given = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
         try:
             done = subprocess.run(argv, capture_output=True, timeout=timeout, **given)
         except subprocess.TimeoutExpired:
             return 255, "", f"no answer within {timeout} s"
+        if done.returncode == 255 and b"Permission denied" in done.stderr:
+            self.refused = time.time()
         return done.returncode, done.stdout.decode(errors="replace").strip(), done.stderr.decode(errors="replace").strip()
 
     def send_half(self):

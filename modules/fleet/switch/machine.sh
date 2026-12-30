@@ -354,6 +354,14 @@ enough_room() { # SYSTEM, which is there
   [ -z "$why" ] || refuse "$why"
 }
 
+# full_names URL...: a short name of a machine may mean another way to it: at home the one past the tailnet, where its firewall
+# keeps the port closed. So each gets the tailnet's own ending.
+full_names() {
+  local suffix
+  suffix=$(timeout 10 tailscale status --self --peers=false --json 2>/dev/null | sed -n 's/.*"MagicDNSSuffix": "\([^"]*\)".*/\1/p' | head -n 1)
+  tr ' ' '\n' <<<"$*" | sed -E "${suffix:+s,^(https?://[a-z0-9-]+)(:|/|\$),\1.$suffix\2,}" | awk 'NF && !seen[$0]++' | paste -sd' '
+}
+
 fetch() {
   local from key=${3:-} size why
   mkdir -p $ROOTS
@@ -361,6 +369,7 @@ fetch() {
   # The builders, which every machine of the fleet trusts already (modules/fleet/builds/build-results.nix).
   # One that takes no part in the builds knows none, so the caller names the store it was built in, and its public key.
   from="$(nix --extra-experimental-features nix-command config show trusted-substituters) ${2:-}"
+  from=$(full_names "$from")
   if [ ! -e "$1" ]; then
     size=$(nix-store --realise --dry-run "$1" --option extra-substituters "$from" --option extra-trusted-public-keys "$key" --option connect-timeout 5 2>&1 |
       awk '{ if (match($0, /[0-9.]+ [KMGT]?i?B unpacked/)) { split(substr($0, RSTART, RLENGTH), a, " "); u = index("KMGT", substr(a[2], 1, 1)); s += a[1] * 1024 ^ u; known = 1 } } END { if (known) printf "%.0f", s }')
