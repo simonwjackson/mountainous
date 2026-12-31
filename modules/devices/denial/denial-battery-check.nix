@@ -9,7 +9,7 @@
       hosts = [
         "asama"
         "daisen"
-        "tabs6"
+        "rokko"
       ];
       ok =
         host:

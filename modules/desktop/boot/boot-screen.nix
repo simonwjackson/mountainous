@@ -31,7 +31,7 @@ let
       systemctl = "${config.systemd.package}/bin/systemctl";
       # bootvine hands the console over only to display-manager.service or at
       # the default target. A compositor that a tty login starts (Denial on
-      # asama and tabs6) has neither: its logind session stays inactive while
+      # asama and rokko) has neither: its logind session stays inactive while
       # bootvine holds tty12, and deniald gives up after 5 s. Stopping
       # bootvine switches back to the earlier terminal, the login's tty1, so
       # logind activates the session at once. bootvine-shutdown.service is a
@@ -94,7 +94,7 @@ let
             services.bootvine = {
               enable = true;
               # Built from the host's own nixpkgs (Korri's pin on asama and
-              # tabs6), so the initrd does not carry a second glibc.
+              # rokko), so the initrd does not carry a second glibc.
               package = pkgs.callPackage "${inputs.bootvine}/nix/package.nix" { };
               kmscon.enable = cfg.kmscon;
             };

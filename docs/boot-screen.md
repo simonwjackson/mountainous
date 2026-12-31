@@ -43,7 +43,7 @@ its own nixpkgs.
 | `mountainous.bootScreen.handOverCommand` | read-only store path | — |
 
 Bootvine gives the console back only at the default target, or earlier to a
-`display-manager.service` that switches terminals. asama and tabs6 have no
+`display-manager.service` that switches terminals. asama and rokko have no
 display manager: the tty1 autologin starts Denial. Its logind session stays
 inactive while bootvine holds `tty12`, and deniald aborts with a core dump
 after 5 s ("logind did not activate the session"). On asama this also held
@@ -65,7 +65,7 @@ before the default target is reached.
 |---|---|---|---|---|
 | myoko, hiyori | bootvine | kmscon | systemd | `desktop-shared`; i915 loads in the initrd; the LUKS prompt is bootvine's |
 | asama | bootvine | plain | systemd | simpledrm in the initrd, msm only in stage 2 (docs/asama.md) |
-| tabs6 | bootvine | plain | none | no initrd, so stage 2 only; its display driver is not checked for kmscon |
+| rokko | bootvine | plain | none | no initrd, so stage 2 only; its display driver is not checked for kmscon |
 | fuji, yari, rakku, tate, unzen | bootvine | plain | systemd | headless servers |
 | aka, ibuki, asama-vm | plymouth | — | scripted | Korri's compositor, below |
 
@@ -90,7 +90,7 @@ compositor, then test the VT in a VM. Two ways:
   its terminal switch and hands over;
 - or start `korri-compositor` only after bootvine has handed the console back.
 
-asama and tabs6 run `korri-compositor` nested in Denial (the Wayland
+asama and rokko run `korri-compositor` nested in Denial (the Wayland
 backend), so it has no VT and does not conflict.
 
 ## Test
@@ -120,7 +120,7 @@ NIX_SSHOPTS='-F /dev/null' nixos-rebuild boot --flake .#<host> --target-host roo
 ssh -F /dev/null root@<host> systemctl reboot
 ```
 
-asama and tabs6 deploy by closure copy and `switch-to-configuration boot`
+asama and rokko deploy by closure copy and `switch-to-configuration boot`
 (docs/asama.md). After a reboot, `sudo bootvine health` checks the install,
 and this shows which glyph set bootvine picked:
 

@@ -11,9 +11,9 @@
   # Rollback: `tabs6-esp rollback` on the tablet, or volume-down at power-on
   # and LAST KNOWN GOOD, boots the dedicated Korri system again.
   # Its build-client identity, so it can send work to the builders.
-  fleet.hostKeys.tabs6 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T";
+  fleet.hostKeys.rokko = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T";
 
-  nixos.hosts.tabs6 = {
+  nixos.hosts.rokko = {
     system = "aarch64-linux";
     # Korri's nixpkgs: the pin the board and the product were proven on.
     nixpkgs = inputs.korri-asama.inputs.nixpkgs;
@@ -28,6 +28,9 @@
     module =
       { lib, ... }:
       {
+        # Override the board module’s fixed hostname, not its hardware name.
+        networking.hostName = lib.mkForce "rokko";
+
         # Korri's account keeps UID 1000, which it has held on this tablet
         # since 2026-11-18: its state stays its own, and the dedicated Korri
         # system in LAST KNOWN GOOD still finds it. simon takes 1001.

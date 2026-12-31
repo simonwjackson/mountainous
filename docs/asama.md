@@ -278,7 +278,7 @@ nutus integration/2026-12-26-e666213d1738 (41 branches on denial-apps 1a91d9e)
 and phonewave integration/2026-12-26-dde88ac9fba6 (13 branches), one of each
 for all apps and all devices. GPUI's locked commit is 55932858; for the apps'
 own see "Copying with a finger" below.
-tabs6 builds from the same pins: the package checks that the engine and
+rokko builds from the same pins: the package checks that the engine and
 the source belong together, and upstream's server keeps only its last
 releases.
 
@@ -569,7 +569,7 @@ its own `firefox/RELEASE` names. Every Denial device has it in the app list,
 and moving `denial-apps-source` moves it. Links still open in Chromium; Vector5's
 settings can make it the default. `checks.vector5` starts it and opens a page.
 
-One version for all devices (2026-12-25): asama, daisen and tabs6 take Denial,
+One version for all devices (2026-12-25): asama, daisen and rokko take Denial,
 the shell, Settings, the Polkit agent and the shared apps from
 `modules/devices/denial/_session/denial/device.nix`. `checks.denial-versions`
 fails when one of them differs.

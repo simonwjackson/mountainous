@@ -6,6 +6,7 @@
   ...
 }:
 let
+  enrollmentName = import ../../fleet/_enrollment-name.nix;
   piHosts = lib.filter (
     host: self.nixosConfigurations.${host}.config.mountainous.appProfiles.pi.enable or false
   ) (lib.attrNames self.nixosConfigurations);
@@ -327,13 +328,17 @@ in
           enable = true;
           secret = "elevenlabs-api-key";
         };
-        # The owner's SparkyFitness API key "openclaw-flakey", for the
-        # /mcp/sparkyfitness row only. systemd copies it at unit start, so a
-        # new key restarts production ai once.
-        sops.secrets.sparkyfitness-openclaw-api-key = {
-          sopsFile = ../../../secrets/hosts/rakku.yaml;
-          mode = "0400";
-          restartUnits = [ "tsnet-proxy-ai.service" ];
+        # Bind renamed Pi grants to the key already issued at enrollment.
+        sops.secrets = lib.listToAttrs (map (host: {
+          name = "ai-gateway-key-pi-${host}";
+          value.key = lib.mkForce "ai-gateway-key-pi-${enrollmentName host}";
+        }) (lib.filter (host: enrollmentName host != host) piHosts)) // {
+          # The owner’s SparkyFitness key for /mcp/sparkyfitness only.
+          sparkyfitness-openclaw-api-key = {
+            sopsFile = ../../../secrets/hosts/rakku.yaml;
+            mode = "0400";
+            restartUnits = [ "tsnet-proxy-ai.service" ];
+          };
         };
         # The default shell package would add another shadow entry to system.path,
         # changing D-Bus's restart trigger. Use the same nologin executable by path.

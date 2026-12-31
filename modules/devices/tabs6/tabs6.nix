@@ -1,5 +1,5 @@
 # The Samsung Galaxy Tab S6 (SM-T860, gts6lwifi, SM8150): the `tabs6`
-# layer. Host tabs6 (modules/hosts/tabs6.nix).
+# layer. Host rokko (modules/hosts/rokko.nix).
 #
 # The board comes from Korri, which brought the tablet up (korri
 # nix/devices/tabs6): the 7.3.4 port kernel with the product fragment, the

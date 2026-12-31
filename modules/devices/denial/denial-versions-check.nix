@@ -17,7 +17,7 @@ in
       devices = [
         "asama"
         "daisen"
-        "tabs6"
+        "rokko"
       ];
       config = host: self.nixosConfigurations.${host}.config;
       installed =

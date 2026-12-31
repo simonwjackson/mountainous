@@ -29,6 +29,7 @@
   ...
 }:
 let
+  enrollmentName = import ../../fleet/_enrollment-name.nix;
   hostNames = builtins.attrNames config.nixos.enrolledHosts;
   alarmed = builtins.filter (
     h: self.nixosConfigurations.${h}.config.mountainous.beszel.alarm
@@ -143,9 +144,9 @@ let
       data = "${dataDir}/beszel_data";
       secrets = config.sops.secrets;
       hubFile = ../../../secrets/beszel/hub.yaml;
-      tokenSecret = host: "beszel-token-${host}";
+      tokenSecret = host: "beszel-token-${enrollmentName host}";
       systems = lib.concatMapStrings (host: ''
-        - name: ${host}
+        - name: ${enrollmentName host}
           host: ${host}
           port: ${toString agentPort}
           token: ${config.sops.placeholder.${tokenSecret host}}
@@ -252,7 +253,7 @@ let
               "--db"
               "${data}/data.db"
             ]
-            ++ alarmed
+            ++ map enrollmentName alarmed
           );
           NoNewPrivileges = true;
           PrivateTmp = true;
@@ -385,7 +386,7 @@ in
                 ) "beszel-mcp has no bearer token"
                 ++ lib.optional (rakku.systemd.services.beszel-hub.serviceConfig.DynamicUser) "hub uses a dynamic user"
                 ++ map (h: "config.yml misses ${h}") (
-                  lib.filter (h: !(lib.hasInfix "- name: ${h}\n" template)) hostNames
+                  lib.filter (h: !(lib.hasInfix "- name: ${enrollmentName h}\n  host: ${h}\n" template)) hostNames
                 )
               );
           in

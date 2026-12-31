@@ -25,7 +25,7 @@ in
           ++ want c.zramSwap.enable "zram swap is off"
           # simon takes 1001 where an older account kept 1000: Rakku's, or the
           # korri account of a device that ran Korri alone before it became a
-          # host with Korri nested (korri-guest; tabs6).
+          # host with Korri nested (korri-guest; rokko).
           ++ want (
             c.users.users.simon.uid == (
               if name == "rakku" || (has "korri-guest" && c.services.korriProduct.runtimeAccount.uid == 1000) then

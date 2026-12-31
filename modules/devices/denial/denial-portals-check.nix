@@ -13,7 +13,7 @@
       hosts = [
         "asama"
         "daisen"
-        "tabs6"
+        "rokko"
       ];
       c = host: self.nixosConfigurations.${host}.config;
       # xdg-desktop-portal lowercases XDG_CURRENT_DESKTOP before it looks

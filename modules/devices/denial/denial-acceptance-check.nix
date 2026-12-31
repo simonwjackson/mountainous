@@ -34,8 +34,8 @@
     in
     {
       checks.denial-acceptance =
-        assert lib.assertMsg (lib.all (host: lib.elem host devices) [ "asama" "daisen" "tabs6" ])
-          "denial-acceptance no longer finds asama, daisen and tabs6 as Denial devices: ${toString devices}";
+        assert lib.assertMsg (lib.all (host: lib.elem host devices) [ "asama" "daisen" "rokko" ])
+          "denial-acceptance no longer finds asama, daisen and rokko as Denial devices: ${toString devices}";
         assert lib.all ok devices;
         pkgs.runCommand "denial-acceptance" { } "echo ${lib.escapeShellArg (toString devices)} > $out";
     };

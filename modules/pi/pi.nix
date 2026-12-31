@@ -6,6 +6,7 @@
 }:
 let
   flake = config;
+  enrollmentName = import ../fleet/_enrollment-name.nix;
   durableProcessesFor =
     system:
     let
@@ -191,7 +192,7 @@ in
       lib.mkIf config.mountainous.appProfiles.pi.enable {
         sops.secrets.pi-ai-gateway-api-key = {
           sopsFile = ../../secrets/hosts/${config.networking.hostName}.yaml;
-          key = "ai-gateway-key-pi-${config.networking.hostName}";
+          key = "ai-gateway-key-pi-${enrollmentName config.networking.hostName}";
           owner = "simon";
           mode = "0400";
         };

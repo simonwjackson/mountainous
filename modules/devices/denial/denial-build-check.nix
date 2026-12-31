@@ -37,9 +37,9 @@
       checks.denial-build-awake = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (import ./_session/build-awake-vm.nix { inherit pkgs; });
       checks.denial-build = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
         assert lib.all safe [ "asama" "daisen" ];
-        assert !(forHost "tabs6").mountainous.denialDevice.build.enable;
-        assert !((forHost "tabs6").systemd.user.services ? forgerie-launch);
-        assert !((forHost "tabs6").systemd.user.services ? build-awake);
+        assert !(forHost "rokko").mountainous.denialDevice.build.enable;
+        assert !((forHost "rokko").systemd.user.services ? forgerie-launch);
+        assert !((forHost "rokko").systemd.user.services ? build-awake);
         let
           launcher = import ./_session/static-launch.nix inputs.device-launch;
           config = (forHost "asama").mountainous.denialDevice.build.settings;
