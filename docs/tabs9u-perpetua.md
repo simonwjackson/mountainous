@@ -196,7 +196,7 @@ same modules. Read `/proc/last_kmsg` in TWRP first.
 | Linux text that ends early | `perpetua-loud` | Names each driver as it starts |
 | The system stops or the root turns read-only at `tabs9u-panel` | `perpetua-no-cycle` | No suspend cycle. The panel stays dark; use SSH over USB |
 | The test of the pull request alone | `perpetua-pr-tree` | Its tree without what only daisen has: no dock, no DisplayPort, no keyboard cover |
-| The test of the video decoder | `perpetua-iris` | The decoder is on in the tree |
+| The other daily tree | `perpetua-daisen` when Iris is selected, otherwise `perpetua-iris` | Without the decoder when the daily tree has it, with it otherwise |
 
 Only the last two have another `boot` partition: the same kernel with another tree in it. `perpetua-abl-tree` has the
 slow clock too, because the port's tree does not have it either.
