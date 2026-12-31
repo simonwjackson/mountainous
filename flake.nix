@@ -201,7 +201,7 @@
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/b129640810aa6c7564ca99b085cf53a79c509bfb";
+      url = "github:simonwjackson/denial-plugins/abff192430ffc47a7787910fafa3c70865c06f4a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the
@@ -263,7 +263,7 @@
     # Forgerie's server, runner and launcher for the chat server. A fixed commit: a new version is a new commit here.
     forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=949162439ea226cf76c464a1a81a9c104e218e34";
     # A separate pin: updating Denial builders must not upgrade the chat server.
-    device-launch.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=1be0918b309902cbb3a2a84302d0452c08a3650f";
+    device-launch.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=e0e5a43086a406bd66f6215f7dd30fcb7210cac7";
     # Simon's own apps: bare repositories on Unzen, two copies on the pool
     # (docs/operations/apps-off.md). Only Pyxis runs; the inputs of the apps that
     # are off are locked and not fetched, so that one line brings an app back.

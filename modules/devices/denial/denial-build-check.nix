@@ -17,12 +17,10 @@
         assert cfg.nix.settings.max-jobs == 0;
         assert settings.roles == [ "build" ] && settings.rule == "condition";
         assert !settings.tested && settings.require_explicit_arch && settings.spillover;
+        assert settings.keep_free_mb == 4096 && settings.swap_max_mb == 0 && settings.most_runs == 1;
         assert settings.switch == {
           first_start = "off";
           at_off = "stop";
-          charger = true;
-          dark_or_docked = true;
-          wifi_only = true;
           wifi = [ "vrackie" ];
           cores = 4;
         };
@@ -66,6 +64,11 @@
           stop() { kill "$daemon"; wait "$daemon" || true; }
           start
           launch switch show --json | jq -e '.set == "off" and .tested == false and .accepts == false and .options.at_off == "stop"'
+          # v1 still reports these fields, but saved settings and the CLI cannot relax them.
+          launch switch show --json | jq -e '.options | .charger == true and .dark_or_docked == false and .wifi_only == true and .wifi == ["vrackie"]'
+          for option in 'charger off' 'dark_or_docked on' 'wifi_only off'; do
+            if launch switch set $option; then exit 1; else test "$?" = 64; fi
+          done
           launch switch set at_off pause
           stop
           start

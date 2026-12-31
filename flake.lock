@@ -754,17 +754,17 @@
         "rust-overlay": "rust-overlay_2"
       },
       "locked": {
-        "lastModified": 1798692312,
-        "narHash": "sha256-q8gbT5g8PKOMjw8+yqVOWrWCvb55if0z7Rei9Apib4c=",
+        "lastModified": 1798752236,
+        "narHash": "sha256-zGSz8sxywMZoTU1qDyxrdcez8/CDSGwvNCwJjMOYJgA=",
         "ref": "main",
-        "rev": "1be0918b309902cbb3a2a84302d0452c08a3650f",
-        "revCount": 3279,
+        "rev": "e0e5a43086a406bd66f6215f7dd30fcb7210cac7",
+        "revCount": 3369,
         "type": "git",
         "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       },
       "original": {
         "ref": "main",
-        "rev": "1be0918b309902cbb3a2a84302d0452c08a3650f",
+        "rev": "e0e5a43086a406bd66f6215f7dd30fcb7210cac7",
         "type": "git",
         "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       }
@@ -4370,17 +4370,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798732869,
-        "narHash": "sha256-e7Ic52Ne7mYJ+UeWjgkvrU7cR3mo0p7+4GDIDRjSzj4=",
+        "lastModified": 1798752298,
+        "narHash": "sha256-SDikPoDc/te3GH0rHTvhLaOGyjgj73wA+oXszPJWi5E=",
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "b129640810aa6c7564ca99b085cf53a79c509bfb",
+        "rev": "abff192430ffc47a7787910fafa3c70865c06f4a",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "b129640810aa6c7564ca99b085cf53a79c509bfb",
+        "rev": "abff192430ffc47a7787910fafa3c70865c06f4a",
         "type": "github"
       }
     },

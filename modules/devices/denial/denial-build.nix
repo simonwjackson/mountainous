@@ -16,7 +16,7 @@ in
     {
       imports = [ modules.launch modules.launch-behind-desktop ./_session/build-awake.nix ];
       options.mountainous.denialDevice.build = {
-        tested = lib.mkEnableOption "queue work after a watched dock test below 45 °C";
+        tested = lib.mkEnableOption "queue work after a watched heat test below 45 °C";
         settings = lib.mkOption {
           type = lib.types.lines;
           readOnly = true;
@@ -42,11 +42,9 @@ in
             swap_max_mb = 0
             most_runs = 1
 
+            # The explicit table requires external power and listed Wi-Fi, even on manual On.
             [switch]
             first_start = "off"
-            charger = true
-            dark_or_docked = true
-            wifi_only = true
             wifi = ["vrackie"]
             cores = 4
             at_off = "stop"
