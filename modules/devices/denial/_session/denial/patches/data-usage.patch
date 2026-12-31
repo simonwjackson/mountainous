@@ -1,3 +1,142 @@
+diff --git a/dart_shell/test/core/settings_page_actions_test.dart b/dart_shell/test/core/settings_page_actions_test.dart
+index 5d5cd944..b55299db 100644
+--- a/dart_shell/test/core/settings_page_actions_test.dart
++++ b/dart_shell/test/core/settings_page_actions_test.dart
+@@ -75,6 +75,14 @@ const _rows = <SettingsEntry>[
+     label: 'Again',
+     button: SettingsButton('again', label: 'Again', enabled: false),
+   ),
++  SettingsSwitch('charger', label: 'Charger', description: 'Why', on: true),
++  SettingsSwitch('wifi', label: 'Wi-Fi', on: false, enabled: false),
++  SettingsChoice(
++    'cores',
++    label: 'Cores',
++    picked: '2',
++    choices: {'1': 'One', '2': 'Two'},
++  ),
+   SettingsNotice(
+     'offline',
+     text: "Can't reach quota · 3 min ago",
+@@ -121,6 +129,44 @@ final class _QuietPage implements ShellSettingsPage {
+   List<SettingsRow> rows(BuildContext context) => const [];
+ }
+ 
++final class _On extends Notifier<bool> {
++  @override
++  bool build() => false;
++
++  void turn() => state = !state;
++}
++
++final _on = NotifierProvider<_On, bool>(_On.new);
++
++/// A page whose one switch a press turns.
++final class _SwitchPage
++    implements
++        ShellSettingsPage,
++        ShellLiveSettingsPage,
++        ShellSettingsPageActions {
++  const _SwitchPage();
++
++  @override
++  String get id => 'test.switch';
++
++  @override
++  String title(BuildContext context) => 'Switch';
++
++  @override
++  List<SettingsEntry> rows(BuildContext context) => const [];
++
++  @override
++  List<SettingsEntry> watchRows(BuildContext context, WidgetRef ref) => [
++    SettingsSwitch('on', label: 'On', on: ref.watch(_on)),
++  ];
++
++  @override
++  Future<SettingsPressAnswer> act(WidgetRef ref, SettingsPress press) async {
++    ref.read(_on.notifier).turn();
++    return const SettingsPressAnswer.done();
++  }
++}
++
+ typedef _Answer = (int, DenialPluginPageOutcome, String);
+ 
+ class _Bridge extends DenialBridge {
+@@ -284,6 +330,44 @@ void main() {
+         'note': '',
+         'noteTone': 'none',
+       },
++      {
++        'id': 'charger',
++        'label': 'Charger',
++        'description': 'Why',
++        'kind': 'action',
++        'initial': null,
++        'button': {'id': 'off', 'label': 'Turn off', 'enabled': true},
++        'note': 'On',
++        'noteTone': 'none',
++        'on': true,
++      },
++      {
++        'id': 'wifi',
++        'label': 'Wi-Fi',
++        'description': '',
++        'kind': 'action',
++        'initial': null,
++        'button': {'id': 'on', 'label': 'Turn on', 'enabled': false},
++        'note': 'Off',
++        'noteTone': 'none',
++        'on': false,
++      },
++      {
++        'id': 'cores',
++        'label': 'Cores',
++        'description': '',
++        'kind': 'action',
++        'initial': null,
++        // The next one, for a Settings that draws a button.
++        'button': {'id': '1', 'label': 'Change', 'enabled': true},
++        'note': 'Two',
++        'noteTone': 'none',
++        'choices': [
++          {'value': '1', 'label': 'One'},
++          {'value': '2', 'label': 'Two'},
++        ],
++        'picked': '2',
++      },
+       {
+         'id': 'offline',
+         'label': '',
+@@ -323,6 +407,29 @@ void main() {
+     expect(pressed.first.requestId, _requestId);
+   });
+ 
++  testWidgets('what a press changed is published before its answer', (
++    tester,
++  ) async {
++    final bridge = _Bridge();
++    addTearDown(bridge.events.close);
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [denialBridgeProvider.overrideWithValue(bridge)],
++        child: const ShellSettingsPagesBinding(
++          pages: [_SwitchPage()],
++          child: SizedBox.shrink(),
++        ),
++      ),
++    );
++    expect(bridge.published, contains('"on":false'));
++    bridge.press(1, page: 'test.switch');
++    await tester.idle();
++    expect(bridge.answers, isEmpty);
++    await tester.pump();
++    expect(bridge.published, contains('"on":true'));
++    expect(bridge.answers.single.$2, DenialPluginPageOutcome.done);
++  });
++
+   testWidgets('a repeat joins the press that still runs', (tester) async {
+     final answer = Completer<SettingsPressAnswer>();
+     var runs = 0;
 diff --git a/dart_shell/test/desktop/data_saver_test.dart b/dart_shell/test/desktop/data_saver_test.dart
 new file mode 100644
 index 00000000..1fea6ab0
@@ -843,6 +982,33 @@ index 043518e1..4a80474c 100644
    @override
    String get dataSaver => '省流量';
  
+diff --git a/packages/denial_flutter_sdk/lib/live_settings_page.dart b/packages/denial_flutter_sdk/lib/live_settings_page.dart
+index 3ac94642..bb17c84f 100644
+--- a/packages/denial_flutter_sdk/lib/live_settings_page.dart
++++ b/packages/denial_flutter_sdk/lib/live_settings_page.dart
+@@ -22,8 +22,9 @@ abstract interface class ShellLiveSettingsPage {
+   List<SettingsEntry> watchRows(BuildContext context, WidgetRef ref);
+ }
+ 
+-/// A `ShellSettingsPage` whose rows have buttons ([SettingsButtons] and
+-/// [SettingsAction]).
++/// A `ShellSettingsPage` whose rows have something to press
++/// ([SettingsButtons], [SettingsAction], [SettingsSwitch] and
++/// [SettingsChoice]).
+ abstract interface class ShellSettingsPageActions {
+   /// Does what the user pressed and says what came of it. Settings waits up
+   /// to a minute.
+@@ -47,7 +48,9 @@ final class SettingsPress {
+   /// The row's [SettingsLiveRow.id].
+   final String row;
+ 
+-  /// The button's [SettingsButton.id].
++  /// The button's [SettingsButton.id], [SettingsSwitch.turnOn] or
++  /// [SettingsSwitch.turnOff], or the picked key of
++  /// [SettingsChoice.choices].
+   final String action;
+ 
+   /// A lowercase UUID v4 that Settings makes once for each press, and once
 diff --git a/packages/denial_flutter_sdk/lib/settings.dart b/packages/denial_flutter_sdk/lib/settings.dart
 index e74abc56..e45437df 100644
 --- a/packages/denial_flutter_sdk/lib/settings.dart
@@ -863,6 +1029,74 @@ index e74abc56..e45437df 100644
          ShellNightLightSchedule,
          ShellNightLightSettings,
          ShellOskLandscapeStrip,
+diff --git a/packages/denial_flutter_sdk/lib/src/core/settings_row_wire.dart b/packages/denial_flutter_sdk/lib/src/core/settings_row_wire.dart
+index 57dc0ce5..2df99e35 100644
+--- a/packages/denial_flutter_sdk/lib/src/core/settings_row_wire.dart
++++ b/packages/denial_flutter_sdk/lib/src/core/settings_row_wire.dart
+@@ -30,6 +30,34 @@ Map<String, Object?> describeLiveRow(SettingsLiveRow row) => switch (row) {
+       final confirmation => _confirmation(confirmation),
+     },
+   },
++  // Both are an `action` with more to it: a Settings that does not know
++  // switches and choices draws a button that does the same.
++  SettingsSwitch(:final on) => {
++    ..._shown(row, 'action'),
++    'button': {
++      'id': on ? SettingsSwitch.turnOff : SettingsSwitch.turnOn,
++      'label': on ? 'Turn off' : 'Turn on',
++      'enabled': row.enabled,
++    },
++    'note': on ? 'On' : 'Off',
++    'noteTone': SettingsTone.none.name,
++    'on': on,
++  },
++  SettingsChoice(:final choices, :final picked) => {
++    ..._shown(row, 'action'),
++    'button': {
++      'id': _after(choices.keys.toList(), picked),
++      'label': 'Change',
++      'enabled': row.enabled && choices.length > 1,
++    },
++    'note': choices[picked] ?? picked,
++    'noteTone': SettingsTone.none.name,
++    'choices': [
++      for (final MapEntry(:key, :value) in choices.entries)
++        {'value': key, 'label': value},
++    ],
++    'picked': picked,
++  },
+   SettingsNotice() => {
+     ..._shown(row, 'notice'),
+     'text': row.text,
+@@ -37,6 +65,11 @@ Map<String, Object?> describeLiveRow(SettingsLiveRow row) => switch (row) {
+   },
+ };
+ 
++/// The value after [picked], and the first one after the last.
++String _after(List<String> values, String picked) => values.isEmpty
++    ? picked
++    : values[(values.indexOf(picked) + 1) % values.length];
++
+ /// What every row has. Settings keeps no value for these.
+ Map<String, Object?> _shown(SettingsLiveRow row, String kind) => {
+   'id': row.id,
+diff --git a/packages/denial_flutter_sdk/lib/src/core/shell_settings_pages_binding.dart b/packages/denial_flutter_sdk/lib/src/core/shell_settings_pages_binding.dart
+index 6ac119e9..5fd90a82 100644
+--- a/packages/denial_flutter_sdk/lib/src/core/shell_settings_pages_binding.dart
++++ b/packages/denial_flutter_sdk/lib/src/core/shell_settings_pages_binding.dart
+@@ -123,6 +123,12 @@ class _ShellSettingsPagesBindingState
+         _running.remove(press.pressId);
+       }),
+     );
++    // Settings reads the page as soon as it has the answer. What the press
++    // changed is published with the next frame, so that goes first.
++    if (WidgetsBinding.instance.hasScheduledFrame) {
++      await WidgetsBinding.instance.endOfFrame;
++    }
++    if (!mounted) return;
+     _bridge.answerPluginPagePress(press.requestId, switch (answer.outcome) {
+       SettingsPressOutcome.done => DenialPluginPageOutcome.done,
+       SettingsPressOutcome.refused => DenialPluginPageOutcome.refused,
 diff --git a/packages/denial_flutter_sdk/lib/src/services/data_saver_service.dart b/packages/denial_flutter_sdk/lib/src/services/data_saver_service.dart
 new file mode 100644
 index 00000000..ed117877
@@ -1090,6 +1324,63 @@ index 1d7d5e8e..51b08b00 100644
    );
  
    @override
+diff --git a/packages/denial_flutter_sdk/lib/src/settings/settings_live_rows.dart b/packages/denial_flutter_sdk/lib/src/settings/settings_live_rows.dart
+index e2a320e0..eead3804 100644
+--- a/packages/denial_flutter_sdk/lib/src/settings/settings_live_rows.dart
++++ b/packages/denial_flutter_sdk/lib/src/settings/settings_live_rows.dart
+@@ -141,6 +141,52 @@ final class SettingsAction extends SettingsLiveRow {
+   final SettingsConfirmation? confirmation;
+ }
+ 
++/// A switch whose value the plugin keeps, not Denial's settings document.
++///
++/// [on] is how it is now. A press comes to the page's
++/// `ShellSettingsPageActions` with [turnOn] or [turnOff] as its action; the
++/// switch moves once the page has the new value. [SettingsRow] with a
++/// [SwitchOption] is for a value that Denial's settings keep.
++final class SettingsSwitch extends SettingsLiveRow {
++  const SettingsSwitch(
++    super.id, {
++    required super.label,
++    super.description,
++    required this.on,
++    this.enabled = true,
++  });
++
++  /// The `SettingsPress.action` of a press.
++  static const turnOn = 'on';
++  static const turnOff = 'off';
++
++  final bool on;
++  final bool enabled;
++}
++
++/// A choice whose value the plugin keeps, not Denial's settings document.
++///
++/// A press comes to the page's `ShellSettingsPageActions` with the picked
++/// key of [choices] as its action. [SettingsRow] with a [ChoiceOption] is for
++/// a value that Denial's settings keep.
++final class SettingsChoice extends SettingsLiveRow {
++  const SettingsChoice(
++    super.id, {
++    required super.label,
++    super.description,
++    required this.picked,
++    required this.choices,
++    this.enabled = true,
++  });
++
++  /// The key of [choices] in use.
++  final String picked;
++
++  /// The values, in order, each with what Settings calls it.
++  final Map<String, String> choices;
++  final bool enabled;
++}
++
+ /// A sheet that shows what an action would do.
+ @immutable
+ final class SettingsConfirmation {
 diff --git a/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart b/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart
 index b21db785..e8e737f6 100644
 --- a/packages/denial_flutter_sdk/lib/src/settings/shell_settings.dart
