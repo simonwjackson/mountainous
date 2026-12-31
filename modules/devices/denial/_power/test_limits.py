@@ -83,22 +83,45 @@ class PowerTests(unittest.TestCase):
         limits.restore()
         self.assertEqual(self.maxima['gpu'].read_text(), '160000000')
 
+    def test_optional_membership(self):
+        limits = self.device()
+        related = self.maxima['policy0'].parent / 'related_cpus'
+        self.assertEqual(limits.state()['domains'][0]['cpus'], [])
+        related.write_text('not a CPU')
+        self.assertEqual(limits.state()['domains'][0]['cpus'], [])
+        related.unlink()
+        related.mkdir()
+        self.assertEqual(limits.apply(Range(60))['domains'][0]['cpus'], [])
+
     def test_bus(self):
         limits = self.device('daisen')
+        (self.maxima['policy0'].parent / 'related_cpus').write_text('10 2  0\n')
         ready = multiprocessing.Event()
         child = multiprocessing.Process(target=serve, args=(limits, ready))
         child.start()
         self.addCleanup(child.join, 5)
         self.addCleanup(child.terminate)
         self.assertTrue(ready.wait(5))
+        DBusGMainLoop(set_as_default=True)
         proxy = dbus.Interface(dbus.SessionBus().get_object(NAME, PATH), NAME)
-        self.assertFalse(json.loads(proxy.GetState())['active'])
+        changed = []
+        proxy.connect_to_signal('Changed', lambda payload: changed.append(json.loads(payload)))
+        initial = json.loads(proxy.GetState())
+        self.assertFalse(initial['active'])
+        self.assertEqual(initial['domains'][0]['cpus'], [0, 2, 10])
+        self.assertNotIn('cpus', initial['domains'][-1])
         with self.assertRaises(dbus.DBusException):
             proxy.Apply(50, 90, 10, 0, 100)
         state = json.loads(proxy.Apply(0, 0, 100, 0, 100))
         self.assertTrue(state['active'])
         self.assertEqual(state['domains'][-1]['current'], 220000)
-        self.assertFalse(json.loads(proxy.Reset())['active'])
+        self.assertEqual(state['domains'][0]['cpus'], [0, 2, 10])
+        reset = json.loads(proxy.Reset())
+        self.assertEqual(reset, initial)
+        loop = GLib.MainLoop()
+        GLib.timeout_add(200, loop.quit)
+        loop.run()
+        self.assertEqual(changed, [state, reset])
 
 
 if __name__ == '__main__':

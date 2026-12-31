@@ -41,6 +41,13 @@ class Domain:
         self.minimum = path / (prefix + 'min_freq')
         self.available = path / (prefix + 'available_frequencies')
 
+    def cpus(self):
+        try:
+            ids = (self.maximum.parent / 'related_cpus').read_text().split()
+            return sorted(map(int, ids))
+        except (OSError, ValueError):
+            return []
+
     def khz(self, raw):
         value, remainder = divmod(int(raw), self.scale)
         if remainder or value <= 0:
@@ -96,8 +103,11 @@ class Limits:
         for domain in discover(self.root):
             current = domain.current()
             baseline = self.owned.get(domain.id, [current])[0]
-            yield domain, dict(id=domain.id, baseline=baseline, current=current,
-                               steps=domain.steps(baseline))
+            info = dict(id=domain.id, baseline=baseline, current=current,
+                        steps=domain.steps(baseline))
+            if domain.id != 'gpu':
+                info['cpus'] = domain.cpus()
+            yield domain, info
 
     def state(self):
         return dict(**vars(self.settings), active=bool(self.owned),
