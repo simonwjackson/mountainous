@@ -69,14 +69,13 @@ if [ "$1" != cpu ]; then
   [ -n "$(node)" ] || stop "there is no decoder. First: systemctl start tabs9u-video-decoder"
 fi
 source=(filesrc "location=$file" ! qtdemux ! h265parse ! v4l2h265dec name=decoder)
-gst() { gst-launch-1.0 "$@"; }
 # The last line of fpsdisplaysink has the counts: rendered, dropped, average.
 shown() { grep -oE 'rendered: [0-9]+, dropped: [0-9]+.*' "$1" | tail -1; rm -f "$1"; }
 
 case "$1" in
   check)
     # Without dither=none videoconvert adds noise to the 10 bit pictures.
-    hard=$(gst -q "${source[@]}" ! "video/x-raw,format=$hardware" ! videoconvert dither=none ! "video/x-raw,format=$plain" ! fdsink fd=1 | sha256sum)
+    hard=$(gst-launch-1.0 -q "${source[@]}" ! "video/x-raw,format=$hardware" ! videoconvert dither=none ! "video/x-raw,format=$plain" ! fdsink fd=1 | sha256sum)
     soft=$(ffmpeg -v error -i "$file" -map 0:v:0 -fps_mode passthrough -f rawvideo -pix_fmt "$format" - | sha256sum)
     echo "decoder:  $hard"
     echo "software: $soft"
@@ -84,17 +83,17 @@ case "$1" in
     echo "all pictures are the same"
     ;;
   speed)
-    measure gst -q "${source[@]}" ! "video/x-raw,format=$hardware" ! fakesink sync=false
+    measure gst-launch-1.0 -q "${source[@]}" ! "video/x-raw,format=$hardware" ! fakesink sync=false
     echo "pictures per second: $frames divided by the time"
     ;;
   play)
     log=$(mktemp)
-    measure gst -v "${source[@]}" ! "video/x-raw,format=$hardware" ! fpsdisplaysink text-overlay=false video-sink=fakesink sync=true > >(tee "$log" | grep -E '^(time|processor|the program|interrupts|clock|hottest|ERROR)')
+    measure gst-launch-1.0 -v "${source[@]}" ! "video/x-raw,format=$hardware" ! fpsdisplaysink text-overlay=false video-sink=fakesink sync=true > >(tee "$log" | grep -E '^(time|processor|the program|interrupts|clock|hottest|ERROR)')
     sleep 1; shown "$log"
     ;;
   show)
     log=$(mktemp)
-    measure gst -v "${source[@]}" ! fpsdisplaysink text-overlay=false "video-sink=waylandsink fullscreen=true" sync=true > >(tee "$log" | grep -E '^(time|processor|the program|interrupts|clock|hottest|ERROR)')
+    measure gst-launch-1.0 -v "${source[@]}" ! fpsdisplaysink text-overlay=false "video-sink=waylandsink fullscreen=true" sync=true > >(tee "$log" | grep -E '^(time|processor|the program|interrupts|clock|hottest|ERROR)')
     sleep 1; grep -oE 'waylandsink.*caps = .*' "$log" | tail -1 || true; shown "$log"
     ;;
   cpu) measure ffmpeg -v error -stats -re -c:v hevc -i "$file" -f null - ;;
