@@ -61,6 +61,8 @@ def compare(name,b,a):
             z=a.tables.get(t,{}).get(k,{})
             if t in WAY: lost+=[(t,y.get('session_id') or k[0],w[:60]) for p,w in y.items() if p.split('.')[-1]=='text' and y.get('command.type')!='wake' and z!=y and not carried(y.get('session_id') or k[0],w,y.get('files') or y.get('command.files') or '')]; continue
             if t=='session_flows' and 'snoozed' in y and int(y['snoozed'])<=time.time(): y={**y}; y.pop('snoozed')   # its time came
+            if t=='doc_words':   # it follows its file; his lines have to stay in it, but where an agent wrote over them
+                n=[w for w in json.loads(y.get('words.wrote','[]')) if w not in z.get('text','')]; n and k[0] not in {d['b'] for d in DRAFTS if d['over']} and gone.setdefault('doc_words',[]).append((k,n)); continue
             for p,w in y.items():
                 if z.get(p)!=w: (may if f'{t}.{p}' in MAY else other if p in z else gone).setdefault(f'{t}.{p}',[]).append((k,w[:50],z.get(p,'')[:50]))
     print('   changed where it may:',{p:len(v) for p,v in may.items()} or 'nowhere')
@@ -85,32 +87,58 @@ def write(s,tag):
     th=lambda **a:{'tool':'thread','args':a}; c=new(s,tag,th(action='create',name=f'Trial {tag}',purpose='For the trial',status='Begun',left=[f'Colour of {tag}\nWhat explains {tag}','Size'],settled=[f'{tag} is agreed'])); t=until(lambda:[r for r in db('select data from threads where session_id=?',c)],20); ok('its thread is kept',t and f'Colour of {tag}' in t[0]['data'])
     r=s.tell(type='ask_line',sessionId=c,file={'path':doc(c)},place={'first':2,'last':3,'text':'two\nthree'},words=f'#line{tag}\n@@TRIAL[{{"say":"line{tag}"}}]'); ok('a question at a line has its answer',until(lambda:[q for q in db('select * from talk_turns where session_id=?',c) if q['state']=='done'],90),str(r)[:200])
     z=new(s,tag+'snoozed'); s.tell(type='snooze_chat',sessionId=z,until=FAR); ok('a chat is snoozed',flow(z).get('snoozed')==FAR); q=new(s,tag+'archived'); s.tell(type='archive',sessionId=q); ok('a chat is archived',until(lambda:flow(q).get('archived_at'),20)); MADE.append(c); SNOOZED.append(z); ARCHIVED.append(q)
-def edit(s,tag):
-    """An edit of his in a project's file that is in no commit."""
-    p=f'{PROJECT}/{tag}.md'; open(p,'w').write('of the project\n'); [subprocess.run(['git','-C',PROJECT,*a],check=True,capture_output=True) for a in(('add',p),('-c','user.name=t','-c','user.email=t@t','commit','-qm',tag,'--',p))]
-    c,f=s.link(); f.write((json.dumps({'type':'open_doc','watch':'w','path':p,'sessionId':x})+'\n').encode()); f.flush(); r={}
+def save(s,chat,p,more):
+    """He opens the file on its page, writes a line below and saves."""
+    c,f=s.link(); f.write((json.dumps({'type':'open_doc','watch':'w','path':p,'sessionId':chat})+'\n').encode()); f.flush(); r={}
     for l in f:
         m=json.loads(l)
-        if m['type']=='doc': f.write((json.dumps({'type':'save_doc','clientId':f'e{tag}','path':p,'revision':m['doc']['revision'] if 'doc' in m else m['revision'],'text':f'of the project\nhis words, {tag}\n'})+'\n').encode()); f.flush(); break
+        if m['type']=='doc': f.write((json.dumps({'type':'save_doc','clientId':f'e{time.time_ns()}','path':p,'revision':m['doc']['revision'] if 'doc' in m else m['revision'],'text':open(p).read()+more+'\n'})+'\n').encode()); f.flush(); break
         if m['type']=='error': r=m; break
     for l in f:
         r=json.loads(l)
         if r['type'] in('ack','error'): break
-    c.close(); ok('an edit of his is kept, in no commit',until(lambda:[e for e in db('select * from doc_edits where path=?',p) if tag in e['text']],20),str(r)[:300] if not db('select 1 from doc_edits where path=?',p) else ''); EDITS.append((p,tag))
+    c.close(); until(lambda:more in open(p).read(),10); return str(r)[:300]
+def edit(s,tag):
+    """An edit of his in a project's file that is in no commit."""
+    p=f'{PROJECT}/{tag}.md'; open(p,'w').write('of the project\n'); [subprocess.run(['git','-C',PROJECT,*a],check=True,capture_output=True) for a in(('add',p),('-c','user.name=t','-c','user.email=t@t','commit','-qm',tag,'--',p))]
+    r=save(s,x,p,f'his words, {tag}'); ok('an edit of his is kept, in no commit',until(lambda:[e for e in db('select * from doc_edits where path=?',p) if tag in e['text']],20),r if not db('select 1 from doc_edits where path=?',p) else ''); EDITS.append((p,tag))
+def drafts(s,tag):
+    """His words in drafts of a chat's own folder, on pages that are closed again. In one that the other version made he writes on; over another an
+    agent writes what it had read before: then his words have to come back beside it."""
+    for d in DRAFTS:
+        if d['made']!=s.name.split(': ')[-1] and not d['seen']: d['seen']=True; save(s,d['chat'],d['a'],f'more of his, {tag}'); d['words'].append(f'more of his, {tag}'); open(d['b'],'w').write('of the agent\n'); d['over']=True
+    chat=MADE[-1]; at=db('select cwd from sessions where id=?',chat)[0]['cwd']; d={'chat':chat,'a':f'{at}/{tag}a.md','b':f'{at}/{tag}b.md','words':[f'his line a, {tag}'],'lost':f'his line b, {tag}','over':False,'back':False,'seen':False,'made':s.name.split(': ')[-1],'row':STEP}
+    for p,w in((d['a'],d['words'][0]),(d['b'],d['lost'])): open(p,'w').write('of the agent\n'); r=save(s,chat,p,w); ok('his words are in a draft'+(', and known' if STEP and s.name.endswith('the new one') else ''),w in open(p).read() and (not(STEP and s.name.endswith('the new one')) or until(lambda:w in db('select text from doc_words where path=?',p)[0]['text'],20)),r if w not in open(p).read() else '')
+    DRAFTS.append(d)
+def aside(d):
+    """Is what an agent wrote over beside it for him: on a card of the chat, or in a file of its own, in the chat's folder or in the store's `unsaved`?"""
+    if any(d['lost'] in w for t,x in tables().items() if t!='doc_words' for y in x.values() for w in y.values()): return True
+    return any(d['lost'] in open(os.path.join(a,n),errors='replace').read() for top in(os.path.dirname(d['b']),D+'/unsaved') for a,_,b in os.walk(top) for n in b if n.endswith('.md') and os.path.join(a,n)!=d['b'])
+def drafts_left(s):
+    new=s.name.endswith('the new one')
+    for d in DRAFTS:
+        text=open(d['a']).read(); ok('all his words are in the draft',all(w in text for w in d['words']),d['a'] if not all(w in text for w in d['words']) else '')
+        if not d['row'] or d['made']!='the new one': continue
+        q=lambda p:(db('select text from doc_words where path=?',p) or [{'text':''}])[0]['text']
+        ok('and in the row',until(lambda:all(w in q(d['a']) for w in (d['words'] if new else d['words'][:1])),20))
+        if not d['over']: ok('the other draft has its row',d['lost'] in q(d['b']))
+        elif new or d['back']: d['back']=True; ok('what an agent wrote over is put aside for him',until(lambda:aside(d),30))   # the row may go then
+        else: ok('the row keeps what an agent wrote over',d['lost'] in q(d['b']))
 def queue(s,tag):
     """A message that waits while a turn runs, as the server stops."""
     c=s.tell(type='create_session',text=f'#{tag}busy\n@@TRIAL'+json.dumps([{'tool':'bash','args':{'command':'sleep 40'}},{'say':tag+'busy'}]),model='cliproxyapi/claude-opus-5-6',thinking='')['outcome']['sessionId']; until(lambda:'sleep 40' in entries(c),30)
     s.tell(type='upload',sessionId=c,id=tag+'file',name=tag+'.txt',mime='text/plain',data='aGlz'); r=s.tell(type='queue',sessionId=c,text=steps(tag+'queued'),files=[tag+'file']); ok('a message waits in the queue',until(lambda:db('select 1 from queued where session_id=?',c),10),str(r)[:200]); QUEUED.append((c,tag+'queued'))
-def left():
+def left(s):
+    drafts_left(s)
     for c,t in QUEUED: ok(f'the message that waited is said with its file and answered, {t}',until(lambda:t+'-DONE' in entries(c) and carried(c,steps(t),'"id":"'+t.replace('queued','file')+'"'),150))
     n=[p for p,t in EDITS if t not in open(p).read() or not any(t in e['text'] for e in db('select * from doc_edits where path=?',p))]; ok('his edits are in their files, and known',not n,str(n) if n else '')
     ok('what was snoozed still is',all(flow(c).get('snoozed')==FAR for c in SNOOZED)); ok('what was archived still is',all(flow(c).get('archived_at') for c in ARCHIVED))
-MADE=[]; SNOOZED=[]; ARCHIVED=[]; QUEUED=[]; EDITS=[]; PROJECT='/tmp/trial-project'; os.makedirs(PROJECT); subprocess.run(['git','init','-q','-b','main',PROJECT],check=True)
+MADE=[]; SNOOZED=[]; ARCHIVED=[]; QUEUED=[]; EDITS=[]; DRAFTS=[]; PROJECT='/tmp/trial-project'; os.makedirs(PROJECT); subprocess.run(['git','init','-q','-b','main',PROJECT],check=True)
 with sqlite3.connect(f'{D}/server.sqlite') as d: v=json.loads(d.execute('select value from settings').fetchone()[0]); v['projects'].append({'name':'trial','path':PROJECT,'base':'main','problem':'','playbook':''}); d.execute('update settings set value=?',(json.dumps(v),))
 d.close(); FAR=int(time.time())+86400*3; b=None
 x=db("select s.id from sessions s join session_flows f on f.session_id=s.id where f.archived_at=0 and f.snoozed=0 ")
 x=min((r['id'] for r in x if len(entries(r['id']))>4000),key=lambda c:os.path.getsize(f'{D}/sessions/{c}/state.sqlite'))   # a chat of before, a small one
 for pkg,name in((OLD,'the old one'),(NEW,'the new one'),(OLD,'back: the old one'),(NEW,'forward: the new one'),(OLD,'back once more')):
-    s=Server(pkg,name); time.sleep(5); look(s,b); left(); t='r'+str(len(MADE)); write(s,t); edit(s,t); time.sleep(3); b=look(s,None); queue(s,t); b.tables=tables(); s.off()
+    s=Server(pkg,name); time.sleep(5); STEP=has('doc_words'); look(s,b); left(s); t='r'+str(len(MADE)); write(s,t); edit(s,t); drafts(s,t); time.sleep(3); b=look(s,None); queue(s,t); b.tables=tables(); s.off()
 r=[c for c in ARCHIVED if not isinstance(b.count.get(c),int)]; ok('the archived chats are whole',not r)
 print('ALL GOOD' if not BAD else f'NOT GOOD: {BAD}')

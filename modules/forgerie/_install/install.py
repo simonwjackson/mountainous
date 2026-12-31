@@ -24,6 +24,7 @@ hour, whoever made the last one, and none from 2:50 to 4:15 AM, when the nightly
 To go back by hand: `forgerie-install off`, `forgerie-update go OLD-SYSTEM`, then a commit on main-candidate that pins the older Forgerie again (else the
 next build of fuji from there brings the newer one back), and `forgerie-install built` before the switch, or `base` after it, with the old system: the version that ran last is then never put in
 by itself. `forgerie-install on` when a later one is wanted.
+While a version from before store step 53 runs, what he writes in a draft is in the draft alone: an agent that writes over it takes it away unseen.
 
 What happens is one JSON line each in events.jsonl beside the state: at, kind (installed, long, tried, by-hand, error, went-back), from, to, changes, words. Never a
 message in a chat: it would stand there as if Simon had written it, and agents take his words for permission. INSTALL_TELL, if set, is a command that
