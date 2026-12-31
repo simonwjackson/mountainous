@@ -12,9 +12,9 @@ use zbus::zvariant::{OwnedFd, OwnedValue, Str};
 const SLOTS: u32 = 3;
 /// Id, facing, role, preview size and level.
 const CAMERAS: [(&str, &str, &str, u32, u32, u8); 4] = [
-    ("hi1337-gts9u-0020", "front", "main", 852, 639, 50),
-    ("hi1337-gts9u-0021-back", "back", "main", 688, 516, 90),
-    ("hi1337-gts9u-0021-front", "front", "ultrawide", 1000, 750, 130),
+    ("hi1337-0020", "front", "main", 852, 639, 50),
+    ("hi1337-0021-back", "back", "main", 688, 516, 90),
+    ("hi1337-0021-front", "front", "ultrawide", 1000, 750, 130),
     ("hi847", "back", "ultrawide", 816, 612, 170),
 ];
 

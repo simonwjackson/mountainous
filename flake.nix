@@ -9,7 +9,13 @@
   inputs = {
     gts9u-mkbootimg = { url = "github:LineageOS/android_system_tools_mkbootimg/lineage-22.2"; flake = false; };
     gts9u-avb = { url = "github:LineageOS/android_external_avb/lineage-22.2"; flake = false; };
-    gts9u = { url = "github:agcarbajo/ubuntu-galaxy-tab-s9-ultra/dde87e426428f1b840d46f3729ca765de0e92445"; flake = false; };
+    # The port with our charging fix, until upstream has it: Simon's fork of
+    # agcarbajo/ubuntu-galaxy-tab-s9-ultra, branch pr/pps-source-limit (docs/tabs9u.md).
+    gts9u = { url = "github:recompithecus/pugillar/7b4a21b99cf5f51edca5936f91dee5d7ac189cb0"; flake = false; };
+    # daisen's kernel: branch local/gts9uwifi-daisen of Simon's fork of
+    # denialwm/linux-perpetua. It is perpetua/v7.4 with the two pull requests for the
+    # tablet and, on top, what only daisen uses (docs/tabs9u-perpetua.md).
+    gts9u-perpetua = { url = "github:recompithecus/perpetuum/8a77393cbbf752653fd1f91391f875e77b833bc3"; flake = false; };
     gts9u-base = { url = "github:agcarbajo/ubuntu-galaxy-tab-s9-ultra/5046f92f507d80b13d2e25c53a5d743861ba5a97"; flake = false; };
     gts9u-linux = { url = "github:gregkh/linux/5fce161649b4d779d1b76d9fcd52dc77779774b8"; flake = false; };
     # Keep upstream's nixpkgs: Unzen already built these exact store paths.

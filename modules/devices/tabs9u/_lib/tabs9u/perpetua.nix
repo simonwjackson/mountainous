@@ -1,26 +1,20 @@
-# linux-perpetua for the SM-X910: the source that asama runs, with ./perpetua
-# on top (docs/tabs9u-perpetua.md). Runs on x86_64 like ./kernel.nix.
+# linux-perpetua for the SM-X910: perpetua/v7.4 with the pull requests for the
+# tablet and what only daisen uses, one branch of Simon's fork
+# (docs/tabs9u-perpetua.md). Runs on x86_64 like ./kernel.nix.
 { pkgs, inputs }:
 let
   inherit (pkgs) lib;
-  src = inputs.nixos-nx809j.inputs.nx809j-perpetua;
+  src = inputs.gts9u-perpetua;
   makefile = builtins.readFile "${src}/Makefile";
   field = name: lib.head (builtins.match ".*\n${name} =[ ]*([^\n]*)\n.*" makefile);
   version = "${field "VERSION"}.${field "PATCHLEVEL"}.${field "SUBLEVEL"}${field "EXTRAVERSION"}";
   modDirVersion = "${version}-perpetua-gts9uwifi";
+  # The tree of the pull request. daisen's own includes it, and the one with the video
+  # decoder includes that.
   dtbName = "qcom/sm8550-samsung-gts9uwifi";
-  # In the order of devices/config.
-  fragments = "arch/arm64/configs/{mobile,qcom,sm8550}.config devices/gts9uwifi/kernel.config";
+  # In the order of devices/config, then ./perpetua/kernel.config.
+  fragments = "arch/arm64/configs/{mobile,qcom,sm8550}.config devices/gts9uwifi/kernel.config daisen.config";
   llvm = pkgs.llvmPackages;
-  # Only what goes into the kernel, so another change here does not rebuild it.
-  tablet = lib.fileset.toSource {
-    root = ./perpetua;
-    fileset = lib.fileset.unions [
-      ./perpetua/prepare.sh ./perpetua/patches ./perpetua/device
-      ./perpetua/kernel.config ./perpetua/sm8550-samsung-gts9uwifi.dts
-      ./perpetua/sm8550-samsung-gts9uwifi-slow-ufs.dts
-    ];
-  };
   # What NixOS and Korri read about the configuration, without a kernel build
   # during evaluation: sysctl.nix (the ASLR limits) and Korri's host module (LSM).
   # checkTree compares it with the configuration of the finished kernel.
@@ -53,9 +47,9 @@ in
   extraMeta.platforms = [ "x86_64-linux" ];
 }).overrideAttrs (finalAttrs: old: {
   pname = "linux-perpetua-gts9uwifi";
-  # slowUfs: the same kernel with the tree of the boot set perpetua-slow-ufs.
-  # Its modules are those of out.
-  outputs = [ "out" "dev" "slowUfs" ];
+  # The same kernel with another built-in tree, and the modules of out:
+  # irisTree has the video decoder, prTree is the pull request's tree alone.
+  outputs = [ "out" "dev" "irisTree" "prTree" ];
   phases = [ "buildPhase" ];
   nativeBuildInputs = with pkgs; [
     llvm.clang llvm.lld llvm.llvm python3 bc bison flex perl
@@ -69,7 +63,7 @@ in
     export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")"
     cp -r ${src} linux
     chmod -R u+w linux
-    bash ${tablet}/prepare.sh "$PWD/linux" ${inputs.gts9u}
+    cp ${./perpetua/kernel.config} linux/daisen.config
     patchShebangs linux/scripts linux/devices
     obj=$PWD/build
     mkdir "$obj"
@@ -101,13 +95,14 @@ in
       INTERCONNECT_QCOM_SM8550 ARM_SMMU QCOM_SCM SPMI_MSM_PMIC_ARB MFD_SPMI_PMIC PINCTRL_QCOM_SPMI_PMIC \
       DRM_MSM DRM_MSM_DSI DRM_MSM_DPU SM_DISPCC_8550 SM_GPUCC_8550 DRM_PANEL_SAMSUNG_ANA38407 \
       PM_SLEEP_DEBUG I2C_QCOM_GENI QCOM_GPI_DMA PHY_NXP_PTN3222 PHY_SNPS_EUSB2 PHY_QCOM_QMP_COMBO \
-      USB_DWC3_QCOM USB_GADGET USB_CONFIGFS_ECM TYPEC_SM5714 TYPEC_MUX_PS5169_GTS9U \
-      BATTERY_SM5714_GTS9U CHARGER_SM5440_DIRECT QCOM_SPMI_ADC5_GEN3 KEYBOARD_GPIO \
-      INPUT_PM8941_PWRKEY POWER_RESET_QCOM_PON SAMSUNG_GTS9UWIFI_SEC_LOG TOUCHSCREEN_GOODIX_BERLIN_I2C; do
+      USB_DWC3_QCOM USB_GADGET USB_CONFIGFS_ECM TYPEC_SM5714 TYPEC_MUX_PS5169 \
+      CHARGER_SM5714 CHARGER_SM5440 QCOM_SPMI_ADC5_GEN3 KEYBOARD_GPIO \
+      INPUT_PM8941_PWRKEY POWER_RESET_QCOM_PON SAMSUNG_GTS9UWIFI_SEC_LOG TOUCHSCREEN_GOODIX_BERLIN_I2C \
+      TOUCHSCREEN_SAMSUNG_WACOM_W90XX TYPEC_MUX_GPIO_SBU; do
       grep -qx "CONFIG_$sym=y" "$obj/.config" || { echo "not built in: $sym"; exit 1; }
     done
 
-    kmake Image Image.gz ${dtbName}.dtb modules
+    kmake Image Image.gz ${dtbName}{,-daisen,-daisen-iris}.dtb modules
     # arm64 Image magic at byte 56: a build for the wrong machine stops here.
     test "$(dd if="$obj/arch/arm64/boot/Image" bs=1 skip=56 count=4 status=none | tr -d '\0')" = ARMd
     kmake modules_install INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 DEPMOD=true
@@ -117,22 +112,26 @@ in
     depmod -b "$out" ${modDirVersion}
     mkdir -p "$out/dtbs/qcom" "$dev"
     cp "$obj"/arch/arm64/boot/{Image,Image.gz} "$out/"
-    cp "$obj/arch/arm64/boot/dts/${dtbName}.dtb" "$out/dtbs/qcom/"
+    cp "$obj/arch/arm64/boot/dts/${dtbName}-daisen.dtb" "$out/dtbs/qcom/"
     cp "$obj/.config" "$out/config"
     cp "$obj/System.map" "$out/"
 
     # Only the tree in the kernel changes, so this links again and compiles little.
-    linux/scripts/config --file "$obj/.config" --set-str BUILTIN_DTB_NAME ${dtbName}-slow-ufs
-    kmake Image.gz
-    diff "$out/config" "$obj/.config" > config-diff || true
-    test "$(grep -c '^[<>]' config-diff)" = 2
-    mkdir -p "$slowUfs"
-    cp "$obj/arch/arm64/boot/Image.gz" "$slowUfs/"
-    cp "$obj/.config" "$slowUfs/config"
-    cp "$obj/arch/arm64/boot/dts/${dtbName}-slow-ufs.dtb" "$slowUfs/tree.dtb"
+    variant() { # $1 = output, $2 = tree
+      linux/scripts/config --file "$obj/.config" --set-str BUILTIN_DTB_NAME "$2"
+      kmake Image.gz
+      diff "$out/config" "$obj/.config" > config-diff || true
+      test "$(grep -c '^[<>]' config-diff)" = 2
+      mkdir -p "$1"
+      cp "$obj/arch/arm64/boot/Image.gz" "$1/"
+      cp "$obj/.config" "$1/config"
+      cp "$obj/arch/arm64/boot/dts/$2.dtb" "$1/tree.dtb"
+    }
+    variant "$irisTree" ${dtbName}-daisen-iris
+    variant "$prTree" ${dtbName}
   '';
   passthru = old.passthru or { } // (let
-    tree = "${finalAttrs.finalPackage}/dtbs/${dtbName}.dtb";
+    tree = "${finalAttrs.finalPackage}/dtbs/${dtbName}-daisen.dtb";
     # Shell code that compares TREE with BASE and runs the kernel's handoff on
     # this host. $1 = the DTB that ABL gets in vendor_boot.
     check = { base, tree, differences }: pkgs.writeShellScript "tabs9u-check-tree" ''
@@ -145,13 +144,21 @@ in
   in {
     inherit configfile;
     checkTree = check { base = "$1"; inherit tree; differences = ./perpetua/differences.txt; };
-    checkSlowUfsTree = check {
+    checkIrisTree = check {
       base = tree;
-      tree = "${finalAttrs.finalPackage.slowUfs}/tree.dtb";
-      differences = builtins.toFile "slow-ufs-differences.txt" ''
-        /soc@0/ufshc@1d84000:clock* | Without the clock of the crypto engine.
-        /soc@0/ufshc@1d84000/opp-table/opp-*:opp-hz | Without its rates.
+      tree = "${finalAttrs.finalPackage.irisTree}/tree.dtb";
+      differences = builtins.toFile "iris-differences.txt" ''
+        /soc@0/video-codec@aa00000:status | The video decoder is on.
+        /soc@0/video-codec@aa00000:firmware-name | Samsung's file, from the tablet's own vendor partition.
       '';
     };
+    # The nodes that daisen's tree adds may be missing. It includes this one, so the
+    # check of daisen's tree has seen every voltage. $2 = the command line for ABL.
+    checkPrTree = pkgs.writeShellScript "tabs9u-check-pr-tree" ''
+      set -euo pipefail
+      export PATH=${lib.makeBinPath (with pkgs; [ bash coreutils dtc gnugrep gnused stdenv.cc ])}
+      HANDOFF=${src}/devices/handoff/test HOSTCC=cc bash ${./perpetua/check-handoff.sh} \
+        ${finalAttrs.finalPackage.prTree}/tree.dtb "$1" "$2"
+    '';
   });
 })

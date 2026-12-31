@@ -263,8 +263,8 @@ when a monitor comes or goes. One pass, `modules/devices/tabs9u/_lib/tabs9u/dock
 
 `sudo tabs9u-dock monitor` chooses C and `sudo tabs9u-dock usb` D, at once and from then on
 (`/var/lib/tabs9u/dock-lanes`). `tabs9u-dock` alone shows the state. Simon's monitor (2880x1800)
-has 50 Hz with D, and 60 Hz with `patches/0016`. With C it has 100 and 120 Hz and the dock's disks and
-network have USB 2 speed. 120 Hz failed in link training on 2026-12-24 (`patches/0018`).
+has 50 Hz with D, and 60 Hz with our entry for this monitor. With C it has 100 and 120 Hz and the dock's disks and
+network have USB 2 speed. 120 Hz failed in link training on 2026-12-24 (since then the LTTPRs are set up again before training).
 
 * The first step resets the port: every USB device goes and comes back within 6 s. The second takes
   the picture away for about 10 s. Neither happens while a disk that would go is in use.

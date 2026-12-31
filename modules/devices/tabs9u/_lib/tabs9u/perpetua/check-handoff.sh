@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Prove on the build host what the kernel does with ABL's tree.
 #
-# Usage: HANDOFF=.../devices/handoff/test HOSTCC=cc check-handoff.sh BUILTIN.dtb ABL.dtb
+# Usage: HANDOFF=.../devices/handoff/test HOSTCC=cc check-handoff.sh BUILTIN.dtb ABL.dtb [CMDLINE]
+#
+# With CMDLINE, the command line of vendor_boot, BUILTIN is the tree of the pull
+# request: it needs no word, has no root= of its own and has to keep ABL's.
 #
 # Perpetua's test runs the kernel's own handoff code. ABL fills its tree at
 # boot, so this fills a copy in the same way: memory, initramfs and command
@@ -33,6 +36,18 @@ need() { [ "$1" = "$2" ] || { echo "handoff: '$1', not '$2'"; exit 1; }; }
 # Where ABL puts the kernel: free memory in the proven tree.
 kernel="0xa8000000 0xac000000"
 words='rootwait androidboot.em.model=SM-X910 loglevel=8 console=null'
+
+if [ -n "${3:-}" ]; then
+  abl_tree "$work/abl.dtb" "androidboot.em.model=SM-X910 $(cat "$3")"
+  run 0 "$builtin" "$work/abl.dtb" $kernel "$work/out.dtb"
+  need "$(fdtget "$work/out.dtb" / compatible)" 'samsung,gts9uwifi qcom,sm8550'
+  args=" $(fdtget "$work/out.dtb" /chosen bootargs) "
+  for word in root=LABEL=TABS9U_ROOT rootfstype=ext4 rootwait rw bootconfig rdinit=/init; do
+    case "$args" in *" $word "*) ;; *) echo "handoff: the kernel would not get $word"; exit 1 ;; esac
+  done
+  echo "handoff: the tree of the pull request takes over and finds the root"
+  exit 0
+fi
 
 abl_tree "$work/abl.dtb" "$words tabs9u.handoff"
 run 0 "$builtin" "$work/abl.dtb" $kernel "$work/out.dtb"

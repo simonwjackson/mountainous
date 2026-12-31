@@ -1311,17 +1311,17 @@
     "gts9u": {
       "flake": false,
       "locked": {
-        "lastModified": 1794715471,
-        "narHash": "sha256-oiK6KUsAtfjzl3MS0BUuH1UntxL1Q08Oz7kBbiED5js=",
-        "owner": "agcarbajo",
-        "repo": "ubuntu-galaxy-tab-s9-ultra",
-        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
+        "lastModified": 1798671912,
+        "narHash": "sha256-KZZP6Hei71WHvXthlx6cbtQtZ7+IxGYrElQzY58HJqU=",
+        "owner": "recompithecus",
+        "repo": "pugillar",
+        "rev": "7b4a21b99cf5f51edca5936f91dee5d7ac189cb0",
         "type": "github"
       },
       "original": {
-        "owner": "agcarbajo",
-        "repo": "ubuntu-galaxy-tab-s9-ultra",
-        "rev": "dde87e426428f1b840d46f3729ca765de0e92445",
+        "owner": "recompithecus",
+        "repo": "pugillar",
+        "rev": "7b4a21b99cf5f51edca5936f91dee5d7ac189cb0",
         "type": "github"
       }
     },
@@ -1390,6 +1390,23 @@
         "owner": "LineageOS",
         "ref": "lineage-22.2",
         "repo": "android_system_tools_mkbootimg",
+        "type": "github"
+      }
+    },
+    "gts9u-perpetua": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798690022,
+        "narHash": "sha256-nwVRTYkgg8blVZYuJ1KI2LETrrk7PzuFxHJz7NzWajA=",
+        "owner": "recompithecus",
+        "repo": "perpetuum",
+        "rev": "8a77393cbbf752653fd1f91391f875e77b833bc3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "recompithecus",
+        "repo": "perpetuum",
+        "rev": "8a77393cbbf752653fd1f91391f875e77b833bc3",
         "type": "github"
       }
     },
@@ -3855,6 +3872,7 @@
         "gts9u-base": "gts9u-base",
         "gts9u-linux": "gts9u-linux",
         "gts9u-mkbootimg": "gts9u-mkbootimg",
+        "gts9u-perpetua": "gts9u-perpetua",
         "hensou": "hensou",
         "herdr-bin-aarch64": "herdr-bin-aarch64",
         "herdr-bin-x86_64": "herdr-bin-x86_64",

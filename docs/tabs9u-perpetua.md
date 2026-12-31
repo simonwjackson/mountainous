@@ -5,7 +5,7 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 | Value | Kernel | Source |
 |---|---|---|
 | `"port"` (default) | Linux 7.2.9 | `modules/devices/tabs9u/_lib/tabs9u/kernel.nix`, the gts9u Ubuntu port |
-| `"perpetua"` | linux-perpetua 7.3.7 | `modules/devices/tabs9u/_lib/tabs9u/perpetua.nix`, the source that asama pins through `nixos-nx809j` |
+| `"perpetua"` | linux-perpetua 7.4.0 | `modules/devices/tabs9u/_lib/tabs9u/perpetua.nix`, a branch of Simon's fork ("The kernel's source") |
 
 The rest of `docs/tabs9u.md` stays true for both.
 
@@ -29,7 +29,7 @@ Perpetua runs on the tablet. Measured in the night of 2026-12-24 with the kernel
 **Not proven:**
 
 * A start after a power-off.
-* Why the touchscreen sometimes times out. Touch works by hand, but `patches/0011` is no fix.
+* Why the touchscreen sometimes times out. Touch works by hand, but the change to the GPI driver that 7.3.7 had was no fix.
 * The pen and the keyboard cover.
 * The watchdog. It did not reset the tablet.
 * A sleep of hours, its drain, and the wake-up by the power button and the cover.
@@ -56,7 +56,7 @@ only when `keep-bootargs` in the DTS names it.
 
 * Without `tabs9u.handoff` in vendor_boot the same kernel runs on ABL's tree.
 * When the handoff fails, the kernel also goes on with ABL's tree
-  (`patches/0006`). Perpetua itself would stop there without a message.
+  (`stock-boots`). Perpetua itself would stop there without a message.
 
 The tablet runs with `tabs9u.handoff`. The other two cases were seen only in QEMU, with
 the proven DTB.
@@ -78,9 +78,7 @@ nix build .#checks.x86_64-linux.tabs9u-perpetua-images
 nix build .#tabs9u-perpetua-installer  # ZIP; needs enrolled = true
 ```
 
-After a small change use the warm tree on aka instead. `warm.sh OUTPUT_DIR` in
-`modules/devices/tabs9u/_lib/tabs9u/perpetua` gives a boot set and the modules in about 1 minute. A clean
-build has the final word.
+After a small change build in a clone of the kernel branch ("The kernel's source").
 
 ## Try it
 
@@ -147,7 +145,7 @@ reserved tables and overwrites itself. `run.sh` compares the addresses and stops
 
 The tablet has a watchdog in Samsung's hypervisor (Gunyah). Samsung's own kernel
 uses it (`gh_virt_wdt.ko`, SMC 0x86000005 to 0x86000008), and Perpetua has the driver
-for the same calls (`gunyah_wdt`). `patches/0012` adds the UUID of this older
+for the same calls (`gunyah_wdt`). Layer 3 of the branch adds the UUID of this older
 hypervisor. The node `qcom,kpss-wdt` stays out of the tree: that hardware belongs to
 the hypervisor.
 
@@ -197,10 +195,10 @@ same modules. Read `/proc/last_kmsg` in TWRP first.
 | Nothing, or a reset, and no Linux text in last_kmsg | `perpetua-abl-tree` | The kernel keeps ABL's tree, the one that 7.2.9 runs on |
 | Linux text that ends early | `perpetua-loud` | Names each driver as it starts |
 | The system stops or the root turns read-only at `tabs9u-panel` | `perpetua-no-cycle` | No suspend cycle. The panel stays dark; use SSH over USB |
-| UFS errors, a root that does not mount, or files that read wrong, at another time | `perpetua-slow-ufs` | The UFS crypto engine keeps its slow clock, as in the first Perpetua kernels. When the fault stays, the clock is not the cause |
+| The test of the pull request alone | `perpetua-pr-tree` | Its tree without what only daisen has: no dock, no DisplayPort, no keyboard cover |
+| The test of the video decoder | `perpetua-iris` | The decoder is on in the tree |
 
-`perpetua-slow-ufs` is the only one with another `boot` partition: the same kernel
-with `sm8550-samsung-gts9uwifi-slow-ufs.dts` in it. `perpetua-abl-tree` has the
+Only the last two have another `boot` partition: the same kernel with another tree in it. `perpetua-abl-tree` has the
 slow clock too, because the port's tree does not have it either.
 
 ## The clock of the UFS crypto engine
@@ -401,73 +399,47 @@ tablet. `perpetua/tests/sleep-test.sh` goes through the levels of the kernel ins
 `tabs9u-panel` runs only the level `freezer`, because the panel answers with Perpetua.
 `tabs9u-panel-cycle` is the level `platform`.
 
-## The port's patches
+## The kernel's source
 
-60 files in `kernel/patches` of the port. "Carried" means `prepare.sh` takes the
-port's file. "Own copy" means the same change is in `perpetua/patches`, because
-Perpetua's code around it differs.
+One branch: `local/gts9uwifi-daisen` of
+[recompithecus/perpetuum](https://github.com/recompithecus/perpetuum/tree/local/gts9uwifi-daisen), the flake input
+`gts9u-perpetua`. No patch is in this repository any more. The branch has three layers, so one kernel tests the pull
+requests and is the one for every day:
 
-| Patch | Here | Reason |
+| Layer | Branch | What |
 |---|---|---|
-| add-samsung-sec-log-console, keep-sec-log-previous-index-current | carried | The only log after a failed boot |
-| match-samsung-sm8550-eusb2-phy-init, configure-nxp-ptn3222-from-dt | carried | USB 2.0 does not enumerate without them |
-| qmp-ufs-reset-serdes-before-power-down, qmp-ufs-assert-pcs-reset-before-calibration | carried | UFS after a suspend cycle, and each cold boot has one |
-| match-samsung-geni-i2c-100khz-timing | carried | Keyboard cover |
-| tcpm-adopt-retained-source-ufp-role, tcpm-use-retained-sink-data-role | carried | The SM5714 driver uses both |
-| msm-dp-allow-unresolved-usbc-bridge, msm-dp-associate-bridge-of-node, msm-dp-defer-oob-hpd-until-resume, drm-bridge-oob-ignore-unchanged-status | carried | DisplayPort through the SM5714 |
-| set-mi2s-codec-dai-format | carried | Perpetua configures one codec of a link; this board has four |
-| hi847-libcamera-compliance | carried | Rear ultra-wide camera |
-| hi847-add-devicetree-power | own copy 0007 | Same change. The port's file has wrong line counts |
-| support-samsung-goodix-16-byte-events, suppress-goodix-touch-while-spen-hovering | own copy 0001 | Merged with Perpetua's double tap |
-| expose-separate-gpu-kms-resources | own copy 0002 | Same change |
-| unpark-pcie0-pipe-mux | own copy 0003 | Same change |
-| ipcc-mask-summary-during-suspend | own copy 0004 | Same change |
-| fastrpc-publish-after-session-init | own copy 0008 | Same change. Without it the sensor daemon can open the DSP too early |
-| add-gts9uwifi-dtb | own copy 0005 | With the Kconfig entries |
-| build-wcn-pcie-providers-in | not needed | Perpetua's Kconfig offers the option; `kernel.config` sets it |
-| wcn7850-pwrseq-cold-reset-aop | not needed | Perpetua resets WLAN and sends the strings itself (`qcom,aoss-pdc-config`) |
-| qcom-geni-cancel-before-abort | not needed | Perpetua cancels first. It changes FIFO transfers only; the touchscreen uses GPI |
-| qcom-q6v5-mask-completed-handover-irq | not needed | Perpetua turns the interrupt off after the first signal |
-| msm-adreno-bound-fault-coredump-wait | not needed | Perpetua has the same limit of 1 second |
-| msm-dpu-reassign-resources-with-encoder | not needed | Perpetua keeps the resources of a colour change |
-| arm-topology-use-boost-frequency-reference | not needed | Perpetua uses `max_table_freq` |
-| ipcc-reserve-gts9u-runtime-channels | carried | The driver of the secure processor adds its node at run time |
-| qcom-early-glink-prepare, qcom-glink-early-tx-intent, qcom-pas-opt-out-auto-boot, qcom-pas-handover-grace | not needed | For the compute DSP node of the port's NPU module |
-| cpufreq-recompute-software-boost-limit | left out | Matters only after CPU boost is turned off again |
-| arm64-report-soc-marketing-name | left out | Text in /proc/cpuinfo |
-| ignore-console-null | left out | The port does not apply it. The handoff drops `console=null` |
-| fastrpc-publish-first-session, fastrpc-prepared-cdsp-module, …-7.2.8 | left out | NPU only: the first acts on a property of the compute DSP that the port's NPU module sets |
-| gunyah-* (7 files) | left out | Virtual machines |
-| support-goodix-samsung-fod, synthesize-goodix-fod-press, cleanup-goodix-fod-on-suspend, retain-goodix-fod-contact-until-release | own copy 0009 | Merged with Perpetua's double tap. The functions that they add or change are equal to the port's |
-| qcomtee-use-tzmem-pool, qcomtee-bridge-large-objects, qcomtee-add-spss-shared-heap | own copy 0010 | Same change. The first two replace Perpetua's own way for large objects, which cannot build as a module |
-| upgrade-partial-goodix-samsung-events | left out | The port's other form of 16-byte-events |
-| qcomtee-add-securefp-loader, -name-param, -probe, qcomtee-allow-admin-null-credentials | not needed | Diagnostics. The port does not build them in either |
+| 1 | `perpetua/v7.4` of denialwm/linux-perpetua | what the other devices run too |
+| 2 | `local/gts9uwifi` and `pr/tcpm-vdm-power-request` | the two pull requests for the tablet, untouched |
+| 3 | `local/gts9uwifi-daisen` | what only daisen uses, a commit for each part |
 
-The port's overlays (3.36 GHz CPU, 719 MHz GPU, DisplayPort sound, the UFS crypto
-clock) are nodes of the built-in tree.
+Layer 3 is: a way back when the handoff fails, the log for TWRP, the keyboard cover, docks that stay powered, DisplayPort
+with four fixes, the port's pen driver with "no fingers while the pen hovers", the fingerprint sensor with the secure
+processor, the light and the vibration. Two parts ask for the board in a driver (`qcom-ipcc`), which Perpetua does not
+allow.
 
-`patches/0011` is not from the port. Perpetua gives the GO element of an I2C read
-an event of its own. The touchscreen sometimes lost a transfer with `I2C timeout`
-(-110), probably because that event did not come. The patch takes the event away
-again and drops the element when the read ends. The tablet runs it with K1.
-**It does not help.** In use by hand on 2026-12-24: 5 timeouts in 2,388 readings with the
-patch, against 12 in about 16,000 without it. They still come in pairs. Touch stops for
-about a second and comes back. `tests/modules/touch_stress.c` shows none with either
-kernel, so the cause is somewhere else.
+Three device trees, one kernel. `perpetua.nix` links it once for each:
 
-`patches/0014` to `0018` are for the dock (docs/tabs9u.md, "The dock"). Compiled only. The tablet has
-not run them.
+| Tree | Output | For |
+|---|---|---|
+| `…-gts9uwifi-daisen` | `out` | daisen |
+| `…-gts9uwifi-daisen-iris` | `irisTree` | the same with the video decoder (`mountainous.tabs9u.videoDecoder.enable`) |
+| `…-gts9uwifi` | `prTree` | the pull request's tree alone: the boot set `perpetua-pr-tree` |
 
-| Patch | Fault that it ends |
+`differences.txt` has the reason for each difference from the port's tree, the one that has run on the hardware longest. No
+rule can excuse a voltage.
+
+To change the kernel: commit on the branch, push, and put the new commit into `flake.nix`. A change that others need goes
+into layer 2 first.
+
+Left out on purpose, from what 7.3.7 had:
+
+| Part | Reason |
 |---|---|
-| 0014 tcpm, sm5714_usbpd | The tablet feeds a dock that could feed it. Try.SNK shows Rd for 100 ms, the dock needs 412 ms, and the SM5714 reports a source only with VBUS. Now 600 ms. A device that is only a sink gets its power 0.5 s later |
-| 0015 qmp-combo | A change of the pins while DisplayPort runs was lost ("delaying switch"). Now it follows when DisplayPort goes off |
-| 0016 drm/edid | The YMK EM160TP-A has no 60 Hz at 2880x1800. The patch that asama has; for one monitor, so not for Perpetua |
-| 0017 drm/msm/dp | An interrupt of the dock with the link down wrote registers without a clock (msm-next 316f1496d730). asama's 0019 |
-| 0018 drm/msm/dp | `link training of LTTPR(s) failed`: the retimer's mode was set at HPD only. asama's 0020 |
-
-asama's 0018 (teardown after a failed enable) is not needed: Perpetua 7.3.7 leaves the link
-alone when it never came up (`msm_dp_display_disable()`, `msm_dp_display_atomic_disable()`).
+| `clk_set_rate` for the PCIe pipe clock (0003) | By reading it does nothing. When Wi-Fi is missing on 7.4, look here first |
+| the GPI change for I2C reads (0011) | It did not help the touchscreen |
+| the clock of the UFS crypto engine in the UFS node | 7.4 scales it itself. When the storage is slow, look here first |
+| the boot set `perpetua-slow-ufs` | It was for that clock |
+| `warm.sh` | The source is a git branch now: build in a clone of it |
 
 ## Drivers
 
@@ -475,18 +447,18 @@ One driver per device. Perpetua's driver was the first choice.
 
 | Device | Driver | Why |
 |---|---|---|
-| Panel ANA38407 | port | Perpetua has none |
-| SM5714 charger, gauge, Type-C; SM5440 | port | Perpetua's `sm5714_fuel_gauge` does no USB PD, so no fast charging and no USB role |
-| PS5169 | port, as `ps5169-gts9u` | Perpetua's driver needs a supply and an enable line that this board does not have, and has Motorola's tuning |
-| Pen W90xx | port | Perpetua's `wacom_w9021` reads another report |
+| Panel ANA38407 | pull request, from the port's | Perpetua has none |
+| SM5714 charger, gauge, Type-C; SM5440 | pull request, from the port's | Perpetua's `sm5714_fuel_gauge` does no USB PD, so no fast charging and no USB role |
+| PS5169 | Perpetua, with the pull request | It gets the board's settings and works without a supply and an enable line |
+| Pen W90xx | port | It also reports the keyboard cover and the charge of the pen. The pull request uses `wacom_w9021`, which is here as a module |
 | Keyboard cover | port | Perpetua's `samsung-pogo-kbd` speaks the older protocol of the Tab S7 FE |
-| Touch GT9916 | Perpetua, with patch 0001 | |
-| Rear ultra-wide camera HI847 | Perpetua, with the port's patches | Upstream's driver knows no device tree |
-| Other three cameras HI1337, focus motor DW9808 | port | Perpetua has none |
+| Touch GT9916 | Perpetua, with the pull request | |
+| Rear ultra-wide camera HI847 | Perpetua, with the pull request | Upstream's driver knows no device tree |
+| Other three cameras HI1337, focus motor DW9808 | pull request, from the port's | The driver is `hi1337` now, so braun's files have that name too |
 | Camera controller (CAMSS), camera bus (CCI) | Perpetua | |
 | Fingerprint sensor EL721 | port | Perpetua's `tee-fp` and `fpc-qsee` are for other sensors and have another interface |
 | Secure element K250A (`snvm`), secure processor (`qcom_spss`, `qcom_glink_spss`, `spcom`, `spss_utils`, `qcom_sp_hlos_heap`, `qcom_spss_irq`) | port | Perpetua has none |
-| QTEE (`qcomtee`) | Perpetua, with patch 0010 | |
+| QTEE (`qcomtee`) | Perpetua, with layer 3 | |
 | Wi-Fi, Bluetooth, power sequencer | Perpetua | |
 | UFS, PCIe, USB, GPU, display, audio | Perpetua, with the patches above | |
 

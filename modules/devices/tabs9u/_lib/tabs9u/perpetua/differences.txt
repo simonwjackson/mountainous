@@ -2,6 +2,34 @@
 # compare-dtb.py fails on a difference that is not here, on a rule that
 # matches nothing, and on every voltage outside the port's range.
 
+# Nodes with another name in the tree of the pull request. Each keeps what is in it.
+/vph-pwr-regulator => /regulator-vph-pwr | Name only.
+/rear-camera-vio-regulator => /regulator-rear-cam-vio | Name only.
+/usb-c-sbu-mux => /sbu-mux | Name only.
+/reserved-memory/splash_region => /reserved-memory/splash-region@b8000000 | ABL wants the port's name in its own tree. It does not read this one.
+/reserved-memory/adspslpi@9ea00000 => /reserved-memory/adspslpi-region@9ea00000 | Name only.
+/reserved-memory/chipinfo@81cf4000 => /reserved-memory/chipinfo-region@81cf4000 | Name only.
+/reserved-memory/google-debug-kinfo@880b00000 => /reserved-memory/google-debug-kinfo-region@880b00000 | Name only.
+/reserved-memory/hdm@880b01000 => /reserved-memory/hdm-region@880b01000 | Name only.
+/reserved-memory/kaslr@b01ff000 => /reserved-memory/kaslr-region@b01ff000 | Name only.
+/reserved-memory/llcc-lpi@ff800000 => /reserved-memory/llcc-lpi-region@ff800000 | Name only.
+/reserved-memory/sec-debug-bl@880400000 => /reserved-memory/sec-debug-bl-region@880400000 | Name only.
+/reserved-memory/sec-debug-pool@880100000 => /reserved-memory/sec-debug-pool-region@880100000 | Name only.
+/reserved-memory/sec-log@880200000 => /reserved-memory/sec-log-region@880200000 | Name only.
+/reserved-memory/sec-pmsg@880900000 => /reserved-memory/sec-pmsg-region@880900000 | Name only.
+/reserved-memory/sec-qcom-rdx@880c00000 => /reserved-memory/sec-qcom-rdx-region@880c00000 | Name only.
+/reserved-memory/sec-reset-info@8801ff000 => /reserved-memory/sec-reset-info-region@8801ff000 | Name only.
+/reserved-memory/sec-xbl-ramdump@a7d00000 => /reserved-memory/sec-xbl-ramdump-region@a7d00000 | Name only.
+/reserved-memory/uh-guest@b1000000 => /reserved-memory/uh-guest-region@b1000000 | Name only.
+/reserved-memory/uh-heap@b0200000 => /reserved-memory/uh-heap-region@b0200000 | Name only.
+/soc@0/cci@ac16000/i2c-bus@0/lens@c => /soc@0/cci@ac16000/i2c-bus@0/camera-lens@c | Name only.
+/soc@0/geniqup@8c0000/i2c@890000/redriver@28 => /soc@0/geniqup@8c0000/i2c@890000/typec-mux@28 | Name only.
+/soc@0/geniqup@9c0000/i2c@9a4000/usbpd@33 => /soc@0/geniqup@9c0000/i2c@9a4000/usb-typec@33 | Name only.
+/soc@0/pinctrl@f100000/cs35l45-gpio-default-state => /soc@0/pinctrl@f100000/cs35l45-default-state | Name only.
+/soc@0/pinctrl@f100000/sm5714-otg-det-default-state => /soc@0/pinctrl@f100000/otg-det-state | Name only.
+/soc@0/pinctrl@f100000/sm5714-usbpd-int-state => /soc@0/pinctrl@f100000/typec-int-state | Name only.
+/soc@0/pinctrl@f100000/sm5714-vbus-dischg-default-state => /soc@0/pinctrl@f100000/vbus-dischg-state | Name only.
+
 /:compatible | ABL needs Qualcomm's names to select its DTB. ABL does not read this tree.
 /:qcom,board-id | Only ABL reads it.
 /:qcom,msm-id | Only ABL reads it.
@@ -12,8 +40,6 @@
 /soc@0/gpu@3d00000/opp-table/opp-719000000 | The port adds it with an overlay (gts9u-performance.dtso), same values.
 /sound/displayport-playback-dai-link | The port adds it with an overlay (gts9u-displayport-audio.dtso), same values.
 
-/soc@0/ufshc@1d84000:clock* | The port adds the crypto engine's clock with an overlay (gts9u-ufs-ice.dtso).
-/soc@0/ufshc@1d84000/opp-table/opp-*:opp-hz | The rates of that clock from the same overlay.
 
 /soc@0/clock-controller@ade0000:pinctrl-* | Holds the pin of the clock that both front cameras use.
 /soc@0/cci@ac16000/i2c-bus@1/camera@20:pinctrl-* | That pin is with the clock controller now.
@@ -35,3 +61,49 @@
 /soc@0/spmi@c400000/pmic@0/adc@9000:interrupts* | pmk8550.dtsi: the same two interrupts, written with their parent.
 /soc@0/spmi@c400000/pmic@0/adc@9000/channel@[013] | pmk8550.dtsi: reference and die temperature channels, read only.
 /soc@0/spmi@c400000/pmic@1/sensor@4700 | pm8550.dtsi: battery current limit sensor, for hwmon.
+
+# The tree of the pull request writes these another way.
+/aliases:serial* | Bluetooth's port has the number. The debug port has none: nobody can reach it.
+/chosen:stdout-path | The debug port is off.
+/soc@0/geniqup@ac0000/serial@a9c000:status | The debug port is off.
+/regulator-display-avdd:regulator-name | Name only.
+/soc@0/rsc@17a00000/regulators-?/*:regulator-name | Name only.
+/soc@0/spmi@c400000/pmic@0/adc@9000/channel@144:label | Name only.
+/reserved-memory/splash-region@b8000000:label | Only ABL looks for it, in its own tree.
+/reserved-memory/sec-log-region@880200000:no-map | The log driver maps it itself.
+/soc@0/display-subsystem@ae00000/dsi@ae94000/panel@0:reset-gpios | The panel driver counts the reset as active low.
+/soc@0/geniqup@8c0000/i2c@890000/typec-mux@28:compatible | Perpetua's driver has the port's settings under this name.
+/soc@0/geniqup@8c0000/i2c@890000/typec-mux@28:parade,reg5? | Those settings are in the driver.
+/soc@0/geniqup@8c0000/i2c@890000/typec-mux@28:usb-role-switch | The driver does not ask for the USB role: SuperSpeed as a device may not work.
+/soc@0/geniqup@9c0000/i2c@9?????:dma* | Perpetua's driver has no DMA for this hub and never read them.
+/soc@0/geniqup@9c0000/i2c@9?????:qcom,enable-gsi-dma | The same.
+/soc@0/geniqup@9c0000/i2c@98c000/charger@63:power-supplies | The name of the binding for tcpm-power-supply.
+/soc@0/geniqup@9c0000/i2c@98c000/charger@63:tcpm-power-supply | Now power-supplies.
+/soc@0/geniqup@9c0000/i2c@998000/amplifier@3?:interrupt* | The same interrupt, written with its parent.
+/soc@0/geniqup@9c0000/i2c@9a4000/usb-typec@33:wakeup-source | The driver never wakes the tablet. The port's had it off too.
+/soc@0/geniqup@ac0000/i2c@a8c000/digitizer@56:compatible | The second name is for a test of Perpetua's driver.
+/soc@0/geniqup@ac0000/i2c@a8c000/digitizer@56:vdd-supply | For the same test.
+/soc@0/geniqup@ac0000/i2c@a98000/redriver@4f:nxp,register-overrides | The same four registers under the name of the binding.
+/soc@0/geniqup@ac0000/i2c@a98000/redriver@4f:qcom,param-override-seq | Now nxp,register-overrides.
+/soc@0/phy@88e3000:qcom,pll-cpbias-cntrl | The port has this value in its driver.
+/soc@0/pcie@1c00000:perst-gpios | Now reset-gpios of the port below it.
+/soc@0/pcie@1c00000/pcie@0:reset-gpios | The same line as perst-gpios.
+/soc@0/pcie@1c00000:wake-gpios | The chip pulls it low to wake. Nothing reads it here.
+/soc@0/pinctrl@f100000/*:input-enable | Without a function as output a pin is an input.
+/soc@0/pinctrl@f100000/i2s0-active-state | The four pins of tdm0-*, in one node.
+/soc@0/pinctrl@f100000/tdm0-*-active-state | Now i2s0-active-state.
+/soc@0/pinctrl@f100000/pen-int-state | The pull request's pen interrupt. epen-irqs-state has the pin here.
+/sound:compatible | The board's own entry in the sound driver, for the clock of the amplifiers.
+/sound:pinctrl-0 | The same four pins.
+
+# 7.4's sm8550.dtsi.
+/firmware/scm:sram | Minidump.
+/pmu-*:interrupts | The same interrupt. Only the number of the partition's phandle differs.
+/soc@0/clock-controller@100000:power-domains | The clock controller votes for the voltage that it needs.
+/soc@0/crypto@1d88000:operating-points-v2 | The crypto engine of the UFS has a table of its own rates now.
+/soc@0/crypto@1d88000/opp-table | The same.
+/soc@0/geniqup@8c0000/serial@88c000 | A disabled port.
+/soc@0/pinctrl@f100000/qup-uart11-default-state | Its pins.
+/soc@0/pcie@1c0?000:phy* | The PHY is with the port below now.
+/soc@0/pcie@1c0?000/pcie@0:phys | The same PHY.
+/soc@0/spmi@c400000:qcom,bus-id | 7.4 does not have it.

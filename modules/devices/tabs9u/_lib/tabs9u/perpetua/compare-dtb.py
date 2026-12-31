@@ -9,6 +9,9 @@ other property or node differs without a reason in ALLOWED.
 ALLOWED has one difference per line: PATTERN | REASON. PATTERN matches
 "PATH" for a node or "PATH:PROPERTY" for a property, with * and ?. A phandle
 is compared by the node that it names, because each tree numbers its own.
+
+"OLD => NEW | REASON" gives a node of the port, with all below it, the path that it
+has in the Perpetua tree. The two are then compared as one node, voltages too.
 """
 
 import fnmatch
@@ -31,7 +34,7 @@ PHANDLES = {
     "interrupt-parent": None, "operating-points-v2": None, "memory-region": None, "required-opps": None,
     "next-level-cache": None, "cpu-idle-states": None, "domain-idle-states": None, "cpu": None,
     "qcom,qmp": None, "qcom,gmu": None, "qcom,ice": None, "qcom,rproc": None, "sram": None, "trip": None,
-    "tcpm-power-supply": None, "monitored-battery": None, "displayport": None, "booster": None,
+    "tcpm-power-supply": None, "monitored-battery": None, "displayport": None, "booster": None, "power-supplies": None,
     "usb-role-switch": None, "lens-focus": None, "qcom,dload-mode": 1, "qcom,halt-regs": 1,
     "msi-parent": 1, "wakeup-parent": None, "assigned-clock-rates": "raw", "qcom,pas-id": "raw",
 }
@@ -62,6 +65,15 @@ class Tree:
             elif token == 9:
                 break
         self.handles = {p["phandle"]: n for n, p in self.nodes.items() if "phandle" in p}
+
+    def rename(self, old, new):
+        def moved(path):
+            return new + path[len(old) :] if path == old or path.startswith(old + "/") else path
+
+        count = len([path for path in self.nodes if moved(path) != path])
+        self.nodes = {moved(path): props for path, props in self.nodes.items()}
+        self.handles = {handle: moved(path) for handle, path in self.handles.items()}
+        return count
 
     def value(self, path, name):
         """The value. In a phandle property each phandle becomes its node."""
@@ -109,12 +121,16 @@ def microvolt(props, name):
 
 def main():
     port, new = Tree(sys.argv[1]), Tree(sys.argv[2])
-    rules = []
+    rules, problems, explained, rails = [], [], [], 0
     for line in open(sys.argv[3]):
         if line.strip() and not line.startswith("#"):
             pattern, reason = (part.strip() for part in line.split("|", 1))
+            if " => " in pattern:
+                old, now = pattern.split(" => ")
+                if now not in new.nodes or not port.rename(old, now):
+                    problems.append(f"unused rename: {pattern}")
+                continue
             rules.append([pattern, reason, 0])
-    problems, explained, rails = [], [], 0
 
     def differ(key, text):
         for rule in rules:

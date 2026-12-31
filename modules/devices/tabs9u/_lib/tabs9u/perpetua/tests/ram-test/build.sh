@@ -26,7 +26,7 @@ mkdir -p modules dev proc sys
 cp "$out"/new/*.ko modules/
 release=$(ls "$new/lib/modules")
 modprobe -d "$new" -S "$release" --show-depends -a \
-  camcc_sm8550 i2c_qcom_cci qcom_camss dw9808_vcm hi847 hi1337_gts9u qcomtee |
+  camcc_sm8550 i2c_qcom_cci qcom_camss dw9808_vcm hi847 hi1337 qcomtee |
   awk '$1 == "insmod" { print $2 }' | sort -u | while read -r file; do
   to=lib/modules/$release/${file#*/lib/modules/$release/}
   mkdir -p "$(dirname "$to")"
