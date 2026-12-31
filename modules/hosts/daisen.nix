@@ -19,6 +19,11 @@
       system.stateVersion = lib.mkForce "26.11";
       # K2: only after tests/dsp-path.sh start icc_bwmon has passed on the tablet.
       mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];
+      # The hardware video decoder. Off until its test on the tablet has passed. Then
+      # true: the kernel is built already, only the boot images are packed again. It
+      # starts by hand, with systemctl start tabs9u-video-decoder
+      # (docs/tabs9u-perpetua.md, "Video").
+      mountainous.tabs9u.videoDecoder.enable = false;
       services.korri.bootSplash.enable = lib.mkForce false;
       specialisation = lib.mkForce { };
       # Every locale, as the tablet has had. Another set changes the path that

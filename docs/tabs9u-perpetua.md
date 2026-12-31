@@ -277,27 +277,49 @@ blacklist. daisen has it. The reset on 7.2.9 was measured with `qcrypto`, `icc_b
 `videocc_sm8550` also holds the power domains. It is still on the blacklist and not
 tested. Test it alone.
 
-`videocc_sm8550` alone brings no video decoder. The node `video-codec` of Perpetua is
-off, because the decoder starts only with firmware that Samsung signed.
+`videocc_sm8550` alone brings no video decoder. "Video" has the rest.
 
 ## Video
 
 Chromium decodes in software here. Measured on the tablet, 2026-12-24: 1080p60 and 4K60
 play in AV1, VP9 and H.264, with at most 3 of 720 frames dropped. HEVC does not play.
-Hardware decode needs all of these. None was tried on the tablet:
 
-1. `videocc_sm8550` off the blacklist. The DSP has its own bus path now, but its start with
-   this driver loaded is not tested.
-2. `&iris { status = "okay"; }` in the tablet's DTS. `sm8550.dtsi` has the node
-   turned off.
-3. Firmware with Samsung's signature. The driver asks for `qcom/vpu/vpu30_p4.mbn`,
-   and `firmware-name` in the DTS names another file. Other SM8550 devices use
-   their own `vpu30_4v.mbn`. The tablet's file has not been located, and it must
-   stay out of Git and the Nix store.
-4. A switch for Chromium. nixpkgs builds it with V4L2 decode for aarch64, but the
-   feature `AcceleratedVideoDecoder` is off by default (153.0.8010.52). Put it into
-   the one `--enable-features` of `modules/desktop/browser/ungoogled-chromium.nix`, because
-   Chromium keeps only the last such switch.
+**The hardware decoder (Iris) is off, and has not run on this tablet yet.** `mountainous.tabs9u.videoDecoder.enable` in
+`modules/hosts/daisen.nix` turns it on, without a kernel build. Three
+things kept it off, and each has its answer in `perpetua/video.nix` and the DTS:
+
+| What | Before | Now |
+|---|---|---|
+| The device `video-codec@aa00000` | off in `sm8550.dtsi`, because each vendor signs the firmware | on, with `firmware-name` |
+| The firmware | not on the tablet | `tabs9u-video-files` copies `firmware/vpu30_4v.mbn` from the vendor partition in `super` to `/lib/firmware/qcom/vpu`. Never into Git or the Nix store |
+| The drivers `videocc_sm8550`, `qcom_iris` | the first on the blacklist | both on the blacklist; one command loads them |
+
+```
+systemctl start tabs9u-video-decoder      # for this boot only
+tabs9u-video-test look
+tabs9u-video-test check FILE.mp4          # compares each picture with the software decoder
+```
+
+The danger is not the decoder but the votes of the boot. `videocc_sm8550` was the last
+driver that `rpmhpd` (the power rails) and `gcc` (the main clocks, and the power domains
+of the UFS, USB and PCIe) waited for. When it is there, both drop what the bootloader
+had asked for. The buses do the same, and wait for `qcom_iris` now too, so until the
+command runs they stay at full bandwidth, which costs power. The unit drops the three
+one after the other and writes each step to the disk first. After a reset
+`journalctl -b -1 -t kernel | grep tabs9u-video` names the step, the next boot is a
+normal one, and the unit refuses to run until
+`/var/lib/tabs9u/video-decoder-started` is removed.
+
+Do not load the drivers during the boot. On a Tab S9+ the votes that went before the first
+suspend cycle, or another change of the same build, reset the tablet; late, they did not
+(kat1ewolf/fedora-galaxy-tab-s9-plus, porting log, 2026-11-23).
+
+8 bit pictures come out as NV12 and 10 bit ones as P010. GStreamer takes both. FFmpeg's
+`hevc_v4l2m2m` has no P010, and copies each picture. Chromium needs a switch: nixpkgs builds
+it with V4L2 decode for aarch64, but the feature `AcceleratedVideoDecoder` is off by default
+(153.0.8010.52). Put it into the one `--enable-features` of
+`modules/desktop/browser/ungoogled-chromium.nix`, because Chromium keeps only the last such
+switch. Not tried.
 
 ## The panel after a cold boot
 

@@ -23,7 +23,7 @@ let
   cycle = "${inputs.gts9u}/packaging/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-panel-coldboot-recover";
 in
 {
-  imports = [ ./sensors.nix ./fingerprint.nix ];
+  imports = [ ./sensors.nix ./fingerprint.nix ./video.nix ];
 
   options.mountainous.tabs9u.releaseBootVotes = lib.mkOption {
     type = lib.types.listOf (lib.types.enum [ "icc_bwmon" "videocc_sm8550" ]);

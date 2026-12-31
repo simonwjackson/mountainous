@@ -9,7 +9,7 @@ let
   kernel = if onPerpetua then perpetua else port;
   # tree: Perpetua's built-in tree. daisen, iris (with the video decoder) or pr (the
   # pull request's alone). The kernel is one build.
-  makeImages = { words, tree ? "daisen" }: import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
+  makeImages = { words, tree ? if config.mountainous.tabs9u.videoDecoder.enable then "iris" else "daisen" }: import ./images.nix ({ inherit pkgs inputs kernel; } // lib.optionalAttrs onPerpetua {
     pkgs = buildPkgs;
     kernel = { daisen = perpetua; iris = perpetua.irisTree; pr = perpetua.prTree; }.${tree};
     inherit (pkgs.pkgsStatic) busybox;
