@@ -37,7 +37,7 @@
     # branch is rebuilt nightly. nixos-nx809j keeps its own pin.
     # Staging only: replace these with the combined integration pin before landing.
     netgate-source = {
-      url = "github:recompithecus/phonewave/18a431eb42e6edb05c6b0764a9505613f2a4f6b2";
+      url = "github:recompithecus/phonewave/db68fc0072d7e3834c2297642a81d0712fa50159";
       flake = false;
     };
     divergence-source = {
