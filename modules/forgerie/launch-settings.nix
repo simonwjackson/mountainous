@@ -27,11 +27,16 @@
         yakushi = "simon@yakushi";
         zao = "simonwjackson@zao"; # takes no builds; the Queue page still asks it
       };
+      # Their Nix builds nothing itself (max-jobs = 0), so a Nix build does not go there.
+      noNix = [
+        "ibuki"
+        "zao"
+      ];
       files = {
         # Its text alone: a link into the source would bring all of forgerie-rs into the system.
         "config.toml" = builtins.readFile "${inputs.forgerie-rs}/packaging/launch/config/fuji.toml";
         "machines.toml" = lib.concatStrings (
-          lib.mapAttrsToList (name: ssh: "[[machine]]\nname = \"${name}\"\nssh = \"${ssh}\"\n\n") machines
+          lib.mapAttrsToList (name: ssh: "[[machine]]\nname = \"${name}\"\nssh = \"${ssh}\"\n${lib.optionalString (lib.elem name noNix) "nix_builds = false\n"}\n") machines
         );
       };
     in
