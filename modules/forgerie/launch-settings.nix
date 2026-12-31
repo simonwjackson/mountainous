@@ -23,6 +23,7 @@
         aka = "simon@aka";
         asama = "simon@asama";
         aso = "simonwjackson@aso"; # its port is in ~/.ssh/config
+        daisen = "simon@daisen";
         ibuki = "simon@ibuki";
         myoko = "simon@myoko";
         yakushi = "simon@yakushi";
@@ -31,6 +32,7 @@
       # Their Nix builds nothing itself (max-jobs = 0), so a Nix build does not go there.
       noNix = [
         "asama"
+        "daisen"
         "ibuki"
         "zao"
       ];
