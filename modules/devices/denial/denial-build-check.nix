@@ -31,7 +31,7 @@
         assert lib.hasSuffix "/bin/forgerie-launch serve" service.serviceConfig.ExecStart;
         assert !(service.serviceConfig ? ExecStartPre);
         assert lib.all (rule: !(lib.hasInfix state rule)) cfg.systemd.tmpfiles.rules;
-        assert lib.hasInfix "MemoryMax=50%" cfg.environment.etc."systemd/user/launch.slice.d/zz-device.conf".text && !(lib.hasInfix "CPUQuota=" slice);
+        assert lib.hasInfix "MemoryMax=50%" slice && !(lib.hasInfix "MemoryMax=85%" slice) && !(lib.hasInfix "CPUQuota=" slice);
         true;
     in
     {
