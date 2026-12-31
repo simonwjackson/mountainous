@@ -1362,6 +1362,23 @@
         "url": "ssh://simon@unzen.hummingbird-lake.ts.net/srv/lakes/towada/code/git/groceries.git"
       }
     },
+    "gts6-perpetua": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798655990,
+        "narHash": "sha256-c/U8dbJOfUidpIlUgH7bzW5uMGweTpAQANB0D1GcRy4=",
+        "owner": "denialwm",
+        "repo": "linux-perpetua",
+        "rev": "75caa529bfc2369362f183344b711a365db77f79",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "linux-perpetua",
+        "rev": "75caa529bfc2369362f183344b711a365db77f79",
+        "type": "github"
+      }
+    },
     "gts9u": {
       "flake": false,
       "locked": {
@@ -3956,6 +3973,7 @@
         "gpui-apps-source": "gpui-apps-source",
         "gpui-source": "gpui-source",
         "groceries": "groceries",
+        "gts6-perpetua": "gts6-perpetua",
         "gts9u": "gts9u",
         "gts9u-avb": "gts9u-avb",
         "gts9u-base": "gts9u-base",

@@ -26,6 +26,11 @@
       inputs.nixpkgs.follows = "korri/nixpkgs";
       inputs.nx809j-perpetua.follows = "nx809j-perpetua";
     };
+    # Tab S6 manual trial only. Local board patches apply to this exact base.
+    gts6-perpetua = {
+      url = "github:denialwm/linux-perpetua/75caa529bfc2369362f183344b711a365db77f79";
+      flake = false;
+    };
     # asama's kernel: denialwm/linux-perpetua, branch perpetua/v7.4, its tip on
     # 2026-12-28. Our three fixes that nixos-nx809j's own pin (the fork
     # recompithecus/perpetuum, 7.3.7) carried are in it, all but the heat caps
