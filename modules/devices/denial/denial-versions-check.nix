@@ -64,11 +64,15 @@ in
         ++ lib.concatMap (
           host:
           let
+            inherit ((config host).mountainous.denialDevice.denial) shell;
             power = lib.elem host [ "asama" "daisen" ];
           in
           lib.optional (
             (config host).mountainous.denialDevice.powerTile != power
             || ((config host).systemd.services ? power-limits) != power
+            || lib.elem "power" shell.pluginNames != power
+            || lib.elem "silent_mode" shell.pluginNames
+            || (shell.patches or [ ]) != lib.optional power ./_session/denial/power-range.patch
           ) "${host}: Power and its service belong on asama and daisen only"
           ++ lib.concatLists (
             lib.mapAttrsToList (

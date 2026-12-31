@@ -44,6 +44,8 @@
   localPlugins ? [ ],
 }:
 let
+  pluginNames = map (plugin: plugin.name) localPlugins;
+  power = lib.elem "power" pluginNames;
   root = toString denialSource;
   lockJson = "${root}/nix/dart_shell-pubspec-lock.json";
   pubspecLock = lib.importJSON lockJson;
@@ -219,7 +221,11 @@ assert lib.assertMsg (lib.all provided localPlugins
 assert lib.assertMsg (
   taskbar.source == "git" && (taskbarSource.rev or taskbar.description.resolved-ref) == taskbar.description.resolved-ref
 ) "denial-plugins-source must be the commit dart_shell/pubspec.lock names for denial_taskbar";
-stdenvNoCC.mkDerivation {
+# This backport only belongs to shells that compile Power. Review it on
+# the next Denial update, even if patch would still apply with fuzz.
+assert lib.assertMsg (!power || (denialSource.rev or null) == "e2eaad48e67e1144672c5bad2bb119e058b01589")
+  "Review the Power SDK and shade patch against the new Denial source";
+stdenvNoCC.mkDerivation ({
   pname = "denial-shell";
   version = denialSource.shortRev or "source";
   src = source;
@@ -284,6 +290,7 @@ stdenvNoCC.mkDerivation {
   '';
   passthru = {
     inherit
+      pluginNames
       toolchain
       pubCache
       source
@@ -295,4 +302,7 @@ stdenvNoCC.mkDerivation {
     license = lib.licenses.gpl3Plus;
     platforms = [ "aarch64-linux" ];
   };
-}
+} // lib.optionalAttrs power {
+  patches = [ ./power-range.patch ];
+  patchFlags = [ "-p1" "--fuzz=0" ];
+})
