@@ -44,17 +44,14 @@ def carried(chat,text,given=''):
             for m in json.loads(x).get('model') or []:
                 c=m.get('content'); said=[c] if isinstance(c,str) else [q.get('text') for q in c or []]
                 if (text in said or ids and any((q or '').startswith(text+'\n') for q in said)) and all(i in x for i in ids): return True
+def differ(b,a):
+    """The entries that are not told as before: chat, place, letters before and now. One that says more counts too."""
+    return [(c,i,w[0],v[0]) for c,x in b.items() for i,w in enumerate(x) for v in [a[c][i] if i<len(a.get(c,[])) else (0,b'')] if v!=w]
 def compare(name,b,a):
     """Is all that was there (b) still there, and does it say the same (a)?"""
     same(name,b.count,a.count)
     kept=lambda h,g: g and h[0]==g[0] and (not h[1] or not g[1] or h[1]==g[1]); n=[(c,i) for c,x in b.journals.items() for i,h in x.items() if not kept(h,a.journals.get(c,{}).get(i))]; ok('each entry is kept as it was',not n,str(n[:4]) if n else f'{sum(map(len,b.journals.values()))} entries')
-    n=[]; more=0
-    for c,x in b.says.items():
-        for i,w in enumerate(x):
-            v=a.says.get(c,[])[i] if i<len(a.says.get(c,[])) else (0,b'')
-            if v[0]>w[0]: more+=1   # another version may add to what it tells
-            elif v!=w: n.append((c,i,w[0],v[0]))
-    ok('and says what it said',not n,f'{len(n)} say less or something else: {n[:4]}' if n else f'{sum(w[0] for x in b.says.values() for w in x)} letters, {more} entries say more')
+    n=differ(b.says,a.says); ok('and says what it said',not n,f'{len(n)} say something else: {n[:4]}' if n else f'{sum(w[0] for x in b.says.values() for w in x)} letters')
     gone={}; other={}; may={}; lost=[]
     for t,x in b.tables.items():
         for k,y in x.items():
@@ -72,7 +69,7 @@ def compare(name,b,a):
     n=[(f,v,a.files.get(f)) for f,v in b.files.items() if a.files.get(f)!=v]; ok('all files are there, with their sizes',not n,str(n[:4]) if n else f'{len(b.files)} files')
 def look(s,b):
     """What this version finds of what was there before it began."""
-    a=Before(); a.count=s.read(); a.says=s.says; a.journals=journals(); a.tables=tables(); a.files=files()
+    a=Before(); a.count=s.read(); a.says=s.says; a.told=s.told; a.journals=journals(); a.tables=tables(); a.files=files()
     ok('every chat is read',all(isinstance(v,int) for v in a.count.values()),f'{len(a.count)} chats, {sum(v for v in a.count.values() if isinstance(v,int))} entries')
     if b: compare(s.name,b,a)
     return a
@@ -135,10 +132,12 @@ def left(s):
     ok('what was snoozed still is',all(flow(c).get('snoozed')==FAR for c in SNOOZED)); ok('what was archived still is',all(flow(c).get('archived_at') for c in ARCHIVED))
 MADE=[]; SNOOZED=[]; ARCHIVED=[]; QUEUED=[]; EDITS=[]; DRAFTS=[]; PROJECT='/tmp/trial-project'; os.makedirs(PROJECT); subprocess.run(['git','init','-q','-b','main',PROJECT],check=True)
 with sqlite3.connect(f'{D}/server.sqlite') as d: v=json.loads(d.execute('select value from settings').fetchone()[0]); v['projects'].append({'name':'trial','path':PROJECT,'base':'main','problem':'','playbook':''}); d.execute('update settings set value=?',(json.dumps(v),))
-d.close(); FAR=int(time.time())+86400*3; b=None
+d.close(); FAR=int(time.time())+86400*3; b=None; TOLD={}
 x=db("select s.id from sessions s join session_flows f on f.session_id=s.id where f.archived_at=0 and f.snoozed=0 ")
 x=min((r['id'] for r in x if len(entries(r['id']))>4000),key=lambda c:os.path.getsize(f'{D}/sessions/{c}/state.sqlite'))   # a chat of before, a small one
 for pkg,name in((OLD,'the old one'),(NEW,'the new one'),(OLD,'back: the old one'),(NEW,'forward: the new one'),(OLD,'back once more')):
-    s=Server(pkg,name); time.sleep(5); STEP=has('doc_words'); look(s,b); left(s); t='r'+str(len(MADE)); write(s,t); edit(s,t); drafts(s,t); time.sleep(3); b=look(s,None); queue(s,t); b.tables=tables(); s.off()
+    s=Server(pkg,name); time.sleep(5); STEP=has('doc_words'); a=look(s,b); left(s)
+    if pkg in TOLD: n=differ(TOLD[pkg],a.told); ok('it tells to the letter what it told when it ran before',not n,f'{len(n)} differ: {n[:4]}' if n else f'{sum(map(len,TOLD[pkg].values()))} entries')
+    t='r'+str(len(MADE)); write(s,t); edit(s,t); drafts(s,t); time.sleep(3); b=look(s,None); TOLD[pkg]=b.told; queue(s,t); b.tables=tables(); s.off()
 r=[c for c in ARCHIVED if not isinstance(b.count.get(c),int)]; ok('the archived chats are whole',not r)
 print('ALL GOOD' if not BAD else f'NOT GOOD: {BAD}')

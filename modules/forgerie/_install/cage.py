@@ -50,6 +50,11 @@ def until(f,s):
 def said(x):
     """All words of an entry, whatever its shape."""
     return ' '.join(said(v) for v in x.values()) if isinstance(x,dict) else ' '.join(map(said,x)) if isinstance(x,list) else x if isinstance(x,str) else ''
+def old_time(e):
+    """A tool line whose `meta` is a running time and nothing else, with it as versions before 7da31eb3d write it: "1 min 9 s" is "1m 09s", "1 h 5 min" is "1h 05m"."""
+    m=e.get('kind')=='tool' and isinstance(e.get('meta'),str) and re.fullmatch(r'([0-9]+) (min|h) ([0-9]{1,2}) (s|min)',e['meta'])
+    return {**e,'meta':f'{m[1]}{m[2][0]} {int(m[3]):02}{m[4][0]}'} if m and (m[2],m[4]) in(('min','s'),('h','min')) else e
+def mark(e): w=said(e); return len(w),hashlib.md5(w.encode()).digest()[:8]
 class Server:
     def __init__(s,pkg,name):
         s.name=name; s.log='/tmp/log-'+name.replace(' ','-'); t=time.time(); b=db('pragma user_version')[0]['user_version']; print(f'== {name}'); s.p=subprocess.Popen([pkg+'/bin/forgerie-server'],env=E,stdout=open(s.log,'w'),stderr=subprocess.STDOUT,start_new_session=True)
@@ -65,12 +70,12 @@ class Server:
             r=json.loads(l)
             if r['type'] in('ack','error'): c.close(); return r
     def read(s):
-        c,f=s.link(); got={}; s.says={}
+        c,f=s.link(); got={}; s.says={}; s.told={}   # told: to the letter; says: with a running time in one form
         for i in sorted(r['id'] for r in db('select id from sessions')):
             f.write((json.dumps({'type':'history','sessionId':i,'limit':4294967295,'whole':True})+'\n').encode()); f.flush()
             for l in f:
                 m=json.loads(l); e=m.get('event',m)
-                if e.get('type')=='history' and e.get('sessionId')==i: got[i]=e.get('total'); s.says[i]=[(len(w),hashlib.md5(w.encode()).digest()[:8]) for w in map(said,e.get('entries') or [])]; break
+                if e.get('type')=='history' and e.get('sessionId')==i: got[i]=e.get('total'); x=e.get('entries') or []; s.told[i]=[*map(mark,x)]; s.says[i]=[mark(old_time(y)) for y in x]; break
                 if e.get('type')=='error' and e.get('sessionId')==i: got[i]=str(e)[:100]; break
         c.close(); return got
     def off(s):
