@@ -65,7 +65,9 @@ in
         ];
         # No local nix-daemon builds, hence no launch-cap service. Keep half
         # for the session even if several processes share a single run.
-        environment.etc."systemd/user/launch.slice.d/zz-device.conf".text = "[Slice]\nMemoryMax=50%\n";
+        systemd.user.units."launch.slice".text = lib.mkForce (lib.replaceStrings
+          [ "MemoryMax=85%" ] [ "MemoryMax=50%" ]
+          (builtins.readFile ../../fleet/launch/files/launch.slice.conf));
         systemd.user.services.forgerie-launch = {
           description = "Run queued work when the device allows it";
           wantedBy = [ "default.target" ];
