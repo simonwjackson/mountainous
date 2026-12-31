@@ -26,6 +26,7 @@
     # Denial built from source (x86_64-only); the `nx809j` layer brings
     # Denial's own aarch64 packages.
     layers = [
+      "denial-build"
       "nx809j"
       "vault-alerts"
       "kanata"
