@@ -1213,17 +1213,17 @@
         "rust-overlay": "rust-overlay_3"
       },
       "locked": {
-        "lastModified": 1798710554,
-        "narHash": "sha256-SfbBQdGdFRJQG6ZfkYeeqaOGa2vnLACl5JDLxJk7iCE=",
+        "lastModified": 1798733083,
+        "narHash": "sha256-teBQv3oyl8UgZdLDKZ3MAEFmePzyrSCg7fUrftjjCjA=",
         "ref": "main",
-        "rev": "949162439ea226cf76c464a1a81a9c104e218e34",
-        "revCount": 3302,
+        "rev": "7ed26759d9830a798b931600d2aa9d69990ca2eb",
+        "revCount": 3330,
         "type": "git",
         "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       },
       "original": {
         "ref": "main",
-        "rev": "949162439ea226cf76c464a1a81a9c104e218e34",
+        "rev": "7ed26759d9830a798b931600d2aa9d69990ca2eb",
         "type": "git",
         "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       }

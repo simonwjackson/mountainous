@@ -261,7 +261,7 @@
     };
 
     # Forgerie's server, runner and launcher for the chat server. A fixed commit: a new version is a new commit here.
-    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=949162439ea226cf76c464a1a81a9c104e218e34";
+    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=7ed26759d9830a798b931600d2aa9d69990ca2eb";
     # A separate pin: updating Denial builders must not upgrade the chat server.
     device-launch.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=1be0918b309902cbb3a2a84302d0452c08a3650f";
     # Simon's own apps: bare repositories on Unzen, two copies on the pool
