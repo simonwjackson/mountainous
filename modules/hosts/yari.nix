@@ -134,8 +134,6 @@ in
           "tcp:2379"
         ];
         patience = 240;
-        # Goes once Yari has had its watched start: it has not started since its initrd and kernel parameters changed.
-        mayRestart = false;
       };
 
       # The Oracle boot volume. The id is the volume's WWN, which stays the
