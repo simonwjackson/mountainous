@@ -201,7 +201,7 @@
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/8c97c0d6f42e86d776c534ba44cf32cc731f76bc";
+      url = "github:simonwjackson/denial-plugins/b129640810aa6c7564ca99b085cf53a79c509bfb";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the
