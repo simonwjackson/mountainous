@@ -9,6 +9,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 from limits import Limits, Range
+from delayed_tests import DelayedTests
 from service import NAME, PATH, Power
 
 
@@ -23,7 +24,7 @@ def serve(limits, ready):
     GLib.MainLoop().run()
 
 
-class PowerTests(unittest.TestCase):
+class PowerTests(DelayedTests, unittest.TestCase):
     def device(self, host='asama'):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

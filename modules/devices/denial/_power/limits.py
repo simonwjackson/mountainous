@@ -6,6 +6,7 @@ bounds, current shows the nearest allowed step (ties go to the lower clock).
 
 import json
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,12 +66,24 @@ class Domain:
             raise ValueError(f'No usable clocks for {self.id}')
         return steps
 
-    def write(self, previous, target):
+    def submit(self, previous, target):
         if target < self.khz(self.minimum.read_text()) or self.current() != previous:
             raise ValueError(f'{self.id} limits changed externally')
         self.maximum.write_text(f'{target * self.scale}\n')
-        if self.current() != target:
-            raise ValueError(f'{self.id} did not accept its ceiling')
+
+    def settle(self, previous, target, deadline):
+        # cpufreq may still publish the previous ceiling after a successful
+        # write. Only that value is stale; never chase an unrelated limit.
+        while True:
+            current = self.current()
+            if current == target:
+                return
+            if current != previous:
+                raise ValueError(f'{self.id} changed externally to {current}')
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError(f'{self.id} still at {previous}, waiting for {target}')
+            time.sleep(min(0.01, left))
 
 
 def discover(root):
@@ -83,7 +96,11 @@ def discover(root):
 
 
 class Limits:
-    def __init__(self, root: Path, journal: Path):
+    # One budget per pass, not per policy. Normal writes need no sleep.
+    settle_seconds = 1.0
+
+    def __init__(self, root: Path, journal: Path, domains=discover):
+        self.domains = domains
         self.root = root
         self.journal = journal
         self.settings = Range()
@@ -100,7 +117,7 @@ class Limits:
         self.owned = entries
 
     def snapshot(self):
-        for domain in discover(self.root):
+        for domain in self.domains(self.root):
             current = domain.current()
             baseline = self.owned.get(domain.id, [current])[0]
             info = dict(id=domain.id, baseline=baseline, current=current,
@@ -113,60 +130,82 @@ class Limits:
         return dict(**vars(self.settings), active=bool(self.owned),
                     domains=[info for _, info in self.snapshot()])
 
+    def write(self, domain, baseline, previous, target, deadline):
+        # Two values mean confirmed; a third records an in-flight target.
+        # Journal only this attempt, never a later unissued write in the plan.
+        prior = self.owned
+        self.save({**prior, domain.id: [baseline, previous, target]})
+        try:
+            domain.submit(previous, target)
+        except (OSError, ValueError):
+            self.save(prior)
+            raise
+        domain.settle(previous, target, deadline)
+        self.save({**prior, domain.id: [baseline, target]})
+
     def apply(self, settings):
         before = self.owned
         plan = list(self.snapshot())
         if before and set(before) != {d.id for d, _ in plan}:
             raise ValueError('Device policies changed; reset first')
-        pending = {}
+        targets = {}
         for d, info in plan:
-            old = info['current']
-            if before and before[d.id][1:] != [old]:
+            if before and before[d.id][1:] != [info['current']]:
                 raise ValueError(f'{d.id} changed; reset first')
-            target = settings.target(d.id, info['steps'])
-            pending[d.id] = [info['baseline'], old, target]
-        self.save(pending)
-        attempted = []
+            targets[d.id] = settings.target(d.id, info['steps'])
+        deadline = time.monotonic() + self.settle_seconds
         try:
-            for d, _ in plan:
-                _, old, target = pending[d.id]
-                if target != old:
-                    attempted.append(d)
-                    d.write(old, target)
-            self.save({key: [base, new] for key, (base, _, new) in pending.items()})
+            for d, info in plan:
+                if targets[d.id] != info['current']:
+                    self.write(d, info['baseline'], info['current'], targets[d.id], deadline)
+            confirmed = {d.id: [info['baseline'], targets[d.id]] for d, info in plan}
+            if any(d.current() != targets[d.id] for d, _ in plan):
+                raise ValueError('Limits changed during apply')
+            self.save(confirmed)
         except (OSError, ValueError):
-            failed = []
-            for d in reversed(attempted):
-                _, old, target = pending[d.id]
-                try:
-                    if d.current() != old:
-                        d.write(target, old)
-                except (OSError, ValueError):
-                    failed.append(d.id)
-            if failed:
-                raise ValueError(f'Rollback incomplete: {failed}; reset required')
-            self.save(before)
+            self.rollback(plan, before)
             raise
         self.settings = settings
         return self.state()
 
+    def rollback(self, plan, before):
+        deadline = time.monotonic() + self.settle_seconds
+        failed = []
+        for d, info in reversed(plan):
+            entry = self.owned.get(d.id)
+            if entry == before.get(d.id):
+                continue
+            try:
+                if len(entry) == 3:
+                    d.settle(*entry[1:], deadline)
+                self.write(d, entry[0], entry[-1], info['current'], deadline)
+            except (OSError, ValueError):
+                failed.append(d.id)
+        if failed:
+            raise ValueError(f'Rollback incomplete: {failed}; reset required')
+        self.save(before)
+
     def restore(self):
         if not self.owned:
             return
-        remaining = self.owned.copy()
-        for d in discover(self.root):
-            if d.id not in remaining:
+        deadline = time.monotonic() + self.settle_seconds
+        for d in self.domains(self.root):
+            if d.id not in self.owned:
                 continue
-            baseline, *expected = remaining[d.id]
+            entry = self.owned[d.id]
+            baseline, expected = entry[0], entry[-1]
             try:
                 current = d.current()
-                # Never overwrite a ceiling someone else set after our write.
-                if current != baseline and current in expected:
-                    d.write(current, baseline)
-                del remaining[d.id]
+                if len(entry) == 3 and current == entry[1]:
+                    # A stale baseline is not evidence that rollback succeeded.
+                    d.settle(entry[1], expected, deadline)
+                    current = d.current()
+                # A third-party ceiling is not ours to undo.
+                if current == expected and current != baseline:
+                    self.write(d, baseline, current, baseline, deadline)
+                self.save({key: value for key, value in self.owned.items() if key != d.id})
             except (OSError, ValueError):
                 continue
-        self.save(remaining)
-        if remaining:
-            raise ValueError(f'Restore incomplete: {list(remaining)}')
+        if self.owned:
+            raise ValueError(f'Restore incomplete: {list(self.owned)}')
         self.settings = Range()
