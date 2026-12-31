@@ -11,7 +11,9 @@ class Model(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         q=json.loads(self.rfile.read(int(self.headers['content-length']))); inp=q.get('input') or []; at=max((n for n,i in enumerate(inp) if i.get('role')=='user' and '@@TRIAL[' in text(i)),default=-1); step={'say':'Noted'}; n=-1
         if at>=0 and 'name' not in str(q.get('instructions'))[:22]:
-            t=text(inp[at]); steps=json.JSONDecoder().raw_decode(t[t.rindex('@@TRIAL')+7:])[0]
+            t=text(inp[at])
+            try: steps=json.JSONDecoder().raw_decode(t[t.rindex('@@TRIAL')+7:])[0]
+            except ValueError: steps=[]   # a real chat that talks about this very text
             if any(x.get('name')=='wants_change' for x in q.get('tools') or []): steps=[{'tool':'wants_change','args':{}}]
             n=sum(i.get('type')=='function_call_output' for i in inp[at:]); step=steps[n] if n<len(steps) and inp[-1].get('role')!='assistant' else step
             
