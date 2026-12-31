@@ -21,6 +21,7 @@
       # The Queue page shows them. The order means nothing, and this machine is always one of them.
       machines = {
         aka = "simon@aka";
+        asama = "simon@asama";
         aso = "simonwjackson@aso"; # its port is in ~/.ssh/config
         ibuki = "simon@ibuki";
         myoko = "simon@myoko";
@@ -29,6 +30,7 @@
       };
       # Their Nix builds nothing itself (max-jobs = 0), so a Nix build does not go there.
       noNix = [
+        "asama"
         "ibuki"
         "zao"
       ];
