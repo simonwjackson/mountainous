@@ -32,6 +32,7 @@ let
     keyringApps = inputs.denial-keyring-apps;
     fromSource = true;
     inherit (cfg) fanMode quotaTile;
+    buildSwitch = cfg.build.enable;
     # Dark mode's tile and Settings page, with its service (dark-mode.nix).
     darkMode = config.services.denial-dark-mode.enable;
     # The Tailscale tile and its exit node panel; simon is tailscaled's
@@ -114,6 +115,7 @@ in
   ];
 
   options.mountainous.denialDevice = {
+    build.enable = lib.mkEnableOption "the queue launcher and its build switch";
     fanMode = lib.mkOption {
       type = lib.types.bool;
       default = false;

@@ -24,6 +24,7 @@
   # picks the exit node. The panel needs ShellQuickTileDetail, the fork's
   # local/quick-tile-detail, so it needs fromSource.
   tailscale ? false,
+  buildSwitch ? false,
   # The shell takes the AI quota tile and its Settings page (asama): the
   # plugin plugins/denial_quota of denial-source (the fork's
   # local/quota-plugin).
@@ -59,6 +60,7 @@ pkgs.callPackage ./package.nix {
   ++ pkgs.lib.optional fanMode inputs.simon-denial-plugins.lib.localPlugins.silent_mode
   ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode
   ++ pkgs.lib.optional tailscale inputs.simon-denial-plugins.lib.localPlugins.tailscale
+  ++ pkgs.lib.optional buildSwitch inputs.simon-denial-plugins.lib.localPlugins.builds
   ++ pkgs.lib.optional fromSource acceptance.plugin
   ++ pkgs.lib.optional quotaTile {
     name = "denial_quota";
