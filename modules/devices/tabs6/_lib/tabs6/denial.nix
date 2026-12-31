@@ -25,8 +25,8 @@
 #
 # Touch works: the STMicroelectronics FTS1BA90A panel is input3, and
 # deniald's touch_input audit logs samples on every boot (checked
-# 2026-12-19). The session still starts unlocked (no --start-locked), a
-# choice from when touch did not work yet.
+# 2026-12-19). Only the Tab S6 keeps its original unlocked start.
+# Daisen must start locked, including after a session restart.
 {
   config,
   lib,
@@ -49,7 +49,7 @@ in
     }
     (import ../../../denial/_session/denial/physical-session.nix {
       inherit config lib denial;
-      startLocked = false;
+      startLocked = config.networking.hostName == "daisen";
       setup = ''
         export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Denial
         export DENIAL_SHELL_PROFILE=mobile DENIAL_NO_VULKAN=1${lib.optionalString (mesaDebug != null) " FD_MESA_DEBUG=${mesaDebug}"}
