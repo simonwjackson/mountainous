@@ -149,7 +149,8 @@ three itself: the shell in a minute, Settings and deniald in about ten each.
 
 ## Deploy
 
-The phone does not build (`max-jobs = 0`; Simon, 2026-12-14). A build
+The phone does not build Nix packages (`max-jobs = 0`). For optional queue work,
+see [Builds on asama and daisen](decisions/asama-heat.md). A Nix build
 started on the phone goes to the fleet's builders; aka builds ARM, under QEMU
 ([build-federation](decisions/build-federation.md)). Build the toplevel from
 zao, which sends it to aka, then copy it and switch:
@@ -804,7 +805,7 @@ Why the plugin manager cannot work here (checked 2026-12-17): its `add`
 first verifies the release build kit, and autoPatchelf rewrote the kit's
 programs (font-subset, gen_snapshot, impellerc no longer match kit.json:
 "Build kit input changed"). With a clean kit, `apply` would still compile
-on the phone (no builds on the phone), and deniald turns away its
+on the phone outside the queue, and deniald turns away its
 compositions (the source marker below). Denial has no runtime switch per
 plugin (its PLUGIN_DEVELOPMENT.md rules one out), so turning a built-in
 plugin such as the clock off is a change here and a system update.
@@ -1530,7 +1531,7 @@ port's README.
 | VoLTE (IMS) registration | verified | dmail registered IMS on T-Mobile 2 s after start. Calls need callaudio and the ACDB voice profile, not here |
 | Modem crash recovery | broken (upstream) | restart resets the SoC (tested 2026-12-16); disabled by udev rule. The modem crashes in sleep about once a day ("Radios dead after sleep" below) |
 | Battery, charge limit 70-80 %, thermals | partly verified | battmgr, 276 cycles, 87 % of design capacity. The stored 70-80 % limit was reported but never sent to the charger firmware; device.nix now sends it when the battery appears. Not yet seen holding at 80 % |
-| Fan and pump | heat policy running, heat test pending (the phone does not build since 2026-12-14) | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
+| Fan and pump | heat policy running, queue heat test passed | Booted 2026-12-01: the case zone has its 14 trips and the fan follows it (level 7 at 36-39 °C, about 8200 RPM). The dock heat test (case at or below about 48 °C, battery below 45 °C, few fan changes) is still to run (docs/decisions/asama-heat.md) |
 | USB-C host, DP alt mode | verified | TB4 dock: 2880x1800 display, 10 Gbit/s hub, 2.5 GbE. The dock monitor (YMK EM160TP-A) lists 2880x1800 only at 50/100/120 Hz; kernel patch 0013 adds 60 Hz for it, running at 337.8 MHz and 24 bpp with a clean picture (Simon, 2026-12-01). That uses 8107 of the link's 8640 Mbit/s, and on 2026-12-15 the link failed to train twice in five hotplugs, at 60 and at 50 Hz; the cause is the dock retimer's training, not bandwidth ("Dock and DisplayPort" below) |
 | Dock Ethernet firmware | fixed | rtl_nic from linux-firmware (network.nix); re-dock to see r8152 load the patch |
 | Touch, volume keys, power key | verified | self-test events |

@@ -4,7 +4,21 @@ Status (2026-12-19): on linux-perpetua the heat policy is the branch
 pr/nx809j-case-thermal of the integration fork recompithecus/perpetuum
 (denialwm/linux-perpetua#211), checked in the build by nixos-nx809j
 pkgs/kernel/perpetua/check-thermal-dtb.sh. Silent mode (decision 9) is
-nixos-nx809j's nx809j-fan-mode. The dock heat test is still pending.
+nixos-nx809j's nx809j-fan-mode. The sustained dock test below is separate from the queue tests.
+
+## Builds on asama and daisen (2026-12-31)
+
+Both devices passed supervised heat tests. Simon confirmed the cases were
+comfortable to hold. Only these hosts set `mountainous.denialDevice.build.tested`
+to true. This does not turn Builds on. The switch starts Off and keeps its
+saved state across updates. Local Nix builds stay disabled (`max-jobs = 0`).
+
+When switched on, a device takes one explicitly ARM queue job at a time,
+only as spillover. The `[switch]` table requires external power and an active
+Wi-Fi network on the saved list (initially `vrackie`). Ethernet does not
+qualify. The screen can be on or off. No dock is required. The battery limit
+stays at 45 °C. The default is four cores, with half the RAM for the build
+slice, no swap and a 4096 MiB reserve.
 
 ## Purpose
 Let asama work hard (builds, games, anything) without harm to the battery or to the hand that holds it. The policy reacts to temperature, not to which program runs.
@@ -24,7 +38,7 @@ Measured and read on 2026-12-01:
    - The first step exposes the case (0x144), crystal (`xo-therm`, 0x44) and camera-flash (0x145) thermistors as thermal zones, and gives the PMIC temp-alarm zones real die readings in place of their fixed 37 °C estimate.
    - Before any policy relies on the case reading, it is compared with stock Android: `skin-msm-therm` read in Android and in Linux, both idle and cool, minutes apart.
      Done 2026-12-01, phone idle on a USB cable to zao (RedMagic OS 11.5.9_GB, then the sensor kernel at fdc29de7). Android 15:28-15:29: case 34.3-35.3 °C, xo 34.2-35.1 °C, camera flash 33.3-33.6 °C, battery 33 °C; its thermal service's own `skin` value was 33.2 °C, so Android adds no large offset. Linux 15:31-15:32: case 34.7-35.2 °C, xo 34.5-34.9 °C, camera flash 33.5-33.6 °C, battery 32 °C. The readings agree within 0.5 °C.
-3. **asama does not build again since 2026-12-14** (owner: "just don't build on the phone anymore"). Its `max-jobs` is 0; fuji and yari are its builders. From 2026-12-13 to 2026-12-14 it built (`max-jobs = auto`, two cores a job). The dock heat test below has not run yet; the kernel heat policy (decision 5) is what limits the case temperature meanwhile. The original decision: **Until the policy exists, asama does not build.** Its `max-jobs` is 0; aarch64 work goes to fuji and yari in equal share (one job of four cores each). Measured on 2026-12-01 with the same nixpkgs: asama builds one package 2.2–2.35 times faster than fuji (zstd 18 s vs 40 s, openssl 129 s vs 303 s), and the battery rose 6 °C in the two minutes of the openssl build. aka cannot build aarch64.
+3. **Local Nix builds stopped on 2026-12-14** (owner: "just don't build on the phone anymore"). Its `max-jobs` is 0; fuji and yari are its builders. From 2026-12-13 to 2026-12-14 it built (`max-jobs = auto`, two cores a job). The dock heat test below has not run yet; the kernel heat policy (decision 5) is what limits the case temperature meanwhile. The original decision: **Until the policy exists, asama does not build.** Its `max-jobs` is 0; aarch64 work goes to fuji and yari in equal share (one job of four cores each). Measured on 2026-12-01 with the same nixpkgs: asama builds one package 2.2–2.35 times faster than fuji (zstd 18 s vs 40 s, openssl 129 s vs 303 s), and the battery rose 6 °C in the two minutes of the openssl build. aka cannot build aarch64.
 4. **The policy caps CPU and GPU clock speeds and drives the fan, keyed on the case temperature, with stock Nubia's steps** (owner, 2026-12-01). CPU: six steps from 43 °C. GPU: four steps from 40 °C. Games get the same steps as any other work, as they did on Android. The fan leans quiet and must not swing between loud and soft in short bursts. Lowering the charge current is investigated before it is chosen; the display refresh rate is not part of the policy.
 5. **The policy lives in the kernel devicetree** (owner, 2026-12-01): trips on the case zone with cooling maps to the CPU clusters, the GPU and the fan. It needs no daemon and holds from early boot. Rejected: a userspace service, which can stop, and a split with the fan in userspace.
 6. **The fan follows the case temperature, with one backstop: full speed when any CPU core passes 90 °C** (owner, 2026-12-01). The case changes temperature slowly, so the fan changes speed rarely. Today's fan steps on the prime cores and the GPU (every 1.5 °C from 50 to 80 °C) go, because those cores swing by tens of degrees in seconds. The fan level for each case temperature comes from a listening test of the fan's levels.
@@ -67,7 +81,7 @@ Whoever builds the next asama kernel adds this to the asama patch list (`lib/nx8
 
 Built 2026-12-01 as `lib/nx809j/kernel/patches/0012-nx809j-heat-policy.patch`; `check-thermal-dtb.sh` fails the kernel build if a trip or map differs. The GPU clear temperatures (2 °C below each trip) and the 1 s sampling come from the same stock `thermal-engine.conf`.
 
-Check, still pending (decision 3; it matters again only if the phone builds again): a sustained load on the dock (for example a kernel build) holds the case at or below about 48 °C, the fan changes speed no more than every few minutes, and the battery stays below 45 °C. Record the result here.
+Separate sustained dock check, still pending: a sustained load on the dock (for example a kernel build) holds the case at or below about 48 °C, the fan changes speed no more than every few minutes, and the battery stays below 45 °C. Record the result here.
 
 
 ## On linux-perpetua (2026-12-19)

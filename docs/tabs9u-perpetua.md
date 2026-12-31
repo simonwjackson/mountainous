@@ -7,7 +7,8 @@ The tablet has two kernels. `mountainous.tabs9u.kernel` selects one:
 | `"port"` (default) | Linux 7.2.9 | `modules/devices/tabs9u/_lib/tabs9u/kernel.nix`, the gts9u Ubuntu port |
 | `"perpetua"` | linux-perpetua 7.4.0 | `modules/devices/tabs9u/_lib/tabs9u/perpetua.nix`, a branch of Simon's fork ("The kernel's source") |
 
-The rest of `docs/tabs9u.md` stays true for both.
+The rest of `docs/tabs9u.md` stays true for both. For the optional Builds
+switch, see [Builds on asama and daisen](decisions/asama-heat.md).
 
 ## What is proven
 

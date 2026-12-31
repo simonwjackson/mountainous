@@ -12,6 +12,7 @@
       "korri-nested-host" "artcraft" "pyxis"
     ];
     module = { lib, ... }: {
+      mountainous.denialDevice.build.tested = true;
       services.korriProduct.runtimeAccount.uid = lib.mkForce 1001;
       # What the tablet runs: linux-perpetua, asama's kernel. The port's 7.2.9 is
       # the package tabs9u-kernel (modules/devices/tabs9u/tabs9u.nix).

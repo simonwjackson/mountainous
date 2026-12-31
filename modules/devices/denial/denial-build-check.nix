@@ -15,8 +15,9 @@
         in
         assert cfg.mountainous.denialDevice.build.enable;
         assert cfg.nix.settings.max-jobs == 0;
+        assert settings.yields_to == [ "session" ] && settings.gpu == "none";
         assert settings.roles == [ "build" ] && settings.rule == "condition";
-        assert !settings.tested && settings.require_explicit_arch && settings.spillover;
+        assert settings.tested && settings.require_explicit_arch && settings.spillover;
         assert settings.keep_free_mb == 4096 && settings.swap_max_mb == 0 && settings.most_runs == 1;
         assert settings.switch == {
           first_start = "off";
@@ -38,6 +39,7 @@
         assert lib.all safe [ "asama" "daisen" ];
         assert !(forHost "tabs6").mountainous.denialDevice.build.enable;
         assert !((forHost "tabs6").systemd.user.services ? forgerie-launch);
+        assert !((forHost "tabs6").systemd.user.services ? build-awake);
         let
           launcher = import ./_session/static-launch.nix inputs.device-launch;
           config = (forHost "asama").mountainous.denialDevice.build.settings;
@@ -63,7 +65,7 @@
           }
           stop() { kill "$daemon"; wait "$daemon" || true; }
           start
-          launch switch show --json | jq -e '.set == "off" and .tested == false and .accepts == false and .options.at_off == "stop"'
+          launch switch show --json | jq -e '.set == "off" and .tested == true and .accepts == false and .options.at_off == "stop"'
           # v1 still reports these fields, but saved settings and the CLI cannot relax them.
           launch switch show --json | jq -e '.options | .charger == true and .dark_or_docked == false and .wifi_only == true and .wifi == ["vrackie"]'
           for option in 'charger off' 'dark_or_docked on' 'wifi_only off'; do

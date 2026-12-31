@@ -1,7 +1,7 @@
 { inputs, self, ... }:
 {
   # Its build-client identity, so it can send work to the builders
-  # (docs/decisions/asama-heat.md: the phone itself does not build).
+  # (docs/decisions/asama-heat.md: no local Nix builds).
   fleet.hostKeys.asama = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDD2krfu8gy7MZo9YMQ1vajjLBgVGx2mXv62mKfUEFTm";
 
   # simon's own key on the phone (modules/fleet/access/user-keys.nix), so the Forgerie app
@@ -73,6 +73,7 @@
         ...
       }:
       {
+        mountainous.denialDevice.build.tested = true;
         # The app menu needs the Android package's installer (droidloom#170).
         mountainous.nx809j.droidloom.useFilum = true;
 
