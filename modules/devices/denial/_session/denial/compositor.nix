@@ -15,7 +15,6 @@
     # The embedder loads the unchanged engine from the release bundle at runtime.
     # The Rust crate and its generated protocol/FFI definitions come from this tag.
     patches = [
-      ./patches/netgate-report.patch
       ./patches/0002-virtual-output.patch
       ./patches/0003-input-output-binding.patch
       ./patches/0004-dynamic-virtual-output.patch
