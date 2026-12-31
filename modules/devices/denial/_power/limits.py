@@ -10,6 +10,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from cooling import guard
+
 
 @dataclass(frozen=True)
 class Range:
@@ -58,16 +60,24 @@ class Domain:
     def current(self):
         return self.khz(self.maximum.read_text())
 
+    def normal(self):
+        # scaling_available_frequencies excludes boost. Denial raises GPU
+        # min_freq transiently; devfreq clamps that hint to the chosen max.
+        return {self.khz(v) for v in self.available.read_text().split()}
+
+    def floor(self):
+        return 0 if self.id == 'gpu' else self.khz(self.minimum.read_text())
+
     def steps(self, baseline):
-        floor = self.khz(self.minimum.read_text())
-        values = {self.khz(v) for v in self.available.read_text().split()}
+        floor = self.floor()
+        values = self.normal()
         steps = sorted(v for v in values if floor <= v <= baseline)
         if not steps:
             raise ValueError(f'No usable clocks for {self.id}')
         return steps
 
     def submit(self, previous, target):
-        if target < self.khz(self.minimum.read_text()) or self.current() != previous:
+        if target < self.floor() or self.current() != previous:
             raise ValueError(f'{self.id} limits changed externally')
         self.maximum.write_text(f'{target * self.scale}\n')
 
@@ -105,6 +115,7 @@ class Limits:
         self.journal = journal
         self.settings = Range()
         self.owned = json.loads(journal.read_text()) if journal.exists() else {}
+        self.recovering = bool(self.owned)
 
     def save(self, entries):
         # Record both possible values before touching sysfs, even for rollback.
@@ -134,22 +145,33 @@ class Limits:
         # Two values mean confirmed; a third records an in-flight target.
         # Journal only this attempt, never a later unissued write in the plan.
         prior = self.owned
-        self.save({**prior, domain.id: [baseline, previous, target]})
+        guard(self.root, domain)
+        # A crash between journal and syscall leaves ambiguous ownership.
+        # Do not infer submission even if a different writer hits the target.
+        self.save({**prior, domain.id: [baseline, previous, target, 'intent']})
         try:
+            guard(self.root, domain)
             domain.submit(previous, target)
         except (OSError, ValueError):
             self.save(prior)
             raise
+        self.save({**prior, domain.id: [baseline, previous, target]})
         domain.settle(previous, target, deadline)
+        guard(self.root, domain)
         self.save({**prior, domain.id: [baseline, target]})
 
     def apply(self, settings):
+        if self.recovering:
+            raise ValueError('Reset pending')
         before = self.owned
         plan = list(self.snapshot())
         if before and set(before) != {d.id for d, _ in plan}:
             raise ValueError('Device policies changed; reset first')
         targets = {}
         for d, info in plan:
+            guard(self.root, d)
+            if info['baseline'] < max(d.normal()):
+                raise ValueError(f'{d.id} already capped; refusing ownership')
             if before and before[d.id][1:] != [info['current']]:
                 raise ValueError(f'{d.id} changed; reset first')
             targets[d.id] = settings.target(d.id, info['steps'])
@@ -159,8 +181,10 @@ class Limits:
                 if targets[d.id] != info['current']:
                     self.write(d, info['baseline'], info['current'], targets[d.id], deadline)
             confirmed = {d.id: [info['baseline'], targets[d.id]] for d, info in plan}
-            if any(d.current() != targets[d.id] for d, _ in plan):
-                raise ValueError('Limits changed during apply')
+            for d, _ in plan:
+                guard(self.root, d)
+                if d.current() != targets[d.id]:
+                    raise ValueError('Limits changed during apply')
             self.save(confirmed)
         except (OSError, ValueError):
             self.rollback(plan, before)
@@ -176,16 +200,21 @@ class Limits:
             if entry == before.get(d.id):
                 continue
             try:
+                guard(self.root, d)
+                if len(entry) not in (2, 3):
+                    raise ValueError('Ambiguous write')
                 if len(entry) == 3:
                     d.settle(*entry[1:], deadline)
                 self.write(d, entry[0], entry[-1], info['current'], deadline)
             except (OSError, ValueError):
                 failed.append(d.id)
         if failed:
+            self.recovering = True
             raise ValueError(f'Rollback incomplete: {failed}; reset required')
         self.save(before)
 
     def restore(self):
+        self.recovering = bool(self.owned)
         if not self.owned:
             return
         deadline = time.monotonic() + self.settle_seconds
@@ -195,17 +224,30 @@ class Limits:
             entry = self.owned[d.id]
             baseline, expected = entry[0], entry[-1]
             try:
+                if len(entry) not in (2, 3) or baseline < max(d.normal()):
+                    continue
+                guard(self.root, d)
                 current = d.current()
                 if len(entry) == 3 and current == entry[1]:
                     # A stale baseline is not evidence that rollback succeeded.
                     d.settle(entry[1], expected, deadline)
                     current = d.current()
+                elif current < expected:
+                    # cpufreq publishes a cooling release asynchronously too.
+                    # Give it the same bounded readback window. An unrelated
+                    # lower limit that persists must never be raised by us.
+                    while current < expected and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                        current = d.current()
+                    guard(self.root, d)
                 # A third-party ceiling is not ours to undo.
                 if current == expected and current != baseline:
                     self.write(d, baseline, current, baseline, deadline)
+                guard(self.root, d)
                 self.save({key: value for key, value in self.owned.items() if key != d.id})
             except (OSError, ValueError):
                 continue
         if self.owned:
             raise ValueError(f'Restore incomplete: {list(self.owned)}')
         self.settings = Range()
+        self.recovering = False

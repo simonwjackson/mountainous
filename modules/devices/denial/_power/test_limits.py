@@ -10,6 +10,7 @@ from gi.repository import GLib
 
 from limits import Limits, Range
 from delayed_tests import DelayedTests
+from cooling_tests import CoolingTests
 from service import NAME, PATH, Power
 
 
@@ -24,14 +25,21 @@ def serve(limits, ready):
     GLib.MainLoop().run()
 
 
-class PowerTests(DelayedTests, unittest.TestCase):
+class PowerTests(CoolingTests, DelayedTests, unittest.TestCase):
     def device(self, host='asama'):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.maxima = {}
+        self.cooling = {}
         for name, clocks in CLOCKS[host].items():
             gpu = name == 'gpu'
+            device = self.root / 'class/thermal' / f'cooling_device{len(self.cooling)}'
+            device.mkdir(parents=True)
+            kind = 'devfreq-3d00000.gpu' if gpu else 'cpufreq-cpu' + name[6:]
+            (device / 'type').write_text(kind)
+            self.cooling[name] = device / 'cur_state'
+            self.cooling[name].write_text('0')
             path = self.root / ('class/devfreq/3d00000.gpu' if gpu else 'devices/system/cpu/cpufreq/' + name)
             path.mkdir(parents=True)
             prefix = '' if gpu else 'scaling_'
@@ -75,8 +83,11 @@ class PowerTests(DelayedTests, unittest.TestCase):
     def test_external_limits(self):
         limits = self.device()
         self.maxima['policy6'].write_text('3129600')
+        with self.assertRaisesRegex(ValueError, 'already capped'):
+            limits.apply(Range(100, 90, 100, 50, 50))
+        self.assertFalse(limits.journal.exists())
+        self.maxima['policy6'].write_text('4396800')
         state = limits.apply(Range(100, 90, 100, 50, 50))
-        self.assertEqual(state['domains'][1]['current'], 3129600)
         self.assertEqual(state['domains'][2]['current'], 646000)
         self.maxima['gpu'].write_text('160000000')
         with self.assertRaises(ValueError):

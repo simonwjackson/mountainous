@@ -30,6 +30,7 @@ in
       systemd.services.power-limits = {
         description = "Manual CPU and GPU ceilings";
         wantedBy = [ "multi-user.target" ];
+        onFailure = [ "power-limits-recover.service" ];
         serviceConfig = {
           Type = "dbus";
           BusName = name;
@@ -42,6 +43,25 @@ in
           CapabilityBoundingSet = "";
           NoNewPrivileges = true;
           ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateDevices = true;
+          RestrictAddressFamilies = [ "AF_UNIX" ];
+        };
+      };
+      # ExecStopPost cannot undo a hidden request. Preserve the boot-local
+      # journal after systemd cleans up the stopped unit and retry separately.
+      systemd.services.power-limits-recover = {
+        description = "Finish restoring unmasked Power ceilings";
+        unitConfig.ConditionPathExists = "/run/power-limits/restore.json";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${command} --recover";
+          Restart = "on-failure";
+          RestartSec = "10s";
+          CapabilityBoundingSet = "";
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ReadWritePaths = [ "/run/power-limits" ];
           ProtectHome = true;
           PrivateDevices = true;
           RestrictAddressFamilies = [ "AF_UNIX" ];
