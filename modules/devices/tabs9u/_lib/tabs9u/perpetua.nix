@@ -63,6 +63,7 @@ in
     export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")"
     cp -r ${src} linux
     chmod -R u+w linux
+    patch -d linux -p1 --fuzz=0 < ${./perpetua/qcomtee-cache.patch}
     cp ${./perpetua/kernel.config} linux/daisen.config
     patchShebangs linux/scripts linux/devices
     obj=$PWD/build
@@ -74,6 +75,7 @@ in
 
     (cd linux && scripts/kconfig/merge_config.sh -m -O "$obj" arch/arm64/configs/defconfig ${fragments})
     kmake olddefconfig
+    grep -qx "CONFIG_QCOMTEE=m" "$obj/.config"
     # As devices/config: stop when Kconfig drops a value of a fragment.
     (cd linux && cat ${fragments}) |
       sed -n 's/^# \(CONFIG_[A-Za-z0-9_]*\) is not set$/\1=n/p; /^CONFIG_/p' |

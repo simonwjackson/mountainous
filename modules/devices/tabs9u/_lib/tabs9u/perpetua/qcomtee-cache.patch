@@ -1,0 +1,16 @@
+The legacy QTEE path in 7.4 needs both PoC operations for buffers and
+memory objects. Keep the driver loadable and restrict these GPL exports
+to its exact module name. Drop when the kernel handles modular QCOMTEE.
+
+--- a/arch/arm64/mm/flush.c
++++ b/arch/arm64/mm/flush.c
+@@ -15,4 +15,9 @@
+ #include <asm/cache.h>
+ #include <asm/tlbflush.h>
++
++#ifdef CONFIG_QCOMTEE_MODULE
++EXPORT_SYMBOL_FOR_MODULES(dcache_clean_inval_poc, "qcomtee");
++EXPORT_SYMBOL_FOR_MODULES(dcache_inval_poc, "qcomtee");
++#endif
+
+ void sync_icache_aliases(unsigned long start, unsigned long end)
