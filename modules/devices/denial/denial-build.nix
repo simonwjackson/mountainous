@@ -14,7 +14,7 @@ in
       file = pkgs.writeText "config.toml" cfg.settings;
     in
     {
-      imports = [ modules.launch modules.launch-behind-desktop ];
+      imports = [ modules.launch modules.launch-behind-desktop ./_session/build-awake.nix ];
       options.mountainous.denialDevice.build = {
         tested = lib.mkEnableOption "queue work after a watched dock test below 45 °C";
         settings = lib.mkOption {
