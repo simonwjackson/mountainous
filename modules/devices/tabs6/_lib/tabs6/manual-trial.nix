@@ -18,6 +18,9 @@ in
     }
   ];
 
+  # The Qualcomm watchdog cannot represent systemd’s 10-minute reboot default.
+  systemd.settings.Manager.RebootWatchdogSec = "30s";
+
   # Leave Korri's tabs6-boot-good in sole control of the ESP. If the operator
   # does nothing, its existing deadline spends the remaining tries and reboots.
   tabs6.bootGood.units = lib.mkOverride 40 (required ++ [ "tabs6-accept-trial.service" ]);

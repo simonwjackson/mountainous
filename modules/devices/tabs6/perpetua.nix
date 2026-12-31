@@ -25,6 +25,7 @@ in {
   perSystem = { system, ... }: lib.optionalAttrs (system == "x86_64-linux") {
     packages.rokko-perpetua-system =
       assert lib.hasInfix "options qcom_iris allow_fw_boot=1" c.boot.extraModprobeConfig;
+      assert c.systemd.settings.Manager.RebootWatchdogSec == "30s";
       assert c.system.boot.loader.kernelFile == "Image";
       assert !c.boot.initrd.enable && !c.tabs6.placeholderKernel;
       assert lib.elem "tabs6-accept-trial.service" c.tabs6.bootGood.units;
