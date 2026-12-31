@@ -1159,17 +1159,17 @@
         "rust-overlay": "rust-overlay_2"
       },
       "locked": {
-        "lastModified": 1798682160,
-        "narHash": "sha256-ArTFtfSjzEBBfj1+jxyF7+B07ys2m2tLfacBgXZlJ1U=",
+        "lastModified": 1798686604,
+        "narHash": "sha256-3q3cRSeJ3t0bken4jV/REprWIIZxLE7t4Fzy3UpRZYY=",
         "ref": "main",
-        "rev": "e40926df6419aadd7ee2f926f5e0ccb4899b436e",
-        "revCount": 3260,
+        "rev": "33a688d4e58ff8e1d9aef842a8ee1a1297430095",
+        "revCount": 3269,
         "type": "git",
         "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       },
       "original": {
         "ref": "main",
-        "rev": "e40926df6419aadd7ee2f926f5e0ccb4899b436e",
+        "rev": "33a688d4e58ff8e1d9aef842a8ee1a1297430095",
         "type": "git",
         "url": "ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs"
       }
