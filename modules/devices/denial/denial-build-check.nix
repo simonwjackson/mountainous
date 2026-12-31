@@ -35,6 +35,7 @@
         true;
     in
     {
+      checks.denial-build-awake = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (import ./_session/build-awake-vm.nix { inherit pkgs; });
       checks.denial-build = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 (
         assert lib.all safe [ "asama" "daisen" ];
         assert !(forHost "tabs6").mountainous.denialDevice.build.enable;
