@@ -106,11 +106,16 @@ look() { # REPOSITORY
     add "$one" <"$list.one"
   elif away "$one"; then return 0
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; flag "$one"; fi
-  # A last commit that cannot be read: git then takes every file for new, or stops. A new repository has none yet, and that is no fault:
-  # its branch is named in HEAD, and no file and no packed ref says where it stands.
+  # An unborn branch may be a directory of child branches. Check HEAD's immediate target:
+  # following a broken symbolic branch to its missing destination would hide the damage.
   if ! $AS "${G[@]}" -C "$one" cat-file -e 'HEAD^{commit}' 2>/dev/null; then
-    ref=$($AS "${G[@]}" -C "$one" symbolic-ref -q HEAD) || ref=
-    if [ -z "$ref" ] || [ -e "$(cd "$one" && $AS "${G[@]}" rev-parse --path-format=absolute --git-path "$ref")" ] || $AS "${G[@]}" -C "$one" show-ref --verify -q "$ref"; then
+    local loose status=0
+    ref=$($AS "${G[@]}" -C "$one" symbolic-ref --no-recurse -q HEAD) || ref=
+    loose=$(cd "$one" && $AS "${G[@]}" rev-parse --git-path "$ref") || loose=
+    case $loose in "" | /*) ;; *) loose=$one/$loose ;; esac
+    # Only status 2 means absent. Git checks packed refs too. Never excuse a loose file or a symlink.
+    $AS "${G[@]}" -C "$one" show-ref --exists "$ref" 2>/dev/null || status=$?
+    if [ -z "$ref" ] || [ -z "$loose" ] || [ "$status" != 2 ] || [ -L "$loose" ] || { [ -e "$loose" ] && [ ! -d "$loose" ]; }; then
       away "$one" || { echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; flag "$one"; }
     fi
   fi

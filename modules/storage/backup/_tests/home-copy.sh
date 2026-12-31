@@ -191,6 +191,24 @@ git init -q "$W/chat/headless"; git -C "$W/chat/headless" commit -q --allow-empt
 rm -f "$W/chat/headless/.git/objects/${h:0:2}/${h:2}"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"
 : >"$W/chat/headless/.git/$(git -C "$W/chat/headless" symbolic-ref HEAD)"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -q "ITS LAST COMMIT CANNOT BE READ.*: $W/chat/headless$" "$work/err"; if grep -q "chat/fresh" "$work/err"; then exit 1; fi; rm -rf "$W/chat/headless" "$W/chat/fresh"
 echo "ok: a repository whose last commit cannot be read is named, a new and empty one is not"
+# An unborn HEAD whose name is also a directory of branches. Its linked checkout has work too.
+parent=$W/chat/parent; linked=$W/chat/linked
+git init -q -b scratch/topic "$parent"; git -C "$parent" commit -q --allow-empty -m base
+git -C "$parent" symbolic-ref HEAD refs/heads/scratch
+git -C "$parent" worktree add -q "$linked" scratch/topic
+for d in "$parent" "$linked"; do echo staged >"$d/staged"; git -C "$d" add staged; echo new >"$d/new"; done
+told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; [ ! -e "$work/tell.part" ]; got >"$work/got"
+for d in "$parent" "$linked"; do for f in staged new; do grep -Fxq "$d/$f" "$work/got"; done; done
+echo "ok: an unborn branch with child branches and its linked checkout both contribute staged and new files"
+# A packed branch with a missing commit, a symbolic branch without its target, and a dangling symlink.
+packed=$W/chat/packed; git init -q -b packed "$packed"; git -C "$packed" commit -q --allow-empty -m x
+h=$(git -C "$packed" rev-parse HEAD); git -C "$packed" pack-refs --all; rm "$packed/.git/objects/${h:0:2}/${h:2}"
+git init -q -b alias "$W/chat/alias"; git -C "$W/chat/alias" symbolic-ref refs/heads/alias refs/heads/missing
+git init -q -b dangling "$W/chat/dangling"; ln -s missing "$W/chat/dangling/.git/refs/heads/dangling"
+told wrun; [ "$rc" = 0 ]; [ ! -e "$work/tell.whole" ]
+for d in packed alias dangling; do grep -Fxq "$W/chat/$d" "$work/tell.part"; done
+rm -rf "$parent" "$linked" "$packed" "$W/chat/alias" "$W/chat/dangling"
+echo "ok: missing packed commit, broken symbolic branch and dangling ref link all raise the alarm"
 # A repository that git cannot read (8d35: it was skipped with code 0).
 printf 'broken' >"$W/chat/clean/.git/HEAD"; wrun; [ "$rc" = 0 ]; grep -q "^NOT ALL IS COPIED" "$work/err"; grep -qE "NOT COPIED, (git cannot read it|its .git is damaged): $W/chat/clean: .+" "$work/err"; got | grep -q "chat/beside.md"
 echo "ok: a repository that git cannot read is named with git's words, and the others are copied"
