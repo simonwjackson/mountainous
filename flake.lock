@@ -2109,17 +2109,17 @@
     "netgate-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798679345,
-        "narHash": "sha256-6afdfDgQpPULjPry4pGDZSB+kg7DDQS9SaXWC2FCswI=",
+        "lastModified": 1798688611,
+        "narHash": "sha256-SUQ9wZSHFSBjmRmjfMjOqtj6BJIo6ubvdMqTEcKcKZk=",
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "db68fc0072d7e3834c2297642a81d0712fa50159",
+        "rev": "28ffebe5cb71c1f8c1bcb608633cd38163d4c907",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "phonewave",
-        "rev": "db68fc0072d7e3834c2297642a81d0712fa50159",
+        "rev": "28ffebe5cb71c1f8c1bcb608633cd38163d4c907",
         "type": "github"
       }
     },
