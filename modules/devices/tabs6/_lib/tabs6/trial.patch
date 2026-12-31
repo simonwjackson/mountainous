@@ -1,0 +1,195 @@
+From 102d30c90dc562959c6d457799ba96f43ddc53af Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 31 Dec 2026 15:37:35 -0700
+Subject: [PATCH] power: reset: defer S6 PS_HOLD until syscore shutdown
+
+The reboot notifier can cut power before USB boost is disabled and
+storage shutdown callbacks run. Retain early PON setup while SPMI
+is available. Move only the release to the common syscore phase.
+
+ARM64 halt skips both sys-off chains, and EFI can beat restart and
+power-off handlers. Keep the donor warm-reset behaviour for halt,
+retain the existing final handlers, and do not reset during kexec.
+
+This cannot recover a hang in device_shutdown() itself. Hardware
+verification is still required before deployment.
+
+Prepared with OpenAI ChatGPT.
+---
+ .../dts/qcom/sm8150-samsung-gts6lwifi.dts     |  6 +-
+ drivers/power/reset/msm-poweroff.c            | 99 +++++++------------
+ drivers/power/reset/qcom-pon.c                |  3 +-
+ 3 files changed, 38 insertions(+), 70 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+index b0164e7e832213509ee90f21be2919703a23b171..627307c5ae15034a1ef778441bedd02d7bbca404 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+@@ -1446,9 +1446,9 @@
+  * restart@c264000 { compatible = "qcom,pshold"; }. The driver only maps the
+  * first reg, so the tcsr-boot-misc-detect range Samsung also lists is not needed.
+  *
+- * The driver registers a RESTART handler too, but at priority 128, below PSCI at
+- * SYS_OFF_PRIO_FIRMWARE - so reboot, which already works, keeps going through
+- * PSCI and only power-off gains a new path. */
++ * On this board PON selects the reset type before device shutdown.
++ * PS_HOLD drops during syscore shutdown, ahead of EFI and PSCI.
++ */
+ &soc {
+ 	restart@c264000 {
+ 		compatible = "qcom,pshold";
+diff --git a/drivers/power/reset/msm-poweroff.c b/drivers/power/reset/msm-poweroff.c
+index 69dab06f19446066f15d67c7024ca41ad54ebcd1..82825bb1227a99d610596334d91a398b1e42eb0f 100644
+--- a/drivers/power/reset/msm-poweroff.c
++++ b/drivers/power/reset/msm-poweroff.c
+@@ -6,82 +6,49 @@
+ #include <linux/err.h>
+ #include <linux/init.h>
+ #include <linux/kernel.h>
++#include <linux/kexec.h>
+ #include <linux/io.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/module.h>
+ #include <linux/reboot.h>
+ #include <linux/pm.h>
++#include <linux/slab.h>
++#include <linux/syscore_ops.h>
+ 
+ static void __iomem *msm_ps_hold;
+ 
+ /*
+- * Diagnostic. device_shutdown() tears down simpledrm, so by the time a sys-off
+- * handler runs the console is frozen on its last frame and nothing it prints is
+- * ever visible - not even the kernel's own "reboot: Power down". Setting this
+- * releases PS_HOLD from the reboot notifier instead, which runs BEFORE
+- * device_shutdown(), so if releasing PS_HOLD cuts power the machine dies right
+- * there, and if it does not we get to see that said so on screen.
+- *
+- * Safe at that point in the sequence: systemd has already unmounted, remounted
+- * read-only and synced before it calls reboot().
+- *
+- *   echo 1 > /sys/module/msm_poweroff/parameters/early_release
++ * The S6 PMIC selects shutdown or warm reset in the reboot notifier,
++ * while SPMI is available. Wait for USB boost and storage shutdown before
++ * releasing PS_HOLD. ARM64 halt has no sys-off chain, and EFI may precede
++ * restart handlers, so use the common point before machine_*().
+  */
+-static bool early_release = true;
+-module_param(early_release, bool, 0644);
+-MODULE_PARM_DESC(early_release,
+-		 "Release PS_HOLD from the reboot notifier, before the console dies");
+-
+-static int msm_reboot_notify(struct notifier_block *nb, unsigned long action,
+-			     void *data)
++static void msm_ps_hold_shutdown(void *data)
+ {
+-	const char *what;
+-
+-	switch (action) {
+-	case SYS_POWER_OFF:
+-		what = "power off";
+-		break;
+-	case SYS_RESTART:
+-		what = "restart";
+-		break;
+-	case SYS_HALT:
+-		what = "halt";
++	if (kexec_is_in_progress())
++		return;
++
++	switch (system_state) {
++	case SYSTEM_POWER_OFF:
++	case SYSTEM_RESTART:
++	case SYSTEM_HALT:
++		writel(0, msm_ps_hold);
++		mdelay(5000);
++		pr_emerg("msm-poweroff: PS_HOLD did not cut power; falling back\n");
+ 		break;
+ 	default:
+-		return NOTIFY_DONE;
++		break;
+ 	}
++}
+ 
+-	pr_emerg("msm-poweroff: %s requested, early_release=%d\n",
+-		 what, early_release);
+-
+-	if (!early_release)
+-		return NOTIFY_DONE;
+-
+-	/*
+-	 * Both paths go out through PS_HOLD, and both do it HERE rather than
+-	 * from a sys-off handler, because everything after this point on this
+-	 * board is unreliable: device_shutdown() runs next and takes simpledrm
+-	 * with it, so nothing printed later is ever visible, and something in
+-	 * that stretch intermittently hangs - a reboot would sit forever on
+-	 * "Rebooting." having already got this far, and a power off never cut
+-	 * power at all.
+-	 *
+-	 * qcom-pon has already selected what the release MEANS, from its own
+-	 * notifier at a higher priority: shutdown for a power off (with SMPL
+-	 * disarmed so the PMIC does not immediately power back up), warm reset
+-	 * for a restart.
+-	 *
+-	 * Safe here: systemd has already unmounted, remounted read-only and
+-	 * synced before it called reboot(). Devices do not get their shutdown
+-	 * callbacks, which is the price of not hanging.
+-	 */
+-	pr_emerg("msm-poweroff: releasing PS_HOLD now\n");
+-	writel(0, msm_ps_hold);
+-	mdelay(5000);
+-	pr_emerg("msm-poweroff: PS_HOLD released and nothing happened\n");
++static const struct syscore_ops msm_ps_hold_ops = {
++	.shutdown = msm_ps_hold_shutdown,
++};
+ 
+-	return NOTIFY_DONE;
++static void msm_ps_hold_unregister(void *data)
++{
++	unregister_syscore(data);
+ }
+ 
+ static int do_msm_poweroff(struct sys_off_data *data)
+@@ -103,11 +70,6 @@ static int do_msm_poweroff(struct sys_off_data *data)
+ 	return NOTIFY_DONE;
+ }
+ 
+-static struct notifier_block msm_reboot_nb = {
+-	.notifier_call = msm_reboot_notify,
+-	.priority = 0,	/* after qcom-pon has selected the PS_HOLD type */
+-};
+-
+ static int msm_restart_probe(struct platform_device *pdev)
+ {
+ 	int ret;
+@@ -117,7 +79,14 @@ static int msm_restart_probe(struct platform_device *pdev)
+ 		return PTR_ERR(msm_ps_hold);
+ 
+ 	if (IS_ENABLED(CONFIG_GTS6LWIFI)) {
+-		ret = devm_register_reboot_notifier(&pdev->dev, &msm_reboot_nb);
++		struct syscore *sc;
++
++		sc = devm_kzalloc(&pdev->dev, sizeof(*sc), GFP_KERNEL);
++		if (!sc)
++			return -ENOMEM;
++		sc->ops = &msm_ps_hold_ops;
++		register_syscore(sc);
++		ret = devm_add_action_or_reset(&pdev->dev, msm_ps_hold_unregister, sc);
+ 		if (ret)
+ 			return ret;
+ 	}
+diff --git a/drivers/power/reset/qcom-pon.c b/drivers/power/reset/qcom-pon.c
+index c5013ed1f0e4b5322c2860568becab20228260a9..975fd00474ae5010e85361378ac3edf4fbd9b519 100644
+--- a/drivers/power/reset/qcom-pon.c
++++ b/drivers/power/reset/qcom-pon.c
+@@ -240,8 +240,7 @@ static int qcom_pon_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	if (IS_ENABLED(CONFIG_GTS6LWIFI)) {
+-		/* Priority 1 so this runs before msm-poweroff's notifier, which may be
+-		 * asked to release PS_HOLD and needs the type already selected. */
++		/* Select the type before device shutdown; PS_HOLD drops at syscore. */
+ 		pon->reboot_nb.notifier_call = qcom_pon_reboot_notify;
+ 		pon->reboot_nb.priority = 1;
+ 		error = devm_register_reboot_notifier(&pdev->dev, &pon->reboot_nb);

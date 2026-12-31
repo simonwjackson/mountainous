@@ -57,6 +57,7 @@ in
     chmod -R u+w linux
     cd linux
     git apply --whitespace=nowarn ${./gts6lwifi.patch}
+    git apply --whitespace=nowarn ${./trial.patch}
     patchShebangs scripts devices
     # The port already folds the product fragment into the board config.
     # Verify the pinned Korri fragment too, including disabled symbols.
