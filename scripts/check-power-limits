@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# After deployment, with the device idle and no one moving the slider:
+# timeout 60 ssh -F /dev/null root@asama bash -s <scripts/check-power-limits
+# Repeat on daisen. This briefly lowers ceilings and toggles asama's fan mode.
+set -eu
+systemctl is-active power-limits.service
+pid=$(systemctl show -p MainPID --value power-limits.service)
+# Use the service's Python environment; no extra device packages.
+read -r -d '' python <"/proc/$pid/cmdline"
+"$python" -Es - <<'PY'
+import json
+import socket
+import subprocess
+from pathlib import Path
+
+host = socket.gethostname()
+if host not in ('asama', 'daisen'):
+    raise SystemExit('Unexpected device')
+
+
+def call(*args, user='simon'):
+    return subprocess.run(['runuser', '-u', user, '--', 'busctl', '--system',
+                           '--timeout=3s', '--json=short', *args],
+                          text=True, capture_output=True, check=True).stdout
+
+
+def power(method, *args, user='simon'):
+    name = 'org.mountainous.Power1'
+    reply = call('call', name, '/org/mountainous/Power1', name, method, *args, user=user)
+    return json.loads(json.loads(reply)['data'][0])
+
+
+fan = ('org.nx809j.FanMode', '/org/nx809j/FanMode', 'org.nx809j.FanMode')
+
+
+def mode():
+    return json.loads(call('get-property', *fan, 'Mode'))['data']
+
+
+def clocks():
+    cpu = Path('/sys/devices/system/cpu/cpufreq')
+    result = {p.name: int((p / 'scaling_max_freq').read_text()) for p in cpu.glob('policy*')}
+    result['gpu'] = int(Path('/sys/class/devfreq/3d00000.gpu/max_freq').read_text()) // 1000
+    return result
+
+
+try:
+    power('GetState', user='nobody')
+except subprocess.CalledProcessError as error:
+    if 'denied' not in error.stderr.lower() and 'rejected' not in error.stderr.lower():
+        raise SystemExit(error.stderr)
+else:
+    raise SystemExit('Unexpected access for nobody')
+
+before = power('GetState')
+if before['active']:
+    raise SystemExit('Existing manual limits; leave them alone')
+base = clocks()
+assert base == {d['id']: d['baseline'] for d in before['domains']}
+assert 'gpu' in base and len(base) > 1
+initial = mode() if host == 'asama' else None
+if host == 'asama':
+    assert initial in ('normal', 'silent')
+print(host, 'baseline kHz', base)
+try:
+    applied = power('Apply', 'uuuuu', '60', '0', '100', '0', '100')
+    capped = clocks()
+    print(host, 'limited kHz', capped)
+    assert applied['active'] and applied['level'] == 60
+    assert capped == {d['id']: d['current'] for d in applied['domains']}
+    assert all(capped[k] < v for k, v in base.items())
+    if initial:
+        assert mode() == initial
+        try:
+            call('call', *fan, 'Toggle')
+            assert mode() == ('silent' if initial == 'normal' else 'normal')
+            assert clocks() == capped and power('GetState') == applied
+        finally:
+            if mode() != initial:
+                call('call', *fan, 'Toggle')
+        assert mode() == initial and clocks() == capped
+finally:
+    reset = power('Reset')
+    print(host, 'reset kHz', clocks())
+    assert not reset['active'] and clocks() == base
+    if initial:
+        assert mode() == initial
+PY
