@@ -1,6 +1,6 @@
 # Import only in the SM-T860 Perpetua trial, never in the shared session.
 # The host forces the readiness list at priority 50. Keep each of its checks.
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   required = [
     "sshd.service"
@@ -21,8 +21,20 @@ in
   # The Qualcomm watchdog cannot represent systemd’s 10-minute reboot default.
   systemd.settings.Manager.RebootWatchdogSec = "30s";
 
-  # Leave Korri's tabs6-boot-good in sole control of the ESP. If the operator
-  # does nothing, its existing deadline spends the remaining tries and reboots.
+  # A missing cache device must reach the assessment script, not prevent
+  # systemd from starting it. Keep Korri's Type=exec and ESP writer on PATH.
+  systemd.services.tabs6-boot-good = {
+    description = lib.mkForce "Assess the SM-T860 trial or hold for manual recovery";
+    requires = lib.mkForce [ ];
+    after = lib.mkForce [ "local-fs.target" ];
+    path = [ pkgs.util-linux pkgs.diffutils pkgs.gnused ];
+    restartIfChanged = false;
+    script = lib.mkForce (''
+      deadline=$((SECONDS + ${toString config.tabs6.bootGood.timeout}))
+      units=( ${lib.escapeShellArgs config.tabs6.bootGood.units} )
+    '' + builtins.readFile ./assess-trial.sh);
+  };
+
   tabs6.bootGood.units = lib.mkOverride 40 (required ++ [ "tabs6-accept-trial.service" ]);
 
   # No wantedBy, timer or activation hook. Start by hand only after verifying
@@ -45,7 +57,7 @@ in
         systemctl is-active --quiet "$unit"
       done
       test "$(cat /sys/class/scsi_disk/0:0:0:0/cache_type)" = 'write through'
-      # WATCHDOG_SYSFS is off. PID 1 must already hold the Qualcomm
+      # Do not depend on WATCHDOG_SYSFS. PID 1 must already hold the Qualcomm
       # watchdog: watchdog_open starts it. Never open the device here.
       test "$(systemctl show --value -p RuntimeWatchdogUSec)" = 30s
       test "$(readlink -e /sys/class/watchdog/watchdog0/device/driver)" = /sys/bus/platform/drivers/qcom_wdt
