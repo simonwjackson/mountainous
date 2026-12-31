@@ -1,6 +1,6 @@
 # `fleet switch`: a change of a machine that undoes itself
 
-Step 2 of the `fleet` role. For every NixOS machine but fuji (it has `forgerie-update`) and zao. It signs in as root over the tailnet, as today's switches do; whose key that may be is a later step.
+Step 2 of the `fleet` role. For every NixOS machine but fuji (it has `forgerie-update`: fuji-switch.md) and zao. It signs in as root over the tailnet, as today's switches do; whose key that may be is a later step.
 
 ```sh
 python3 modules/fleet/switch/fleet.py switch yakushi COMMIT --prepare   # builds, brings, compares; changes nothing
