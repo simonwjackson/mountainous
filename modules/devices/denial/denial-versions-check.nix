@@ -4,8 +4,8 @@
 # fails when one of them has another version, another build or none, and when
 # a device runs Denial without that module.
 #
-# The shell is the one part that differs in its build: asama's has Silent
-# mode for its fan. So the shell is compared by its source and version.
+# The shell is the one part that differs in its build: only asama and daisen
+# have Power. So the shell is compared by its source and version.
 { config, self, ... }:
 let
   topConfig = config;
@@ -63,7 +63,14 @@ in
           "the hosts with Denial are ${toString running}, but this check compares ${toString devices}"
         ++ lib.concatMap (
           host:
-          lib.concatLists (
+          let
+            power = lib.elem host [ "asama" "daisen" ];
+          in
+          lib.optional (
+            (config host).mountainous.denialDevice.powerTile != power
+            || ((config host).systemd.services ? power-limits) != power
+          ) "${host}: Power and its service belong on asama and daisen only"
+          ++ lib.concatLists (
             lib.mapAttrsToList (
               part: of:
               lib.optional (of host != of reference)

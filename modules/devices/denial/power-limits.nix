@@ -25,6 +25,7 @@ in
       '';
     in
     {
+      mountainous.denialDevice.powerTile = true;
       services.dbus.packages = [ policy ];
       systemd.services.power-limits = {
         description = "Manual CPU and GPU ceilings";

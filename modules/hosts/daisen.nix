@@ -7,6 +7,7 @@
     nixpkgs = inputs.korri-asama.inputs.nixpkgs;
     layers = [
       "denial-build"
+      "power-limits"
       "tabs9u" "kanata" "maps" "flatpak" "ungoogled-chromium"
       "onepassword" "opensky" "korri-guest" "korri-nested"
       "korri-nested-host" "artcraft" "pyxis"

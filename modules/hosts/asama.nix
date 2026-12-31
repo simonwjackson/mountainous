@@ -27,6 +27,7 @@
     # Denial's own aarch64 packages.
     layers = [
       "denial-build"
+      "power-limits"
       "nx809j"
       "vault-alerts"
       "kanata"

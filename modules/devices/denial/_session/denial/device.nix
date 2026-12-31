@@ -31,7 +31,7 @@ let
     inherit pkgs inputs;
     keyringApps = inputs.denial-keyring-apps;
     fromSource = true;
-    inherit (cfg) fanMode quotaTile;
+    inherit (cfg) powerTile quotaTile;
     buildSwitch = cfg.build.enable;
     # Dark mode's tile and Settings page, with its service (dark-mode.nix).
     darkMode = config.services.denial-dark-mode.enable;
@@ -116,11 +116,7 @@ in
 
   options.mountainous.denialDevice = {
     build.enable = lib.mkEnableOption "the queue launcher and its build switch";
-    fanMode = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "The device has nixos-nx809j's fan mode: the shell gets Silent mode's tile and mark.";
-    };
+    powerTile = lib.mkEnableOption "the Power tile for the power-limits service";
     quotaTile = lib.mkOption {
       type = lib.types.bool;
       default = false;

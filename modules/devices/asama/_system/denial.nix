@@ -72,8 +72,6 @@ in
     })
     {
       services.getty.autologinUser = "simon";
-      # Silent mode's tile and status-bar mark (nixos-nx809j fan-mode.nix).
-      mountainous.denialDevice.fanMode = config.hardware.nx809j.fanMode.enable;
       mountainous.denialDevice.quotaTile = true;
 
       # Only a first session without user output state takes these defaults.

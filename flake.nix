@@ -195,8 +195,8 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
-    # Simon's own Denial plugins (Caffeine, Silent mode, Dark mode, Tailscale),
-    # compiled into asama's shell:
+    # Simon's own Denial plugins (Caffeine, Power, Dark mode, Tailscale),
+    # compiled into the device shells:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).

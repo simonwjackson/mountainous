@@ -11,10 +11,8 @@
   inputs,
   fromSource,
   keyringApps ? null,
-  # The device has nixos-nx809j's fan mode service (asama): the shell takes
-  # Silent mode's tile and status-bar mark. It needs ShellStatusMark,
-  # which no Denial release has yet, so it needs fromSource.
-  fanMode ? false,
+  # Power detects the separate fan service at runtime on asama.
+  powerTile ? false,
   # The device runs denial-dark-mode (denial-plugins' nixosModules.dark-mode,
   # ./dark-mode.nix): the shell takes Dark mode's tile and Settings page,
   # whose schedule that service keeps.
@@ -30,7 +28,7 @@
   # local/quota-plugin).
   quotaTile ? false,
 }:
-assert fanMode -> fromSource;
+assert powerTile -> fromSource;
 assert tailscale -> fromSource;
 assert quotaTile -> fromSource;
 let
@@ -48,16 +46,14 @@ pkgs.callPackage ./package.nix {
   taskbarSource = inputs.denial-plugins-source;
   # From github.com/simonwjackson/denial-plugins (docs/asama.md): Caffeine,
   # a quick-settings tile that keeps the display awake, with a Settings
-  # page; Silent mode, a tile and a status-bar mark for the fan mode
-  # (nixos-nx809j fan-mode.nix). Silent mode needs ShellStatusMark
-  # (upstream main since #474, in denial-source), so it joins only with it.
+  # page; Power, a tile for CPU and GPU limits and, on asama, Silent mode.
   # Dark mode, a tile that switches the look, and its schedule's page.
   # Tailscale, a tile that connects and disconnects the tailnet, with a
   # hold panel for the exit node.
   localPlugins = [
     inputs.simon-denial-plugins.lib.localPlugins.caffeine
   ]
-  ++ pkgs.lib.optional fanMode inputs.simon-denial-plugins.lib.localPlugins.silent_mode
+  ++ pkgs.lib.optional powerTile inputs.simon-denial-plugins.lib.localPlugins.power
   ++ pkgs.lib.optional darkMode inputs.simon-denial-plugins.lib.localPlugins.dark_mode
   ++ pkgs.lib.optional tailscale inputs.simon-denial-plugins.lib.localPlugins.tailscale
   ++ pkgs.lib.optional buildSwitch inputs.simon-denial-plugins.lib.localPlugins.builds
