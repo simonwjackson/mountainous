@@ -35,16 +35,32 @@ in
     script = ''
       set -eu
       test "$(uname -r)" = ${lib.escapeShellArg release}
-      test "$(readlink -e /run/current-system)" = "$(readlink -e /run/booted-system)"
+      booted=$(readlink -e /run/booted-system)
+      test -n "$booted"
+      test "$(readlink -e /run/current-system)" = "$booted"
       for unit in tabs6-boot-good.service ${lib.escapeShellArgs required}; do
         systemctl is-active --quiet "$unit"
       done
       test "$(cat /sys/class/scsi_disk/0:0:0:0/cache_type)" = 'write through'
-      test "$(cat /sys/class/watchdog/watchdog0/state)" = active
+      # WATCHDOG_SYSFS is off. PID 1 must already hold the Qualcomm
+      # watchdog: watchdog_open starts it. Never open the device here.
+      test "$(systemctl show --value -p RuntimeWatchdogUSec)" = 30s
+      test "$(readlink -e /sys/class/watchdog/watchdog0/device/driver)" = /sys/bus/platform/drivers/qcom_wdt
+      held=no
+      for fd in /proc/1/fd/*; do
+        if [ "$(readlink "$fd")" = /dev/watchdog0 ]; then
+          held=yes
+          break
+        fi
+      done
+      test "$held" = yes
       gauge=/sys/class/power_supply/sm5705-fuelgauge
       capacity=$(cat "$gauge/capacity")
       test "$capacity" -ge 0 && test "$capacity" -le 100 || exit 1
-      test -n "$(cat "$gauge/status")"
+      case $(cat "$gauge/status") in
+        Charging|Discharging|Full|'Not charging') ;;
+        *) exit 1 ;;
+      esac
     '';
   };
 }
