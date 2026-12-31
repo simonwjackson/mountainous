@@ -137,7 +137,7 @@
     # the last on 0.7.10, is in it. Its settings lock names the nutus
     # and gpui commits below.
     denial-source = {
-      url = "github:recompithecus/denial/a7db93b1b19e9eb2c113ad58f09da5a303f82c28";
+      url = "github:recompithecus/denial/e2eaad48e67e1144672c5bad2bb119e058b01589";
       flake = false;
     };
     # The apps of every Denial device (device.nix; clock-messages.nix for
