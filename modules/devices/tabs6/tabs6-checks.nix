@@ -14,6 +14,7 @@ in
       assert c.hardware.deviceTree.dtbSource == "${c.boot.kernelPackages.kernel}/dtbs";
       # Nothing raises the charge current without looking at the battery.
       assert lib.hasInfix "/bin/tabs6-charged" c.systemd.services.tabs6-charge.serviceConfig.ExecStart;
+      assert c.systemd.services.tabs6-charge.serviceConfig.WatchdogSec == 60;
       assert lib.hasInfix "options qcom_iris allow_fw_boot=1" c.boot.extraModprobeConfig;
       assert c.system.boot.loader.kernelFile == "Image";
       assert !c.boot.initrd.enable && !c.tabs6.placeholderKernel;
@@ -33,6 +34,11 @@ in
     '';
 
     checks.tabs6-charger = import ./_lib/tabs6/charger/check.nix { inherit pkgs; };
+
+    checks.tabs6-charge-watchdog = import ./_lib/tabs6/charger/watchdog-test.nix {
+      inherit pkgs;
+      inherit (c.systemd.services.tabs6-charge) serviceConfig;
+    };
 
     checks.tabs6-boot-acceptance = import ./_lib/tabs6/tests/boot-acceptance.nix {
       inherit pkgs;

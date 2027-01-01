@@ -51,6 +51,10 @@
 
 #define SM5705_FULL_MA			350
 #define SM5705_FULL_POLLS		3
+/* Full counts only this far above the recharge voltage. Stock's own full
+ * voltage is below it: a weak source then went off and on again all the time.
+ */
+#define SM5705_FULL_ABOVE_RECHARGE_MV	30
 /* Stock's safety timer runs 15000 s at 3000 mA and slower at less current,
  * and 5400 s for a charge after full. That is a charge, so count it.
  */
@@ -260,6 +264,7 @@ static inline void sm5705_choose(struct sm5705_chg_policy *p,
 {
 	const struct sm5705_age *age = sm5705_age(in->cycles);
 	bool trusted = in->battery_temp_ok && in->gauge_ok;
+	int full_mv = age->recharge_mv + SM5705_FULL_ABOVE_RECHARGE_MV;
 	int t = in->battery_temp;
 
 	if (in->overvoltage) {
@@ -319,8 +324,10 @@ static inline void sm5705_choose(struct sm5705_chg_policy *p,
 		return;
 	}
 	out->float_mv = age->float_mv;
+	if (full_mv < age->full_mv)
+		full_mv = age->full_mv;
 	/* At 4.15 V a small current does not mean full. */
-	if (!p->full && p->raised && sm5705_full_now(p, in, age->full_mv)) {
+	if (!p->full && p->raised && sm5705_full_now(p, in, full_mv)) {
 		p->full = true;
 		p->budget_mams = 0;
 	} else if (p->full && in->vbat_mv <= age->recharge_mv) {

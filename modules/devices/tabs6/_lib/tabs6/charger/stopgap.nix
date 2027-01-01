@@ -24,6 +24,15 @@ in
       ExecStart = lib.mkForce "${charged}/bin/tabs6-charged";
       # Nobody watches the battery until it runs again.
       ExecStopPost = "${charged}/bin/tabs6-charged --safe";
+      # It reports after each whole round, every 10 s. A program that hangs is
+      # killed, and then ExecStopPost runs. A round makes at most about 25
+      # transfers, the I2C controller gives up on one after 1 s, and the
+      # program gives up on the round at the first one that fails.
+      WatchdogSec = 60;
+      WatchdogSignal = "SIGKILL";
+      NotifyAccess = "main";
+      # For ExecStopPost too: it must not hang either.
+      TimeoutStopSec = 20;
     };
   };
 }

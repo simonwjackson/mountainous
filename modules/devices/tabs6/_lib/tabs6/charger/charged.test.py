@@ -1,5 +1,7 @@
 """tabs6-charged, built with -DFAKE_CHIP, against files for the chip and /sys."""
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,9 @@ class Charged(unittest.TestCase):
         for reg, value in {"08": 0x21, "09": 0x08, "0c": 0xB5, "0d": 0x80 | 68,
                            "10": 0x40, "12": 0x40 | 21, "pin": 0}.items():
             (self.chip / reg).write_text(f"{value}\n")
+        self.systemd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
+        self.systemd.bind(str(self.sys / "notify"))
+        self.addCleanup(self.systemd.close)
         self.temp(25000)
         (self.iio / "in_temp_charger_therm_input").write_text("35000\n")
         self.battery(3900, 1500)
@@ -46,7 +51,8 @@ class Charged(unittest.TestCase):
     def run_it(self, *args):
         self.proc = subprocess.Popen([PROGRAM, *args], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True,
-                                     env={**os.environ, "TABS6_SYSFS": str(self.sys)})
+                                     env={**os.environ, "TABS6_SYSFS": str(self.sys),
+                                          "NOTIFY_SOCKET": str(self.sys / "notify")})
         self.addCleanup(lambda: (self.proc.stdin.close(), self.proc.wait(5),
                                  self.proc.stdout.close()))
         return self.wait()
@@ -196,6 +202,56 @@ class Charged(unittest.TestCase):
                 self.tick(3)
                 self.assertEqual(self.volt(), 25)
 
+    def reports(self):
+        n = 0
+        while True:
+            try:
+                self.assertEqual(self.systemd.recv(64), b"WATCHDOG=1")
+            except BlockingIOError:
+                return n
+            n += 1
+
+    def test_it_reports_only_whole_rounds(self):
+        self.run_it()
+        self.assertEqual(self.reports(), 1)
+        self.tick(3)
+        self.assertEqual(self.reports(), 3)
+        # Paused is a whole round.
+        self.battery(4100, 0)
+        for adc in (33000, 41700):
+            self.temp(adc)
+            self.tick()
+        self.assertEqual((self.reg("pin"), self.reports()), (1, 2))
+        # A limit that does not stick is not.
+        (self.chip / "10").write_text("60")
+        (self.chip / "stuck-10").write_text("1")
+        self.tick(2)
+        self.assertEqual(self.reports(), 0)
+        (self.chip / "stuck-10").unlink()
+        self.tick()
+        self.assertEqual(self.reports(), 1)
+        # Unplugged, and while the chip sources VBUS.
+        (self.chip / "08").write_text(str(0x22))
+        self.tick()
+        (self.chip / "0c").write_text("7")
+        self.tick()
+        self.assertEqual(self.reports(), 2)
+
+    def test_a_stopped_program_reports_nothing(self):
+        self.run_it()
+        self.reports()
+        self.proc.send_signal(signal.SIGSTOP)
+        self.proc.stdin.write("\n" * 5)
+        self.proc.stdin.flush()
+        self.systemd.settimeout(1)
+        with self.assertRaises(TimeoutError):
+            self.systemd.recv(64)
+        self.assertEqual(self.limits(), (76, 38))
+        self.proc.kill()
+        self.proc.wait(5)
+        self.safe()
+        self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+
     def test_what_goes_down_is_written_first(self):
         # Down in voltage, up in both currents.
         (self.chip / "12").write_text(str(0x40 | 36))
@@ -247,10 +303,14 @@ class Charged(unittest.TestCase):
 
     def test_safe(self):
         (self.chip / "12").write_text(str(0x40 | 36))
-        # Also while the chip sources VBUS: a charger may come next.
-        (self.chip / "0c").write_text("7")
         self.safe()
         self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+        # Nothing is written while the chip powers a USB device.
+        (self.chip / "0c").write_text("7")
+        (self.chip / "writes").unlink()
+        self.safe()
+        self.assertEqual(self.writes(), [])
+        (self.chip / "0c").write_text("5")
         (self.chip / "12").write_text(str(0x40 | 36))
         (self.chip / "stuck-12").write_text("1")
         self.safe(1)

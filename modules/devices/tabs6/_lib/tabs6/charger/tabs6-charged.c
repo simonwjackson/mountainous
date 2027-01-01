@@ -21,10 +21,13 @@
 #include <linux/i2c-dev.h>
 #include <linux/i2c.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -34,7 +37,6 @@
 #define ENABLE_PIN 143	/* low charges: stock's battery,chg_gpio_en */
 
 static const char *sys = "/sys";
-static int bus = -1, pin = -1;
 
 static bool read_int(const char *pattern, int *value)
 {
@@ -117,24 +119,9 @@ static int open_chip(void)
 {
 	return 0;
 }
-
-static unsigned long now_ms, next_wait;
-
-static void wait_ms(unsigned int ms)
-{
-	next_wait = ms;
-	printf("next %u\n", ms);
-	fflush(stdout);
-	if (getchar() == EOF)
-		exit(0);
-	now_ms += ms;
-}
-
-static unsigned long clock_ms(void)
-{
-	return now_ms;
-}
 #else
+static int bus = -1, pin = -1;
+
 static int smbus(int direction, int reg, union i2c_smbus_data *data)
 {
 	struct i2c_smbus_ioctl_data args = {
@@ -229,7 +216,26 @@ static int open_chip(void)
 	globfree(&buses);
 	return bus < 0 ? -1 : 0;
 }
+#endif
 
+#ifdef STEPPED_CLOCK
+/* The test's clock: each wait ends with a line from it. */
+static unsigned long now_ms;
+
+static void wait_ms(unsigned int ms)
+{
+	printf("next %u\n", ms);
+	fflush(stdout);
+	if (getchar() == EOF)
+		exit(0);
+	now_ms += ms;
+}
+
+static unsigned long clock_ms(void)
+{
+	return now_ms;
+}
+#else
 static void wait_ms(unsigned int ms)
 {
 	struct timespec t = { ms / 1000, (ms % 1000) * 1000000L };
@@ -245,6 +251,29 @@ static unsigned long clock_ms(void)
 	return t.tv_sec * 1000UL + t.tv_nsec / 1000000;
 }
 #endif
+
+/* Tells systemd that one whole round is done (sd_notify, WATCHDOG=1). */
+static void round_done(void)
+{
+	static const char message[] = "WATCHDOG=1";
+	struct sockaddr_un to = { .sun_family = AF_UNIX };
+	const char *path = getenv("NOTIFY_SOCKET");
+	size_t length = path ? strlen(path) : 0;
+	int fd;
+
+	if (!length || length >= sizeof(to.sun_path))
+		return;
+	memcpy(to.sun_path, path, length);
+	if (path[0] == '@')
+		to.sun_path[0] = '\0';
+	fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+	if (fd < 0)
+		return;
+	if (sendto(fd, message, sizeof(message) - 1, MSG_NOSIGNAL, (struct sockaddr *)&to,
+		   offsetof(struct sockaddr_un, sun_path) + length) < 0)
+		perror("watchdog");
+	close(fd);
+}
 
 static int set_bits(int reg, int mask, int value)
 {
@@ -353,6 +382,14 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	if (argc == 2 && !strcmp(argv[1], "--safe")) {
+		int mode = reg_read(0x0c);
+
+		/* The chip powers a USB device. Stock keeps the boost's voltage
+		 * and current in other registers, but nothing says that these
+		 * limits leave it alone.
+		 */
+		if (mode >= 0 && (mode & 7) == 7)
+			return 0;
 		if (!set_limits(SM5705_SAFE_MA, SM5705_SAFE_MA, SM5705_SWELL_FLOAT_MV))
 			return 0;
 		fprintf(stderr, "no safe limits, charging off\n");
@@ -371,8 +408,11 @@ int main(int argc, char **argv)
 		if (!sample(&in, &charge_mode)) {
 			if (!failed)
 				fprintf(stderr, "the SM5705 does not answer, charging off\n");
+			/* Stopped is a whole round too. If not even the pin
+			 * answers, let systemd start over. */
 			failed = true;
-			set_enable(false);
+			if (!set_enable(false))
+				round_done();
 			wait_ms(SM5705_FAST_POLL_MS);
 			continue;
 		}
@@ -394,6 +434,11 @@ int main(int argc, char **argv)
 				failed = set_enable(true);
 			if (pin_failed || failed)
 				fprintf(stderr, "not everything was set\n");
+			/* Only what was read, decided, set and read back counts. */
+			if (!pin_failed && !failed)
+				round_done();
+		} else {
+			round_done();
 		}
 		out = next;
 		have_out = true;

@@ -7,7 +7,7 @@ pkgs.runCommand "tabs6-charger" { nativeBuildInputs = [ pkgs.stdenv.cc pkgs.pyth
   cc -std=gnu11 -Wall -Wextra -Werror -O2 -I${./.} ${./tabs6-charged.c} -o real
   ! ./real 2> said
   grep -q 'no SM5705 charger' said
-  cc -std=gnu11 -Wall -Wextra -Wno-unused-variable -Werror -O2 -DFAKE_CHIP -I${./.} \
+  cc -std=gnu11 -Wall -Wextra -Werror -O2 -DFAKE_CHIP -DSTEPPED_CLOCK -I${./.} \
     ${./tabs6-charged.c} -o fake
   python3 ${./charged.test.py} ./fake
   touch $out

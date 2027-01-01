@@ -342,6 +342,26 @@ static void full(void)
 	in.ibat_ma = 100;
 	ticks(4);
 	CHECK(o.enable);
+	/* A weak source on an old battery never turns off and on. */
+	start();
+	in.cycles = -1;
+	in.ibat_ma = 100;
+	for (in.vbat_mv = 4130; in.vbat_mv < 4200; in.vbat_mv += 5) {
+		ticks(4);
+		CHECK(o.enable);
+	}
+	in.vbat_mv = 4200;
+	ticks(3);
+	CHECK(o.reason == SM5705_FULL);
+	in.vbat_mv = 4171;
+	in.ibat_ma = 0;
+	ticks(4);
+	CHECK(o.reason == SM5705_FULL);
+	in.vbat_mv = 4170;
+	tick();
+	CHECK(normal());
+	start();
+	tick();
 	/* The chip stopped by itself and the battery sank: off and on again. */
 	in.vbat_mv = 4200;
 	in.ibat_ma = 0;
