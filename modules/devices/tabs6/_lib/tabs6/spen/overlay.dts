@@ -1,0 +1,30 @@
+/dts-v1/;
+/plugin/;
+
+/* What the S Pen digitizer of s-pen.patch lacks: the pin that tells of the pen in
+ * its holder, and the panel that it follows. As on the kernel branch
+ * local/tabs6-spen-charge; drop this when rokko's kernel has that. */
+/ {
+	compatible = "samsung,gts6lwifi";
+};
+
+&tlmm {
+	pen_pdct_default: pen-pdct-default-state {
+		pins = "gpio53";
+		function = "gpio";
+		bias-disable;
+	};
+};
+
+&mdss_dsi0 {
+	pen_panel: panel@0 {
+	};
+};
+
+&i2c14 {
+	digitizer@56 {
+		pinctrl-0 = <&pen_int_default>, <&pen_pdct_default>;
+		panel = <&pen_panel>; /* no power while it is off */
+		pdct-gpios = <&tlmm 53 0>; /* active high: pen in its holder */
+	};
+};
