@@ -6,6 +6,8 @@ For the day when fuji's disk is wiped, or when the machine itself is lost. **A w
 
 What is lost: of the chats usually less than 5 minutes; commits usually less than 10 minutes, those of a new repository up to 2 hours (`/srv/fuji-git` on aka); uncommitted files up to 15 minutes; everything else what is newer than the last night (3:05 AM).
 
+**Only the data, on another machine, without a new fuji:** [fuji-gone.md](fuji-gone.md). It also says how to build when `flake.nix` points at a fuji that is gone.
+
 ## What only Simon can do
 
 - Say yes to a wipe.
@@ -61,7 +63,7 @@ That was aka's own disk, without a network between. fuji's disk writes about 96 
 What is still missing then, in this order:
 
 1. Commits since the night: `/srv/fuji-git` on aka has every repository that had commits of its own (`NOTE.md` there). `data` fetches them at its end, before the copies to aka start again, and moves no branch. In each repository: `git for-each-ref refs/aka`. `refs/aka/heads/` are the branches: look at each that is ahead. `refs/aka/kept/` is what was rewritten or deleted since, `refs/aka/worktree-heads/` and `refs/aka/stashes/` are no branches either. `data` names the repositories that are only on aka, and those that lie there as files: docs/operations/home-copy.md, how to take one back.
-2. Uncommitted files since the night: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back` (docs/operations/home-copy.md).
+2. Uncommitted files since the night: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back` (docs/operations/home-copy.md; from another machine: [fuji-gone.md](fuji-gone.md), step 5).
 3. Workers' folders that were sent away: they stay on aka and zao; the note in each says how to fetch it.
 4. The vault's voter: see above. `node_modules` and Rust's build folders are made again at the next use.
 

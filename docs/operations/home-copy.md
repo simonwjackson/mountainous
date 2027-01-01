@@ -35,6 +35,9 @@ restic-home restore <ID> --target /permafrost/restore --include /simonwjackson/c
 
 ## From the daily copy, with Fuji gone
 
+**All steps in order: [fuji-gone.md](fuji-gone.md).** The newest chats are not in this copy but in `/var/lib/areas-often/repo` on aka,
+with the same password; step 3 there gets them.
+
 The password lies encrypted in `secrets/hosts/fuji.yaml`, `home-copy-password`, in this
 repository on GitHub. `~/keys/secrets-key` on Unzen opens it, and so does Simon's master key, which
 lies locked as `~/keys/zao-master-key.age` on Unzen and Aka (`age -d`, his passphrase). Without a
@@ -82,7 +85,7 @@ forgerie-rs on Zao, which brings the whole profile again.
 
 - Once, by hand, before the first run, as root on the host: `restic-work init`. The job itself never makes a store.
 - Look and take back: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back --include <path>`.
-- When `restic-work snapshots` is killed for memory (fuji, 2026-12-31: 309 versions, limit 6 GB): do not ask for the list, and not for `latest`, which also reads every record first. On aka as root, `ls -t /var/lib/home-copy-work/repo/snapshots | head -n 5` names the versions, the newest first; `ls -l --time-style=full-iso` there shows when each came. Then on fuji as root, with the full name of 64 characters: `restic-work restore <full id> --target /tmp/back --include <path>`. Give `--target` a place with enough room.
+- When `restic-work snapshots` is killed for memory (fuji, 2026-12-31: 309 versions, limit 6 GB): do not ask for the list, and not for `latest`, which also reads every record first. On aka as root, `ls -t /var/lib/home-copy-work/repo/snapshots | head -n 5` names the versions, the newest first; `ls -l --time-style=full-iso` there shows when each came. Then on fuji as root, with the full name of 64 characters: `restic-work restore <full id> --target /tmp/back --include <path>`. Give `--target` a place with enough room. Without fuji: [fuji-gone.md](fuji-gone.md), step 5.
 - Why: until the change with `--record-path` each version named every file, 295 562 of them, 39 MB. New ones name only the folders. The old ones stay as they are and can be read, so the list stays too big as long as they are there. Listing takes about 200 MiB for each of them (measured with 12), and `home-copy-work-thin` begins with the same list: do not start it on aka while hundreds of them are there.
 - What was skipped stands in `journalctl -u home-copy-work`: files above the limit (they wait for the night) and repositories that git cannot read (then the unit fails).
 - Nothing thins it by itself: `home-copy-work-thin`, on aka as root, with the password on standard input. It shows first; `--really` does it. One version an hour stays for 2 days, one a day for 30. When a thinning was killed in the middle, its lock stays and every later one stops at it: on aka as root, with the same password, `restic -r /var/lib/home-copy-work/repo unlock` (never `--remove-all` while a copy may run), then thin again. The same holds for `home-copy-thin` and `/var/lib/home-copy/repo`. Afterwards the files have to belong to the account: the thinning does that at its end.
