@@ -84,7 +84,11 @@ mkdir -p "$W/${odd%/*}"; git init -q "$W/${odd%/*}"; truncate -s 2000 "$W/$odd"
 plain=$'chat/plain/%p\\\n '; printf private >"$W/$plain"
 ln -s nowhere "$W/${odd%/*}/dangling"
 wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -q "ONLY AT NIGHT.*huge" "$work/out"; [ ! -e "$work/started" ]; got >"$work/got"
-for f in "$odd" "$plain" "${odd%/*}/dangling"; do grep -qzxF -e "$W/$f" "$work/stamp/last"; done
+mapfile -d '' -t listed <"$work/stamp/last"
+for f in "$odd" "$plain" "${odd%/*}/dangling"; do
+  found=; for name in "${listed[@]}"; do [ "$name" != "$W/$f" ] || found=1; done
+  [ "$found" = 1 ] || { printf 'missing: %q\n' "$f"; exit 1; }
+done
 
 for f in chat/tree/stored "chat/tree/sub/end " "chat/plain/ both " "chat/tree/sub/new file" chat/tree/link chat/tree/only-staged chat/tree/.worktrees/deep/note chat/tree/sub/clone/inner chat/tree/target/wt/stored chat/tree/target/wt/fresh chat/tree/target/wt/in-index chat/plain/node_modules/own/work chat/plain/note chat/beside.md top.md; do grep -qxF "$W/$f" "$work/got" || { echo "missing: $f"; exit 1; }; done
 if grep -qE "build/out|node_modules/x|target/out|huge|clean/|tree/.gitignore|staged-and-deleted|/\.git/" "$work/got"; then echo "too much:"; cat "$work/got"; exit 1; fi
