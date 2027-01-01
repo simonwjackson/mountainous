@@ -21,6 +21,7 @@
   patchelfUnstable,
   wrapGAppsHook3,
   python3,
+  writeShellScriptBin,
   desktop-file-utils,
   gtk3,
   gsettings-desktop-schemas,
@@ -60,7 +61,7 @@ let
     name: lib.removePrefix "${name}=" (lib.findFirst (lib.hasPrefix "${name}=") (throw "vector5: firefox/RELEASE has no ${name}") release);
   firefoxVersion = field "version";
 in
-stdenv.mkDerivation {
+stdenv.mkDerivation (finalAttrs: {
   pname = "vector5";
   inherit (program) version;
   src = fetchurl {
@@ -137,6 +138,9 @@ stdenv.mkDerivation {
   nativeInstallCheckInputs = [ desktop-file-utils ];
   # firefox/check is upstream's own: it starts the patched Firefox without a
   # screen and has Vector5's window in it open, search and question a page.
+  # Only on x86_64 (checks.vector5-firefox). A device's build runs in emulation,
+  # where Firefox hangs before our window is there, 0.7.12's too, also with a
+  # limit of 1500 s (2027-01-01). On a device, run firefoxCheck below.
   installCheckPhase = ''
     runHook preInstallCheck
     entry=$out/share/applications/org.denialwm.Vector5.desktop
@@ -158,11 +162,20 @@ stdenv.mkDerivation {
       done
       [ -n "$found" ] || { echo "libxul.so opens $library, not on its RUNPATH" >&2; exit 1; }
     done
-    HOME=$(mktemp -d) timeout 300 upstream/apps/vector5/firefox/check $out/lib/vector5/firefox
+    ${lib.optionalString stdenv.hostPlatform.isx86_64 ''
+      HOME=$(mktemp -d) timeout 300 upstream/apps/vector5/firefox/check $out/lib/vector5/firefox
+    ''}
     runHook postInstallCheck
   '';
   passthru = {
     inherit program firefoxVersion;
+    # The same check for the device itself, before a new version counts as good.
+    firefoxCheck = writeShellScriptBin "vector5-firefox-check" ''
+      export HOME=$(mktemp -d)
+      trap 'rm -rf "$HOME"' EXIT
+      timeout 300 ${python3}/bin/python3 ${denialAppsSource}/apps/vector5/firefox/check \
+        ${finalAttrs.finalPackage}/lib/vector5/firefox && echo "vector5-firefox-check: passed"
+    '';
   };
   meta = {
     description = "Denial's web browser, on Firefox's engine (beta)";
@@ -172,6 +185,9 @@ stdenv.mkDerivation {
       lib.licenses.mpl20
     ];
     mainProgram = "vector5";
-    platforms = [ "aarch64-linux" ];
+    platforms = [
+      "aarch64-linux"
+      "x86_64-linux"
+    ];
   };
-}
+})

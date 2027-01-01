@@ -202,6 +202,10 @@ Before the switch, on each device and as its user, copy `~/.config/denial` and
 to 15, and 0.7.12 moves a schema 15 file aside and starts with the default
 shortcuts. Settings stay at schema 30.
 
+After the switch run `vector5-firefox-check` on the device (Vector5's
+`passthru.firefoxCheck`; it is not in the system, so copy it over). It takes the
+place of a check that the emulated build cannot run.
+
 Back: switch to the device's generation from before, put the two folders back,
 and restart Denial. Use the generation that is on the device and do not rebuild
 0.7.12: upstream's server no longer has the 0.7.12 packages.
