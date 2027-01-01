@@ -85,6 +85,13 @@ grep -qx "LEFT OUT, made again: $W/chat/plain/node_modules" "$work/out"
 echo "ok: changed, new and only staged files are copied, also below target/ and node_modules/, also of a worktree and a clone inside a work copy, and what lies beside them"
 rm "$W/chat/tree/stored" "$W/chat/plain/note"; wrun; first=$(restic -r "$WR" snapshots --json | jq -r 'min_by(.time).id'); restic -r "$WR" dump "$first" "$W/chat/plain/note" | grep -qx note
 echo "ok: a file that was deleted meanwhile is still in the version before"
+# Work that is edited outside that folder: only the repositories there, with their worktrees, and one whose repository is gone.
+E=$work/else; git init -q "$E/repo"; git -C "$E/repo" commit -q --allow-empty -m x; git -C "$E/repo" worktree add -q "$E/repo/.worktrees/w" -b w; echo a >"$E/repo/new"; echo b >"$E/repo/.worktrees/w/new"; echo c >"$E/beside"
+git init -q "$work/m2"; git -C "$work/m2" commit -q --allow-empty -m x; git -C "$work/m2" worktree add -q "$E/orphan" -b o; rm -rf "$work/m2"; mkdir "$E/orphan/d"; echo d >"$E/orphan/d/own"
+ALSO=$E wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; [ ! -s "$work/err" ] || { cat "$work/err"; exit 1; }; restic -r "$WR" ls latest | grep "^$E/" >"$work/got"
+for f in repo/new repo/.worktrees/w/new orphan/d/own; do grep -qx "$E/$f" "$work/got"; done; if grep -q beside "$work/got"; then exit 1; fi; got | grep -qx "$W/chat/beside.md"
+ALSO=$E/repo$'\n'$work/nowhere wrun; grep -qx "NOT COPIED, is not there: $work/nowhere" "$work/err"; restic -r "$WR" ls latest | grep -qx "$E/repo/new"; rm -rf "$E"; wrun; [ "$rc" = 0 ]
+echo "ok: repositories in a folder elsewhere go along, and one that is not there is named"
 # Something vanishes between the list and the copy: that is work going on. The stand-in deletes it and then calls the real restic.
 echo soon >"$W/chat/plain/soon"; mv "$work/bin/restic-work" "$work/bin/real-work"; wrap() { printf '#!%s\n[ "$1" != unlock ] || exec real-work "$@"\n%s\nexec real-work "$@"\n' "$BASH" "$1" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; }
 wrap "rm -f '$W/chat/plain/soon'"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone during the copy: $W/chat/plain/soon" "$work/out"

@@ -1,7 +1,8 @@
 # Every 15 minutes: what is in no commit yet in the work copies of the chats (home-copy.nix, `work`), into a store of its own beside the
 # nightly one: so neither waits for the other, a stopped night is not hidden by these versions, and no night takes one of them as its parent.
 # The nightly copy has the same files, but only once a day, and they are in no snapshot. Wants restic-work, WORK (the folder with CHAT/COPY
-# below it), NAME (this host), LIMIT (bytes: a bigger file waits for the night), AS (runs a command as the owner) and STAMP (a folder).
+# below it), ALSO (more folders, one a line: only the repositories in them, for work that is edited outside WORK), NAME (this host),
+# LIMIT (bytes: a bigger file waits for the night), AS (runs a command as the owner) and STAMP (a folder).
 # Git lists as the owner, never as root: a repository can name programs that git then starts.
 # What is skipped is named, except what git ignores: that is in the nightly copy only. A place that could not be read is named here and
 # to the store, whose alarm names it when that lasts 3 hours; the run ends well then, for the rest is copied. It ends with 1 when the store
@@ -62,6 +63,12 @@ repos=0 code=0
 lost=()
 find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune >"$list.git" || code=$?
 whole "$code" "$WORK"
+while IFS= read -r one; do
+  [ -n "$one" ] || continue
+  if [ ! -d "$one" ]; then echo "NOT COPIED, is not there: $one" >&2; flag "$one"; continue; fi
+  code=0; find "$(realpath -- "$one")" -name .git -print0 -prune >>"$list.git" || code=$?
+  whole "$code" "$one"
+done <<<"${ALSO:-}"
 declare -A repo=()
 todo=()
 while IFS= read -r -d '' one; do
@@ -141,7 +148,7 @@ plain() { # FOLDER
     while IFS= read -r -d '' f; do
       kind=${f:0:1}; f=${f:1}
       if [ "${#cache[@]}" -gt 0 ] && [ -n "${cache[${f%/*}]:-}" ]; then continue; fi
-      if [ "$kind" != d ]; then printf '%s\0' "${f#"$WORK"/}" >&4; continue; fi
+      if [ "$kind" != d ]; then printf '%s\0' "${f#"$1"/}" >&4; continue; fi
       case $f in
       "$WORK"/.*) echo "ONLY AT NIGHT, no chat's folder: $f" ;;
       */node_modules | */target | */.venv | */.direnv) [ -n "${repo[$f]:-}" ] || echo "LEFT OUT, made again: $f" ;;
@@ -152,7 +159,7 @@ plain() { # FOLDER
     exec 4>&-
     level=("${next[@]}")
   done
-  add "$WORK" <"$list.rest"; rm -f "$list.rest" "$list.level"
+  add "$1" <"$list.rest"; rm -f "$list.rest" "$list.level"
 }
 for one in "$WORK" "${lost[@]}"; do todo+=("plain $one"); done
 # From here on, not from the start: when the search above is slow, each run still gets on.

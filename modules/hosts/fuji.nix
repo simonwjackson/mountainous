@@ -65,6 +65,11 @@ in
           owner = "forgerie";
           copy = "night";
           uncommitted = true;
+          # Edited in place: the main checkouts, and the worktrees inside them.
+          uncommittedAlso = [
+            "/var/lib/agents/code/github/simonwjackson/pyxis"
+            "/var/lib/agents/code/github/simonwjackson/wayfare"
+          ];
         };
         agents = {
           path = "/var/lib/agents";

@@ -78,7 +78,7 @@ forgerie-rs on Zao, which brings the whole profile again.
 
 ## Uncommitted work, every 15 minutes
 
-`mountainous.features.home-copy.work.folder` turns it on: what is in no commit in the work copies goes into a store of its own, `/var/lib/home-copy-work/repo` on the machine that keeps the nightly copy, with the same password. aka says so when none came for 3 hours; the nightly copy keeps its own alarm.
+`uncommitted` of an area turns it on (`uncommittedAlso` adds folders elsewhere; `mountainous.features.home-copy.work.folder` on a host without areas): what is in no commit in the work copies goes into a store of its own, `/var/lib/home-copy-work/repo` on the machine that keeps the nightly copy, with the same password. aka says so when none came for 3 hours; the nightly copy keeps its own alarm.
 
 - Once, by hand, before the first run, as root on the host: `restic-work init`. The job itself never makes a store.
 - Look and take back: `restic-work snapshots`, `restic-work restore <id> --target /tmp/back --include <path>`.

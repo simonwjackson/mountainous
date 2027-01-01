@@ -191,6 +191,11 @@ let
                 default = false;
                 description = "It holds work copies, CHAT/COPY: what is in no commit there goes to the store every 15 minutes.";
               };
+              uncommittedAlso = mkOption {
+                type = types.listOf (types.strMatching "/[^\n]+");
+                default = [ ];
+                description = "With `uncommitted`: folders elsewhere with repositories of the same owner, and their worktrees, whose uncommitted work goes along.";
+              };
             };
           }
         );
@@ -329,7 +334,7 @@ let
               "network-online.target"
               "tailscaled.service"
             ];
-            unitConfig.RequiresMountsFor = [ one.path ];
+            unitConfig.RequiresMountsFor = [ one.path ] ++ one.uncommittedAlso;
             path = [
               tools.work
               pkgs.coreutils
@@ -341,6 +346,7 @@ let
             environment = {
               TELL = lib.mkIf (set.tell != null) set.tell;
               WORK = one.path;
+              ALSO = lib.concatStringsSep "\n" one.uncommittedAlso;
               NAME = config.networking.hostName;
               LIMIT = toString (50 * 1024 * 1024);
               STAMP = "/run/home-copy-work";
