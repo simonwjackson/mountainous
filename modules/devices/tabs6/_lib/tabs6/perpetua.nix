@@ -14,7 +14,10 @@
 #   Without it they stay, as before.
 # - iris-start: a decoder firmware that crashed as it started counts as failed,
 #   and the block is off before the next start.
-# The last four are compile tested only.
+# - vibration: the coin motor on PM8150L L7, in place of a DA7280 that the
+#   tablet does not have. A module.
+# - s-pen: the Wacom W9021 on I2C SE14. A module.
+# All but touch-palm of these are compile tested only.
 #
 # gts6lwifi.patch is the net diff of the local port, including devices/check:
 # 75caa529bfc2369362f183344b711a365db77f79..f3c237814d47fed06172d152f579ef8fef66042f
@@ -32,6 +35,8 @@ let
     ./charger.patch
     ./interconnect-sync.patch
     ./iris-start.patch
+    ./vibration.patch
+    ./s-pen.patch
   ];
   # By content: a Korri pin that moves must not compile the kernel again.
   product = builtins.toFile "korri.config" (
@@ -94,7 +99,9 @@ in
     # An empty patch applies without a word.
     grep -q FTS_READ_ONE_SIZE drivers/input/touchscreen/fts1ba90a.c
     grep -q MT_TOOL_PALM drivers/input/touchscreen/fts1ba90a.c
-    grep -q CONFIG_CHARGER_SM5705=m devices/gts6lwifi/kernel.config
+    for line in CHARGER_SM5705 INPUT_REGULATOR_HAPTIC TOUCHSCREEN_WACOM_W9021; do
+      grep -qx "CONFIG_$line=m" devices/gts6lwifi/kernel.config
+    done
     grep -q drop_boot_votes drivers/interconnect/qcom/sm8150.c
     grep -q iris_core_teardown drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
     patchShebangs scripts devices

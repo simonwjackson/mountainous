@@ -1,4 +1,4 @@
-From 6d7f0395133b0a6bdff056753a18e4ce82fd8bcc Mon Sep 17 00:00:00 2001
+From 109a9b1892c230839593eb8b214c7482b7552340 Mon Sep 17 00:00:00 2001
 From: "Simon W. Jackson" <simon@simonwjackson.io>
 Date: Fri, 1 Jan 2027 15:12:29 -0700
 Subject: [PATCH] interconnect: qcom: sm8150: let the boot votes end, by boot
@@ -13,17 +13,17 @@ uart2 and the crypto engine have no driver here and would hold sync_state
 back for good, as a90000.serial does today for gcc. They get no votes.
 
 345307158 of local/tabs6-interconnect, without the votes of uart2 and with
-those of the crypto engine removed. Compile tested.
+those of the crypto engine removed, and with votes for I2C SE14, the S Pen. Compile tested.
 ---
- .../dts/qcom/sm8150-samsung-gts6lwifi.dts     | 145 ++++++++++++++++++
+ .../dts/qcom/sm8150-samsung-gts6lwifi.dts     | 153 ++++++++++++++++++
  drivers/interconnect/qcom/sm8150.c            |  20 ++-
- 2 files changed, 163 insertions(+), 2 deletions(-)
+ 2 files changed, 171 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
-index 32a2c6d7d..7b82ed4e6 100644
+index 32a2c6d7d..c16450f21 100644
 --- a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
-@@ -1897,3 +1897,148 @@
+@@ -1897,3 +1897,156 @@
  		bias-disable;
  	};
  };
@@ -92,6 +92,14 @@ index 32a2c6d7d..7b82ed4e6 100644
 +};
 +
 +&i2c15 {
++	interconnects = <&aggre2_noc MASTER_QUP_2 0 &config_noc SLAVE_QUP_2 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_2 0>,
++			<&aggre2_noc MASTER_QUP_2 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++/* The S Pen's bus. */
++&i2c14 {
 +	interconnects = <&aggre2_noc MASTER_QUP_2 0 &config_noc SLAVE_QUP_2 0>,
 +			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_2 0>,
 +			<&aggre2_noc MASTER_QUP_2 0 &mc_virt SLAVE_EBI_CH0 0>;

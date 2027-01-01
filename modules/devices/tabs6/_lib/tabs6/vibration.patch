@@ -1,0 +1,148 @@
+From 5da8f44cf98c8f7426f1c1a18bf04da336761a55 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 15:07:32 -0700
+Subject: [PATCH 1/2] arm64: dts: qcom: gts6lwifi: describe the coin motor,
+ drop the DA7280
+
+The DA7280 node came with the Surface Duo device tree this board file
+started from. Samsung's SM-T860 overlays (hardware revisions 02 and 06)
+have no such chip, neither on this I2C bus nor anywhere else, and their
+haptics interrupt, GPIO 42, belongs to other functions there.
+
+The motor is a "COINDC" one behind PM8150L L7. Samsung's msm_vibrator.c
+only turns that LDO on and off, at 3.3 V. regulator-haptic does the
+same and also uses the voltage for the strength.
+
+Give L7 the limits of Samsung's overlay, 3.0 to 3.312 V. Nothing else
+uses it. Ask for at most 3.296 V: the LDO has 8 mV steps, and 3.3 V is
+not one of them, so an exact request would fail.
+
+The other vibrator node in the overlays, "samsung_vib" on a GCC GP
+clock and GPIO 136, has its driver (CONFIG_SS_VIBRATOR) turned off in
+Samsung's defconfig, so leave it out.
+
+Not tested on hardware yet.
+
+Assisted-by: Claude
+---
+ .../dts/qcom/sm8150-samsung-gts6lwifi.dts     | 54 +++++--------------
+ 1 file changed, 14 insertions(+), 40 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+index c16450f21..755157890 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+@@ -197,6 +197,17 @@
+ 		startup-delay-us = <10000>;
+ 	};
+ 
++	/*
++	 * Coin DC motor, switched and set by PM8150L L7 alone. Samsung runs it at
++	 * 3.3 V; 3.296 V is the nearest step of the LDO that is not above that.
++	 */
++	vibrator {
++		compatible = "regulator-haptic";
++		haptic-supply = <&vreg_l7c_3p0>;
++		min-microvolt = <3000000>;
++		max-microvolt = <3296000>;
++	};
++
+ 	/*
+ 	 * Volume up. The Surface Duo had this on pm8150 gpio6 and it was
+ 	 * inherited unchanged, so the button emitted nothing at all: no events
+@@ -468,9 +479,10 @@
+ 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+ 		};
+ 
++		/* Vibration motor only; the limits are Samsung's. */
+ 		vreg_l7c_3p0: ldo7 {
+-			regulator-min-microvolt = <2856000>;
+-			regulator-max-microvolt = <3104000>;
++			regulator-min-microvolt = <3000000>;
++			regulator-max-microvolt = <3312000>;
+ 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+ 		};
+ 
+@@ -703,38 +715,6 @@
+ 		cirrus,gpio2-output-enable;
+ 	};
+ 
+-
+-	da7280@4a {
+-		compatible = "dlg,da7280";
+-		reg = <0x4a>;
+-		interrupts-extended = <&tlmm 42 IRQ_TYPE_LEVEL_LOW>;
+-		pinctrl-names = "da7280_default";
+-		pinctrl-0 = <&da7280_intr_default>;
+-
+-		dlg,actuator-type = "LRA";
+-		dlg,dlg,const-op-mode = <1>;
+-		dlg,dlg,periodic-op-mode = <1>;
+-		dlg,nom-microvolt = <2000000>;
+-		dlg,abs-max-microvolt = <2000000>;
+-		dlg,imax-microamp = <129000>;
+-		dlg,resonant-freq-hz = <180>;
+-		dlg,impd-micro-ohms = <14300000>;
+-		dlg,freq-track-enable;
+-		dlg,bemf-sens-enable;
+-		dlg,mem-array = <
+-		  0x06 0x08 0x10 0x11 0x12 0x13 0x14 0x15 0x1c 0x2a
+-		  0x33 0x3c 0x42 0x4b 0x4c 0x4e 0x17 0x19 0x27 0x29
+-		  0x17 0x19 0x03 0x84 0x5e 0x04 0x08 0x84 0x5d 0x01
+-		  0x84 0x5e 0x02 0x00 0xa4 0x5d 0x03 0x84 0x5e 0x06
+-		  0x08 0x84 0x5d 0x05 0x84 0x5d 0x06 0x84 0x5e 0x08
+-		  0x84 0x5e 0x05 0x8c 0x5e 0x24 0x84 0x5f 0x10 0x84
+-		  0x5e 0x05 0x84 0x5e 0x08 0x84 0x5f 0x01 0x8c 0x5e
+-		  0x04 0x84 0x5e 0x08 0x84 0x5f 0x11 0x19 0x88 0x00
+-		  0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00
+-		  0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00
+-		>;
+-	};
+-
+ 	/* SMB1381 @ 0x44 */
+ 	/* MAX34417 @ 0x1c */
+ };
+@@ -857,12 +837,6 @@
+ 		drive-strength = <2>;
+ 		bias-pull-down;
+ 	};
+-
+-	da7280_intr_default: da7280-intr-default-state {
+-		pins = "gpio42";
+-		function = "gpio";
+-		bias-pull-up;
+-	};
+ };
+ 
+ &uart2 {
+-- 
+2.55.0
+
+
+From a8fd08d4ff877ca33c1dec442ac1636c542bd813 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 15:07:32 -0700
+Subject: [PATCH 2/2] devices: gts6lwifi: build the regulator vibrator driver
+
+As a module: nothing at boot needs it.
+
+Assisted-by: Claude
+---
+ devices/gts6lwifi/kernel.config | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/devices/gts6lwifi/kernel.config b/devices/gts6lwifi/kernel.config
+index be64c74ce..2bf5ab92c 100644
+--- a/devices/gts6lwifi/kernel.config
++++ b/devices/gts6lwifi/kernel.config
+@@ -315,3 +315,7 @@ CONFIG_HID_GENERIC=y
+ CONFIG_USB_HID=y
+ # Early watchdog coverage before the module loader starts.
+ CONFIG_QCOM_WDT=y
++
++# Vibration: a coin motor on PM8150L L7.
++CONFIG_INPUT_MISC=y
++CONFIG_INPUT_REGULATOR_HAPTIC=m
+-- 
+2.55.0
+

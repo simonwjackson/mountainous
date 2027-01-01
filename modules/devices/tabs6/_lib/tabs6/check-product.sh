@@ -24,7 +24,15 @@ want venus_mem.reg "$(fdtget -t x "$dtb" "$(fdtget "$dtb" /__symbols__ venus_mem
 [ -e "$mods/kernel/drivers/media/platform/qcom/iris/qcom-iris.ko" ] \
   || { echo "qcom-iris.ko not built"; exit 1; }
 want sdhc_2.status "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ sdhc_2)" status)" "okay"
-[ -e "$mods/kernel/drivers/power/supply/sm5705_charger.ko" ] \
-  || { echo "sm5705_charger.ko not built"; exit 1; }
+for module in power/supply/sm5705_charger input/misc/regulator-haptic input/touchscreen/wacom_w9021; do
+  [ -e "$mods/kernel/drivers/$module.ko" ] || { echo "$module.ko not built"; exit 1; }
+done
+# Nobody drives uart2 and the crypto engine: a vote of theirs keeps all boot votes.
+for path in soc@0/geniqup@ac0000/serial@a90000 soc@0/crypto@1dfa000; do
+  want "$path.interconnects" "$(fdtget -d none "$dtb" "/$path" interconnects)" none
+done
+want s-pen "$(fdtget "$dtb" /soc@0/geniqup@cc0000/i2c@c90000/digitizer@56 compatible)" "wacom,w9021"
+want s-pen.votes "$(fdtget "$dtb" /soc@0/geniqup@cc0000/i2c@c90000 interconnect-names)" "qup-core qup-config qup-memory"
+want ufs.votes "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ ufs_mem_hc)" interconnect-names)" "ufs-ddr cpu-ufs"
 want charger "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ i2c4)/charger@49" compatible)" "siliconmitus,sm5705-charger"
 want battery_therm "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ pm8150l_adc)/channel@4d" label)" "battery_therm"
