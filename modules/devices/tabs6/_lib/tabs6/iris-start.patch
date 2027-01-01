@@ -1,0 +1,117 @@
+From 844084f18a5db7679181b216286907718893aede Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 08:04:01 -0700
+Subject: [PATCH] media: iris: reject failed firmware starts and power off
+ before a retry
+
+On an SM-T860 (SM8150, 7.4.0) the Venus firmware once crashed as it
+started: CTRL_STATUS read 0x2, and the SMMU logged faults at 0xdeadbea8
+and on. Only 0x4 was known as an error, and even that only ended the
+poll, so the driver sent SYS_INIT to dead firmware and timed out.
+
+The next open then reset the state to DEINIT without switching anything
+off. Each later start ran on hardware that was still on, read CTRL_STATUS
+0 for 1000 polls and failed, until the module was loaded again. The old
+firmware ran on meanwhile: 256869 more SMMU faults in 14 s.
+
+Treat every error bit as a failed start. Switch the block off when the
+firmware does not answer, and before a start that follows an error. Drop
+a late answer of an earlier start.
+
+Not compiled and not tested.
+
+Prepared with an LLM.
+---
+ .../platform/qcom/iris/gts6lwifi/iris_core.c  | 30 +++++++++++++++----
+ .../qcom/iris/gts6lwifi/iris_vpu_common.c     | 10 +++++++
+ 2 files changed, 34 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c b/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
+index 61f36ad..5e199a6 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
+@@ -11,6 +11,15 @@
+ #include "iris_state.h"
+ #include "iris_vpu_common.h"
+ 
++/* Call with core->lock held and the device resumed. */
++static void iris_core_teardown(struct iris_core *core)
++{
++	iris_fw_unload(core);
++	iris_vpu_power_off(core);
++	iris_hfi_queues_deinit(core);
++	core->state = IRIS_CORE_DEINIT;
++}
++
+ void iris_core_deinit(struct iris_core *core)
+ {
+ 	/*
+@@ -25,10 +34,8 @@ void iris_core_deinit(struct iris_core *core)
+ 	pm_runtime_resume_and_get(core->dev);
+ 
+ 	mutex_lock(&core->lock);
+-	iris_fw_unload(core);
+-	iris_vpu_power_off(core);
+-	iris_hfi_queues_deinit(core);
+-	core->state = IRIS_CORE_DEINIT;
++	if (core->state != IRIS_CORE_DEINIT)
++		iris_core_teardown(core);
+ 	mutex_unlock(&core->lock);
+ 
+ 	pm_runtime_put_sync(core->dev);
+@@ -72,10 +79,16 @@ int iris_core_init(struct iris_core *core)
+ 		ret = 0;
+ 		goto exit;
+ 	} else if (core->state == IRIS_CORE_ERROR) {
++		/*
++		 * The last firmware may still run.  Starting another one on
++		 * hardware that was never switched off does not work.
++		 */
++		iris_core_teardown(core);
+ 		ret = -EINVAL;
+-		goto error;
++		goto exit;
+ 	}
+ 
++	reinit_completion(&core->core_init_done);
+ 	core->state = IRIS_CORE_INIT;
+ 
+ 	dev_info(core->dev, "initializing HFI queues\n");
+@@ -123,7 +136,12 @@ int iris_core_init(struct iris_core *core)
+ 
+ 	mutex_unlock(&core->lock);
+ 
+-	return iris_wait_for_system_response(core);
++	ret = iris_wait_for_system_response(core);
++	/* Firmware that does not answer may run wild: switch it off now. */
++	if (ret == -ETIMEDOUT)
++		iris_core_deinit(core);
++
++	return ret;
+ 
+ error_unload_fw:
+ 	iris_fw_unload(core);
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c b/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c
+index 4084a31..4171916 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c
+@@ -228,6 +228,16 @@ int iris_vpu_boot_firmware(struct iris_core *core)
+ 		return -ETIME;
+ 	}
+ 
++	/*
++	 * Any error bit means that the firmware stopped while it started.  It
++	 * answers no command after that, so do not take it for a boot.
++	 */
++	if (ctrl_status & CTRL_ERROR_STATUS__M) {
++		dev_err(core->dev, "iris firmware failed to start: %#x\n",
++			ctrl_status);
++		return -EIO;
++	}
++
+ 	/*
+ 	 * The SM8150 VPU5 downstream driver stops here.  H2XSOFTINTEN and
+ 	 * X2RPMH belong to the newer Iris register layout and must not be
+-- 
+2.55.0
+

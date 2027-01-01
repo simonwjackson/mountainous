@@ -6,7 +6,10 @@
 # - ufs-phy-g4: Samsung's receive values for the flash link. Compile tested;
 #   that they cure the link errors is inferred, not proven.
 # - touch-events: no finger is lost with two fingers down. Checked against
-#   4178 recorded scans, not yet on the tablet.
+#   4178 recorded scans; pinch and taps work on the tablet (2027-01-01).
+# Waiting for the next kernel build, not in `patches` yet:
+# - iris-start.patch: a decoder firmware that crashed as it started counts as
+#   failed, and the block is off before the next start. Not compiled.
 #
 # gts6lwifi.patch is the net diff of the local port, including devices/check:
 # 75caa529bfc2369362f183344b711a365db77f79..f3c237814d47fed06172d152f579ef8fef66042f
