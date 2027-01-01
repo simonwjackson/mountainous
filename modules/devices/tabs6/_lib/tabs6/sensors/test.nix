@@ -63,7 +63,7 @@ let
     boot.kernelModules = [ "loop" ];
     services.udev.extraRules = ''KERNEL=="hpet", SYMLINK+="fastrpc-sdsp"'';
     systemd.services.tabs6-sensors.environment.TABS6_REMOTEPROC = "/run/fake/remoteproc";
-    systemd.services.tabs6-boot-good.serviceConfig = { Type = "exec"; ExecStart = "${pkgs.coreutils}/bin/sleep 15"; };
+    systemd.services.tabs6-boot-good.serviceConfig = { Type = "exec"; ExecStart = "${pkgs.writeShellScript "boot-good" "sleep 15; [ -e /run/fake/reject ] || touch /run/tabs6-accepted"}"; };
   };
 in
 pkgs.testers.runNixOSTest {
@@ -114,6 +114,14 @@ pkgs.testers.runNixOSTest {
     with subtest("nothing runs by itself, also when udev asks for the proxy"):
         machine.succeed("systemctl start iio-sensor-proxy")
         assert show("ActiveState", "iio-sensor-proxy") == "inactive"
+
+    with subtest("a rejected system starts no sensors"):
+        machine.succeed("touch /run/fake/reject; systemctl start tabs6-boot-good")
+        machine.wait_until_succeeds("test $(systemctl show -P ActiveState tabs6-boot-good) = inactive", timeout=40)
+        machine.sleep(3)
+        assert show("ActiveState") == "inactive", show("ActiveState")
+        assert show("ConditionResult") == "no", show("ConditionResult")
+        machine.succeed("rm /run/fake/reject")
 
     with subtest("it waits for the acceptance of the system, then starts all"):
         machine.succeed("systemctl start tabs6-boot-good; sleep 8")

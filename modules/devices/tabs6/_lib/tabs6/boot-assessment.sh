@@ -22,6 +22,9 @@ if grep -qw 'rokko.try=1' "$proc/cmdline"; then
 fi
 reason='cannot inspect the cache ESP'
 marker=/run/tabs6-recovery-required
+# For what may run only in an accepted system. Success of this unit does not say
+# that: a rejection succeeds too, and then the tablet restarts.
+accepted=/run/tabs6-accepted
 hold() {
   local rc=$?
   if (( rc != 0 )); then
@@ -126,6 +129,7 @@ inspect() (
 reason='ESP, counter or fallback not verified'
 state=$(inspect)
 if [[ $state == normal ]]; then
+  touch "$accepted"
   echo 'Verified non-trial boot; nothing to do'
   exit 0
 fi
@@ -196,6 +200,7 @@ if (( looks == 3 )); then
   tabs6-esp bless
   result=$(inspect)
   test "$result" = normal
+  touch "$accepted"
   echo "Accepted $(uptime_s) s after power-on"
   exit 0
 fi
