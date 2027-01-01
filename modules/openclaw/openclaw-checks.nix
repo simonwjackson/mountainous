@@ -118,7 +118,15 @@
           assert gateway.config.agents.ownership == "explicit";
           assert gateway.config.agents.defaults.systemAgent.agentId == "main";
           assert gateway.config.agents.entries.main.workspace == gateway.config.agents.defaults.workspace;
-          assert gateway.config.agents.entries.main.heartbeat.every == "0m";
+          assert lib.all
+            (
+              c:
+              !(lib.any (a: a ? heartbeat) (lib.attrValues c.agents.entries)) && !(c.agents.defaults ? heartbeat)
+            )
+            [
+              gateway.config
+              laure
+            ];
           assert (gateway.config.mcp.sessionIdleTtlMs or null) == 600000;
           assert gateway.config.mcp.apps.enabled;
           # The tailnet node is flakey; the container and its state stay claw-simon.
@@ -281,8 +289,8 @@
           assert
             !(lib.pathExists "${builtins.elemAt laure.skills.load.extraDirs 1}/nutrition-fitness/SKILL.md");
           assert
-            gateway.config.mcp.servers.claw-calendar.toolFilter.include == (import ../ai/gateway/_lib/ai-mcp-rows.nix)
-            .calendar.tools;
+            gateway.config.mcp.servers.claw-calendar.toolFilter.include
+            == (import ../ai/gateway/_lib/ai-mcp-rows.nix).calendar.tools;
           assert gateway.config.mcp.servers.claw-calendar.codex.defaultToolsApprovalMode == "approve";
           assert lib.pathExists "${builtins.elemAt gateway.config.skills.load.extraDirs 1}/calendar/SKILL.md";
           # Mindwtr is retired: no tasks skill and no mindwtr server.
@@ -417,7 +425,7 @@
           assert
             !(
               lib.findFirst (m: m.id == "claude-opus-5-5") null gateway.config.models.providers.front-door.models
-              ? contextTokens
+                ? contextTokens
             );
           assert
             (lib.findFirst (m: m.id == "gpt-6.1-sol") null gateway.config.models.providers.front-door.models)

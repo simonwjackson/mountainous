@@ -221,7 +221,7 @@
 
     # Release packaging and its locked npm closure; ARM uses our runtime below.
     nix-openclaw = {
-      url = "github:openclaw/nix-openclaw/412fc9f978072eac48c4dfe8cc77181e077696a6";
+      url = "github:openclaw/nix-openclaw/f9b0cf9974a3cb6fa2c68949ba790bfd0ad3cc5c";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     openclaw-basic-react-src = {

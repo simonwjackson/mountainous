@@ -148,10 +148,8 @@ in
           identity = person.identity;
           workspace = person.workspacePath;
           agentDir = "/var/lib/openclaw/agents/${person.agentId}/agent";
-          # Off for both (Simon, 2026-12-27). Without this line 2026.11.3 falls back to 30 minutes; "0m" also marks the job in the
-          # stored data as disabled, and 2026.12 keeps it so when it makes an ordinary job of it. 2026.12 refuses this setting:
-          # take it out in the same switch that brings that version.
-          heartbeat.every = "0m";
+          # No periodic wake for either (Simon, 2026-12-27). 2026.12 refuses heartbeat.every: an ordinary job took its place, and
+          # the stored data keeps that one disabled.
         }
         // lib.optionalAttrs (person ? agentTools) { tools = person.agentTools; };
       }
@@ -235,7 +233,8 @@ in
             # Every tool server is a row on the production front door
             # (modules/ai/gateway/_lib/ai-mcp-rows.nix). No per-tool node remains.
             url = "https://ai.hummingbird-lake.ts.net/mcp/${
-              endpoint.row or (throw "${person.name}: MCP server ${name} names no row in modules/ai/gateway/_lib/ai-mcp-rows.nix")
+              endpoint.row
+                or (throw "${person.name}: MCP server ${name} names no row in modules/ai/gateway/_lib/ai-mcp-rows.nix")
             }";
             toolFilter.include = endpoint.tools;
           }
