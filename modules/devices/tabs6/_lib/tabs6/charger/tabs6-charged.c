@@ -5,11 +5,12 @@
  * over IIO (thermistors.dts adds them) and the charge enable pin. It replaces
  * Korri's tabs6-charge.sh, which raised the limits and looked at nothing.
  *
- *   tabs6-charged [CYCLES]   runs; CYCLES of the battery choose its full voltage
- *   tabs6-charged --safe     475 mA and out, for when nobody watches
+ *   tabs6-charged          runs
+ *   tabs6-charged --safe   475 mA, 4.15 V and out, for when nobody watches
  *
- * Unlike the kernel driver it only ever lowers the float voltage, and leaves
- * top-off and AICL as the boot firmware set them.
+ * It leaves top-off, auto-stop and AICL as it finds them. On 2027-01-01 the chip
+ * had Samsung's values there: 350 mA, on, 4.5 V. The chip keeps its registers
+ * when the cable moves, so every limit is set up as well as down.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -90,10 +91,19 @@ static int reg_read(int reg)
 	return chip_file(name, -1);
 }
 
+/* Keeps the order of the writes. A register with a "stuck" file keeps its value. */
 static int reg_write(int reg, int value)
 {
-	char name[8];
+	char name[16], path[PATH_MAX];
+	FILE *f;
 
+	snprintf(path, sizeof(path), "%s/chip/writes", sys);
+	f = fopen(path, "a");
+	if (!f || fprintf(f, "%02x %d\n", reg, value) < 0 || fclose(f))
+		return -1;
+	snprintf(name, sizeof(name), "stuck-%02x", reg);
+	if (chip_file(name, -1) >= 0)
+		return 0;
 	snprintf(name, sizeof(name), "%02x", reg);
 	return chip_file(name, value);
 }
@@ -255,18 +265,27 @@ static int set_bits(int reg, int mask, int value)
 	return 0;
 }
 
+/* What goes down is written before what goes up, and each is read back. */
 static int set_limits(int input_ma, int charge_ma, int float_mv)
 {
-	int volt = reg_read(0x12);
+	const struct { int reg, mask, code; } limits[] = {
+		{ 0x12, 0x3f, sm5705_float_code(float_mv) },
+		{ 0x10, 0x3f, sm5705_charge_code(charge_ma) },
+		{ 0x0d, 0x7f, sm5705_input_code(input_ma) },
+	};
+	int up, i, now;
 
-	if (volt < 0)
-		return -1;
-	if ((volt & 0x3f) > sm5705_float_code(float_mv) &&
-	    set_bits(0x12, 0x3f, sm5705_float_code(float_mv)))
-		return -1;
-	if (set_bits(0x10, 0x3f, sm5705_charge_code(charge_ma)))
-		return -1;
-	return set_bits(0x0d, 0x7f, sm5705_input_code(input_ma));
+	for (up = 0; up < 2; up++) {
+		for (i = 0; i < COUNT(limits); i++) {
+			now = reg_read(limits[i].reg);
+			if (now < 0)
+				return -1;
+			if (((now & limits[i].mask) < limits[i].code) == up &&
+			    set_bits(limits[i].reg, limits[i].mask, limits[i].code))
+				return -1;
+		}
+	}
+	return 0;
 }
 
 static bool therm(const char *file, const struct sm5705_therm_point *table, int n, int *temp)
@@ -280,7 +299,7 @@ static bool therm(const char *file, const struct sm5705_therm_point *table, int 
 }
 
 /* False when the chip does not answer. */
-static bool sample(struct sm5705_chg_input *in, bool *charge_mode, int cycles)
+static bool sample(struct sm5705_chg_input *in, bool *charge_mode)
 {
 	int status1 = reg_read(0x08), status2 = reg_read(0x09), cntl = reg_read(0x0c);
 	int uv, ua;
@@ -290,7 +309,7 @@ static bool sample(struct sm5705_chg_input *in, bool *charge_mode, int cycles)
 		return false;
 	*charge_mode = (cntl & 7) == 5;
 	in->now_ms = clock_ms();
-	in->cycles = cycles;
+	in->cycles = -1;
 	in->supply = (status1 & 0x01) && *charge_mode;
 	in->overvoltage = status1 & 0x04;
 	in->aicl = status2 & 0x01;
@@ -312,7 +331,7 @@ static bool sample(struct sm5705_chg_input *in, bool *charge_mode, int cycles)
 
 static void report(const struct sm5705_chg_input *in, const struct sm5705_chg_output *out)
 {
-	printf("%s: input %d mA, battery %d mA, at most %d mV; battery %.1f C%s, charger %.1f C%s, %d mV, %d mA\n",
+	printf("%s: input %d mA, battery %d mA, %d mV; battery %.1f C%s, charger %.1f C%s, %d mV, %d mA\n",
 	       sm5705_reason(out->reason), out->input_ma, out->charge_ma, out->float_mv,
 	       in->battery_temp / 10.0, in->battery_temp_ok ? "" : " (no reading)",
 	       in->charger_temp / 10.0, in->charger_temp_ok ? "" : " (no reading)",
@@ -325,7 +344,7 @@ int main(int argc, char **argv)
 	struct sm5705_chg_policy policy = { 0 };
 	struct sm5705_chg_output out = { 0 };
 	bool have_out = false, failed = false;
-	int cycles = -1, last_temp = 0;
+	int last_temp = 0;
 
 	if (getenv("TABS6_SYSFS"))
 		sys = getenv("TABS6_SYSFS");
@@ -334,25 +353,22 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	if (argc == 2 && !strcmp(argv[1], "--safe")) {
-		if (reg_read(0x0c) < 0 || (reg_read(0x0c) & 7) != 5)
+		if (!set_limits(SM5705_SAFE_MA, SM5705_SAFE_MA, SM5705_SWELL_FLOAT_MV))
 			return 0;
-		return !!set_limits(SM5705_SAFE_MA, SM5705_SAFE_MA, SM5705_SWELL_FLOAT_MV);
+		fprintf(stderr, "no safe limits, charging off\n");
+		set_enable(false);
+		return 1;
 	}
-	if (argc == 2) {
-		char *end;
-
-		cycles = strtol(argv[1], &end, 10);
-		if (*end || end == argv[1] || cycles < 0) {
-			fprintf(stderr, "usage: tabs6-charged [CYCLES | --safe]\n");
-			return 2;
-		}
+	if (argc != 1) {
+		fprintf(stderr, "usage: tabs6-charged [--safe]\n");
+		return 2;
 	}
 	for (;;) {
 		struct sm5705_chg_input in;
 		struct sm5705_chg_output next;
 		bool charge_mode;
 
-		if (!sample(&in, &charge_mode, cycles)) {
+		if (!sample(&in, &charge_mode)) {
 			if (!failed)
 				fprintf(stderr, "the SM5705 does not answer, charging off\n");
 			failed = true;
@@ -360,8 +376,9 @@ int main(int argc, char **argv)
 			wait_ms(SM5705_FAST_POLL_MS);
 			continue;
 		}
+		in.write_failed = failed;
 		next = sm5705_decide(&policy, &in);
-		if (!have_out || next.reason != out.reason ||
+		if (!have_out || next.reason != out.reason || next.float_mv != out.float_mv ||
 		    abs(in.battery_temp - last_temp) >= 20) {
 			report(&in, &next);
 			last_temp = in.battery_temp;

@@ -17,6 +17,13 @@
 #define SM5705_MAX_CHARGE_MA		2000
 /* Stock's limit for an unknown source; ours also while a sensor is missing. */
 #define SM5705_SAFE_MA			475
+/* No limit, input or setting passes this while nobody knows how old the
+ * battery is. It is stock's full voltage from 1000 cycles on. The register
+ * code below stops at it too, whatever the caller asks for.
+ */
+#define SM5705_CEILING_MV		4240
+/* Good readings in a row before the full voltage rises above 4.15 V. */
+#define SM5705_GOOD_POLLS		3
 /* The least that each register takes. */
 #define SM5705_MIN_INPUT_MA		100
 #define SM5705_MIN_CHARGE_MA		200
@@ -153,6 +160,7 @@ struct sm5705_chg_input {
 	int vbat_mv;
 	int ibat_ma;		/* positive into the battery */
 	int cycles;		/* below 0: unknown */
+	bool write_failed;	/* a limit of the last poll did not stick */
 };
 
 enum sm5705_chg_reason {
@@ -184,7 +192,7 @@ struct sm5705_chg_policy {
 	unsigned long attached_ms, last_ms;
 	int input_cap;
 	/* Temperature steps with their hysteresis. */
-	bool stop_hot, stop_cold, warm, cold, cool, charger_hot;
+	bool has_steps, stop_hot, stop_cold, warm, cold, cool, charger_hot;
 	bool swell_charging;
 	bool has_temp;
 	int last_temp;
@@ -192,6 +200,9 @@ struct sm5705_chg_policy {
 	bool full;
 	int full_polls;
 	bool enabled;		/* the last answer */
+	int charge_ma;
+	int good;
+	bool raised;		/* the full voltage is above 4.15 V */
 	bool stop_failed;
 	long long budget_mams;	/* mA x ms since the cable or the last full */
 };
@@ -224,6 +235,13 @@ static inline bool sm5705_full_now(struct sm5705_chg_policy *p,
 
 static inline void sm5705_steps(struct sm5705_chg_policy *p, int t)
 {
+	/* Nobody knows what came before the first reading. Stricter than stock:
+	 * between the two ends of a step, count as stopped.
+	 */
+	if (!p->has_steps) {
+		p->has_steps = true;
+		p->stop_hot = p->stop_cold = p->warm = p->cold = true;
+	}
 	p->stop_hot = sm5705_latch(p->stop_hot, t >= SM5705_HOT_STOP,
 				   t <= SM5705_HOT_STOP_END);
 	p->stop_cold = sm5705_latch(p->stop_cold, t <= SM5705_COLD_STOP,
@@ -301,7 +319,8 @@ static inline void sm5705_choose(struct sm5705_chg_policy *p,
 		return;
 	}
 	out->float_mv = age->float_mv;
-	if (!p->full && sm5705_full_now(p, in, age->full_mv)) {
+	/* At 4.15 V a small current does not mean full. */
+	if (!p->full && p->raised && sm5705_full_now(p, in, age->full_mv)) {
 		p->full = true;
 		p->budget_mams = 0;
 	} else if (p->full && in->vbat_mv <= age->recharge_mv) {
@@ -320,6 +339,32 @@ static inline void sm5705_choose(struct sm5705_chg_policy *p,
 	out->reason = SM5705_CHARGING;
 	if (p->cool)
 		out->charge_ma = SM5705_COOL_MA;
+}
+
+/* Above 4.15 V only after several good readings in the normal range, and not
+ * while more current flows than allowed. One bad reading takes it back.
+ */
+static inline int sm5705_float(struct sm5705_chg_policy *p,
+			       const struct sm5705_chg_input *in,
+			       const struct sm5705_chg_output *out)
+{
+	bool good = in->battery_temp_ok && in->gauge_ok && !in->write_failed &&
+		    (out->reason == SM5705_CHARGING ||
+		     out->reason == SM5705_RESTART || out->reason == SM5705_FULL);
+
+	if (!good) {
+		p->good = 0;
+		p->raised = false;
+	} else if (p->good < SM5705_GOOD_POLLS) {
+		p->good++;
+	}
+	/* One register step of 50 mA for the gauge. */
+	if (p->good >= SM5705_GOOD_POLLS &&
+	    (!p->enabled || in->ibat_ma <= p->charge_ma + 50))
+		p->raised = true;
+	if (!p->raised && out->float_mv > SM5705_SWELL_FLOAT_MV)
+		return SM5705_SWELL_FLOAT_MV;
+	return out->float_mv > SM5705_CEILING_MV ? SM5705_CEILING_MV : out->float_mv;
 }
 
 /* One poll. The caller applies the answer and reads it back. */
@@ -355,6 +400,7 @@ sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 		p->budget_mams += (long long)in->ibat_ma * passed;
 
 	sm5705_choose(p, in, &out);
+	out.float_mv = sm5705_float(p, in, &out);
 	out.enable = out.reason < SM5705_RESTART;
 
 	/* A missing charger sensor counts as a hot charger. */
@@ -392,6 +438,7 @@ sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 		p->stop_failed = false;
 	}
 	p->enabled = out.enable;
+	p->charge_ma = out.charge_ma;
 	return out;
 }
 
@@ -428,6 +475,8 @@ static inline unsigned char sm5705_charge_code(int ma)
 
 static inline unsigned char sm5705_float_code(int mv)
 {
+	if (mv > SM5705_CEILING_MV)
+		mv = SM5705_CEILING_MV;
 	return (mv - 4010) / 10 + 2;
 }
 

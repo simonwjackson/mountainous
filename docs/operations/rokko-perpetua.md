@@ -121,7 +121,9 @@ ssh -F /dev/null root@rokko bash -s -- switch < modules/devices/korri/_lib/korri
 `tabs6-charge` charges by the temperature of the battery, with Samsung's steps
 (`_lib/tabs6/charger/sm5705-charger-policy.h`) and at most 2 A. Between 41 C and
 39 C it pauses; below 4.00 V it goes on at 1.8 A up to 4.15 V. At 50 C and 0 C
-nothing charges. Without a reading it stays at 475 mA.
+nothing charges. Without a reading it stays at 475 mA. The battery fills to
+4.24 V, Samsung's value for an old one, because its age is not known. That takes
+three good readings first; until then, and when the unit stops, it is 4.15 V.
 
 ```sh
 ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-charge -o short'
@@ -144,7 +146,16 @@ echo "now: $(( $(cat $g/voltage_now) / 1000 )) mV, $(( $(cat $g/current_now) / 1
 END
 ```
 
-475 mA reads back as 450 mA for the battery: the chip has steps of 50.
+What to expect, with the cable in and the battery in the normal range (475 mA
+reads back as 450 mA for the battery: the chip has steps of 50):
+
+| When | Input | Battery | Full voltage |
+| --- | --- | --- | --- |
+| Before the unit starts | as the last system left it | the same | 4.35 V on 2027-01-01 |
+| First reading | 2000 mA | 2000 mA | 4.15 V |
+| About 20 s later, third good reading | 2000 mA | 2000 mA | 4.24 V, never more |
+| Unit stopped or killed, until its next reading | 475 mA | 450 mA | 4.15 V |
+| Battery at 41 C or more, above 4.00 V | 2000 mA | 200 mA, and the charge pin off | 4.15 V |
 
 To see the stop without a warm battery, give the program another `/sys`. Only its
 three readings come from there; the chip and the charge pin stay the real ones.
@@ -164,20 +175,23 @@ systemctl restart tabs6-charge
 sleep 25
 echo 42700 > $f/bus/iio/devices/iio:device0/in_temp_battery_therm_input    # 42.0 C
 for _ in 1 2 3 4; do sleep 10; cat /sys/class/power_supply/sm5705-fuelgauge/current_now; done
-journalctl -u tabs6-charge -o cat -n 4
+journalctl -u tabs6-charge -o cat -n 5
 END
 ```
 
 The log must say `stopped, battery warm`, and the current must fall to about 0 or
-below. Undo it, also when something went wrong; a restart of the tablet undoes it
+below. The full voltage falls back to 4.15 V. Undo it, also when something went wrong; a restart of the tablet undoes it
 too:
 
 ```sh
-ssh -F /dev/null root@rokko 'rm -r /run/systemd/system/tabs6-charge.service.d/90-fake.conf /run/tabs6-fake; systemctl daemon-reload; systemctl restart tabs6-charge; sleep 12; systemctl show tabs6-charge -p Environment; journalctl -u tabs6-charge -o cat -n 2'
+ssh -F /dev/null root@rokko 'rm -r /run/systemd/system/tabs6-charge.service.d/90-fake.conf /run/tabs6-fake; systemctl daemon-reload; systemctl restart tabs6-charge; sleep 27; systemctl show tabs6-charge -p Environment; journalctl -u tabs6-charge -o cat -n 3'
 ```
 
-The program only lowers the full voltage. After a stop, a restart of the program
-or an unplugged cable it stays at 4.15 V until the chip forgets its registers.
+After the undo the log must end with `charging` at 4240 mV.
+
+The charger chip keeps its limits through a cable change and maybe a restart. A
+system without this unit, as Korri 7.3.4, may then fill the battery only to
+4.15 V. On 2027-01-01 the chip had 4.35 V (register 0x12 was 0x64).
 
 ## When a start dies before its log
 

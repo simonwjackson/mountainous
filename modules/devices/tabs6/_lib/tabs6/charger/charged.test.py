@@ -17,7 +17,7 @@ class Charged(unittest.TestCase):
         self.gauge = self.sys / "class/power_supply/sm5705-fuelgauge"
         for d in (self.chip, self.iio, self.gauge):
             d.mkdir(parents=True)
-        # Plugged in, as the boot firmware leaves it: 1800 mA, 100 mA, 4.20 V.
+        # Plugged in: 1800 mA, 100 mA, 4.20 V.
         for reg, value in {"08": 0x21, "09": 0x08, "0c": 0xB5, "0d": 0x80 | 68,
                            "10": 0x40, "12": 0x40 | 21, "pin": 0}.items():
             (self.chip / reg).write_text(f"{value}\n")
@@ -31,6 +31,14 @@ class Charged(unittest.TestCase):
     def battery(self, mv, ma):
         (self.gauge / "voltage_now").write_text(f"{mv * 1000}\n")
         (self.gauge / "current_now").write_text(f"{ma * 1000}\n")
+
+    def volt(self):
+        return self.reg("12") & 0x3F
+
+    def writes(self):
+        log = self.chip / "writes"
+        lines = log.read_text().split("\n")[:-1] if log.exists() else []
+        return [(r, int(v)) for r, v in (line.split() for line in lines)]
 
     def reg(self, name):
         return int((self.chip / name).read_text())
@@ -61,22 +69,26 @@ class Charged(unittest.TestCase):
     def limits(self):
         return self.reg("0d") & 0x7F, self.reg("10") & 0x3F
 
-    def test_normal_charge_keeps_the_other_bits_and_never_raises_the_voltage(self):
-        self.assertIn("charging: input 2000 mA, battery 2000 mA", self.run_it("0"))
+    def test_normal_charge_keeps_the_other_bits(self):
+        self.assertIn("charging: input 2000 mA, battery 2000 mA", self.run_it())
         self.assertEqual(self.limits(), (76, 38))
         self.assertEqual(self.reg("0d") & 0x80, 0x80)
         self.assertEqual(self.reg("10") & 0x40, 0x40)
-        self.assertEqual(self.reg("12"), 0x40 | 21)
+        self.assertEqual(self.reg("12"), 0x40 | 16)  # 4.15 V, auto-stop stays
+        self.tick(2)
+        self.assertEqual(self.reg("12"), 0x40 | 25)  # 4.24 V
         self.assertEqual(self.reg("pin"), 0)
 
-    def test_an_unknown_age_lowers_a_high_voltage(self):
+    def test_it_never_writes_more_than_4240_mv(self):
         (self.chip / "12").write_text(str(0x40 | 36))
         self.run_it()
-        self.assertEqual(self.reg("12"), 0x40 | 25)  # 4.24 V
+        self.tick(20)
+        self.assertEqual(self.volt(), 25)
+        self.assertLessEqual(max(v & 0x3F for r, v in self.writes() if r == "12"), 25)
 
     def test_it_pauses_at_41_and_resumes_at_39(self):
         self.battery(4100, 1500)
-        self.run_it("0")
+        self.run_it()
         for adc in (33000, 40609, 41500):
             self.temp(adc)
             self.tick()
@@ -96,53 +108,157 @@ class Charged(unittest.TestCase):
 
     def test_a_warm_low_battery_charges_slower_to_less(self):
         (self.chip / "12").write_text(str(0x40 | 36))
-        self.run_it("0")
+        self.run_it()
         for adc in (34000, 42500):
             self.temp(adc)
             self.tick()
         self.assertEqual(self.reg("pin"), 0)
         self.assertEqual(self.reg("10") & 0x3F, 34)  # 1800 mA
         self.assertEqual(self.reg("12") & 0x3F, 16)  # 4.15 V
+        # And back: the chip keeps what it is told, so it must be raised again.
+        for adc in (36000, 30000):
+            self.temp(adc)
+            self.tick()
+            self.assertEqual(self.volt(), 16)
+        self.tick()
+        self.assertEqual(self.volt(), 25)
+        self.assertEqual(self.limits(), (76, 38))
+
+    def test_a_lost_reading_and_back(self):
+        self.run_it()
+        self.tick(2)
+        self.assertEqual(self.volt(), 25)
+        sensor = self.iio / "in_temp_battery_therm_input"
+        sensor.unlink()
+        self.tick()
+        self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+        self.temp(25000)
+        self.tick()
+        self.assertEqual((*self.limits(), self.volt()), (76, 38, 16))
+        self.tick(2)
+        self.assertEqual(self.volt(), 25)
+
+    def test_replug(self):
+        self.run_it()
+        self.tick(2)
+        self.assertEqual(self.volt(), 25)
+        (self.chip / "08").write_text(str(0x22))
+        self.tick()
+        self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+        (self.chip / "08").write_text(str(0x21))
+        self.tick(2)
+        self.assertEqual(self.volt(), 16)
+        self.tick()
+        self.assertEqual((*self.limits(), self.volt()), (76, 38, 25))
+
+    def test_killed_and_started_again_in_each_state(self):
+        # name: temperature, mV, mA, then pin, charge code and volt code at the end
+        states = {
+            "normal": (25000, 3900, 1500, 0, 38, 25),
+            "paused": (40609, 4100, 0, 1, 2, 16),
+            "warm": (43000, 3900, 1500, 0, 34, 16),
+            "hot": (52000, 3900, 0, 1, 2, 16),
+            "cold": (7000, 4100, 0, 1, 2, 16),
+            "lost": (None, 3900, 400, 0, 7, 16),
+        }
+        for name, (adc, mv, ma, pin, charge, volt) in states.items():
+            with self.subTest(name):
+                self.battery(mv, ma)
+                if adc is None:
+                    (self.iio / "in_temp_battery_therm_input").unlink()
+                else:
+                    self.temp(adc)
+                for _ in range(2):
+                    self.run_it()
+                    self.assertEqual(self.volt(), 16)
+                    self.tick(3)
+                    self.assertEqual((self.reg("pin"), self.reg("10") & 0x3F, self.volt()),
+                                     (pin, charge, volt))
+                    # As systemd does: kill, then ExecStopPost.
+                    self.proc.kill()
+                    self.proc.wait(5)
+                    self.safe()
+                    self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+                    self.assertEqual(self.reg("pin"), pin)
+
+    def test_a_write_that_does_not_stick_stops_the_charge(self):
+        for reg in ("0d", "10", "12"):
+            with self.subTest(reg):
+                self.setUp()
+                (self.chip / f"stuck-{reg}").write_text("1")
+                self.run_it()
+                self.assertEqual(self.reg("pin"), 1)
+                self.tick(3)
+                self.assertEqual(self.reg("pin"), 1)
+                (self.chip / f"stuck-{reg}").unlink()
+                self.tick()
+                self.assertEqual((self.reg("pin"), self.volt()), (0, 16))
+                self.tick(3)
+                self.assertEqual(self.volt(), 25)
+
+    def test_what_goes_down_is_written_first(self):
+        # Down in voltage, up in both currents.
+        (self.chip / "12").write_text(str(0x40 | 36))
+        self.run_it()
+        self.assertEqual([r for r, _ in self.writes()], ["12", "10", "0d"])
+        # Currents down, voltage up.
+        (self.chip / "0d").write_text("100")
+        (self.chip / "10").write_text("60")
+        self.tick()
+        (self.chip / "writes").unlink()
+        (self.chip / "0d").write_text("100")
+        (self.chip / "10").write_text("60")
+        self.tick()
+        self.assertEqual([r for r, _ in self.writes()], ["10", "0d", "12"])
 
     def test_no_sensor_means_safe_limits(self):
         (self.iio / "in_temp_battery_therm_input").unlink()
-        self.assertIn("a sensor is missing", self.run_it("0"))
+        self.assertIn("a sensor is missing", self.run_it())
         self.assertEqual(self.limits(), (15, 7))
         self.assertEqual(self.reg("12") & 0x3F, 16)
 
     def test_an_open_sensor_stops(self):
         self.temp(-40000)
-        self.assertIn("not plausible", self.run_it("0"))
+        self.assertIn("not plausible", self.run_it())
         self.assertEqual(self.reg("pin"), 1)
 
     def test_a_chip_that_sources_vbus_is_left_alone(self):
         (self.chip / "0c").write_text(str(0xB7))
         before = {f.name: f.read_text() for f in self.chip.iterdir()}
-        self.run_it("0")
+        self.run_it()
         self.tick(3)
         self.assertEqual(before, {f.name: f.read_text() for f in self.chip.iterdir()})
 
     def test_unplugged_waits_at_safe_limits(self):
-        self.run_it("0")
+        self.run_it()
         (self.chip / "08").write_text(str(0x22))
         self.tick()
         self.assertEqual(self.limits(), (15, 7))
 
     def test_a_silent_chip_stops_the_charge(self):
-        self.run_it("0")
+        self.run_it()
         (self.chip / "09").unlink()
         self.tick()
         self.assertEqual(self.reg("pin"), 1)
 
-    def test_safe(self):
+    def safe(self, code=0):
         env = {**os.environ, "TABS6_SYSFS": str(self.sys)}
-        self.assertEqual(subprocess.run([PROGRAM, "--safe"], env=env).returncode, 0)
-        self.assertEqual(self.limits(), (15, 7))
+        self.assertEqual(subprocess.run([PROGRAM, "--safe"], env=env).returncode, code)
+
+    def test_safe(self):
+        (self.chip / "12").write_text(str(0x40 | 36))
+        # Also while the chip sources VBUS: a charger may come next.
         (self.chip / "0c").write_text("7")
-        (self.chip / "0d").write_text("76")
-        self.assertEqual(subprocess.run([PROGRAM, "--safe"], env=env).returncode, 0)
-        self.assertEqual(self.reg("0d"), 76)
-        self.assertEqual(subprocess.run([PROGRAM, "x"], env=env, stderr=subprocess.DEVNULL).returncode, 2)
+        self.safe()
+        self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+        (self.chip / "12").write_text(str(0x40 | 36))
+        (self.chip / "stuck-12").write_text("1")
+        self.safe(1)
+        self.assertEqual(self.reg("pin"), 1)
+
+    def test_it_takes_no_setting(self):
+        env = {**os.environ, "TABS6_SYSFS": str(self.sys)}
+        self.assertEqual(subprocess.run([PROGRAM, "0"], env=env, stderr=subprocess.DEVNULL).returncode, 2)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ in
     description = lib.mkForce "Tab S6 charging by battery temperature (SM5705)";
     environment = lib.mkForce { };
     serviceConfig = {
-      # Without a number of cycles the battery counts as an old one: 4.24 V.
+      # At most 4.24 V, as for an old battery: nobody knows its age.
       ExecStart = lib.mkForce "${charged}/bin/tabs6-charged";
       # Nobody watches the battery until it runs again.
       ExecStopPost = "${charged}/bin/tabs6-charged --safe";

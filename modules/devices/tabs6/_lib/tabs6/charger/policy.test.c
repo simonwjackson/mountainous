@@ -54,7 +54,7 @@ static void temp_to(int t)
 static bool normal(void)
 {
 	return o.enable && o.reason == SM5705_CHARGING && o.input_ma == 2000 &&
-	       o.charge_ma == 2000 && o.float_mv == 4350;
+	       o.charge_ma == 2000;
 }
 
 static void limits(void)
@@ -68,7 +68,8 @@ static void limits(void)
 	CHECK(o.enable && o.input_ma == 475 && o.charge_ma == 475);
 	CHECK(sm5705_input_code(2000) == 76 && sm5705_charge_code(2000) == 38);
 	CHECK(sm5705_input_code(475) == 15 && sm5705_charge_code(475) == 7);
-	CHECK(sm5705_float_code(4350) == 36 && sm5705_float_code(4150) == 16);
+	CHECK(sm5705_float_code(4240) == 25 && sm5705_float_code(4150) == 16);
+	CHECK(sm5705_float_code(4250) == 25 && sm5705_float_code(99999) == 25);
 	CHECK(sm5705_topoff_code(350) == 10);
 }
 
@@ -126,7 +127,7 @@ static void cold(void)
 	CHECK(normal());
 	temp_to(150);
 	CHECK(o.enable && o.charge_ma == 1200 && o.input_ma == 2000);
-	CHECK(o.float_mv == 4350);
+	CHECK(o.float_mv == 4240);
 	temp_to(199);
 	CHECK(o.charge_ma == 1200);
 	temp_to(200);
@@ -188,6 +189,83 @@ static void sensors(void)
 	CHECK(o.reason == SM5705_SENSOR);
 }
 
+/* The full voltage: low first, up after good readings, down at once. */
+static void voltage(void)
+{
+	start();
+	tick();
+	CHECK(normal() && o.float_mv == 4150);
+	tick();
+	CHECK(o.float_mv == 4150);
+	tick();
+	CHECK(o.float_mv == 4240);
+	/* Warm and back. */
+	temp_to(410);
+	CHECK(o.float_mv == 4150);
+	temp_to(395);
+	CHECK(o.float_mv == 4150);
+	temp_to(390);
+	CHECK(normal() && o.float_mv == 4150);
+	ticks(2);
+	CHECK(o.float_mv == 4240);
+	/* A lost reading and back. */
+	in.battery_temp_ok = false;
+	tick();
+	CHECK(o.float_mv == 4150);
+	in.battery_temp_ok = true;
+	ticks(2);
+	CHECK(o.float_mv == 4150);
+	tick();
+	CHECK(o.float_mv == 4240);
+	/* A write that did not stick counts as a bad reading. */
+	in.write_failed = true;
+	tick();
+	CHECK(o.float_mv == 4150);
+	in.write_failed = false;
+	ticks(3);
+	CHECK(o.float_mv == 4240);
+	/* Cable out and in. */
+	in.supply = false;
+	tick();
+	CHECK(o.float_mv == 4150 && o.charge_ma == 475);
+	in.supply = true;
+	ticks(2);
+	CHECK(o.float_mv == 4150);
+	tick();
+	CHECK(o.float_mv == 4240);
+	/* Not while more flows than allowed. */
+	start();
+	in.ibat_ma = 2100;
+	ticks(5);
+	CHECK(o.float_mv == 4150);
+	in.ibat_ma = 2050;
+	tick();
+	CHECK(o.float_mv == 4240);
+}
+
+/* After a start nobody knows whether a stop was on. */
+static void first_reading(void)
+{
+	static const struct { int temp, mv; bool on; } cases[] = {
+		{ 390, 4100, true }, { 391, 4100, false }, { 409, 4100, false },
+		{ 400, 3900, true }, { 450, 3900, true }, { 451, 3900, false },
+		{ 100, 4100, true }, { 99, 4100, false }, { 60, 3900, true },
+		{ 50, 3900, true }, { 49, 3900, false },
+	};
+	unsigned int i;
+
+	for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		start();
+		in.battery_temp = cases[i].temp;
+		in.vbat_mv = cases[i].mv;
+		in.ibat_ma = 0;
+		ticks(4);
+		CHECK(o.enable == cases[i].on);
+		if (cases[i].temp != 390 && cases[i].temp != 100)
+			CHECK(o.float_mv == 4150);
+	}
+}
+
 /* A lost sensor does not end a stop. */
 static void lost_while_stopped(void)
 {
@@ -231,6 +309,11 @@ static void charger_sensor(void)
 static void full(void)
 {
 	start();
+	/* A battery above 4.15 V is not full because little flows at first. */
+	in.vbat_mv = 4260;
+	in.ibat_ma = 0;
+	ticks(3);
+	CHECK(o.enable && o.float_mv == 4240);
 	in.vbat_mv = 4349;
 	in.ibat_ma = 360;
 	ticks(4);
@@ -301,7 +384,7 @@ static void budget(void)
 	/* After full, 4500 mAh. */
 	in.vbat_mv = 4349;
 	in.ibat_ma = 300;
-	ticks(3);
+	ticks(6);
 	CHECK(o.reason == SM5705_FULL);
 	in.ibat_ma = 0;
 	in.vbat_mv = 4200;
@@ -387,7 +470,7 @@ static int roll(int n)
 static void any_input(void)
 {
 	static const int temps[] = { -200, -10, 0, 30, 50, 120, 250, 405, 410, 460, 500, 900 };
-	long i;
+	long i, good = 0;
 
 	start();
 	for (i = 0; i < 3000000; i++) {
@@ -405,10 +488,15 @@ static void any_input(void)
 		in.vbat_mv = 3000 + roll(1400);
 		in.ibat_ma = roll(4000) - 1500;
 		in.cycles = roll(1200) - 1;
+		in.write_failed = roll(40) == 0;
 		o = sm5705_decide(&p, &in);
 		CHECK(o.input_ma >= 100 && o.input_ma <= 2000);
 		CHECK(o.charge_ma >= 200 && o.charge_ma <= 2000);
-		CHECK(o.float_mv >= 4150 && o.float_mv <= sm5705_age(in.cycles)->float_mv);
+		CHECK(o.float_mv == 4150 || o.float_mv == 4240);
+		good = in.supply && !in.overvoltage && in.battery_temp_ok && in.gauge_ok &&
+		       !in.write_failed && in.battery_temp > 50 && in.battery_temp < 410 ?
+		       good + 1 : 0;
+		CHECK(o.float_mv == 4150 || good >= 3);
 		CHECK(o.next_ms == 1000 || o.next_ms == 10000);
 		if (!in.supply && !in.overvoltage) {
 			CHECK(o.charge_ma == 475);
@@ -434,6 +522,8 @@ int main(void)
 	warm();
 	cold();
 	sensors();
+	voltage();
+	first_reading();
 	lost_while_stopped();
 	charger_sensor();
 	full();
