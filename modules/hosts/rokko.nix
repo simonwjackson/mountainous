@@ -8,8 +8,9 @@
   # tablet already had) reads the fleet secrets, and it is a build client of
   # the federation, like asama.
   #
-  # Rollback: `tabs6-esp rollback` on the tablet, or volume-down at power-on
-  # and LAST KNOWN GOOD, boots the dedicated Korri system again.
+  # It runs Perpetua 7.4.0 (Simon, 2026-12-31). Rollback: `tabs6-esp rollback`
+  # on the tablet, or volume-down at power-on and LAST KNOWN GOOD, boots Korri
+  # 7.3.4 again (docs/operations/rokko-perpetua.md).
   # Its build-client identity, so it can send work to the builders.
   fleet.hostKeys.rokko = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbLRiVCaUUKd3NDgUIHiNJmyepsb6pNUPUGhkV90r6T";
 
@@ -47,14 +48,6 @@
         hardware.enableRedistributableFirmware = lib.mkForce false;
         boot.loader.systemd-boot.enable = lib.mkForce false;
         boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
-
-        # A trial boot is good once the ways in are up: the fleet's sshd
-        # (22), Korri's SSH plugin (2222), NetworkManager and korrid.
-        tabs6.bootGood.units = lib.mkForce [
-          "sshd.service"
-          "NetworkManager.service"
-          "korrid.service"
-        ];
 
         nix.settings.max-jobs = lib.mkForce 0;
       };

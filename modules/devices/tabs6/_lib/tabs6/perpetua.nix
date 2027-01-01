@@ -1,10 +1,27 @@
+# One patch per topic, in this order. To drop one, remove its line in `patches`:
+# - gts6lwifi: the board port (below).
+# - ps-hold: power off and restart after the devices have shut down.
+# - speaker-clock: the speaker bit clock, one device tree property. Measured on
+#   the tablet on 2026-12-31: clean in all paths.
+# - ufs-phy-g4: Samsung's receive values for the flash link. Compile tested;
+#   that they cure the link errors is inferred, not proven.
+#
 # gts6lwifi.patch is the net diff of the local port, including devices/check:
 # 75caa529bfc2369362f183344b711a365db77f79..f3c237814d47fed06172d152f579ef8fef66042f
-{ pkgs, inputs }:
+{ pkgs, inputs, korriGuest }:
 let
   inherit (pkgs) llvmPackages;
   version = "7.4.0";
-  product = "${inputs.korri-asama}/nix/devices/tabs6/kernel/config/korri.config";
+  patches = [
+    ./gts6lwifi.patch
+    ./ps-hold.patch
+    ./speaker-clock.patch
+    ./ufs-phy-g4.patch
+  ];
+  # By content: a Korri pin that moves must not compile the kernel again.
+  product = builtins.toFile "korri.config" (
+    builtins.readFile "${korriGuest}/nix/devices/tabs6/kernel/config/korri.config"
+  );
   # As on daisen, let NixOS evaluate without compiling Kconfig. Check every
   # advertised fact against the actual configuration before compiling Image.
   facts = builtins.toFile "rokko-kernel.config" ''
@@ -56,8 +73,9 @@ in
     cp -r ${inputs.gts6-perpetua} linux
     chmod -R u+w linux
     cd linux
-    git apply --whitespace=nowarn ${./gts6lwifi.patch}
-    git apply --whitespace=nowarn ${./trial.patch}
+    for patch in ${toString patches}; do
+      git apply --whitespace=nowarn "$patch"
+    done
     patchShebangs scripts devices
     # The port already folds the product fragment into the board config.
     # Verify the pinned Korri fragment too, including disabled symbols.

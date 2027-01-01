@@ -1,0 +1,151 @@
+# rokko: install a system, and the way back
+
+rokko (Galaxy Tab S6, SM-T860; `tabs6` until 2026-12-31) runs Perpetua 7.4.0.
+LAST KNOWN GOOD on its boot partition is Korri 7.3.4 and stays so: never run
+`tabs6-esp mark-good`.
+
+## Install
+
+Build on aka. Keep a root there (`--out-link`), or the weekly clean-up takes
+the kernel, which needs most of an hour. The system is ARM: what is not in a cache compiles under QEMU.
+Look first at what compiles; a kernel (`linux-perpetua-gts6lwifi`) must not be
+in the list unless it changed.
+
+```sh
+nix build --dry-run .#nixosConfigurations.rokko.config.system.build.toplevel
+top=$(nix build --out-link ~/rokko-system --print-out-paths .#nixosConfigurations.rokko.config.system.build.toplevel)
+NIX_SSHOPTS='-F /dev/null' nix copy --no-check-sigs --to ssh-ng://root@rokko "$top"
+ssh -F /dev/null root@rokko "nix-env -p /nix/var/nix/profiles/system --set $top && $top/bin/switch-to-configuration boot && tabs6-esp status"
+ssh -F /dev/null root@rokko systemctl reboot
+```
+
+`switch-to-configuration` calls `tabs6-esp install`: do not call it as well.
+The status must say `tabs6-current+3-0.conf` and, for `lastgood`, the Korri
+system.
+
+## Before the first start: keep Denial's settings
+
+LAST KNOWN GOOD runs Denial 0.7.12. Denial 0.7.15 rewrites `shortcuts.json`,
+which 0.7.12 cannot read. Before the restart into the new system, copy both
+folders aside on the tablet (owner and modes stay):
+
+```sh
+ssh -F /dev/null root@rokko bash -s <<'END'
+set -eu
+keep=/var/lib/denial-before-perpetua
+mkdir -m 700 "$keep"
+cd /home/simon
+cp -a --parents .config/denial .local/state/denial "$keep/"
+diff -r .config/denial "$keep/.config/denial"
+diff -r .local/state/denial "$keep/.local/state/denial"
+sync
+END
+```
+
+After a return to LAST KNOWN GOOD, put them back. Denial must not run while
+you do; what the newer Denial wrote stays beside them as `denial.newer`:
+
+```sh
+ssh -F /dev/null root@rokko bash -s <<'END'
+set -eu
+test "$(uname -r)" = 7.3.4
+keep=/var/lib/denial-before-perpetua
+test -d "$keep/.config/denial" && test -d "$keep/.local/state/denial"
+systemctl stop getty@tty1.service
+loginctl terminate-user simon || true
+for _ in $(seq 20); do pgrep -u simon -x deniald > /dev/null || break; sleep 1; done
+! pgrep -u simon -x deniald
+cd /home/simon
+for dir in .config .local/state; do
+  test ! -e "$dir/denial.newer"
+  mv "$dir/denial" "$dir/denial.newer"
+  cp -a "$keep/$dir/denial" "$dir/denial"
+done
+sync
+systemctl reboot
+END
+```
+
+## What the next start does
+
+systemd-boot gives the new system three starts. `tabs6-boot-good` checks the
+counter and LAST KNOWN GOOD, then waits up to five minutes until sshd,
+NetworkManager, korrid, flash write-through, charging, the watchdog, the
+display with Denial, touch, Wi-Fi, the charge gauge and the sound card are
+there, in three looks 5 s apart. Nobody has to do anything.
+
+| Result | Log of `tabs6-boot-good` | Next start |
+| --- | --- | --- |
+| All there | `Accepted N s after power-on` | this system |
+| Something absent for 5 minutes | `Not ready after 300 s (absent: …)`, then a restart | LAST KNOWN GOOD |
+| The start dies before the unit runs | nothing | this system again, three starts in all |
+| Counter or fallback not verified | `RECOVERY REQUIRED`, the unit fails, no restart | not decided: look before you restart |
+
+Wi-Fi counts when `wlan0` exists, which needs the modem firmware. It does not
+have to be connected. Sound counts when the card exists; nobody listens.
+
+```sh
+ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-boot-good -o cat; tabs6-esp status; uname -r'
+```
+
+## When a start dies before its log
+
+`tabs6-reset-reason` logs why the PMIC last turned off, and which logs of an
+earlier start survived in RAM (`/var/lib/systemd/pstore`). That log holds
+errors only (`_lib/tabs6/early-log.nix`).
+
+```sh
+ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-reset-reason -o cat'
+```
+
+## Once: from the trial of 2026-12-31
+
+The trial left its own entry `tabs6-current.conf` with its kernel in
+`/tabs6/trial`, and Korri's entry as `tabs6-current.conf.saved`. An install
+replaces the first, writes its kernel to `/tabs6/current` and never reads the
+other two. From then on `rokko-trial.sh restore` refuses, because
+`/tabs6/current` no longer holds Korri's kernel. Korri stays in LAST KNOWN GOOD.
+
+Before the restart out of the trial system, give it the stop order that the new
+system has (Wi-Fi before the modem). Without it the last writes may not reach
+flash:
+
+```sh
+ssh -F /dev/null root@rokko 'mkdir -p /run/systemd/system/rmtfs.service.d && printf "[Unit]\nBefore=NetworkManager.service wpa_supplicant.service\n" > /run/systemd/system/rmtfs.service.d/90-stop-order.conf && systemctl daemon-reload && sync && systemctl reboot'
+```
+
+After `Accepted`, remove what the trial left (42 MB on the boot partition, and
+its root in the store):
+
+```sh
+ssh -F /dev/null root@rokko bash -s <<'END'
+set -eu
+tabs6-esp status | grep -q '^current .*(tabs6-current.conf)$'
+loop=$(losetup --find --show --sector-size 512 /dev/disk/by-partlabel/cache)
+dir=$(mktemp -d)
+trap 'umount "$dir"; losetup -d "$loop"; rmdir "$dir"' EXIT
+mount -t vfat "$loop" "$dir"
+grep -q '^linux /tabs6/current/Image$' "$dir/loader/entries/tabs6-current.conf"
+rm -rf "$dir/tabs6/trial" "$dir/loader/entries/tabs6-current.conf.saved"
+sync -f "$dir"
+rm -f /nix/var/nix/gcroots/tabs6-trial
+END
+```
+
+## The name on the tailnet
+
+The saved node still asks for the name `tabs6`, so `tailscale-join` sees a
+running node with another name, leaves it alone and tries again every 30 s. Ask
+for the new name once. The node, its key and 100.123.225.66 stay; never log out.
+
+```sh
+ssh -F /dev/null -o HostKeyAlias=rokko root@100.123.225.66 'tailscale set --hostname=rokko; sleep 5; tailscale status --self --peers=false; systemctl restart tailscale-join; systemctl is-active tailscaled'
+```
+
+The name `tabs6` stops to resolve at that moment. In Korri's LAST KNOWN GOOD
+system, whose host name is `tabs6`, the same unit then retries; that is harmless.
+
+## Back to Korri 7.3.4
+
+`tabs6-esp rollback` and a restart, or volume-down at power-on and LAST KNOWN
+GOOD.

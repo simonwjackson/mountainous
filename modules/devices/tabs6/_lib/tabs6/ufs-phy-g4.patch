@@ -1,0 +1,47 @@
+From 147006e73510db10b40b53e5b28c22290ec13e49 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 31 Dec 2026 21:19:56 -0700
+Subject: [PATCH] phy: qcom-qmp-ufs: use the vendor HS-G4 RX values on SM8150
+
+The Galaxy Tab S6 (SM-T860) logs UFS PHY adapter layer errors on receive
+lane 1 only (UECPA 0x80000002), each followed within microseconds by a
+data link PA error indication (UECDL 0x80004800).
+
+The SM8150 HS-G4 RX overlay differs from the vendor calibration. It never
+writes RX_DCC_CTRL1 (vendor: 0x0c on both lanes), and it changes
+RX_MODE_01, which the vendor leaves at the base values for HS-G4. The
+four values it writes there are the ones the vendor uses for RX_MODE_00
+in HS-G3. The vendor also uses 0x6d for RX_MODE_00_HIGH4 on lane 1.
+
+Samsung gts6lwifi, OnePlus SM8150 and Google msm-4.14 all ship the same
+values. Program the same final HS-G4 register state as they do.
+
+That these values cause the lane errors is inferred, not proven. Compile
+tested only. Do not deploy before the error counters were compared on the
+tablet with the same kernel.
+---
+ drivers/phy/qualcomm/phy-qcom-qmp-ufs.c | 8 +++-----
+ 1 file changed, 3 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c b/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
+index 1e57655e4..73b416069 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
+@@ -622,11 +622,9 @@ static const struct qmp_phy_init_tbl sm8150_ufsphy_hs_g4_rx[] = {
+ 	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH, 0xff),
+ 	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH2, 0xff),
+ 	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH3, 0x7f),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH4, 0x6c),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_LOW, 0x6d),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_HIGH, 0x6d),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_HIGH2, 0xed),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_HIGH4, 0x3c),
++	QMP_PHY_INIT_CFG_LANE(QSERDES_V4_RX_RX_MODE_00_HIGH4, 0x6c, 1),
++	QMP_PHY_INIT_CFG_LANE(QSERDES_V4_RX_RX_MODE_00_HIGH4, 0x6d, 2),
++	QMP_PHY_INIT_CFG(QSERDES_V4_RX_DCC_CTRL1, 0x0c),
+ };
+ 
+ static const struct qmp_phy_init_tbl sm8150_ufsphy_pcs[] = {
+-- 
+2.55.0
+

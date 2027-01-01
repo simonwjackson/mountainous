@@ -1,0 +1,30 @@
+# What rokko must keep through an update: Perpetua with the sound fix, and a
+# boot that accepts itself or goes back to LAST KNOWN GOOD.
+{ config, lib, ... }:
+let
+  rokko = config.flake.nixosConfigurations.rokko;
+  c = rokko.config;
+in
+{
+  perSystem = { pkgs, system, ... }: lib.optionalAttrs (system == "x86_64-linux") {
+    checks.tabs6-system =
+      assert c.boot.kernelPackages.kernel.version == "7.4.0";
+      # Kernel, modules and device tree come from one build.
+      assert c.hardware.deviceTree.package == "${c.boot.kernelPackages.kernel}/dtbs";
+      assert lib.hasInfix "options qcom_iris allow_fw_boot=1" c.boot.extraModprobeConfig;
+      assert c.system.boot.loader.kernelFile == "Image";
+      assert !c.boot.initrd.enable && !c.tabs6.placeholderKernel;
+      assert c.systemd.settings.Manager.RebootWatchdogSec == "30s";
+      assert lib.elem "multi-user.target" c.systemd.services.tabs6-boot-good.wantedBy;
+      assert lib.all (unit: c.systemd.services ? ${lib.removeSuffix ".service" unit}) c.tabs6.bootGood.units;
+      # Wi-Fi stops before the modem, or the last writes do not reach flash.
+      assert lib.elem "NetworkManager.service" c.systemd.services.rmtfs.before;
+      pkgs.runCommand "tabs6-system" { } "touch $out";
+
+    checks.tabs6-boot-acceptance = import ./_lib/tabs6/tests/boot-acceptance.nix {
+      inherit pkgs;
+      tabs6-esp = pkgs.callPackage "${config.nixos.hosts.rokko.korriGuest}/nix/devices/tabs6/esp/package.nix" { };
+      assessment = pkgs.writeText "tabs6-boot-good" c.systemd.services.tabs6-boot-good.script;
+    };
+  };
+}

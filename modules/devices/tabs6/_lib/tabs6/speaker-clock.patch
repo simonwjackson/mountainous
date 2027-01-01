@@ -1,0 +1,50 @@
+From 2b7ec5191d63327348618e40980631f3d31c5765 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 31 Dec 2026 19:03:37 -0700
+Subject: [PATCH] arm64: dts: qcom: gts6lwifi: do not invert the speaker TDM
+ bit clock
+
+The q6afe driver asks the DSP for an inverted TDM bit clock unless the
+device tree says otherwise. Samsung's overlay does: tdm-clk-attribute is
+1, COUPLE_NO, next to sync-mode 0, invert-sync 0 and data-delay 1. Its
+machine driver runs the CS35L41 amps as DSP_A with IB_NF, as ours does.
+We took everything but the clock, so with both sides inverted the amps
+sampled on the wrong edge and all sound was garbled.
+
+Measured on an SM-T860 with 7.4.0 and the tablet's own microphones: 1 kHz
+tones at 25 % and 70 % of full scale, left and right, through pw-play,
+aplay to hw:0,0 and pipewire-pulse. The 70 % tone must be 2.80 times the
+25 % tone.
+
+  before: ratio 0.06 to 0.40, harmonics 73 to 1973 %, no fixed bit offset
+  after:  ratio 2.74 to 2.87, harmonics 0 to 2 %, aligned in all paths
+
+Only the DTB differed between the two runs.
+
+Prepared with an LLM.
+---
+ arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+index 627307c5a..bea45b361 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+@@ -1081,6 +1081,14 @@ dai@40 {
+ 		qcom,tdm-invert-sync = <0>;
+ 		qcom,tdm-data-delay = <1>;
+ 		qcom,tdm-data-align = <0>;
++		/*
++		 * Samsung's overlay sets tdm-clk-attribute to 1, COUPLE_NO: the
++		 * bit clock is not inverted. The amps sample on the inverted
++		 * edge (IB_NF), in Samsung's driver and in ours. With the
++		 * driver's default, an inverted clock as well, they sample
++		 * while the data changes.
++		 */
++		qcom,tdm-clk-no-invert;
+ 	};
+ };
+ /* mpss ENABLED for wifi: WCN3990 wlan fw runs on the modem Q6 */
+-- 
+2.55.0
+
