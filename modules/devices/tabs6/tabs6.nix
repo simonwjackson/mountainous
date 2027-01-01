@@ -24,6 +24,7 @@
       ./_lib/tabs6/boot-acceptance.nix
       ./_lib/tabs6/microphones.nix
       ./_lib/tabs6/early-log.nix
+      ./_lib/tabs6/video-decoder.nix
     ];
   };
 }

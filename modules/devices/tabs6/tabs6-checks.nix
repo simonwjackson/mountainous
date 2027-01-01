@@ -22,6 +22,13 @@ in
       assert lib.elem "NetworkManager.service" c.systemd.services.rmtfs.before;
       pkgs.runCommand "tabs6-system" { } "touch $out";
 
+    checks.tabs6-video-decoder = pkgs.runCommand "tabs6-video-decoder" { } ''
+      bash ${./_lib/tabs6/tests/video-decoder.sh} ${
+        pkgs.writeText "video-decoder" c.systemd.services.tabs6-video-decoder.script
+      }
+      touch $out
+    '';
+
     checks.tabs6-boot-acceptance = import ./_lib/tabs6/tests/boot-acceptance.nix {
       inherit pkgs;
       tabs6-esp = pkgs.callPackage "${config.nixos.hosts.rokko.korriGuest}/nix/devices/tabs6/esp/package.nix" { };
