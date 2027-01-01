@@ -72,6 +72,34 @@ in
           default = null;
           description = "forgerie-launch, which places builds. null: none.";
         };
+        away = lib.mkOption {
+          type = lib.types.submodule {
+            freeformType = (pkgs.formats.json { }).type;
+            options = {
+              places = lib.mkOption {
+                type = lib.types.listOf (lib.types.strMatching "[a-z_][a-z0-9_-]*@[a-z0-9.-]+:/[A-Za-z0-9_./-]+");
+                default = [
+                  "root@aka:/srv/forgerie-away"
+                  # Zao gets wiped: put the next place here before that, and copy what lies there.
+                  "simonwjackson@zao:/home/simonwjackson/away-from-fuji"
+                ];
+                description = "Where finished workers' folders go: the first two that answer, on two machines (by machine-id), neither of them this one. With fewer, nothing leaves.";
+              };
+              never = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [
+                  "s1798080832648/machines-cf1f"
+                  "s1798488432036/forward-only-update-path-1674"
+                  "s1798488432036/free-towada-s-cache-ssd-d129"
+                  "s1798488432036/switch-with-way-back-c2c1"
+                ];
+                description = "Folders that stay, CHAT/FOLDER, whatever the rule says.";
+              };
+            };
+          };
+          default = { };
+          description = "Settings of forgerie-away-regular; the marks of its probe too (SETTINGS in away_regular.py).";
+        };
         listen = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ "127.0.0.1:4410" ];
@@ -243,6 +271,7 @@ in
         # npm packages bring programs that are not linked for NixOS.
         programs.nix-ld.enable = true;
 
+        environment.etc."forgerie-away.json".text = builtins.toJSON cfg.away;
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
           # A new version of Forgerie, with one restart and a way back for the program, never for the chats (update.py).
           update
@@ -255,6 +284,20 @@ in
               pkgs.python3
             ];
             text = ''exec python3 ${./away.py} "$@"'';
+          })
+          # The probe and the run of an automation that Simon turns on, or not: nothing here starts it.
+          (pkgs.writeShellApplication {
+            name = "forgerie-away-regular";
+            runtimeInputs = [
+              pkgs.btrfs-progs
+              pkgs.coreutils
+              pkgs.findutils
+              pkgs.git
+              pkgs.openssh
+              pkgs.python3
+              pkgs.util-linux
+            ];
+            text = ''FORGERIE_AWAY_TOOL=${./away.py} exec python3 ${./away_regular.py} "$@"'';
           })
           pkgs.bun
           pkgs.chromium
