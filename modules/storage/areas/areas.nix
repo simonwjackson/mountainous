@@ -9,7 +9,8 @@
 #   uncommitted: what is in no commit in the work copies below it, every 15 minutes (home-copy-work.sh)
 # The store reports when the newest `often` copy is older than 10 minutes. A run that fails here is a failed unit, and Beszel reports
 # that. So one of the two speaks when the other machine is gone.
-# The 3-minute store is not thinned yet: thinning locks it, and then no copy gets in.
+# The 3-minute store is not thinned yet: thinning locks it, and then no copy gets in. So restic's cache here would keep the folder lists of
+# every version, 3 to 5 GB more a day; copy.sh takes the old ones out (CACHE_MINUTES).
 { config, self, ... }:
 let
   fleet = config.fleet;
@@ -20,6 +21,7 @@ let
     work = "home-copy-work";
   };
   snapshots = "/permafrost/snapshots";
+  cacheOf = name: "/permafrost/cache/restic-${name}";
 
   layer =
     {
@@ -57,7 +59,7 @@ let
             program
           ];
           text = ''
-            export RESTIC_CACHE_DIR=/permafrost/cache/restic-${name}
+            export RESTIC_CACHE_DIR=${cacheOf name}
             exec ${(backups lib).patient pkgs} restic -r rclone: -o ${
               lib.escapeShellArg (
                 (backups lib).appendOnly {
@@ -298,7 +300,13 @@ let
           timerConfig.OnCalendar = "*:00/15";
         };
 
-        systemd.services.areas-often = copy "often" often { serviceConfig.TimeoutStartSec = "15min"; };
+        systemd.services.areas-often = copy "often" often {
+          environment = {
+            CACHE = cacheOf "areas-often";
+            CACHE_MINUTES = "360";
+          };
+          serviceConfig.TimeoutStartSec = "15min";
+        };
         systemd.timers.areas-often = lib.mkIf (often != { }) {
           wantedBy = [ "timers.target" ];
           timerConfig = {

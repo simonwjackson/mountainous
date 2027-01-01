@@ -24,6 +24,9 @@ here)
   [ "$(restic-areas-often snapshots --json | jq length)" = 1 ]; restic-areas-often ls latest | grep -q /chats/sessions/s1/state.sqlite-wal; ! restic-areas-often ls latest | grep -q /w/new
   id=$(restic-areas-often snapshots --json | jq -r '.[0].id'); ! restic-areas-often forget --prune "$id" >/dev/null 2>&1; [ "$(restic-areas-often snapshots --json | jq length)" = 1 ]
   echo "ok: this machine can add to the store and not delete in it"
+  C=/permafrost/cache/restic-areas-often; old=$(find $C -path '*/data/*' -type f); [ -n "$old" ]; find $C -type f -exec touch -d '-7 hours' {} +; systemctl start areas-often
+  for f in $old; do [ ! -e "$f" ]; done; [ -n "$(find $C -path '*/index/*' -type f -mmin +360)" ]; systemctl start areas-often; restic-areas-often ls latest | grep -q /chats/sessions/s1/state.sqlite-wal
+  echo "ok: old folder lists leave the cache, the index stays, and the next copy is good without them"
   systemctl start home-copy-work; restic-work ls latest | grep -q /w/new; 
   # A run that was killed has left its lock: the check at night needs the store for itself.
   (sleep 60 | restic-areas-night backup --stdin --tag dead >/dev/null 2>&1 || :) & for _ in $(seq 60); do [ -z "$(restic-areas-night list locks --no-lock 2>/dev/null)" ] || break; sleep 0.5; done; pkill -9 -f -- 'backup --stdin'

@@ -2,6 +2,7 @@
 # Each area gets a read-only snapshot for the time of the copy, so a database and its log belong together, and is laid at the same place
 # each time. All or nothing: an area that is not mounted, is empty, or lacks a file that it NEEDS ends it with 5, before anything is
 # sent. So half a store never counts as a good copy, and the alarm of the store goes on.
+# CACHE, CACHE_MINUTES: after a good copy, what is older goes from restic's cache there.
 # often: a run that fails is tried again by the next one, and is an error only when the last good copy is older than LATE seconds.
 # Wants SNAPSHOTS, STATE (outlives a restart), HOST (this one), LATE, and restic-areas-MODE. TAG: another one than MODE, for a trial with
 # made-up data, so that nobody takes it for a real copy.
@@ -43,6 +44,13 @@ elif [ "$mode" = often ] && last=$(cat "$good" 2>/dev/null) && [ $(($(date -u +%
   echo "this copy failed ($whole); the last good one is $(($(date -u +%s) - last)) s old, the next run tries again" >&2; exit 0
 else
   echo "NO GOOD COPY ($whole). 3: some files could not be read, the version is there but not whole" >&2; exit "$whole"
+fi
+# restic's cache keeps the folder lists of every version that the store has, and the next copy needs only those of the last one: 0.11 of
+# 13.7 GB (2027-01-01). `restic cache --cleanup` takes only the cache of a store that nobody used for 30 days. A file that is missing in
+# the cache comes from the store again. Only data/: without index/ each copy would fetch the whole index.
+if [ -n "${CACHE_MINUTES:-}" ] && [ -d "${CACHE:?}" ]; then
+  find "$CACHE" -mindepth 4 -type f -path "$CACHE/*/data/*" -mmin "+$CACHE_MINUTES" -delete ||
+    echo "the old part of the cache could not be taken away; the copy is good" >&2
 fi
 [ "$mode" = night ] || exit 0
 cd /
