@@ -14,13 +14,16 @@ let
   device = "/dev/fastrpc-sdsp";
   control = script "tabs6-sensors-control" tools ''
     set -eu -o pipefail
+    light=${if config.mountainous.tabs6.sensors.light.enable then "1" else "0"}
     run=${run} state=/var/lib/tabs6-sensors device=${device} group=fastrpc
     copy_files() { ${programs.copyFiles} "$run" "$group"; }
     ${builtins.readFile ./control.sh}
   '';
 in
 {
-  options.mountainous.tabs6.sensors.enable = lib.mkEnableOption "screen rotation and light from the sensor DSP of the Tab S6";
+  options.mountainous.tabs6.sensors.enable = lib.mkEnableOption "screen rotation from the sensor DSP of the Tab S6";
+  # Not proven: without its supply the light sensor did not show up (2027-01-01).
+  options.mountainous.tabs6.sensors.light.enable = lib.mkEnableOption "the light sensor too, with its supply";
   options.mountainous.tabs6.sensors.programs = lib.mkOption {
     type = lib.types.raw;
     internal = true;
@@ -28,9 +31,17 @@ in
   };
 
   config = lib.mkMerge [
-    { system.build.tabs6SensorsTry = import ./try.nix { inherit programs; }; }
+    { system.build.tabs6SensorsTry = import ./try.nix {
+      inherit programs;
+      rail = import ./rail { inherit (config.boot.kernelPackages) kernel; };
+      kernel = builtins.unsafeDiscardStringContext "${config.boot.kernelPackages.kernel}";
+    }; }
     (lib.mkIf config.mountainous.tabs6.sensors.enable {
       environment.systemPackages = [ libssc ]; # ssccli
+      hardware.deviceTree.overlays = lib.optional config.mountainous.tabs6.sensors.light.enable {
+        name = "light-supply";
+        dtsFile = ./light-supply.dts;
+      };
       hardware.sensor.iio = { enable = true; package = iio-sensor-proxy; };
       users.users.fastrpc = { isSystemUser = true; group = "fastrpc"; };
       users.groups.fastrpc = { };

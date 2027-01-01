@@ -1,5 +1,5 @@
 # The steps of tabs6-sensors.service around hexagonrpcd (default.nix), as root.
-# Needs: run, state, device, group, and copy_files.
+# Needs: run, state, device, group, light (1 or 0), and copy_files.
 mark=$state/started
 dsp_state() {
   local dsp
@@ -48,7 +48,7 @@ case $1 in
       echo "try $try: $sample"
       # The proxy waits for ever for a light sensor that does not answer, and then
       # has no accelerometer either. So it hears of the light only after a reading.
-      if sample=$(reading light); then echo "$sample"; touch "$run/light"; else echo "no reading from the light sensor: $sample"; fi
+      if [ "$light" = 0 ]; then :; elif sample=$(reading light); then echo "$sample"; touch "$run/light"; else echo "no reading from the light sensor: $sample"; fi
       # Not trigger --settle: it can wait for ever.
       timeout 10 udevadm trigger --action=change "$device" || true
       udevadm settle --timeout=10 || true
