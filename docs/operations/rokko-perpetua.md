@@ -6,10 +6,11 @@ LAST KNOWN GOOD on its boot partition is Korri 7.3.4 and stays so: never run
 
 ## Install
 
-Build on aka. Keep a root there (`--out-link`), or the weekly clean-up takes
-the kernel, which needs most of an hour. The system is ARM: what is not in a cache compiles under QEMU.
-Look first at what compiles; a kernel (`linux-perpetua-gts6lwifi`) must not be
-in the list unless it changed.
+Build on aka. Keep a root there (`--out-link`), or the weekly clean-up takes the
+kernel, which needs 20 to 45 minutes. Look first at what compiles: a kernel
+(`linux-perpetua-gts6lwifi`) must not be in the list unless it changed, and no
+Rust package with system `aarch64-linux`, which would compile under emulation
+for hours (`_lib/tabs6/korri-cross.nix`).
 
 ```sh
 nix build --dry-run .#nixosConfigurations.rokko.config.system.build.toplevel
@@ -36,8 +37,9 @@ keep=/var/lib/denial-before-perpetua
 mkdir -m 700 "$keep"
 cd /home/simon
 cp -a --parents .config/denial .local/state/denial "$keep/"
-diff -r .config/denial "$keep/.config/denial"
-diff -r .local/state/denial "$keep/.local/state/denial"
+for dir in .config/denial .local/state/denial; do
+  diff -r --no-dereference "$dir" "$keep/$dir" || echo "$dir: Denial wrote meanwhile; look at the lines above"
+done
 sync
 END
 ```
