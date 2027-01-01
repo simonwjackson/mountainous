@@ -48,6 +48,7 @@ in
       inherit pkgs;
       source = inputs.gts6-perpetua;
     };
+    checks.tabs6-sensors = import ./_lib/tabs6/sensors/test.nix { inherit pkgs; inherit inputs; };
 
     checks.tabs6-charger = import ./_lib/tabs6/charger/check.nix { inherit pkgs; };
 
