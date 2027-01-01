@@ -3,8 +3,14 @@
 # starts before, with the same driver to the byte. The driver takes the error
 # status 0x2 for a start, and cannot recover by itself. Two remedies, until the
 # driver does:
-{ pkgs, ... }:
+{ config, lib, pkgs, ... }:
 {
+  # Our own driver module: a failed start switches the decoder off, and so does
+  # five seconds without an open file. The installed one stayed on for good.
+  boot.extraModulePackages = [
+    (import ./iris-module.nix { inherit (config.boot.kernelPackages) kernel; inherit lib; })
+  ];
+
   # Load the driver once more when its firmware failed. Not ordered before the
   # session: a driver that hangs must not keep the tablet from starting.
   systemd.services.tabs6-video-decoder = {

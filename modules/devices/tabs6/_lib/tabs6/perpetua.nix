@@ -9,7 +9,9 @@
 #   4178 recorded scans; pinch and taps work on the tablet (2027-01-01).
 # Waiting for the next kernel build, not in `patches` yet:
 # - iris-start.patch: a decoder firmware that crashed as it started counts as
-#   failed, and the block is off before the next start. Not compiled.
+#   failed, and the block is off before the next start.
+# - iris-idle.patch: the decoder is off while nobody uses it. Until then both are
+#   in a driver module of their own (iris-module.nix).
 #
 # gts6lwifi.patch is the net diff of the local port, including devices/check:
 # 75caa529bfc2369362f183344b711a365db77f79..f3c237814d47fed06172d152f579ef8fef66042f
