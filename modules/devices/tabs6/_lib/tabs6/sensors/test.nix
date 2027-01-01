@@ -31,14 +31,33 @@ let
   persist = partition "persist" ''
     mkdir -p sensors/registry/registry; echo '{}' > sensors/registry/registry/lsm6dso_0.json
   '';
-in
-pkgs.testers.runNixOSTest {
-  name = "tabs6-sensors";
-  nodes.machine = {
+  # libssc's own stand-in for the DSP, which also answers the lookup of all sensors here.
+  python = pkgs.python3.withPackages (p: [ p.protobuf ]);
+  # nixpkgs offers it for ARM only; the library is plain C over sockets.
+  qrtr = pkgs.qrtr.overrideAttrs (old: { meta = old.meta // { platforms = pkgs.lib.platforms.linux; }; });
+  mock = pkgs.runCommand "ssc-mock" { nativeBuildInputs = [ pkgs.protobuf ]; } ''
+    mkdir -p $out/qrtr/_build/lib
+    cp -r --no-preserve=mode ${pkgs.libssc.src}/mocking/ssc_server $out/ssc_server
+    protoc --proto_path=${pkgs.libssc.src}/data --python_out=$out/ssc_server ${pkgs.libssc.src}/data/*.proto
+    for f in $out/ssc_server/*.py; do
+      sed -i -E 's/^import (ssc_[a-z_]+_pb2)/import ssc_server.\1/' $f
+    done
+    ln -s ${pkgs.lib.getLib qrtr}/lib/libqrtr.so* $out/qrtr/_build/lib/
+    sed "s#@LIBSSC_MOCKING_PYTHON_BUILD_PATH@#$out#; s/@VERSION@/test/; /^import gi$/d" \
+      $out/ssc_server/ssc-server.in > $out/server.py
+    substituteInPlace $out/ssc_server/ssc.py \
+      --replace-fail "        suid_response.data_type = data_type
+    " "        suid_response.data_type = data_type
+            for entry in data if not data_type else []:
+                suid_response.uid.append(SscCommon.SscUid(high=int(entry['sensor']['uid_high'], 16), low=int(entry['sensor']['uid_low'], 16)))
+    "
+  '';
+  tablet = light: {
     imports = [ ./default.nix ];
     _module.args.inputs = inputs;
     mountainous.tabs6.sensors = {
       enable = true;
+      light.enable = light;
       programs = import ./programs.nix { inherit pkgs inputs; packages = { inherit libssc hexagonrpc iio-sensor-proxy; }; };
     };
     boot.kernelModules = [ "loop" ];
@@ -46,20 +65,52 @@ pkgs.testers.runNixOSTest {
     systemd.services.tabs6-sensors.environment.TABS6_REMOTEPROC = "/run/fake/remoteproc";
     systemd.services.tabs6-boot-good.serviceConfig = { Type = "exec"; ExecStart = "${pkgs.coreutils}/bin/sleep 15"; };
   };
+in
+pkgs.testers.runNixOSTest {
+  name = "tabs6-sensors";
+  nodes.dsp = { boot.kernelModules = [ "qrtr" ]; environment.systemPackages = [ python ]; };
+  nodes.machine = tablet true;
+  nodes.rotation = tablet false;
   testScript = ''
+    with subtest("the DSP lists its sensors, and one sends its events"):
+        types = "${python}/bin/python3 -B ${./ssc-types.py}"
+        dsp.wait_for_unit("multi-user.target")
+        assert "no sensor service" in dsp.fail(f"{types} 2>&1")
+        dsp.succeed("systemd-run --unit=mock ${python}/bin/python3 -B -u ${mock}/server.py")
+        dsp.wait_until_succeeds("journalctl -u mock | grep 'Waiting for'", timeout=20)
+        out = dsp.succeed(f"{types} >&2; {types}")
+        assert "light-mock" in out and "NOT available" in out, out
+        out = dsp.succeed(f"{types} --watch ambient_light")
+        assert "1025 5.0 42.0 3" in out, out
+        assert "does not offer" in dsp.fail(f"{types} --watch auto_brightness 2>&1")
+        dsp.shutdown()
+
     def show(name, unit="tabs6-sensors"):
         return machine.succeed(f"systemctl show -P {name} {unit}").strip()
 
-    machine.wait_for_unit("multi-user.target")
-    machine.succeed(
-        "mkdir -p /run/fake/remoteproc/remoteproc0 /dev/disk/by-partlabel /root/p",
-        "echo slpi > /run/fake/remoteproc/remoteproc0/name; echo running > /run/fake/remoteproc/remoteproc0/state",
-        "touch /run/fake/accelerometer /run/fake/light",
-        "cp ${vendor} /root/p/vendor; cp ${persist} /root/p/persist; chmod 600 /root/p/*",
-        "ln -s $(losetup -f --show /root/p/vendor) /dev/disk/by-partlabel/vendor",
-        "ln -s $(losetup -f --show /root/p/persist) /dev/disk/by-partlabel/persist",
-        "sha256sum /root/p/* > /root/before",
-    )
+    def prepare(tablet):
+        tablet.wait_for_unit("multi-user.target")
+        tablet.succeed(
+            "mkdir -p /run/fake/remoteproc/remoteproc0 /dev/disk/by-partlabel /root/p",
+            "echo slpi > /run/fake/remoteproc/remoteproc0/name; echo running > /run/fake/remoteproc/remoteproc0/state",
+            "touch /run/fake/accelerometer /run/fake/light",
+            "cp ${vendor} /root/p/vendor; cp ${persist} /root/p/persist; chmod 600 /root/p/*",
+            "ln -s $(losetup -f --show /root/p/vendor) /dev/disk/by-partlabel/vendor",
+            "ln -s $(losetup -f --show /root/p/persist) /dev/disk/by-partlabel/persist",
+            "sha256sum /root/p/* > /root/before",
+        )
+
+    with subtest("rotation alone: the light sensor is not even asked, also when it would answer"):
+        prepare(rotation)
+        rotation.succeed("systemctl start tabs6-boot-good")
+        rotation.wait_until_succeeds("test $(systemctl show -P ActiveState tabs6-sensors) = active", timeout=90)
+        rotation.succeed("test $(systemctl show -P ActiveState iio-sensor-proxy) = active")
+        rotation.succeed("test -e /run/tabs6-sensors/ready; test ! -e /run/tabs6-sensors/light")
+        rotation.fail("journalctl -u tabs6-sensors | grep -i light")
+        rotation.succeed("sync; sha256sum -c /root/before")
+        rotation.shutdown()
+
+    prepare(machine)
     with subtest("nothing runs by itself, also when udev asks for the proxy"):
         machine.succeed("systemctl start iio-sensor-proxy")
         assert show("ActiveState", "iio-sensor-proxy") == "inactive"

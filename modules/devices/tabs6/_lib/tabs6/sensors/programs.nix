@@ -18,6 +18,9 @@ let
     checkPhase = "${buildPkgs.runtimeShell} -n $target";
   };
   copyFiles = "unshare --mount --propagation private ${pkgs.python3}/bin/python3 -B ${./files.py} ${shared + "/sensor-files.py"}";
-  tools = with pkgs; [ coreutils gnugrep gnused util-linux systemd packages.libssc ];
+  tools = with pkgs; [ coreutils gnugrep gnused diffutils kmod util-linux systemd packages.libssc ];
 in
-packages // { inherit script copyFiles tools; }
+packages // {
+  inherit script copyFiles tools;
+  sscTypes = "${pkgs.python3}/bin/python3 -B ${./ssc-types.py}";
+}
