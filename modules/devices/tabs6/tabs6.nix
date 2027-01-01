@@ -22,6 +22,7 @@
       ./_lib/tabs6/configuration.nix
       ./_lib/tabs6/perpetua-system.nix
       ./_lib/tabs6/boot-acceptance.nix
+      ./_lib/tabs6/speaker-idle.nix
       ./_lib/tabs6/microphones.nix
       ./_lib/tabs6/charger
       ./_lib/tabs6/early-log.nix
