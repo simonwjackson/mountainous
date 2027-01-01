@@ -29,11 +29,18 @@ class T:
     def __init__(s,n):
         s.r=f'{B}/run/{n}'; shutil.rmtree(s.r,ignore_errors=True); os.makedirs(s.r); s.w=f'{s.r}/data/workspaces/{C}'; s.f=s.w+'/old-work-1234'; os.makedirs(s.w); os.makedirs(s.r+'/there'); os.makedirs(s.r+'/there2')
         os.environ['AWAY_DATA']=s.r+'/data'; os.environ['AWAY_THERE']=s.r+'/there'; os.environ['AWAY_SECOND']=f'b@two:{s.r}/there2'; os.environ['AWAY_CODE']=s.r+'/proj'; os.environ.pop('SSH_BEFORE',None)
-        c=sqlite3.connect(s.r+'/data/server.sqlite'); c.execute('create table sessions(id,last_activity)'); c.execute('create table subagents(session_id,id,state,land,workspace,since,closed_at)')
-        c.execute('create table automations(id,spec)'); c.execute('create table automation_runs(session_id,automation)'); c.execute("insert into automation_runs values('s7','a7')"); c.execute('insert into automations values(?,?)',('a7',json.dumps({'enabled':True,'run':{'playbook':'room-on-fuji'}}))); c.execute('insert into sessions values(?,1.0)',(C,)); c.execute("insert into subagents values(?,?,'done','',?,0,0)",(C,'old-work-1234',s.f)); c.commit(); s.c=c
+        c=sqlite3.connect(s.r+'/data/server.sqlite'); c.execute('create table sessions(id,last_activity)'); c.execute("create table subagents(session_id,id,state,land,workspace,since,closed_at,held default 0,thread default '')"); c.execute('create table threads(session_id,data)'); c.execute('create table waits(session_id,owner,state)'); c.execute('create table session_flows(session_id,stopped_at)')
+        c.execute('create table automations(id,spec)'); c.execute('create table automation_runs(session_id,automation)'); c.execute("insert into automation_runs values('s7','a7')"); c.execute('insert into automations values(?,?)',('a7',json.dumps({'enabled':True,'run':{'playbook':'room-on-fuji'}}))); c.execute('insert into sessions values(?,1.0)',(C,)); c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,?,'done','',?,0,0)",(C,'old-work-1234',s.f)); c.commit(); s.c=c; s.ran(5)
         assert sh(f'git init -q -b main {s.r}/proj; cd {s.r}/proj; echo a>a; git add .; git commit -qm 1; git worktree add -q -b w {s.f}; echo new>{s.f}/new; echo ig>{s.f}/.gitignore; echo keep>{s.f}/ig').returncode==0
-    def old(s):
-        sh(f'rm -f {s.r}/data/.away-locks/*.back'); sh(f"find {s.r}/data/workspaces {s.r}/proj -exec touch -h -d '-5 days' {{}} +")
+    def ran(s,days,name=None,chat=C,open_=False):
+        """The chat's journal, as the runner keeps it: when this folder's worker last ran."""
+        os.makedirs(f'{s.r}/data/sessions/{chat}',exist_ok=True); f=f'{s.r}/data/sessions/{chat}/state.sqlite'; n=name or s.f; j=sqlite3.connect(f)
+        j.executescript('create table if not exists documents(id integer primary key,kind,owner_id); create table if not exists document_revisions(document_id,content); create table if not exists tasks(id integer primary key,conversation_id,status,record)')
+        i=abs(hash(n))%10**6; j.execute('delete from documents where id=?',(i,)); j.execute('delete from document_revisions where document_id=?',(i,)); j.execute('delete from tasks where conversation_id=?',(i,))
+        j.execute('insert into documents values(?,?,?)',(i,'"pi.agent"',i)); j.execute('insert into document_revisions values(?,?)',(i,json.dumps({'cwd':n,'instructions':'Your workspace is '+n+': x'},separators=(',',':'))))
+        t=int((time.time()-days*86400)*1000); j.execute('insert into tasks(conversation_id,status,record) values(?,?,?)',(i,'running' if open_ else 'terminal',json.dumps({'startedAt':t,**({} if open_ else {'endedAt':t+1000})}))); j.commit(); j.close()
+    def old(s,days=5):
+        sh(f'rm -f {s.r}/data/.away-locks/*.back'); sh(f"find {s.r}/data/workspaces {s.r}/proj -exec touch -h -d '-{days} days' {{}} +")
     def state(s,st,land=''): s.c.execute('update subagents set state=?,land=?',(st,land)); s.c.commit()
     def m(s,src=None):
         sp=importlib.util.spec_from_file_location('away',src or SRC); m=importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
@@ -83,8 +90,9 @@ os.unlink(s.f+'/fresh.txt'); b=do(m.go,m.back,N); say('and after it is gone, bac
 s=T('note'); s.old(); m=s.m(); do(m.go,m.send,N); open(s.f+'/AGENTS.md','a').write('OWNLINE\n'); b=do(m.go,m.back,N); say('a line of his own in the note stays',b[:4]=='STOP' and 'OWNLINE' in open(s.f+'/AGENTS.md').read(),b)
 s=T('oldnote'); s.old(); m=s.m(); do(m.go,m.send,N); m=s.m(); m.note=lambda n:'a later version says forgerie-away back otherwise'; b=do(m.go,m.back,N); say('a later version of this program fetches what an older one sent',b=='ok' and ex(s.f+'/new'),b)
 s=T('killed'); s.old(); m=s.m(); do(m.go,m.send,N); os.rename(s.f,s.w+'/.was-old-work-1234'); b=do(m.go,m.back,N); say('a back that was killed in between goes on',b=='ok' and ex(s.f+'/new'),b); s.old(); do(m.go,m.send,N); os.makedirs(s.w+'/.was-old-work-1234'); sh(f'cp {s.f}/AGENTS.md {s.w}/.was-old-work-1234/'); b=do(m.go,m.back,N); say('and with both there too',b=='ok' and not ex(s.w+'/.was-old-work-1234'),b)
-s=T('sock'); os.makedirs(s.w+'/zz-1'); x=socket.socket(socket.AF_UNIX); os.chdir(s.w+'/zz-1'); x.bind('s'); os.chdir(B); s.c.execute("insert into subagents values(?,?,'done','',?,0,0)",(C,'zz-1',s.w+'/zz-1')); s.c.commit(); s.old(); m=s.m(); v={r[0]:r[2] for r in m.rule()}; r=do(m.go,m.send,N); say('a socket in another folder: named in the list, and the others go',v[N]=='goes' and v[C+'/zz-1'].startswith('cannot go') and r=='ok',v,r)
+s=T('sock'); os.makedirs(s.w+'/zz-1'); x=socket.socket(socket.AF_UNIX); os.chdir(s.w+'/zz-1'); x.bind('s'); os.chdir(B); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,?,'done','',?,0,0)",(C,'zz-1',s.w+'/zz-1')); s.c.commit(); s.old(); m=s.m(); v={r[0]:r[2] for r in m.rule()}; r=do(m.go,m.send,N); say('a socket in another folder: named in the list, and the others go',v[N]=='goes' and v[C+'/zz-1'].startswith('cannot go') and r=='ok',v,r)
 s=T('sub'); sh(f'git init -q {s.r}/sm; cd {s.r}/sm; echo q>q; git add .; git commit -qm q; cd {s.f}; git -c protocol.file.allow=always submodule add -q {s.r}/sm sm; git commit -qm sm'); s.old(); m=s.m(); r=do(m.go,m.send,N); b=do(m.go,m.back,N); say('a submodule goes along and works after',r==b=='ok' and sh(f'git -C {s.f}/sm log --oneline').returncode==0,r,b)
+s=T('inside'); s.old(); m=s.m(); do(m.go,m.send,N); p=subprocess.run([sys.executable,SRC,'back',N],cwd=s.f,capture_output=True,text=True); say('back works from inside the folder, where its worker stands',p.returncode==0 and whole(s),p.stderr[-300:])
 s=T('two'); s.old(); m=s.m(); do(m.go,m.send,N); os.environ['SSH_BEFORE']='sleep 1'; ps=[subprocess.Popen([sys.executable,SRC,'back',N],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) for _ in(1,2)]; o=[p.communicate()[0] for p in ps]; os.environ.pop('SSH_BEFORE'); say('two backs at once: one works, one is told',sum('BACK' in x for x in o)==1 and sum('another one works on it' in x for x in o)==1 and ex(s.f+'/new'),o)
 s=T('stash'); sh(f'cd {s.f}; echo STASHED>a; git stash -q; echo STAGEDONLY>st; git add st; echo x>st'); s.old(); m=s.m(); do(m.go,m.send,N); do(m.go,m.back,N); o=sh(f'git -C {s.f} stash list; git -C {s.f} show :st').stdout; say('stash and staged things are there after it','stash@{0}' in o and 'STAGEDONLY' in o,o)
 say('odd names are refused',all(do(m.go,f,nm)[:4]=='STOP' for f in(m.go,m.send,m.back) for nm in('../x','s1/../../x','s1/a/b',C+'/',C+'/.leaving-x',N+'\n')))
@@ -96,7 +104,7 @@ for n,how,staged in(('removed','rm',False),('cut to 0 bytes','truncate -s0',Fals
     s=T('noindex'); patch_modules(s,how,staged); s.old(); m=s.m(); r=do(m.go,m.send,N); say(f"git's index {n}: an own change in node_modules is not lost",safe(s),r,anywhere(s,'OWNPATCH'))
 s=T('noindex2'); patch_modules(s,'rm'); s.old(); m=s.m(); r=do(m.go,m.send,N); say('  and then nothing is left out, Cargo output neither',r=='ok' and ex(f'{s.r}/there/{N}/files/target/debug/deps/d'),r)
 s=T('nested'); sh(f'cd {s.f}; git add .; git commit -qm x; mkdir -p node_modules/free in/node_modules/p; echo FREE>node_modules/free/i; git init -q in; cd in; echo a>node_modules/p/i.js; git add -f .; git commit -qm y; echo OWNPATCH>node_modules/p/i.js; rm .git/index'); s.old(); m=s.m(); r=do(m.go,m.send,N); c=f'{s.r}/there/{N}/files'; say('a repository in another one goes whole, and so does the outer one',r=='ok' and ex(c+'/in/node_modules/p/i.js') and ex(c+'/node_modules/free/i'),r)
-s=T('again'); s.old(); m=s.m(); a=do(m.go,m.send,N); b=do(m.go,m.back,N); m=s.m(); v=m.rule()[0][2]; r=do(m.go,m.send,N); say('a folder that was just fetched stays',a==b=='ok' and v=='the folder was used lately' and r[:4]=='STOP' and whole(s),a,b,v,r)
+s=T('again'); s.old(); m=s.m(); a=do(m.go,m.send,N); b=do(m.go,m.back,N); m=s.m(); v=m.rule()[0][2]; r=do(m.go,m.send,N); say('a folder that was just fetched stays',a==b=='ok' and v.startswith('the folder was used lately') and r[:4]=='STOP' and whole(s),a,b,v,r)
 s.old(); m=s.m(); r=do(m.go,m.send,N); say('  and goes again when it has rested',r=='ok',r)
 s=T('user'); s.old(); os.environ['AS_USER']='1'; m=s.m(); r=do(m.go,m.send,N); os.environ.pop('AS_USER'); say('the look does not run as root: it stays',r[:4]=='STOP' and whole(s),r)
 s=T('elsewhere'); s.old(); m=s.m(); r=do(lambda: m.open_in(s.r+'/not-there')); say('root looks on a machine that does not have the folder: that is no answer',r[:4]=='STOP',r)
@@ -118,11 +126,31 @@ s=T('index'); sh(f'cd {s.f}; mkdir -p node_modules/p; echo a>node_modules/p/i.js
 say('git cannot read its index at all: an own change in node_modules is not lost',safe(s),v,r)
 s=T('nogit'); shutil.rmtree(s.f); sh(f'git -C {s.r}/proj worktree prune'); os.makedirs(s.f+'/node_modules/q'); open(s.f+'/new','w').write('x'); s.old(); m=s.m(); r=do(m.go,m.send,N); say('a folder that belongs to no repository still goes',r=='ok',r)
 s=T('head'); h=sh(f'git -C {s.f} rev-parse --path-format=absolute --git-path HEAD').stdout.strip(); sh(f'cd {s.f}; git add .; git commit -qm lone; git checkout -q --detach; git branch -qD w'); open(h,'w').write('0'*39+'\n'); s.old(); m=s.m(); r=do(m.go,m.send,N); say('git cannot say at which commit a worktree is: it stays',r[:4]=='STOP' and ex(s.f+'/new'),r)
-for st,l in(('failed',''),('stopped',''),('waiting',''),('parked',''),('done','ready'),('done','landing'),('done','conflict'),('done','queued')):
+for st,l in(('waiting',''),('working',''),('held',''),('paused',''),('parked',''),('done','ready'),('done','landing'),('done','conflict'),('done','queued')):
     s=T('state'); s.state(st,l); s.old(); m=s.m(); v=m.rule()[0][2]; r=do(m.go,m.send,N); say(f'a worker that is {st!r}, landing {l!r}, stays',r[:4]=='STOP' and whole(s) and v!='goes' and os.listdir(s.r+'/there')==[],v,r)
 for l in('','landed','discarded'): s=T('state'); s.state('done',l); s.old(); m=s.m(); r=do(m.go,m.send,N); say(f'done, landing {l!r}, goes',r=='ok',r)
-s=T('shared'); s.c.execute("insert into subagents values(?,'second','failed','',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); v=[x[2] for x in m.rule()]; r=do(m.go,m.send,N); say('two workers had the folder, one failed: one verdict, and nothing is copied',v==['failed worker'] and r[:4]=='STOP' and os.listdir(s.r+'/there')==[],v,r)
-s=T('shared2'); s.c.execute("insert into subagents values(?,'second','done','landed',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); r=do(m.go,m.send,N); say('two workers had it, both are done: it goes',r=='ok' and len(m.rule())==1,r)
+# --- Simon, 2027-01-01: failed and stopped workers' folders go too, after 7 days; done ones after 3
+def rest(name,goes,st,days,ran=None,land='',act=None):
+    s=T('rest'); s.state(st,land); s.ran(days if ran is None else ran); act and act(s); s.c.commit(); s.old(days); m=s.m(); v=[x[2] for x in m.rule()]; r=do(m.go,m.send,N)
+    say(name+(': it goes' if goes else ': it stays'),(r=='ok' and os.listdir(s.f)==['AGENTS.md']) if goes else (r[:4]=='STOP' and whole(s) and v!=['goes'] and os.listdir(s.r+'/there')==[]),v,r); return s
+for st in('failed','stopped'):
+    rest(f'{st} 6 days ago',False,st,6); rest(f'{st} 8 days ago',True,st,8)
+    for l in('ready','landing','conflict','queued'): rest(f'{st} 8 days ago, landing {l!r}',False,st,8,land=l)
+    rest(f'{st}, files of 8 days ago, but a message or a resume 6 days ago',False,st,8,ran=6)
+    rest(f'{st} 8 days ago, and Simon stopped it until his Resume',False,st,8,act=lambda s: s.c.execute('update subagents set held=1'))
+    rest(f'{st} 8 days ago, in a thread that he stopped',False,st,8,act=lambda s: s.c.execute('insert into threads values(?,?)',(C,json.dumps({'held':True,'workers':['old-work-1234']}))))
+    rest(f'{st} 8 days ago, in a chat that he stopped',False,st,8,act=lambda s: s.c.execute('insert into session_flows values(?,5)',(C,)))
+    rest(f'{st} 8 days ago, and a wait of its own is open',False,st,8,act=lambda s: s.c.execute("insert into waits values(?,'old-work-1234','waiting')",(C,)))
+rest('done 2 days ago',False,'done',2); rest('done 4 days ago',True,'done',4); rest('done, files of 4 days ago, but a message 2 days ago',False,'done',4,ran=2)
+rest('done 8 days ago, and Simon stopped it until his Resume',False,'done',8,act=lambda s: s.c.execute('update subagents set held=1'))
+rest('done 8 days ago, in a chat that was used yesterday',False,'done',8,act=lambda s: s.c.execute('update sessions set last_activity=?',(time.time()-86400,)))
+rest('nobody can say when it last ran: no journal',False,'failed',9,act=lambda s: shutil.rmtree(s.r+'/data/sessions'))
+rest('nobody can say when it last ran: a journal without this folder',False,'failed',9,act=lambda s: s.ran(9,name=s.w+'/another-1') or sqlite3.connect(f'{s.r}/data/sessions/{C}/state.sqlite',isolation_level=None).execute("delete from document_revisions where content like '%old-work-1234\"%'"))
+rest('nobody can say when it last ran: a broken journal',False,'done',9,act=lambda s: open(f'{s.r}/data/sessions/{C}/state.sqlite','w').write('garbage'*900))
+rest('a run that is still open, begun 6 days ago',False,'failed',9,act=lambda s: s.ran(6,open_=True))
+for a_,b_,days,goes in(('done','failed',5,False),('done','stopped',6,False),('failed','stopped',8,True),('done','failed',8,True)):
+    rest(f'two workers had it, {a_} and {b_}, {days} days ago',goes,a_,days,act=lambda s: s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second',?,'',?,0,0)",(C,b_,s.f)))
+s=T('shared2'); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second','done','landed',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); r=do(m.go,m.send,N); say('two workers had it, both are done: it goes',r=='ok' and len(m.rule())==1,r)
 for n,second in(('one machine under two names','b@one.lan'),('the second place is this machine','b@here'),('a place does not say which machine it is','b@mute')):
     s=T('machine'); os.environ['AWAY_SECOND']=f'{second}:{s.r}/there2'; s.old(); m=s.m(); r=do(m.go,m.send,N); say(n+': nothing goes, nothing is copied',r[:4]=='STOP' and whole(s) and os.listdir(s.r+'/there')==[],r)
 s=T('onlyone'); os.environ['AWAY_SECOND']=''; s.old(); m=s.m(); r=do(m.go,m.send,N); say('without a second place nothing goes',r[:4]=='STOP' and whole(s),r)

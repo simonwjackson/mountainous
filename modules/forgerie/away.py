@@ -8,7 +8,11 @@
 
 In the folder's place stays an AGENTS.md with that command: a worker that somebody writes to reads it first. git's entries of its worktrees are
 locked, so that no `git worktree prune` throws them away, and a commit that only the worktree had gets a ref in its project.
-Only the folder of a worker that is done goes, with nothing that waits to land; when several workers had it, all of them have to be.
+A folder goes when its worker is done and nobody used it for 3 days, or when it failed or was stopped and nobody used it for 7. Use is a
+file that changed, a fetch with `back`, and each run of the worker: also a message to it, an answer and a resume. When several workers had
+the folder, the strictest counts. It stays while something waits to land, while the chat is busy or was used in the last 3 days, and while
+the work is only paused: Simon stopped the worker, its thread or its chat until his Resume, or a wait of its own is open. A state that
+this program does not know stays, and so does a worker of whom nobody can say when it last ran.
 Two at once never work on the same folder.
 
 WHAT A COPY DOES NOT KEEP. These are gone for good once the folder is away:
@@ -22,6 +26,7 @@ import contextlib,csv,fcntl,hashlib,io,json,os,re,shlex,shutil,signal,sqlite3,st
 DATA=os.environ.get('AWAY_DATA','/var/lib/forgerie'); W=DATA+'/workspaces'; HOST=os.environ.get('AWAY_HOST','root@unzen'); THERE=os.environ.get('AWAY_THERE','/srv/lakes/towada/forgerie-away')
 SECOND=os.environ.get('AWAY_SECOND','')   # HOST:FOLDER of a second copy, on another machine: written and compared too, before anything is taken away here
 SSH='ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none'.split(); DAYS=3; ME='/run/current-system/sw/bin/forgerie-away'; PLAYBOOK='room-on-fuji'
+RESTS={'done':3,'failed':7,'stopped':7}   # the states of a worker that has ended, and the days that nobody used it (Simon, 2026-12-28 and 2027-01-01)
 LANDS=('','landed','discarded')   # the only states of landing that may go: one that nobody knows here yet stays
 ROOT=os.environ.get('AWAY_ROOT','root@'+os.uname().nodename)   # who sees the processes of all users here
 AT=HOST.split('@')[-1]
@@ -101,10 +106,10 @@ def last_fetch(name):
 def rule(only=None):
     now=time.time(); sec=lambda v:(v or 0)/(1000 if (v or 0)>1e11 else 1); D=DAYS*86400
     c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); act={i:sec(a) for i,a in c.execute('select id,last_activity from sessions')}; rows=[]
-    busy={s for s,in c.execute("select session_id from subagents where state in('working','waiting')")}
+    busy={s for s,in c.execute("select session_id from subagents where state in('working','waiting')")}; held,waits=paused(c)
     had={}   # folder: all the workers that had it
     for chat,i,st,land,ws,since,closed in c.execute("select session_id,id,state,land,workspace,since,closed_at from subagents where workspace!=''"):
-        m=re.search(r'/workspaces/([^/]+)/([^/]+)/?$',ws); m and had.setdefault(f'{m[1]}/{m[2]}',[]).append((chat,st or '',land or '',max(sec(since),sec(closed))))
+        m=re.search(r'/workspaces/([^/]+)/([^/]+)/?$',ws); m and had.setdefault(f'{m[1]}/{m[2]}',[]).append((chat,st or '',land or '',max(sec(since),sec(closed)),i))
     for name,who in had.items():
         top=f'{W}/{name}'; own=name.split('/')[0]; chats={own,*(w[0] for w in who)}; st=' '.join(sorted({w[1] for w in who}))
         if only and name!=only: continue
@@ -115,14 +120,41 @@ def rule(only=None):
             except (SystemExit,OSError) as x: rows.append([name,st,'cannot go: '+str(x).removeprefix('STOP ').replace(top+'/',''),0,0,0,0]); continue
             n=sum(not stat.S_ISDIR(s.st_mode) for _,s in e); b=sum(s.st_size for _,s in e if stat.S_ISREG(s.st_mode)); last=max(used(top,e,now),min(last_fetch(name),now),*(w[3] for w in who)); idle=(now-last)/86400
             t=lent(top); h=homeless(e); states={w[1] for w in who}; lands={w[2] for w in who}-set(LANDS)
-            v=('not finished' if states-{'done','stopped','failed'} else 'stopped worker' if 'stopped' in states else 'failed worker' if states!={'done'} else 'waits to land' if lands=={'ready'} else 'not landed: '+' '.join(sorted(lands)) if lands
-               else 'a worker of the chat works' if chats&busy else 'the chat worked lately' if now-max(act.get(x,0) for x in chats)<D else 'the folder was used lately' if idle<DAYS
+            need=max([RESTS.get(x,0) for x in states]); mine={(w[0],w[4]) for w in who}; slow=' and '.join(sorted(x for x in states if RESTS.get(x)==need))
+            v=('not finished' if states-set(RESTS) else 'waits to land' if lands=={'ready'} else 'not landed: '+' '.join(sorted(lands)) if lands else 'waits for his Resume' if mine&held else 'a wait of its own is open' if mine&waits
+               else 'a worker of the chat works' if chats&busy else 'the chat worked lately' if now-max(act.get(x,0) for x in chats)<D else f'the folder was used lately ({slow}: {need} days)' if idle<need
                else 'its repository is not here: '+os.path.relpath(h,top) if h else 'shares git objects with another folder' if t else 'goes')
+            if v=='goes':   # last, since it reads the journals
+                ran=last_run(name,chats); v='nobody can say when its worker last ran' if ran is None else f'its worker ran lately ({slow}: {need} days)' if now-ran<need*86400 else v; idle=min(idle,(now-(ran or 0))/86400)
         rows.append([name,st,v,round(b/1e6,2),n,round(idle,1),round((now-act.get(own,0))/86400,1)])
     return sorted(rows,key=lambda r:(r[2]!='goes',-r[3]))
+def paused(c):
+    """What looks ended and is not: (folders' workers that wait for Simon's Resume, those with a wait of their own)."""
+    if not {'held','thread'}<={x[1] for x in c.execute('pragma table_info(subagents)')}: die('the store does not say which workers are paused')
+    off={s for s,in c.execute('select session_id from session_flows where stopped_at>0')}; runs=[]
+    for s,d in c.execute('select session_id,data from threads'):
+        d=json.loads(d); d.get('held') and runs.append((s,str(d.get('id','')),set(d.get('workers') or [])))
+    held={(s,i) for s,i,st,h,t in c.execute('select session_id,id,state,held,thread from subagents') if h or st!='done' and (s in off or any(s==x and (i in w or t and t==n) for x,n,w in runs))}
+    return held,{(s,o) for s,o in c.execute("select session_id,owner from waits where state='waiting' and owner!=''")}
+def last_run(name,chats):
+    """When a worker of this folder last ran, from the journals of its chats: a message, an answer or a resume begins a run. The server keeps
+    no such time: `since` is 0 as soon as a run ends. None: nobody can say."""
+    last=None
+    for chat in chats:
+        f=f'{DATA}/sessions/{chat}/state.sqlite'
+        if not os.path.isfile(f): continue
+        try:
+            j=sqlite3.connect(f'file:{f}?mode=ro',uri=True,timeout=10)
+            for w,in j.execute("""select distinct d.owner_id from documents d join document_revisions r on r.document_id=d.id where d.kind='"pi.agent"' and instr(r.content,?)""",(f'/workspaces/{name}"',)).fetchall():
+                for x,in j.execute('select record from tasks where conversation_id=? order by id desc limit 50',(w,)):
+                    x=json.loads(x); last=max(last or 0,(x.get('startedAt') or 0)/1000,(x.get('endedAt') or 0)/1000)
+        except (sqlite3.Error,ValueError): return None
+        finally: 'j' in locals() and j.close()
+    return last or None
 def awake(name):
     c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); chat,i=name.split('/')
-    return any(w.rstrip('/').endswith('/workspaces/'+name) and (st!='done' or (land or '') not in LANDS) or k==chat and st in('working','waiting') for k,st,land,w in c.execute('select session_id,state,land,workspace from subagents'))
+    held,waits=paused(c)
+    return any(w.rstrip('/').endswith('/workspaces/'+name) and (st not in RESTS or (land or '') not in LANDS or (k,i) in held|waits) or k==chat and st in('working','waiting') for k,i,st,land,w in c.execute('select session_id,id,state,land,workspace from subagents'))
 @contextlib.contextmanager
 def alone(name):
     d=DATA+'/.away-locks'; os.makedirs(d,exist_ok=True)
@@ -217,7 +249,7 @@ def check(top,m):
     ns={}; src=TAKE[TAKE.index('def check'):TAKE.index('os.sync(); m=')]; exec('import os,hashlib\n'+src,ns); return ns['check'](top,m)
 def note(name): return f'''# This folder is on {AT}, not here
 
-The worker of this folder was done, and nobody had used it for {DAYS} days, so all of it was copied to {AT}, compared, and taken away here ({time.strftime('%Y-%m-%d')}).{f' A second copy, compared too, lies on {SECOND}.' if SECOND else ''}
+The worker of this folder had ended, and nobody had used it for days ({', '.join(f'{k}: {v}' for k,v in RESTS.items())}), so all of it was copied to {AT}, compared, and taken away here ({time.strftime('%Y-%m-%d')}).{f' A second copy, compared too, lies on {SECOND}.' if SECOND else ''}
 **Before you do anything in this folder, fetch it back** to this same path:
 
     {ME} back {name}

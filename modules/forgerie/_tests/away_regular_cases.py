@@ -11,7 +11,7 @@ def setup(name, places=("a@one", "b@two"), **conf):
     s = T(name); open(s.f + "/work", "w").write("GOODWORK\n"); s.old()
     s.at = {h: f"{s.r}/there-{h}" for h in ("one", "two")}; [os.makedirs(d) for d in s.at.values()]
     where = lambda p: f"{p}:{s.at['two' if 'two' in p or 'here' in p else 'one']}"
-    json.dump({"places": [where(p) for p in places], "disk": B, "stopBelowGb": 0, "leaveThereGb": 0, **NOW, **conf}, open(s.r + "/conf", "w")); return s
+    s.ran(5); json.dump({"places": [where(p) for p in places], "disk": B, "stopBelowGb": 0, "leaveThereGb": 0, **NOW, **conf}, open(s.r + "/conf", "w")); return s
 def start(s, tool=None, **env):
     return subprocess.Popen([sys.executable, regular, "run"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         env={**os.environ, "HOME": s.r, "FORGERIE_AWAY_TOOL": tool or SRC, "FORGERIE_AWAY_SETTINGS": s.r + "/conf", **env})
@@ -38,7 +38,7 @@ case("while the nightly copy runs", 4, setup("night", quietTo="24:00"))
 case("without his yes", 7, setup("yes"), AWAY_YES="")
 case("another chat's yes", 7, setup("yes2"), FORGERIE_CHAT="s8")
 for st, l in (("failed", ""), ("done", "landing"), ("done", "conflict")): s = setup("state"); s.state(st, l); case(f"a worker that is {st!r}, landing {l!r}", 3, s)
-s = setup("shared"); s.c.execute("insert into subagents values(?,'second','failed','',?,0,0)", (C, s.f)); os.makedirs(s.w + "/small-1"); open(s.w + "/small-1/x", "w").write("x"); s.c.execute("insert into subagents values(?,'small-1','done','',?,0,0)", (C, s.w + "/small-1")); s.c.commit(); s.old()
+s = setup("shared"); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second','failed','',?,0,0)", (C, s.f)); os.makedirs(s.w + "/small-1"); open(s.w + "/small-1/x", "w").write("x"); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'small-1','done','',?,0,0)", (C, s.w + "/small-1")); s.c.commit(); s.ran(5, name=s.w + "/small-1"); s.old()
 p = run(s); say("a folder of two workers, one failed, stays, and does not hold up the others", p.returncode == 0 and stays(s) and copies(s) == [] and os.listdir(s.w + "/small-1") == ["AGENTS.md"], p.returncode, p.said[-300:])
 for sig in (2, 15, 1):
     s = setup("stop"); p = start(s, LAG="3"); time.sleep(2.5); p.send_signal(sig); said = p.communicate()[0]; after = copies(s), stays(s)
