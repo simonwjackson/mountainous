@@ -12,7 +12,16 @@ let
   simonKey = lib.removeSuffix "\n" (builtins.readFile ./simonwjackson.pub);
 in
 {
-  hardware.nx809j.usbGadget.enable = true;
+  hardware.nx809j.usbGadget = {
+    enable = true;
+    # A USB keyboard, trackpad and gamepad for the PC, from boot; nothing sends
+    # input yet. If the controller refuses them, the lifeline starts alone.
+    hid = [
+      "keyboard"
+      "trackpad"
+      "gamepad"
+    ];
+  };
 
   services.openssh = {
     enable = true;

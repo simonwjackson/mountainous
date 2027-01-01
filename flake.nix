@@ -22,7 +22,7 @@
     sparkyfitness.url = "github:CodeWithCJ/SparkyFitness/59a812e5d7c091bbb97f18c859ca1e51d82df679";
     # asama, the NX809J: its hardware support (modules/devices/asama/nx809j.nix).
     nixos-nx809j = {
-      url = "github:simonwjackson/nixos-nx809j/b5b980d319f0dea1e2c4b59b734873921b3ed4a1";
+      url = "github:simonwjackson/nixos-nx809j/8d1180c1f7791bab9642fef89fab963a95b27a53";
       inputs.nixpkgs.follows = "korri/nixpkgs";
       inputs.nx809j-perpetua.follows = "nx809j-perpetua";
     };
