@@ -21,7 +21,7 @@ class Charged(unittest.TestCase):
             d.mkdir(parents=True)
         # Plugged in: 1800 mA, 100 mA, 4.20 V.
         for reg, value in {"08": 0x21, "09": 0x08, "0c": 0xB5, "0d": 0x80 | 68,
-                           "10": 0x40, "12": 0x40 | 21, "pin": 0}.items():
+                           "10": 0x40, "12": 0x40 | 21, "15": 0x2C, "pin": 0}.items():
             (self.chip / reg).write_text(f"{value}\n")
         self.systemd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
         self.systemd.bind(str(self.sys / "notify"))
@@ -251,6 +251,106 @@ class Charged(unittest.TestCase):
         self.proc.wait(5)
         self.safe()
         self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+
+    def source(self, state=21, flags=0x99, devt="400000", amps=3, position=1):
+        pdo = 100 << 10 | amps * 100
+        for name, value in {
+            "muic-000a": devt, "s2mm005-0020": bytes([state, 0, 0, flags]).hex(),
+            "s2mm005-0260": (b"\x61\x51\0\0" + pdo.to_bytes(4, "little")).hex(),
+            "s2mm005-0240": (b"\x42\x10\0\0" + (position << 28).to_bytes(4, "little")).hex(),
+        }.items():
+            (self.chip / name).write_text(value + "\n")
+
+    def fast(self):
+        self.source()
+        said = self.run_it() + self.tick(80)
+        self.assertEqual((*self.limits(), self.volt()), (116, 58, 25))
+        return said
+
+    def test_it_goes_to_3_a_in_steps(self):
+        said = self.fast()
+        self.assertIn("source: 3 A by Power Delivery", said)
+        ups = [(v & 0x7F) * 25 + 100 for r, v in self.writes() if r == "0d"]
+        self.assertEqual(ups, [2000, 2200, 2400, 2600, 2800, 3000])
+        ups = [(v & 0x3F) * 50 + 100 for r, v in self.writes() if r == "10"]
+        self.assertEqual(ups, [2000, 2200, 2400, 2600, 2800, 3000])
+
+    def test_no_offer_no_more_than_2_a(self):
+        cases = {"computer": {"devt": "040000"}, "1.5 A": {"flags": 0x91}, "default": {"flags": 0x89},
+                 "2 A by PD": {"amps": 2}, "9 V": {"position": 2}, "detached": {"state": 0}}
+        for name, case in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                self.source(**case)
+                self.run_it()
+                self.tick(40)
+                self.assertEqual(self.limits(), (76, 38))
+        with self.subTest("AICL off"):
+            self.setUp()
+            self.source()
+            (self.chip / "15").write_text(str(0x0C))
+            self.assertIn("AICL is off", self.run_it())
+            self.tick(40)
+            self.assertEqual(self.limits(), (76, 38))
+
+    def test_what_changes_goes_down_within_a_second(self):
+        changes = {
+            "pull-up": lambda: self.source(flags=0x91),
+            "unreadable": lambda: (self.chip / "s2mm005-0020").unlink(),
+            "list": lambda: self.source(amps=2),
+            "suspect": lambda: self.source(flags=0xFF),
+            "AICL off": lambda: (self.chip / "15").write_text("0"),
+            "by hand": lambda: ((self.sys / "run").mkdir(),
+                                (self.sys / "run/tabs6-charge-2a").touch()),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                self.setUp()
+                self.fast()
+                change()
+                self.tick()
+                self.assertEqual(self.limits(), (76, 38))
+        with self.subTest("unplugged"):
+            self.setUp()
+            self.fast()
+            (self.chip / "08").write_text(str(0x22))
+            self.tick()
+            self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+
+    def test_a_sag_steps_down_and_stays(self):
+        self.fast()
+        (self.chip / "09").write_text(str(0x09))
+        self.tick(4)
+        self.assertEqual(self.limits()[0] * 25 + 100, 2600)
+        (self.chip / "09").write_text(str(0x08))
+        self.tick(300)
+        self.assertEqual(self.limits()[0] * 25 + 100, 2600)
+        # The next cable starts over.
+        (self.chip / "08").write_text(str(0x22))
+        self.tick()
+        (self.chip / "08").write_text(str(0x21))
+        self.tick(80)
+        self.assertEqual(self.limits(), (116, 58))
+
+    def test_killed_at_3_a(self):
+        self.fast()
+        self.proc.kill()
+        self.proc.wait(5)
+        self.safe()
+        self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+        self.run_it()
+        self.assertEqual(self.limits(), (76, 38))
+
+    def test_a_step_up_that_does_not_stick(self):
+        self.source()
+        self.run_it()
+        self.tick(2)
+        (self.chip / "stuck-0d").write_text("1")
+        self.tick()
+        self.assertEqual(self.reg("pin"), 1)
+        (self.chip / "stuck-0d").unlink()
+        self.tick(10)  # one round
+        self.assertEqual((self.reg("pin"), *self.limits()), (0, 76, 38))
 
     def test_what_goes_down_is_written_first(self):
         # Down in voltage, up in both currents.
