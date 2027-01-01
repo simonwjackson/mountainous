@@ -625,37 +625,37 @@
     "denial-arch-denial": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-ClfFmnw7Iz89MmdA0vyPJF+KN9cog1ICBe5cKFd92Aw=",
+        "narHash": "sha256-3r/6KkPSAAwCRVvX1+veMXGDRnyiOE8YIY2PA1IbPe8=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.15-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.15-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-engine": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-axyXG322VjTgRl8arC7oqb2LHZwrwV4ahbP+KyelcSk=",
+        "narHash": "sha256-T4dxRQteSICB6czxg9sNC8tKvJkJQjKwxubluMTnROI=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.15-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.15-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-arch-plugin-manager": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-RPa2iTuFgErczcVXVaRG3NaC15odrZHq/eyLP/jWD10=",
+        "narHash": "sha256-oIyX0BvBxC25cmitzKlX9Z+eLUOR/QnGRlH/gLtZLQs=",
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.15-1-aarch64.pkg.tar.zst"
       },
       "original": {
         "type": "file",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst"
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.15-1-aarch64.pkg.tar.zst"
       }
     },
     "denial-dart-sdk": {
@@ -1378,34 +1378,34 @@
     "gpui-apps-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798318579,
-        "narHash": "sha256-T0A9TviXKZswvYvhkZoTShR6D3VOsnQ69iqf1omrLjs=",
+        "lastModified": 1798628497,
+        "narHash": "sha256-lwM4EtUlmEWJ120BBHpgNLJ+ZcCwC2tNQ9UYFHGE2iE=",
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "78f150ed217673685f080bd35c8d71d850e8fd11",
+        "rev": "8669f0e1e33c717af7591ab900cb32a3f08e33c6",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "fenestra",
-        "rev": "78f150ed217673685f080bd35c8d71d850e8fd11",
+        "rev": "8669f0e1e33c717af7591ab900cb32a3f08e33c6",
         "type": "github"
       }
     },
     "gpui-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798126676,
-        "narHash": "sha256-sAD+dTSHfG4Io39vAT5lRYaIVuIpK6mTxkhJu6Yj3Wo=",
+        "lastModified": 1798568995,
+        "narHash": "sha256-ESdbgkOFmFtV1g07i5jjf6FP/X+6aKCVPWDWwgNT9Ic=",
         "owner": "denialwm",
         "repo": "gpui",
-        "rev": "559328586ce062d375fa6e79be13d8a8468b5ac4",
+        "rev": "cf418255c608d73013e38f0253680156c48b0ff9",
         "type": "github"
       },
       "original": {
         "owner": "denialwm",
         "repo": "gpui",
-        "rev": "559328586ce062d375fa6e79be13d8a8468b5ac4",
+        "rev": "cf418255c608d73013e38f0253680156c48b0ff9",
         "type": "github"
       }
     },
@@ -4778,17 +4778,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798753452,
-        "narHash": "sha256-b2T6CgBa29G9QDf1YADMltwLfNYlqYwvqmVK3o/Hr5E=",
+        "lastModified": 1798769069,
+        "narHash": "sha256-pH+U4KSYE1BcELaoH2P010lCwMNzdnqoGkx9A/voBsA=",
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "b93b4f94fd71a44c37a27b6f1d488812b9c01f75",
+        "rev": "5fcd6b689753a6e5be43d49a113716ca4a1c863e",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "b93b4f94fd71a44c37a27b6f1d488812b9c01f75",
+        "rev": "5fcd6b689753a6e5be43d49a113716ca4a1c863e",
         "type": "github"
       }
     },

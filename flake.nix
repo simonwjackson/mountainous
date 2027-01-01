@@ -86,15 +86,15 @@
     };
     # Denial's signed aarch64 Pacman packages (modules/devices/denial/_session/denial).
     denial-arch-denial = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-0.7.15-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-engine = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.12-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.15-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     denial-arch-plugin-manager = {
-      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst";
+      url = "file+https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.15-1-aarch64.pkg.tar.zst";
       flake = false;
     };
     # The one extension seeded into ungoogled-chromium's profile on first
@@ -164,7 +164,7 @@
     # (settings.nix asserts it). No app is built with it as it is: which one
     # each app gets is in modules/devices/denial/_session/denial/gpui.nix.
     gpui-source = {
-      url = "github:denialwm/gpui/559328586ce062d375fa6e79be13d8a8468b5ac4";
+      url = "github:denialwm/gpui/cf418255c608d73013e38f0253680156c48b0ff9";
       flake = false;
     };
     # GPUI for every app of a Denial device: gpui-source plus the fork's
@@ -172,9 +172,9 @@
     # "Copying with a finger" and "Two-finger pan and pinch"). When Denial's
     # lock moves to another GPUI, this moves too. checks.asama-denial-gpui
     # keeps it to the files that gpui.nix lists.
-    # Now integration/2026-12-26-78f150ed2176: all 5 branches on 55932858.
+    # Now integration/2026-12-30-8669f0e1e33c: all 5 branches on cf418255.
     gpui-apps-source = {
-      url = "github:recompithecus/fenestra/78f150ed217673685f080bd35c8d71d850e8fd11";
+      url = "github:recompithecus/fenestra/8669f0e1e33c717af7591ab900cb32a3f08e33c6";
       flake = false;
     };
     # Settings alone: the commit that denial-source's settings/SOURCE_LOCK.json
@@ -200,13 +200,13 @@
       url = "github:denialwm/denial-plugins/4b7adf998852b09b9a91c1cfab48be58debf2e80";
       flake = false;
     };
-    # Simon's own Denial plugins (Caffeine, Power, Dark mode, Tailscale),
+    # Simon's own Denial plugins (Builds, Caffeine, Power, Dark mode, Tailscale),
     # compiled into the device shells:
     # lib.localPlugins.<name> is the shape shell.nix takes in localPlugins
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/b93b4f94fd71a44c37a27b6f1d488812b9c01f75";
+      url = "github:simonwjackson/denial-plugins/5fcd6b689753a6e5be43d49a113716ca4a1c863e";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the

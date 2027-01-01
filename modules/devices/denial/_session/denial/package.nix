@@ -1,15 +1,16 @@
-# Denial 0.7.12, upstream's signed aarch64 Pacman packages
+# Denial 0.7.15, upstream's signed aarch64 Pacman packages
 # (packages.denialwm.org/arch/aarch64), unpacked and patched for NixOS.
 # Upstream's flake builds x86_64 only; these archives carry the arm64
-# Flutter engine. On 2026-12-26 each .sig was checked with gpg against the
+# Flutter engine. On 2026-12-31 each .sig was checked with gpg against the
 # source tree's packaging/arch/denial-repo-key.asc: a good signature of
 # AE4108FA5E91E26BE0EE331E0F5B3AD16E023091's. Each flake input's file is the
 # checked archive (SHA-256):
-#   denial                03d8902c3d90fa839258da35a6b093bd3b1445cf2cf678e94c371c959919c7c1
-#   denial-flutter-engine e3acd4f6fc84f8dafd98f28acf434decd10c2928abea9a1ac2d4eb39489657ab
-#   denial-plugin-manager b47bd8f77270ee7c65f67207d8d8014486450875dec61bc1557cbb458988713f
+#   denial                6d3e94bcffc4790366820bf2b99177d6abdbbcb5bfcbdee3a66e8d039b656c36
+#   denial-flutter-engine 93b764f9ca307916e6c0ad5eba84b18434af105e3f75f241c6e9b5278a824348
+#   denial-plugin-manager 1c52d26bcae36479ba43f62f583c0ac7673752992385c4650534c25d05e5e46d
 # Flutter stays 3.50.3 (flutter_generation 3.50.3.denial1, Dart 3.14.3), and
-# the kit names 3ad35d87, which is v0.7.12.
+# the kit names 1d77c018, which is v0.7.15. Its engine is a newer build
+# (Flutter fork d427f684).
 #
 # The archives are flake inputs (denial-arch-*). The server keeps only
 # recent releases: to move, point the three inputs at the new version from
@@ -77,8 +78,8 @@ let
   # with the three denial-arch-* inputs. releaseRevision is the commit those
   # packages were built from (their kit.json identity). shell-toolchain.nix
   # takes both from here and checks them against the kit.
-  version = "0.7.12";
-  releaseRevision = "3ad35d8718a6000a3343ff802e4b6fbf1976f07c";
+  version = "0.7.15";
+  releaseRevision = "1d77c01830ea1192d3a581d9fec9f9ca40331ce4";
   compositor =
     if denialSource == null then
       null
@@ -258,6 +259,10 @@ stdenvNoCC.mkDerivation {
       --replace-fail /usr/lib/denial "$out/lib/denial"
     substituteInPlace "$out"/lib/systemd/user/*.service \
       "$out"/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial*.service \
+      --replace-fail /usr/bin "$out/bin"
+    # How the wlroots portal asks which screen to share; portals.nix gives
+    # the devices the same.
+    substituteInPlace "$out/etc/xdg/xdg-desktop-portal-wlr/Denial" \
       --replace-fail /usr/bin "$out/bin"
     # Arch keeps the Settings app at /usr/lib/denial-apps/settings; the
     # package's own copy is bin/denial-settings.

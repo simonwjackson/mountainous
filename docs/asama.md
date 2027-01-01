@@ -195,6 +195,17 @@ way: `dmail-state hold; dmail-state back /var/lib/dmail-before-back`, then the
 old system as the profile and the switch, then `release` with the script from
 the folder, as the old system has no `dmail-state`.
 
+### The switch to Denial 0.7.15, and the way back
+
+Before the switch, on each device and as its user, copy `~/.config/denial` and
+`~/.local/state/denial` aside. 0.7.15 rewrites `shortcuts.json` from schema 14
+to 15, and 0.7.12 moves a schema 15 file aside and starts with the default
+shortcuts. Settings stay at schema 30.
+
+Back: switch to the device's generation from before, put the two folders back,
+and restart Denial. Use the generation that is on the device and do not rebuild
+0.7.12: upstream's server no longer has the 0.7.12 packages.
+
 ## Private files
 
 The phone's own firmware, its `uefi_a`, ABL, vbmeta and GPT listing enter the
@@ -581,18 +592,16 @@ Both `modules/hosts/asama.nix` and `modules/hosts/daisen.nix` select
 `localPlugins.power` from `simon-denial-plugins`. Leave the layer on both hosts.
 Tab S6 does not use it. Silent mode still uses ASAMA’s fan service and hardware switch.
 
-Before changing `denial-source`, check the new fork tag for
+The five levels need
 [stepped plugin tiles](https://github.com/recompithecus/denial/tree/local/quick-tile-range)
-and `ShellQuickTilePanel` (upstream since 0.7.15). The current
-[device backport](https://github.com/recompithecus/denial/tree/scratch/quick-tile-range-fleet)
-supplies both. `modules/devices/denial/_session/denial/shell.nix` stops evaluation
-on an unreviewed revision. Do not just change the revision in the assertion.
+from the fork; `ShellQuickTilePanel` is upstream since 0.7.15. Nothing is patched
+in here any more. `modules/devices/denial/_session/denial/shell.nix` looks in the
+pinned source for what the plugins use (stepped tiles, Detail, Status, Tint, live
+settings pages and rows) and stops evaluation with the name of the fork branch
+that is missing. Do not take a name off that list to get past it: merge the branch.
 
-- If the new tag provides both interfaces and renders stepped tiles, remove
-  `power-range.patch` and its application. Update `denial-versions-check.nix`
-  in the same change. Otherwise port only the missing parts and check the new base.
-- Verify the APIs used by Builds and Tailscale, including Detail and Tint. Match
-  the plugin repository’s `tools/denial-sdk` to the SDK used by the shell.
+- Match the plugin repository’s `tools/denial-sdk` (`sdk_revision`) to the
+  `denial-source` commit.
 - Run the focused `denial-versions` and `power-limits` checks. On both devices,
   verify the five levels, long press, clock ceilings and Reset. Check that Silent
   remains independent on ASAMA. Never remove the service while

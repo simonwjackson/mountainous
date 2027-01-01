@@ -75,7 +75,8 @@ rustPlatform.buildRustPackage {
     install -Dm644 apps/clock/org.denialwm.Clock.desktop -t $out/share/applications
     substituteInPlace $out/share/applications/org.denialwm.Clock.desktop \
       --replace-fail 'Exec=/home/logix/.local/bin/clock' "Exec=$apps/clock"
-    install -Dm644 apps/clock/org.denialwm.Clock.png -t $out/share/icons/hicolor/512x512/apps
+    # The icon, and the dark one the user can pick in Mix.
+    install -Dm644 apps/clock/org.denialwm.Clock*.png -t $out/share/icons/hicolor/512x512/apps
     install -Dm644 LICENSE.md -t $out/share/licenses/denial-clock
 
     packaging=apps/clock-service/packaging

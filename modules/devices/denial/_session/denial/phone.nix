@@ -103,7 +103,8 @@ rustPlatform.buildRustPackage {
     install -Dm644 apps/phone/org.denialwm.Calls.desktop -t $out/share/applications
     substituteInPlace $out/share/applications/org.denialwm.Calls.desktop \
       --replace-fail 'Exec=/home/logix/.local/bin/phone' "Exec=$out/bin/phone"
-    install -Dm644 apps/phone/org.denialwm.Calls.png -t $out/share/icons/hicolor/512x512/apps
+    # The icon, and the dark one the user can pick in Mix.
+    install -Dm644 apps/phone/org.denialwm.Calls*.png -t $out/share/icons/hicolor/512x512/apps
     install -Dm644 LICENSE.md -t $out/share/licenses/denial-phone
   '';
   postFixup = ''
@@ -131,9 +132,10 @@ rustPlatform.buildRustPackage {
       [ "$(readlink -f $out/bin/$name)" = "$program" ]
     done
     [ "$(ls $out/share/applications)" = org.denialwm.Calls.desktop ]
-    grep -qxF "Exec=$out/bin/phone" $out/share/applications/org.denialwm.Calls.desktop
+    grep -qxF "Exec=$out/bin/phone %f" $out/share/applications/org.denialwm.Calls.desktop
     ! grep -qF /home/ $out/share/applications/org.denialwm.Calls.desktop
     test -s $out/share/icons/hicolor/512x512/apps/org.denialwm.Calls.png
+    test -s $out/share/icons/hicolor/512x512/apps/org.denialwm.Calls-dark.png
     runHook postInstallCheck
   '';
   meta = {

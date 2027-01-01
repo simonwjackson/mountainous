@@ -4,7 +4,9 @@
 # GNOME switch that is off by default, so the portal refused every app
 # (2026-12-19). The file picker is Denial Files (the denial-files backend),
 # GTK's after it (2026-12-20); Settings > Apps > File picker changes it per
-# user.
+# user. Screen sharing goes through Denial, whose wlroots backend must ask
+# Denial's portal for the source (0.7.15): with the one and not the other,
+# every share fails or picks a screen by itself.
 { self, ... }:
 {
   perSystem =
@@ -35,6 +37,14 @@
         assert lib.assertMsg (
           (routing host).${fileChooser} or null == "denial-files;gtk"
         ) "${host}: Denial's portals must route FileChooser to denial-files, then gtk";
+        assert lib.assertMsg (
+          (routing host)."org.freedesktop.impl.portal.ScreenCast" or null == "denial"
+          && (c host).xdg.portal.wlr.enable
+          && (c host).xdg.portal.wlr.settings.screencast == {
+            chooser_type = "dmenu";
+            chooser_cmd = "${(c host).mountainous.denialDevice.denial}/bin/denial-portal --choose-source";
+          }
+        ) "${host}: ScreenCast must go to denial, and the wlr backend must choose with denial-portal --choose-source";
         true;
     in
     {

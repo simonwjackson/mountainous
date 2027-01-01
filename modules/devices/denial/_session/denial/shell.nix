@@ -45,8 +45,71 @@
 }:
 let
   pluginNames = map (plugin: plugin.name) localPlugins;
-  power = lib.elem "power" pluginNames;
   root = toString denialSource;
+  sdk = "${root}/packages/denial_flutter_sdk/lib";
+  shade = "${root}/plugins/denial_desktop/lib/src/widgets/shade";
+  has = text: file: builtins.pathExists file && lib.hasInfix text (builtins.readFile file);
+  # The shade draws tiles of this kind: one of its files names it.
+  shadeDraws =
+    kind: lib.any (name: has kind "${shade}/${name}") (lib.attrNames (builtins.readDir shade));
+  # What these plugins need from the fork's branches, in no Denial release.
+  # An integration leaves a branch out when it conflicts, and the shell would
+  # then fail to compile, or draw Power as a plain tile that does nothing.
+  pluginNeeds = {
+    "local/quick-tile-range" = {
+      plugins = [ "power" ];
+      met =
+        has "abstract interface class ShellQuickTileRange" "${sdk}/dashboard.dart"
+        && shadeDraws "ShellQuickTileRange";
+    };
+    "local/quick-tile-detail" = {
+      plugins = [
+        "builds"
+        "tailscale"
+      ];
+      met =
+        has "mixin ShellQuickTileDetail" "${sdk}/quick_tile_detail.dart"
+        && shadeDraws "ShellQuickTileDetail";
+    };
+    "local/quick-tile-status" = {
+      plugins = [ "builds" ];
+      met = has "class QuickTileStatus" "${sdk}/dashboard.dart" && shadeDraws "state.status";
+    };
+    "local/quick-tile-tint" = {
+      plugins = [ "builds" ];
+      met = has "enum QuickTileTint" "${sdk}/dashboard.dart" && shadeDraws "state.tint";
+    };
+    "local/live-settings-page" = {
+      plugins = [
+        "builds"
+        "tailscale"
+      ];
+      met = has "abstract interface class ShellLiveSettingsPage" "${sdk}/live_settings_page.dart";
+    };
+    "local/live-option-rows" = {
+      plugins = [ "builds" ];
+      met = has "class SettingsChoice" "${sdk}/src/settings/settings_live_rows.dart";
+    };
+    # Acceptance sets every token these add, so without them it does not compile.
+    "local/theme-files" = {
+      plugins = [ "acceptance" ];
+      met =
+        has "abstract final class ShellThemeFile" "${sdk}/src/theme/shell_theme_file.dart"
+        && has "class ShellClosingTokens" "${sdk}/src/theme/shell_closing_tokens.dart"
+        && has "class ShellRecentsTokens" "${sdk}/src/theme/shell_recents_tokens.dart";
+    };
+    "local/top-bar-line" = {
+      plugins = [ "acceptance" ];
+      met =
+        has "class ShellTopBarTokens" "${sdk}/src/theme/shell_top_bar_tokens.dart"
+        && has "final bool themeCorners;" "${sdk}/src/theme/shell_notification_tokens.dart";
+    };
+  };
+  missingBranches = lib.attrNames (
+    lib.filterAttrs (
+      _: need: !need.met && lib.any (plugin: lib.elem plugin pluginNames) need.plugins
+    ) pluginNeeds
+  );
   lockJson = "${root}/nix/dart_shell-pubspec-lock.json";
   pubspecLock = lib.importJSON lockJson;
   packages = pubspecLock.packages;
@@ -221,11 +284,11 @@ assert lib.assertMsg (lib.all provided localPlugins
 assert lib.assertMsg (
   taskbar.source == "git" && (taskbarSource.rev or taskbar.description.resolved-ref) == taskbar.description.resolved-ref
 ) "denial-plugins-source must be the commit dart_shell/pubspec.lock names for denial_taskbar";
-# This backport only belongs to shells that compile Power. Review it on
-# the next Denial update, even if patch would still apply with fuzz.
-assert lib.assertMsg (!power || (denialSource.rev or null) == "e2eaad48e67e1144672c5bad2bb119e058b01589")
-  "Review the Power SDK and shade patch against the new Denial source";
-stdenvNoCC.mkDerivation ({
+assert lib.assertMsg (missingBranches == [ ]) ''
+  the Denial source lacks ${toString missingBranches}, which this shell's plugins need;
+  take an integration of recompithecus/denial that includes them.
+'';
+stdenvNoCC.mkDerivation {
   pname = "denial-shell";
   version = denialSource.shortRev or "source";
   src = source;
@@ -302,7 +365,4 @@ stdenvNoCC.mkDerivation ({
     license = lib.licenses.gpl3Plus;
     platforms = [ "aarch64-linux" ];
   };
-} // lib.optionalAttrs power {
-  patches = [ ./power-range.patch ];
-  patchFlags = [ "-p1" "--fuzz=0" ];
-})
+}

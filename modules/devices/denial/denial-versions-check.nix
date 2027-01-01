@@ -72,7 +72,7 @@ in
             || ((config host).systemd.services ? power-limits) != power
             || lib.elem "power" shell.pluginNames != power
             || lib.elem "silent_mode" shell.pluginNames
-            || (shell.patches or [ ]) != lib.optional power ./_session/denial/power-range.patch
+            || (shell.patches or [ ]) != [ ]
           ) "${host}: Power and its service belong on asama and daisen only"
           ++ lib.concatLists (
             lib.mapAttrsToList (

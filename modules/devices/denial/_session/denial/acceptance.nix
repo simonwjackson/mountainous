@@ -46,8 +46,17 @@ let
         map (f: " ${f.name}: crate::theme::DENIAL.${f.name},") missing
       );
       gutter = has api "    pub gutter: Metric," && has contents "gutter: UNIT.touch,";
+      # The other way round: fields Acceptance sets that this source has not. rustc
+      # would say so only after the crates before it have compiled.
+      unknown = builtins.filter (f: has contents "\n    ${f}: " && !(has api "    pub ${f}: ")) [
+        "picture_mark"
+        "components"
+        "parts"
+      ];
     in
-    if missing == [ ] && !gutter then
+    if unknown != [ ] then
+      throw "Acceptance sets ${builtins.concatStringsSep ", " unknown}, which this denial-apps source lacks: merge nutus local/theme-look (components, parts) and local/file-chooser (picture_mark)"
+    else if missing == [ ] && !gutter then
       theme
     else
       builtins.toFile "contributed.rs" (

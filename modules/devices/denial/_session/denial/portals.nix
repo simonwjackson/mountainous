@@ -17,8 +17,18 @@
   extraPortals = [
     denial
     pkgs.xdg-desktop-portal-gtk
-    pkgs.xdg-desktop-portal-wlr
   ];
+  # 0.7.15: denial-portal asks which screens and windows an app may record,
+  # and has this backend make each stream. The backend then asks the program
+  # below which source it is, and that asks denial-portal, as upstream's
+  # nix/module.nix sets it. Without it the backend would look for slurp.
+  wlr = {
+    enable = true;
+    settings.screencast = {
+      chooser_type = "dmenu";
+      chooser_cmd = "${denial}/bin/denial-portal --choose-source";
+    };
+  };
   config.denial = {
     default = [ "gtk" ];
     "org.freedesktop.impl.portal.Settings" = [
@@ -61,7 +71,7 @@
     # false through GTK too). Denial's GeoClue agent and nx809j-privacy
     # still decide which app gets location.
     "org.freedesktop.impl.portal.Lockdown" = [ "none" ];
-    "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+    "org.freedesktop.impl.portal.ScreenCast" = [ "denial" ];
     "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
   };
 }
