@@ -65,12 +65,18 @@ export -f systemctl findmnt pgrep
 
 assess() { # seconds the script waits
   sed "s/^timeout=.*/timeout=$1/" "$assessment" > script
-  bash -e script > log 2>&1
+  rm -f /run/tabs6-accepted
+  local rc=0 mark=no said=no
+  bash -e script > log 2>&1 || rc=$?
+  if [ -e /run/tabs6-accepted ]; then mark=yes; fi
+  if grep -qE '^(Accepted|Verified non-trial boot)' log; then said=yes; fi
+  is 'the mark of an accepted system is there only then' "$mark" "$said"
+  return $rc
 }
 is() { [ "$2" = "$3" ] || { echo "FAIL $1: '$2', want '$3'"; cat log; exit 1; }; echo "$1" >> "$out/passed"; }
 says() { grep -qF -- "$2" log || { echo "FAIL $1: no '$2'"; cat log; exit 1; }; echo "$1" >> "$out/passed"; }
 rebooted() { [ -e state/reboot ] && echo yes || echo no; }
-boot() { rm -f /run/booted-system /run/tabs6-recovery-required; ln -s "$1" /run/booted-system; }
+boot() { rm -f /run/booted-system /run/tabs6-recovery-required /run/tabs6-accepted; ln -s "$1" /run/booted-system; }
 
 with_esp after_trial
 ln -s "$lastgood" /nix/var/nix/gcroots/tabs6-lastgood
