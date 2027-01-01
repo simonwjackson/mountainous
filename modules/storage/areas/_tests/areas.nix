@@ -122,6 +122,7 @@ pkgs.testers.runNixOSTest {
         pkgs.git
         pkgs.sqlite
         pkgs.jq
+        pkgs.e2fsprogs
       ];
       # By hand, each at its moment.
       systemd.timers = lib.genAttrs [ "areas-often" "areas-snapshots" "home-copy" "home-copy-work" ] (_: {

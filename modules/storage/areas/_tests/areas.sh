@@ -24,9 +24,17 @@ here)
   [ "$(restic-areas-often snapshots --json | jq length)" = 1 ]; restic-areas-often ls latest | grep -q /chats/sessions/s1/state.sqlite-wal; ! restic-areas-often ls latest | grep -q /w/new
   id=$(restic-areas-often snapshots --json | jq -r '.[0].id'); ! restic-areas-often forget --prune "$id" >/dev/null 2>&1; [ "$(restic-areas-often snapshots --json | jq length)" = 1 ]
   echo "ok: this machine can add to the store and not delete in it"
-  C=/permafrost/cache/restic-areas-often; old=$(find $C -path '*/data/*' -type f); [ -n "$old" ]; find $C -type f -exec touch -d '-7 hours' {} +; systemctl start areas-often
-  for f in $old; do [ ! -e "$f" ]; done; [ -n "$(find $C -path '*/index/*' -type f -mmin +360)" ]; systemctl start areas-often; restic-areas-often ls latest | grep -q /chats/sessions/s1/state.sqlite-wal
-  echo "ok: old folder lists leave the cache, the index stays, and the next copy is good without them"
+  # restic's cache here: what is old leaves data/ after a good copy, and nothing else does.
+  C=/permafrost/cache/restic-areas-often; data() { find $C -path '*/data/*' -type f "$@"; }; index() { find $C -path '*/index/*' -type f "$@"; }
+  old=$(data); [ -n "$old" ]; find $C -type f -exec touch -d '-7 hours' {} +; kept=$(index); [ -n "$kept" ]
+  u sh -c "echo more >$D/sessions/s1/more"; systemctl start areas-often
+  for f in $old; do [ ! -e "$f" ]; done; for f in $kept; do [ -e "$f" ]; done; fresh=$(data -mmin -60); [ -n "$fresh" ]
+  echo "ok: old folder lists leave the cache, the index and the fresh ones stay"
+  u sh -c "echo again >$D/sessions/s1/more"; systemctl start areas-often; for f in $fresh; do [ -e "$f" ]; done
+  restic-areas-often dump latest /chats/sessions/s1/more | grep -qx again; echo "ok: the copy after it is good"
+  one=$(data | head -n 1); touch -d '-7 hours' "$one"; chattr +i "$one"; rm /permafrost/state/areas/often.good; systemctl start areas-often
+  [ -e "$one" ]; [ -s /permafrost/state/areas/often.good ]; journalctl -u areas-often -o cat --no-pager | grep -q "the old part of the cache could not be taken away; the copy is good"
+  chattr -i "$one"; systemctl start areas-often; [ ! -e "$one" ]; echo "ok: a clean-up that fails does not spoil a good copy, and the next one does it"
   systemctl start home-copy-work; restic-work ls latest | grep -q /w/new; 
   # A run that was killed has left its lock: the check at night needs the store for itself.
   (sleep 60 | restic-areas-night backup --stdin --tag dead >/dev/null 2>&1 || :) & for _ in $(seq 60); do [ -z "$(restic-areas-night list locks --no-lock 2>/dev/null)" ] || break; sleep 0.5; done; pkill -9 -f -- 'backup --stdin'
