@@ -271,8 +271,6 @@ in
             Type = "oneshot";
             # No weight below the others': it has to be done before the next one (Fuji, 2026-12-29: it was not).
             MemoryHigh = "1G";
-            CPUWeight = 400;
-            IOWeight = 400;
             TimeoutStartSec = "14min";
           };
         };

@@ -19,11 +19,11 @@ bad=0 named='' deleted=0
 # stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
 # The next one begins where this one stopped, so that not always the same are left.
 # LATEST seconds after the start is the end in any case: after a slow search the rest of the 14 minutes has to be enough for the sending.
-late=; late() { { [ -e "$list.deadline" ] || [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] || [ "$SECONDS" -ge "${LATEST:-420}" ]; } && late=1; }
+late=; late() { { [ -e "$list.deadline" ] || [ "$((SECONDS - begin))" -ge "${LOOK:-540}" ] || [ "$SECONDS" -ge "${LATEST:-540}" ]; } && late=1; }
 # GNU timeout stops the command and its children. Keep the marker across pipelines
 # and command substitutions so every timeout turns the scan into a partial one.
 look_within_budget() {
-  local left=$(( ${LATEST:-420} - SECONDS )) status=0
+  local left=$(( ${LATEST:-540} - SECONDS )) status=0
   if [ "$left" -le 0 ]; then : >"$list.deadline"; return 124; fi
   timeout --kill-after=1s "${left}s" "$@" || status=$?
   case $status in 124|137) : >"$list.deadline" ;; esac
