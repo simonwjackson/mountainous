@@ -1,0 +1,87 @@
+# Rotation and light for Denial. The accelerometer (LSM6DSO) and the light sensor
+# (VEML3328) belong to the sensor DSP (SLPI), so the kernel has no driver for them,
+# only the ways to the DSP: fastrpc and qrtr. hexagonrpcd hands the DSP Samsung's
+# configuration, libssc asks it for readings, and iio-sensor-proxy gives them to
+# Denial. Off by default; docs/operations/rokko-sensors.md has the first try.
+#
+# The kernel starts the DSP at each boot, with this or without it. Nothing here
+# starts, stops or restarts it.
+{ config, lib, pkgs, inputs, ... }:
+let
+  inherit (config.mountainous.tabs6.sensors) programs;
+  inherit (programs) hexagonrpc libssc iio-sensor-proxy script tools;
+  run = "/run/tabs6-sensors";
+  device = "/dev/fastrpc-sdsp";
+  control = script "tabs6-sensors-control" tools ''
+    set -eu -o pipefail
+    run=${run} state=/var/lib/tabs6-sensors device=${device} group=fastrpc
+    copy_files() { ${programs.copyFiles} "$run" "$group"; }
+    ${builtins.readFile ./control.sh}
+  '';
+in
+{
+  options.mountainous.tabs6.sensors.enable = lib.mkEnableOption "screen rotation and light from the sensor DSP of the Tab S6";
+  options.mountainous.tabs6.sensors.programs = lib.mkOption {
+    type = lib.types.raw;
+    internal = true;
+    default = import ./programs.nix { inherit pkgs inputs; };
+  };
+
+  config = lib.mkMerge [
+    { system.build.tabs6SensorsTry = import ./try.nix { inherit programs; }; }
+    (lib.mkIf config.mountainous.tabs6.sensors.enable {
+      environment.systemPackages = [ libssc ]; # ssccli
+      hardware.sensor.iio = { enable = true; package = iio-sensor-proxy; };
+      users.users.fastrpc = { isSystemUser = true; group = "fastrpc"; };
+      users.groups.fastrpc = { };
+
+      # In place of upstream's "ssc-light ssc-compass": the accelerometer, and the
+      # light once it has read (control.sh). The compass has no user.
+      # The mount matrix: libssc gives Android's axes, Y up when the tablet stands in
+      # landscape, and iio-sensor-proxy calls that bottom-up (from the gts6l port's
+      # docs/SENSORS.md; check it on the tablet).
+      services.udev.extraRules = ''
+        ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", ENV{IIO_SENSOR_PROXY_TYPE}="ssc-accel", ENV{ACCEL_MOUNT_MATRIX}="-1,0,0;0,-1,0;0,0,1"
+        ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", TEST=="${run}/light", ENV{IIO_SENSOR_PROXY_TYPE}="ssc-accel ssc-light"
+        ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp", ENV{IIO_SENSOR_PROXY_TYPE}=""
+      '';
+
+      # At each start of the tablet, after this system has accepted itself: the sensors
+      # must not decide about the way back to LAST KNOWN GOOD. No target waits for them.
+      systemd.services.tabs6-boot-good.onSuccess = [ "tabs6-sensors.service" ];
+      systemd.services.tabs6-sensors = {
+        description = "Give the sensor DSP its configuration, then start the sensors";
+        restartIfChanged = false;
+        # hexagonrpcd ends when the DSP crashes. Then, as in the port, it starts
+        # again with the DSP, but three starts in a day are the end until a reboot.
+        unitConfig = { StartLimitIntervalSec = "1d"; StartLimitBurst = 3; };
+        serviceConfig = {
+          Type = "exec";
+          ExecCondition = "+${control} allowed";
+          ExecStartPre = "+${control} prepare";
+          ExecStart = "${hexagonrpc}/bin/hexagonrpcd -f ${device} -d sdsp -s -R ${run}/files";
+          ExecStartPost = "+${control} ready";
+          ExecStopPost = "+${control} ended";
+          Restart = "always";
+          RestartSec = 15;
+          TimeoutStartSec = 240;
+          TimeoutStopSec = 5;
+          User = "fastrpc";
+          Group = "fastrpc";
+          CapabilityBoundingSet = "";
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateNetwork = true;
+        };
+      };
+      systemd.services.iio-sensor-proxy = {
+        # udev asks for it as soon as the DSP runs, which is too early.
+        unitConfig.ConditionPathExists = "${run}/ready";
+        # It can hang in a call to the DSP and has no state to save.
+        serviceConfig = { KillSignal = "SIGKILL"; SuccessExitStatus = "SIGKILL"; TimeoutStopSec = 5; };
+      };
+    })
+  ];
+}
