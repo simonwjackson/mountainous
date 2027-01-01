@@ -1,5 +1,6 @@
 # The two scripts of home-copy against a real restic store. RUN, THIN: the scripts.
 set -eu
+trap 'echo "FAILED at line $LINENO: $BASH_COMMAND"; tail -n 5 "$work/err" 2>/dev/null' ERR
 work=$(mktemp -d); export HOME=$work RESTIC_PASSWORD=test REPO=$work/repo SNAPSHOTS=$work/snapshots STATE=$work/state NAME=host
 mkdir -p "$SNAPSHOTS/home.1/d" "$work/bin" # STATE is made by the script
 printf '#!%s\nexec restic -r %s "$@"\n' "$BASH" "$REPO" >"$work/bin/restic-home"; chmod +x "$work/bin/restic-home"; export PATH=$work/bin:$PATH
@@ -157,7 +158,8 @@ echo "ok: every other complaint of restic stays an alarm, and so does a 3 withou
 real=$(command -v find); echo soon >"$W/chat/plain/soon"; cat >"$work/bin/find" <<STUB
 #!$BASH
 case "\$PWD \$*" in
-"$W "*"-files0-from - "*) if [ -e "$work/deny" ]; then "$real" "\$@"; echo "find: '$W/chat/plain/soon': Permission denied" >&2; exit 1; fi; rm -f "$W/chat/plain/soon" ;;
+"$W "*"-files0-from - "*) if [ ! -e "$work/first" ]; then : >"$work/first"; exec "$real" "\$@"; fi # the top folder comes first
+  if [ -e "$work/deny" ]; then "$real" "\$@"; echo "find: '$W/chat/plain/soon': Permission denied" >&2; exit 1; fi; rm -f "$W/chat/plain/soon" ;;
 esac
 exec "$real" "\$@"
 STUB
@@ -175,6 +177,35 @@ printf '#!%s\ncase "$*" in *"-name .git -print0"*) exit 127 ;; esac\nexec %s "$@
 echo "ok: a find that was killed or did not start is an alarm, never a good run with less in it"
 echo "ok: what a move put aside is no work copy"
 echo "ok: a file that is gone before the copy is no alarm, one that cannot be looked at is"
+# A repository that is made after the search is none of the folders without git (2027-01-01: all 93 722 files of a clone were taken for new).
+git -C "$W/chat/clean" tag -f t >/dev/null; printf '#!%s\ncase "$*" in *"-name .git -print0"*) "%s" "$@"; c=$?; git clone -q "%s" "%s" && echo mine >"%s/mine"; exit $c ;; esac\nexec %s "$@"\n' "$BASH" "$real" "$W/chat/clean" "$W/chat/plain/late" "$W/chat/plain/late" "$real" >"$work/bin/find"; chmod +x "$work/bin/find"; hash -r
+wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; rm "$work/bin/find"; hash -r; got >"$work/got"; grep -qx "$W/chat/plain/late/mine" "$work/got"; if grep -qx "$W/chat/plain/late/stored" "$work/got"; then echo "a file of a commit"; exit 1; fi; grep -q "chat/beside.md" "$work/got"
+# One that is being checked out has no index yet, and a lock. An old lock was left by a git that was killed: then all is copied.
+mv "$W/chat/plain/late/.git/index" "$work/index"; : >"$W/chat/plain/late/.git/index.lock"; wrun; [ "$rc" = 0 ]; grep -qx "JUST BEING CHECKED OUT, its turn is in the next run: $W/chat/plain/late" "$work/out"; if got | grep -q "plain/late/"; then exit 1; fi
+touch -d '-2 hours' "$W/chat/plain/late/.git/index.lock"; wrun; [ "$rc" = 0 ]; got | grep -qx "$W/chat/plain/late/stored"; rm -rf "$W/chat/plain/late"; wrun; [ "$rc" = 0 ]
+echo "ok: a repository that is made during the look is no folder without git"
+# What was edited last is looked at first, also when the last look was cut at an old place.
+for g in old1 old2 zz-new; do git init -q "$W/dead/$g"; echo x >"$W/dead/$g/f"; done; find "$W/dead/old1" "$W/dead/old2" -exec touch -d '-9 days' {} +
+printf '#!%s\ncase "$*" in *" ls-files "*) echo "$*" >>%s/order ;; esac; exec env "$@"\n' "$BASH" "$work" >"$work/log"; chmod +x "$work/log"
+inorder() { : >"$work/order"; rc=0; WORK=$W LIMIT=2000 AS=$work/log STAMP=$work/stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err" || rc=$?; [ "$rc" = 0 ]; grep -n "dead/$1 " "$work/order" | cut -d: -f1; }
+printf %s "$W/dead/old1" >"$work/stamp/from"; new=$(inorder zz-new); [ "$new" -lt "$(grep -n "dead/old1 " "$work/order" | cut -d: -f1)" ]; [ "$new" -lt "$(grep -n "dead/old2 " "$work/order" | cut -d: -f1)" ]
+[ "$(sort "$work/order" | uniq -d | wc -l)" = 0 ]
+# An edit deep in an old one: the look after it knows its time, and from then on it goes before the others.
+mkdir "$W/dead/old2/deep"; echo y >"$W/dead/old2/deep/g"; touch -d '-9 days' "$W/dead/old2"; wrun; [ "$(inorder old2)" -lt "$(grep -n "dead/old1 " "$work/order" | cut -d: -f1)" ]
+touch -d "+2 days" "$W/dead/zz-new"; ALSO=$W/dead/old1 inorder old1 >/dev/null; [ "$(head -n 1 "$work/order" | grep -c "dead/old1 ")" = 1 ]; echo "ok: what was edited last goes first, each place once, and the folders elsewhere before all"
+# A cut version says so, builds on the one before, and holds what was known (the log counts links too, restic does not). What is deleted meanwhile is not asked of restic.
+wrun; whole=$(last); before=$(jq .summary.total_files_processed <<<"$whole"); rm -rf "$W/dead/old1"; LOOK=0 wrun; [ "$rc" = 1 ]; v=$(last); [ "$(jq -c '.tags | sort' <<<"$v")" = '["cut","work"]' ]; [ "$(jq -r .parent <<<"$v")" = "$(jq -r .id <<<"$whole")" ]
+[ "$(jq .summary.total_files_processed <<<"$v")" = $((before - 1)) ]; if grep -q "gone during the copy" "$work/out"; then exit 1; fi; n=$(sed -n 's/^THIS VERSION: \([0-9]*\) files\. This look: 0 files.*/\1/p' "$work/out"); [ "$n" -ge $((before - 2)) ]; wrun; [ "$(last | jq -c .tags)" = '["work"]' ]
+echo "ok: a version after a cut look has the tag cut, and the log names what the version holds"
+# The sending has to fit in: after a slow one, or one that was killed, the look ends earlier. bash takes SECONDS from here.
+echo 1 >"$work/stamp/sent"; SECONDS=200 wrun; [ "$rc" = 0 ]; echo 700 >"$work/stamp/sent"; SECONDS=200 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; [ "$(cat "$work/stamp/sent")" -lt 100 ]
+echo 1 >"$work/stamp/sent"; echo 300 >"$work/stamp/sending"; SECONDS=200 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; [ ! -e "$work/stamp/sending" ]; wrun; [ "$rc" = 0 ]
+# And no second time when that does not fit: the version is there, and the store hears the name.
+echo anew >"$W/chat/plain/anew"; wrun; mv "$work/bin/restic-work" "$work/bin/real-work"; wrap "[ \$1 != backup ] || echo x >>$work/tries; $(said "$W/chat/plain/anew")"; : >"$work/tries"
+SECONDS=530 TOTAL=560 LATEST=600 told wrun; [ "$(wc -l <"$work/tries")" = 1 ]; grep -q "^NO TIME FOR A SECOND TRY: 1 files" "$work/err"; grep -qx "$W/chat/plain/anew" "$work/tell.part"
+# Thousands that vanish during the copy: sorted out at once, and not each of them in the log.
+many=$W/chat/plain/many; mkdir "$many"; (cd "$many"; seq -f 'f%g' 1 4000 | xargs touch); wrap "rm -rf '$many'"; began=$SECONDS; wrun; [ "$rc" = 0 ] || { tail "$work/err"; exit 1; }; [ "$((SECONDS - began))" -lt 60 ]; grep -qx "gone during the copy: 3980 more" "$work/out"
+mv "$work/bin/real-work" "$work/bin/restic-work"; rm -rf "$W/dead" "$W/chat/plain/anew"; wrun; [ "$rc" = 0 ]; echo "ok: the sending always has its time, and thousands of vanished files cost none"
 # A worktree whose repository is gone (8d35: 9 on fuji failed every run): like a folder without git, with the same limits.
 git init -q "$work/main"; git -C "$work/main" commit -q --allow-empty -m x; git -C "$work/main" worktree add -q "$W/chat/orphan" -b orphan; mv "$work/main" "$work/main-gone"
 echo mine >"$W/chat/orphan/own"; mkdir -p "$W/chat/orphan/target" "$W/chat/orphan/c" "$W/chat/orphan/node_modules"; echo no >"$W/chat/orphan/target/out"; echo no >"$W/chat/orphan/node_modules/m"; echo no >"$W/chat/orphan/c/cached"; echo "Signature: 8a477f597d28d172789f06886806bc55" >"$W/chat/orphan/c/CACHEDIR.TAG"; head -c 3000 /dev/urandom >"$W/chat/orphan/big"
