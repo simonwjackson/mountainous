@@ -55,6 +55,16 @@ in
               '';
             };
 
+            korriGuest = mkOption {
+              type = types.unspecified;
+              default = inputs.korri-asama;
+              defaultText = lib.literalExpression "inputs.korri-asama";
+              description = ''
+                The Korri flake the `korri-guest` layer takes its product from.
+                A host names its own pin here to move without the others.
+              '';
+            };
+
             layers = mkOption {
               type = types.listOf types.str;
               default = [ "base" ];
@@ -81,7 +91,7 @@ in
       host.nixpkgs.lib.nixosSystem {
         specialArgs = {
           inherit inputs;
-          inherit (host) enrolled;
+          inherit (host) enrolled korriGuest;
         };
         modules = [
           {

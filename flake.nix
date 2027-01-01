@@ -26,7 +26,7 @@
       inputs.nixpkgs.follows = "korri/nixpkgs";
       inputs.nx809j-perpetua.follows = "nx809j-perpetua";
     };
-    # Tab S6 manual trial only. Local board patches apply to this exact base.
+    # rokko's kernel. Local board patches apply to this exact base.
     gts6-perpetua = {
       url = "github:denialwm/linux-perpetua/75caa529bfc2369362f183344b711a365db77f79";
       flake = false;
@@ -558,6 +558,10 @@
     # Korri's main yet: the branch is Korri main plus the nested commits. Only
     # the `korri-guest` layer reads it, so no other Korri host moves with it.
     korri-asama.url = "github:korri-os/korri";
+    # rokko (Galaxy Tab S6) moves ahead of asama and daisen: the order in which
+    # Wi-Fi and modem stop, and korrid's idle CPU. Point rokko back at
+    # korri-asama (modules/hosts/rokko.nix) once that pin has both.
+    korri-rokko.url = "github:korri-os/korri";
 
     # Opensky (modules/desktop/opensky/opensky.nix): voice and text desktop control, an
     # Electron app with no aarch64 release; built from source.

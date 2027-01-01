@@ -13,11 +13,10 @@
 # tool wrote it, and a switch leaves it alone.
 #
 # The session is Denial (modules/devices/tabs6/_lib/tabs6/denial.nix), as on asama.
-{ inputs, ... }:
 {
-  nixos.modules.tabs6 = {
+  nixos.modules.tabs6 = { korriGuest, ... }: {
     imports = [
-      inputs.korri-asama.nixosModules.tabs6-board
+      korriGuest.nixosModules.tabs6-board
       ./_lib/tabs6/configuration.nix
     ];
   };

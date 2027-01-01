@@ -1,13 +1,14 @@
 # Dedicated devices take the Korri pin; nested systems use the guest
-# product from korri-asama and keep their own boot and build policies.
+# product from their `korriGuest` pin and keep their own boot and build policies.
 # Korri patches Sway for one exact upstream version, so its modules do not
 # evaluate on our nixpkgs.
 { inputs, ... }:
 let
   korriHost =
-    product:
+    productFor:
     {
       config,
+      korriGuest,
       lib,
       pkgs,
       ...
@@ -16,7 +17,7 @@ let
       runtimeUid = toString config.services.korriProduct.runtimeAccount.uid;
     in
     {
-      imports = [ product ];
+      imports = [ (productFor korriGuest) ];
 
       # The published @korri:sunshine runtime.sh hard-codes /run/user/1000,
       # Korri's default runtime UID. Here simon holds 1000 and the korri
@@ -52,7 +53,7 @@ let
     };
 
   dedicated = product: { pkgs, ... }: {
-    imports = [ (korriHost product) ];
+    imports = [ (korriHost (_: product)) ];
     # The product requires Linux 7.2. Its compositor claims a VT and DRM
     # during boot; bootvine would take them back.
     boot.kernelPackages = pkgs.linuxPackages_7_2;
@@ -65,8 +66,9 @@ in
   # Korri's server part alone (korri ADR 0051): korrid, plugins, games and
   # their stream, and no UI. For a host that only serves other devices.
   nixos.modules.korri-server = dedicated inputs.korri.nixosModules.korri-server;
-  # The whole product from the `korri-asama` input: Korri as a guest window
+  # The whole product from the host's `korriGuest` pin (nixos.hosts.<name>,
+  # the `korri-asama` input unless the host names another): Korri as a guest window
   # in another compositor (modules/devices/korri/korri-nested.nix, Korri ADR 0124). Use it
   # instead of `korri`, never beside it.
-  nixos.modules.korri-guest = korriHost inputs.korri-asama.nixosModules.korri-product;
+  nixos.modules.korri-guest = korriHost (korriGuest: korriGuest.nixosModules.korri-product);
 }

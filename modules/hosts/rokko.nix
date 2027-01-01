@@ -16,7 +16,8 @@
   nixos.hosts.rokko = {
     system = "aarch64-linux";
     # Korri's nixpkgs: the pin the board and the product were proven on.
-    nixpkgs = inputs.korri-asama.inputs.nixpkgs;
+    nixpkgs = inputs.korri-rokko.inputs.nixpkgs;
+    korriGuest = inputs.korri-rokko;
     layers = [
       "tabs6"
       # Korri as one window in Denial (Korri ADR 0124, modules/devices/korri/korri-nested.nix).
