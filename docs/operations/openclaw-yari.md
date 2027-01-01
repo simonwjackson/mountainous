@@ -121,9 +121,24 @@ one that differs, until it is released there by name. **Only the weekly updater 
 cannot read the data afterwards. So before every such deploy, and before a switch of Yari's system:
 
 ```sh
-jq -r '.nodes["nix-openclaw"].locked.rev' flake.lock                      # 412fc9f9... is 2026.11.3
+jq -r '.nodes["nix-openclaw"].locked.rev' flake.lock                      # f9b0cf99... is 2026.12.20
 nix build --no-link -L .#checks.aarch64-linux.openclaw-config             # has to pass
 ```
+
+### 2026.11.3 to 2026.12.20
+
+Tried on copies on 2027-01-01, in a box with only the loopback network. 2026.12.20 brings the shared schema from 22 to 42 and each
+assistant's from 27 to 48 at its first start, by itself, also in Nix mode. 2026.11.3 then refuses the data (exit 78). The way back is
+the copy made while both gateways were stopped, with the old app profile and the old system.
+
+- The app profile and Yari's system change together, while both gateways are stopped: 2026.12 refuses `heartbeat`, and 2026.11.3
+  without that line wakes every 30 minutes.
+- The first start takes the two disabled 30-minute jobs out of the stored data. No new one came, also not at the second start.
+- Scripts and the copies are on Yari, for root only: `/permafrost/openclaw-update-20270101`. `bin/unanswered.py` looks only;
+  `bin/forward.sh` is the switch; `bin/back.sh` is the way back; `bin/start-old.sh` is for a stop before the system switch.
+- Open a copy's database only on a clone of it (`cp -a --reflink=auto`): SQLite leaves files beside it.
+- The switch brings all that changed on the branch since Yari's last one. Look at the units first, and take `vault-votes` when
+  `vault-keeper` is among them.
 
 ### The weekly updates that failed on 2026-12-27
 
