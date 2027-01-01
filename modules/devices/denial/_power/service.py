@@ -19,31 +19,54 @@ class Power(dbus.service.Object):
         self.retry = None
         self.check = None
         self.said = None
+        self.poll = None
+        self.observed = set()
         super().__init__(dbus.service.BusName(NAME, bus, do_not_queue=True), PATH)
 
         self.schedule_recovery()
-        self.monitors = [self.watch(d.maximum) for d in discover(limits.root)]
+        self.monitors = [self.watch(d) for d in discover(limits.root)]
 
-    def watch(self, maximum):
+    def watch(self, domain):
         # Another root program can write the same file: korri-limitsd rewrites
         # its CPU defaults every 30 s. inotify reports writes to sysfs from
         # programs, never changes the kernel makes itself, such as cooling.
-        file = Gio.File.new_for_path(str(maximum.resolve()))
+        file = Gio.File.new_for_path(str(domain.maximum.resolve()))
         monitor = file.monitor_file(Gio.FileMonitorFlags.NONE, None)
-        monitor.connect('changed', self.written)
+        monitor.connect('changed', self.written, domain.id)
         return monitor
 
-    def written(self, *_):
+    def written(self, monitor, file, other, event, name):
+        self.observed.add(name)
         # cpufreq publishes a write a little later, and a writer touches every
         # policy in turn. One short wait covers both, and bounds the rate if
         # another program answers each of our writes.
         if self.check is None:
             self.check = GLib.timeout_add(100, self.reclaim)
 
+    def schedule_poll(self):
+        # Keep the file debounce independent: a write should not wait for
+        # the cooling timer. Kernel thermal changes produce no file event.
+        if self.limits.waiting and not self.limits.recovering:
+            if self.poll is None:
+                self.poll = GLib.timeout_add_seconds(2, self.resume)
+        elif self.poll is not None:
+            GLib.source_remove(self.poll)
+            self.poll = None
+
+    def resume(self):
+        self.poll = None
+        if self.check is None:
+            self.reclaim()
+        return False
+
     def reclaim(self):
         self.check = None
+        waiting = self.limits.waiting
         try:
-            names = self.limits.reclaim()
+            names = self.limits.reclaim(self.observed)
+            self.observed.clear()
+            if waiting != self.limits.waiting:
+                self.Changed(self.GetState())
             if names:
                 self.say(f'another program raised {", ".join(names)}; lowered again')
         except (OSError, ValueError) as error:
@@ -51,6 +74,7 @@ class Power(dbus.service.Object):
             self.schedule_recovery()
             if not self.limits.recovering:
                 self.check = GLib.timeout_add_seconds(2, self.reclaim)
+        self.schedule_poll()
         return False
 
     def say(self, message):
@@ -86,10 +110,13 @@ class Power(dbus.service.Object):
     @dbus.service.method(NAME, in_signature='uuuuu', out_signature='s')
     def Apply(self, level, cpuLow, cpuHigh, gpuLow, gpuHigh):
         try:
-            state = json.dumps(self.limits.apply(Range(level, cpuLow, cpuHigh, gpuLow, gpuHigh)))
+            state = json.dumps(self.limits.apply(Range(level, cpuLow, cpuHigh, gpuLow, gpuHigh), self.observed))
+            self.observed.clear()
         except (OSError, ValueError) as error:
             self.schedule_recovery()
+            self.schedule_poll()
             raise dbus.DBusException(str(error), name=NAME + '.Failed') from error
+        self.schedule_poll()
         self.Changed(state)
         return state
 
@@ -99,8 +126,10 @@ class Power(dbus.service.Object):
             self.limits.restore()
         except (OSError, ValueError) as error:
             self.schedule_recovery()
+            self.schedule_poll()
             raise dbus.DBusException(str(error), name=NAME + '.Failed') from error
         state = self.GetState()
+        self.schedule_poll()
         self.Changed(state)
         return state
 

@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from cooling import guard
+from cooling import cooling, guard
 
 
 @dataclass(frozen=True)
@@ -114,6 +114,10 @@ class Limits:
         self.root = root
         self.journal = journal
         self.settings = Range()
+        self.chosen = False
+        self.waiting = set()
+        self.uncertain = set()
+        self.submitted = set()
         self.owned = json.loads(journal.read_text()) if journal.exists() else {}
         self.recovering = bool(self.owned)
 
@@ -129,15 +133,22 @@ class Limits:
 
     def snapshot(self):
         for domain in self.domains(self.root):
+            warm = cooling(self.root, domain)
             current = domain.current()
-            baseline = self.owned.get(domain.id, [current])[0]
-            if self.displaced(domain, current):
+            entry = self.owned.get(domain.id)
+            # A masked maximum says nothing about the baseline. Use the
+            # highest normal clock for display only until we can acquire it.
+            if warm:
+                baseline = entry[0] if entry else max(domain.normal())
+            elif not entry or self.displaced(domain, current):
                 baseline = current
+            else:
+                baseline = entry[0]
             info = dict(id=domain.id, baseline=baseline, current=current,
-                        steps=domain.steps(baseline))
+                        steps=domain.steps(baseline), waiting=domain.id in self.waiting)
             if domain.id != 'gpu':
                 info['cpus'] = domain.cpus()
-            yield domain, info
+            yield domain, info, warm
 
     def displaced(self, domain, current):
         # sysfs holds one maximum request per domain, and the lowest request
@@ -145,112 +156,165 @@ class Limits:
         # replaced our request. At or above every normal clock it caps nothing,
         # so lowering it again overrides nobody. Any other value may be a cap.
         entry = self.owned.get(domain.id, ())
-        return (len(entry) == 2 and current > entry[1]
+        return (len(entry) in (2, 3) and current > entry[-1]
                 and current >= max(domain.normal()))
 
-    def foreign(self, plan):
-        if self.owned and set(self.owned) != {d.id for d, _ in plan}:
-            return True
-        return any(self.owned[d.id][1:] != [info['current']]
-                   and not self.displaced(d, info['current'])
-                   for d, info in plan if self.owned)
-
     def state(self):
-        return dict(**vars(self.settings), active=bool(self.owned),
-                    domains=[info for _, info in self.snapshot()])
+        return dict(**vars(self.settings), active=self.chosen or bool(self.owned),
+                    domains=[info for _, info, _ in self.snapshot()])
 
-    def write(self, domain, baseline, previous, target, deadline):
+    def write(self, domain, baseline, previous, target, deadline, *, lower=False):
         # Two values mean confirmed; a third records an in-flight target.
-        # Journal only this attempt, never a later unissued write in the plan.
         prior = self.owned
-        guard(self.root, domain)
-        # A crash between journal and syscall leaves ambiguous ownership.
-        # Do not infer submission even if a different writer hits the target.
-        self.save({**prior, domain.id: [baseline, previous, target, 'intent']})
-        try:
+        if not lower:
             guard(self.root, domain)
+        # Never use a transient cooling cap as the previous user request.
+        old = prior[domain.id][1] if lower else previous
+        pending = [baseline, old, target]
+        self.save({**prior, domain.id: [*pending, 'intent']})
+        try:
+            if not lower:
+                guard(self.root, domain)
             domain.submit(previous, target)
         except (OSError, ValueError):
             self.save(prior)
             raise
-        self.save({**prior, domain.id: [baseline, previous, target]})
+        self.submitted.add(domain.id)
+        self.save({**prior, domain.id: pending})
         domain.settle(previous, target, deadline)
-        guard(self.root, domain)
+        if not lower:
+            guard(self.root, domain)
         self.save({**prior, domain.id: [baseline, target]})
 
-    def apply(self, settings):
+    def plan(self, settings, observed, applying):
+        work, waiting = [], set()
+        snapshot = list(self.snapshot())
+        if applying and self.owned.keys() - {d.id for d, _, _ in snapshot}:
+            self.restore()
+            raise ValueError('Missing policy')
+        for d, info, warm in snapshot:
+            name, current = d.id, info['current']
+            entry = self.owned.get(name)
+            target = settings.target(name, info['steps'])
+            if warm:
+                # A write event can be our own. Only discount it when our
+                # submission also reads back. Otherwise wait for unmasking.
+                if entry and (current > entry[-1] or (name in observed and
+                        (name not in self.submitted or current != entry[-1]))):
+                    self.uncertain.add(name)
+                if not entry or len(entry) != 2 or name in self.uncertain:
+                    waiting.add(name)
+                    continue
+                if current == target == entry[1]:
+                    continue
+                if target >= current or target == entry[1]:
+                    waiting.add(name)
+                    continue
+            else:
+                self.uncertain.discard(name)
+                if entry and len(entry) == 3 and current == entry[-1]:
+                    entry = [entry[0], current]
+                    self.save({**self.owned, name: entry})
+                if entry and len(entry) == 3 and current == entry[1]:
+                    # A submitted write may still be publishing, or Korri
+                    # may already have restored full speed while masked.
+                    try:
+                        d.settle(current, entry[-1], time.monotonic() + self.settle_seconds)
+                    except TimeoutError:
+                        if not self.displaced(d, current):
+                            waiting.add(name)
+                            continue
+                    else:
+                        waiting.add(name)
+                        continue
+                if (info['baseline'] < max(d.normal()) or
+                        (entry and current != entry[-1] and not self.displaced(d, current))):
+                    if applying:
+                        self.restore()
+                        raise ValueError(f'{name} already capped; refusing ownership')
+                    # A release can precede publication. Never write through
+                    # an unexplained cap; retry only already deferred domains.
+                    if name in self.waiting:
+                        waiting.add(name)
+                    continue
+            work.append((d, info, warm, target))
+        return work, waiting
+
+    def reconcile(self, settings, observed=(), *, applying=False):
+        work, waiting = self.plan(settings, observed, applying)
+        self.submitted.difference_update(observed)
+        before = self.owned
+        deadline = time.monotonic() + self.settle_seconds
+        reclaimed = []
+        attempted = []
+        try:
+            for d, info, warm, target in work:
+                current = info['current']
+                if current == target:
+                    continue
+                displaced = self.displaced(d, current)
+                attempted.append((d, info))
+                try:
+                    self.write(d, info['baseline'], current, target, deadline, lower=warm)
+                except (ValueError, TimeoutError):
+                    if not cooling(self.root, d):
+                        raise
+                    waiting.add(d.id)
+                    continue
+                if displaced:
+                    reclaimed.append(d.id)
+            confirmed = self.owned.copy()
+            for d, info, warm, target in work:
+                if d.id in waiting:
+                    continue
+                if d.current() != target:
+                    if not cooling(self.root, d):
+                        raise ValueError('Limits changed during apply')
+                    waiting.add(d.id)
+                elif info['current'] == target:
+                    if cooling(self.root, d):
+                        waiting.add(d.id)
+                    else:
+                        confirmed[d.id] = [info['baseline'], target]
+            if confirmed != self.owned:
+                self.save(confirmed)
+        except (OSError, ValueError):
+            if not applying and any(len(self.owned.get(d.id, ())) > 2 for d, _ in attempted):
+                self.recovering = True
+            else:
+                self.rollback(attempted, before)
+            raise
+        self.waiting = waiting
+        return reclaimed
+
+    def apply(self, settings, observed=()):
         if self.recovering:
             raise ValueError('Reset pending')
-        plan = list(self.snapshot())
-        for d, _ in plan:
-            guard(self.root, d)
-        if self.foreign(plan):
-            # Do what Reset does, so no other domain stays low behind a slider
-            # that cannot move. Then acquire afresh, or refuse the foreign cap.
-            self.restore()
-            plan = list(self.snapshot())
-        before = self.owned
-        targets = {}
-        for d, info in plan:
-            guard(self.root, d)
-            if info['baseline'] < max(d.normal()):
-                raise ValueError(f'{d.id} already capped; refusing ownership')
-            targets[d.id] = settings.target(d.id, info['steps'])
-        deadline = time.monotonic() + self.settle_seconds
-        try:
-            for d, info in plan:
-                if targets[d.id] != info['current']:
-                    self.write(d, info['baseline'], info['current'], targets[d.id], deadline)
-            confirmed = {d.id: [info['baseline'], targets[d.id]] for d, info in plan}
-            for d, _ in plan:
-                guard(self.root, d)
-                if d.current() != targets[d.id]:
-                    raise ValueError('Limits changed during apply')
-            self.save(confirmed)
-        except (OSError, ValueError):
-            self.rollback(plan, before)
-            raise
+        self.reconcile(settings, observed, applying=True)
         self.settings = settings
+        self.chosen = True
         return self.state()
 
-    def reclaim(self):
-        """Lower again what another program raised to full speed.
-
-        Return the reclaimed ids. Raise when a domain must be tried again.
-        """
-        if self.recovering or not self.owned:
+    def reclaim(self, observed=()):
+        if self.recovering or not self.chosen:
             return []
-        deadline = time.monotonic() + self.settle_seconds
-        reclaimed, failure = [], None
-        for d in self.domains(self.root):
-            entry = self.owned.get(d.id)
-            try:
-                current = d.current()
-                if entry is None or entry[1:] == [current]:
-                    continue
-                # Cooling hides whether our request still holds. Ask again later.
-                guard(self.root, d)
-                if self.displaced(d, current):
-                    self.write(d, current, current, entry[1], deadline)
-                    reclaimed.append(d.id)
-            except (OSError, ValueError) as error:
-                failure = failure or error
-                if d.id in self.owned and len(self.owned[d.id]) != 2:
-                    # The write may still land. Only recovery may decide.
-                    self.recovering = True
-                    break
-        if failure:
-            raise failure
-        return reclaimed
+        return self.reconcile(self.settings, observed)
 
     def rollback(self, plan, before):
         deadline = time.monotonic() + self.settle_seconds
         failed = []
+        reverted = before.copy()
         for d, info in reversed(plan):
             entry = self.owned.get(d.id)
             if entry == before.get(d.id):
                 continue
             try:
+                if self.chosen and len(entry) in (2, 3) and cooling(self.root, d):
+                    # Raising a masked request is unsafe. Keep its journal
+                    # and resume the old choice when it becomes visible.
+                    reverted[d.id] = entry
+                    self.waiting.add(d.id)
+                    continue
                 guard(self.root, d)
                 if len(entry) not in (2, 3):
                     raise ValueError('Ambiguous write')
@@ -259,15 +323,21 @@ class Limits:
                 if self.displaced(d, d.current()):
                     # Our write is already gone. reclaim restores the old level.
                     continue
-                self.write(d, entry[0], entry[-1], info['current'], deadline)
+                previous = before.get(d.id, [None, info['current']])[1]
+                self.write(d, entry[0], entry[-1], previous, deadline)
             except (OSError, ValueError):
                 failed.append(d.id)
         if failed:
             self.recovering = True
             raise ValueError(f'Rollback incomplete: {failed}; reset required')
-        self.save(before)
+        self.save(reverted)
 
     def restore(self):
+        self.chosen = False
+        self.waiting.clear()
+        self.uncertain.clear()
+        self.submitted.clear()
+        self.settings = Range()
         self.recovering = bool(self.owned)
         if not self.owned:
             return

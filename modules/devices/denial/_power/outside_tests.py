@@ -122,8 +122,8 @@ class OutsideTests:
         self.cooling['policy0'].write_text('3')
         self.maxima['policy0'].write_text('2400000')
         self.cooling['gpu'].write_text('3')
-        with self.assertRaisesRegex(ValueError, 'policy0 cooling active'):
-            limits.reclaim()
+        self.assertEqual(limits.reclaim(), ['policy6'])
+        self.assertIn('policy0', limits.waiting)
         self.assertEqual(self.ceilings(), {'policy0': '2400000', 'policy6': '768000', 'gpu': '160000000'})
         self.assertFalse(limits.recovering)
         self.cooling['policy0'].write_text('0')

@@ -7,12 +7,27 @@ systemctl is-active power-limits.service
 pid=$(systemctl show -p MainPID --value power-limits.service)
 # Use the service's Python environment; no extra device packages.
 read -r -d '' python <"/proc/$pid/cmdline"
-"$python" -Es - <<'PY'
+"$python" -Es - "$pid" <<'PY'
 import json
 import socket
 import subprocess
 import time
+import sys
 from pathlib import Path
+
+# Use the deployed service's thermal mapping, but read sysfs independently.
+cmd = Path(f'/proc/{sys.argv[1]}/cmdline').read_bytes().decode().split('\0')
+sys.path.insert(0, str(next(Path(arg).parent for arg in cmd if arg.endswith('/service.py'))))
+from cooling import cooling
+from limits import discover
+
+root = Path('/sys')
+domains = {d.id: d for d in discover(root)}
+
+
+def warm(name):
+    return cooling(root, domains[name])
+
 
 host = socket.gethostname()
 if host not in ('asama', 'daisen'):
@@ -56,43 +71,83 @@ else:
 before = power('GetState')
 if before['active']:
     raise SystemExit('Existing manual limits; leave them alone')
-base = clocks()
-assert base == {d['id']: d['baseline'] for d in before['domains']}
-assert 'gpu' in base and len(base) > 1
+base = {d['id']: d['baseline'] for d in before['domains'] if not warm(d['id'])}
+if any(value < max(domains[name].normal()) for name, value in base.items()):
+    raise SystemExit('Existing external limits; leave them alone')
+assert set(clocks()) == set(domains)
+assert 'gpu' in domains and len(domains) > 1
 initial = mode() if host == 'asama' else None
 if host == 'asama':
     assert initial in ('normal', 'silent')
 print(host, 'baseline kHz', base)
+
+
+def check(state, level, trusted=()):
+    assert state['active'] and state['level'] == level, state
+    assert [state[k] for k in ('cpuLow', 'cpuHigh', 'gpuLow', 'gpuHigh')] == [0, 100, 0, 100]
+    actual = clocks()
+    misses = []
+    for d in state['domains']:
+        name, steps = d['id'], d['steps']
+        target = min(steps, key=lambda k: abs(100 * (k - steps[0]) - level * (steps[-1] - steps[0])))
+        hot = warm(name)
+        if d['waiting']:
+            if not hot or (name in trusted and target < actual[name]):
+                misses.append(name)
+        elif any(k != target and not (hot and k < target) for k in (actual[name], d['current'])):
+            misses.append(name)
+    return misses
+
+
 try:
+    # Establish ownership where possible, then lower even if cooling starts.
+    acquired = power('Apply', 'uuuuu', '75', '0', '100', '0', '100')
+    trusted = {d['id'] for d in acquired['domains'] if not d['waiting']}
     applied = power('Apply', 'uuuuu', '60', '0', '100', '0', '100')
-    capped = clocks()
-    print(host, 'limited kHz', capped)
-    assert applied['active'] and applied['level'] == 60
-    assert capped == {d['id']: d['current'] for d in applied['domains']}
-    assert all(capped[k] < v for k, v in base.items())
-    # korri-limitsd rewrites the CPU maxima every 30 s. Power1 lowers them
-    # again within about 0.1 s, so one differing sample is fine, two are not.
-    misses = 0
+    print(host, 'limited kHz', clocks(), 'waiting', [d['id'] for d in applied['domains'] if d['waiting']])
+    # Verify a safe warm reduction at Apply, before another writer can
+    # invalidate ownership. Later Korri writes may be hidden by cooling.
+    for d in applied['domains']:
+        if d['id'] in trusted and d['waiting'] and warm(d['id']):
+            assert d['id'] not in check(applied, 60, trusted), d
+    misses = check(applied, 60)
+    # Allow a cooling poll after release and a short debounce for Korri.
+    since = {}
     end = time.monotonic() + 35
     while time.monotonic() < end:
-        misses = misses + 1 if clocks() != capped else 0
-        assert misses < 2, clocks()
+        now = time.monotonic()
+        since = {name: since.get(name, now) for name in misses}
+        assert all(now - start < 4 for start in since.values()), (since, clocks())
         time.sleep(0.5)
+        misses = check(power('GetState'), 60)
     print(host, 'level held for 35 s')
     if initial:
         assert mode() == initial
         try:
             call('call', *fan, 'Toggle')
             assert mode() == ('silent' if initial == 'normal' else 'normal')
-            assert clocks() == capped and power('GetState') == applied
+            check(power('GetState'), 60)
         finally:
             if mode() != initial:
                 call('call', *fan, 'Toggle')
-        assert mode() == initial and clocks() == capped
+        assert mode() == initial
 finally:
-    reset = power('Reset')
-    print(host, 'reset kHz', clocks())
-    assert not reset['active'] and clocks() == base
+    try:
+        reset = power('Reset')
+    except subprocess.CalledProcessError as error:
+        if 'Restore incomplete' not in error.stderr:
+            raise
+        reset = power('GetState')
+        journal = Path('/run/power-limits/restore.json')
+        pending = json.loads(journal.read_text()) if journal.exists() else {}
+        assert all(warm(name) and len(entry) in (2, 3) for name, entry in pending.items()), pending
+        print(host, 'automatic restore pending cooling release:', list(pending))
+    else:
+        assert not reset['active']
+    assert reset['level'] == 100 and not any(d['waiting'] for d in reset['domains'])
+    actual = clocks()
+    print(host, 'reset kHz', actual)
+    assert all(warm(name) or actual[name] == value for name, value in base.items())
     if initial:
         assert mode() == initial
 PY

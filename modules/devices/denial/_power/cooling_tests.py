@@ -24,10 +24,12 @@ class CoolingTests:
             limits = self.device(host)
             for name, state in self.cooling.items():
                 state.write_text('4')
-                original = self.contents()
-                with self.assertRaisesRegex(ValueError, 'cooling active'):
-                    limits.apply(Range(50))
-                self.assertEqual(self.contents(), original)
+                original = self.maxima[name].read_text()
+                reply = limits.apply(Range(50))
+                self.assertEqual([d['id'] for d in reply['domains'] if d['waiting']], [name])
+                self.assertNotIn(name, limits.owned)
+                self.assertEqual(self.maxima[name].read_text(), original)
+                limits.restore()
                 state.write_text('0')
             self.cooling['gpu'].unlink()
             with self.assertRaises(OSError):
@@ -37,11 +39,12 @@ class CoolingTests:
     def test_cooling_release_is_not_a_user_cap(self):
         limits = self.device()
         self.maxima['gpu'].write_text('826000000')
-        for state in ('4', '0'):
-            self.cooling['gpu'].write_text(state)
-            with self.assertRaises(ValueError):
-                limits.apply(Range(50))
-            self.assertFalse(limits.journal.exists())
+        self.cooling['gpu'].write_text('4')
+        limits.apply(Range(50))
+        self.cooling['gpu'].write_text('0')
+        with self.assertRaisesRegex(ValueError, 'gpu already capped'):
+            limits.apply(Range(50))
+        self.assertFalse(limits.journal.exists())
         self.maxima['gpu'].write_text('1200000000')
         limits.apply(Range(50))
         limits.restore()
@@ -96,10 +99,13 @@ class CoolingTests:
                 submit(previous, target)
                 self.cooling['gpu'].write_text('4')
             gpu.submit = mask
-            with self.assertRaises(ValueError):
-                limits.restore() if resetting else limits.apply(Range(50))
+            if resetting:
+                with self.assertRaises(ValueError):
+                    limits.restore()
+            else:
+                self.assertTrue(limits.apply(Range(50))['domains'][-1]['waiting'])
             self.assertIn('gpu', limits.owned)
-            self.assertTrue(limits.recovering)
+            self.assertEqual(limits.recovering, resetting)
             self.cooling['gpu'].write_text('0')
             gpu.submit = submit
             limits.restore()
