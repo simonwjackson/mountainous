@@ -25,6 +25,7 @@
       ./_lib/tabs6/microphones.nix
       ./_lib/tabs6/charger/stopgap.nix
       ./_lib/tabs6/early-log.nix
+      ./_lib/tabs6/spen
       ./_lib/tabs6/video-decoder.nix
     ];
   };

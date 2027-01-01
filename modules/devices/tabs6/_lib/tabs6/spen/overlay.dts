@@ -1,0 +1,62 @@
+/dts-v1/;
+/plugin/;
+
+/* The S Pen digitizer, a Wacom W9021 on QUP SE14, as in the board's device tree
+ * on the kernel branch local/tabs6-spen-charge. Drop this when rokko's kernel
+ * has it. */
+/ {
+	compatible = "samsung,gts6lwifi";
+};
+
+&{/} {
+	vreg_wacom_3p3: regulator-wacom-3p3 {
+		compatible = "regulator-fixed";
+		regulator-name = "wacom_3.3v";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-boot-on;
+		gpio = <&tlmm 68 0>; /* active high */
+		enable-active-high;
+		off-on-delay-us = <10000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pen_fwe_default>;
+	};
+};
+
+&tlmm {
+	pen_int_default: pen-int-default-state {
+		pins = "gpio5";
+		function = "gpio";
+		bias-pull-up;
+	};
+
+	pen_pdct_default: pen-pdct-default-state {
+		pins = "gpio53";
+		function = "gpio";
+		bias-disable;
+	};
+
+	/* Low: the chip starts its firmware, never its flash mode. */
+	pen_fwe_default: pen-fwe-default-state {
+		pins = "gpio11";
+		function = "gpio";
+		output-low;
+	};
+};
+
+&i2c14 {
+	status = "okay";
+	clock-frequency = <400000>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	digitizer@56 {
+		compatible = "wacom,w9021";
+		reg = <0x56>;
+		interrupts-extended = <&tlmm 5 8>; /* level low */
+		pinctrl-names = "default";
+		pinctrl-0 = <&pen_int_default>, <&pen_pdct_default>;
+		pdct-gpios = <&tlmm 53 0>; /* active high: pen in its holder */
+		vdd-supply = <&vreg_wacom_3p3>;
+	};
+};

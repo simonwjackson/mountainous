@@ -1,0 +1,412 @@
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 17:30:00 -0700
+Subject: [PATCH] Input: wacom_w9021 - charge the pen in its holder
+
+The digitizer charges the S Pen's battery through its own coil, and finds
+the pen in its holder itself: its PDCT pin is high then. Report that as
+SW_PEN_INSERTED and charge for ten minutes, the time Samsung gives for a
+full charge, after each insertion and after the driver's start.
+
+Commands and replies are from Samsung's GPL driver (SM-T860 source,
+drivers/input/wacom). START charges for one minute. Stock sends KEEP_ON
+from user space, which has no end in the kernel. Send START again each
+minute instead, so that the coil goes off when the driver stops running.
+
+Stop at once when the pin goes low, before suspend and on removal. Stop
+after one second when the chip does not confirm the charge.
+
+Includes "turn the digitizer off in suspend" from local/tabs6-spen.
+Compiled and tested against a simulated chip, not on hardware.
+
+Prepared with an LLM.
+---
+--- a/drivers/input/touchscreen/wacom_w9021.c	2027-01-01 16:24:30.867179246 -0700
++++ b/drivers/input/touchscreen/wacom_w9021.c	2027-01-01 16:24:30.867179246 -0700
+@@ -10,23 +10,36 @@
+  *    byte 0 is the packet id, 1 = coordinates.
+  * Firmware update, survey (garage/AOP) and factory modes are left out: the
+  * chip runs the firmware stock left on it.
++ *
++ * The chip also charges the pen's battery (for its Bluetooth button; drawing
++ * needs none) through its own coil, while the pen is in its holder. It finds the
++ * pen there itself and tells on the PDCT pin: high for a pen in the holder. Its
++ * START command charges for one minute and then stops. Stock asks it to go on
++ * without an end. This driver sends START again each minute instead, so that
++ * charging ends by itself when nobody looks any more.
+  */
+ 
++#include <linux/cleanup.h>
+ #include <linux/delay.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/input.h>
+ #include <linux/input/touchscreen.h>
+ #include <linux/interrupt.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
++#include <linux/pm.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/unaligned.h>
++#include <linux/workqueue.h>
+ 
+ #define W9021_QUERY_LEN		32
+ #define W9021_QUERY_POS		16
+ #define W9021_QUERY_HEADER	0x0f
+ #define W9021_PACKET_LEN	17
+ #define W9021_COORD_PACKET	1
++#define W9021_POWER_ON_MS	200	/* stock waits this long after power-on */
+ 
+ /* byte 0 of a coordinate packet */
+ #define W9021_RDY		BIT(7)	/* pen in range */
+@@ -34,12 +47,51 @@
+ #define W9021_SIDE		BIT(5)	/* side button */
+ #define W9021_TIP		BIT(4)	/* tip touches */
+ 
++/* notifications and replies: packet id, then a sub id in byte 1 */
++#define W9021_NOTI_PACKET	13
++#define W9021_NOTI_ERROR	0
++#define W9021_NOTI_CHARGE	4
++#define W9021_REPLY_PACKET	14
++#define W9021_REPLY_CHARGE	6
++#define W9021_REPLY_LEN		16
++#define W9021_CHARGE_FAILED	0x50	/* byte 4 of a charge reply, mask as stock */
++
++#define W9021_CMD_CHARGE_ENABLE	0xe9
++#define W9021_CMD_CHARGE_START	0xeb	/* start pattern, then one minute of charge */
++#define W9021_CMD_CHARGE_STOP	0xed
++#define W9021_CMD_CHARGE_STATE	0xee
++
++#define W9021_PEN_FIRST_MS	5000	/* stock reads the pin this long after probe */
++#define W9021_PEN_SETTLE_MS	1000	/* also between two commands */
++#define W9021_CHARGE_ROUND_MS	(60 * MSEC_PER_SEC)
++#define W9021_CHARGE_ROUNDS	10	/* Samsung: full after about 10 minutes */
++
++static bool charge = true;
++module_param(charge, bool, 0644);
++MODULE_PARM_DESC(charge, "Charge the pen for 10 minutes when it is put in its holder");
++
++enum w9021_charge {
++	W9021_CHARGE_OFF,
++	W9021_CHARGE_ENABLED,	/* the chip had switched charging off: asked for it again */
++	W9021_CHARGE_STARTED,	/* not confirmed yet */
++	W9021_CHARGE_ON,
++};
++
+ struct w9021 {
+ 	struct i2c_client *client;
+ 	struct input_dev *input;
+ 	struct regulator *vdd;
+ 	struct touchscreen_properties prop;
+ 	unsigned int tool;	/* BTN_TOOL_PEN or BTN_TOOL_RUBBER while in range, else 0 */
++
++	struct gpio_desc *pdct;		/* optional, high: pen in its holder */
++	int pdct_irq;
++	struct delayed_work pen_work;
++	struct mutex pen_lock;		/* the fields below */
++	bool pen_in;
++	enum w9021_charge charging;
++	int rounds;			/* minutes of charge left for this insertion */
++	bool charge_disabled;		/* the chip said so; set without the lock */
+ };
+ 
+ static void w9021_out_of_range(struct w9021 *w)
+@@ -55,6 +107,153 @@
+ 	w->tool = 0;
+ }
+ 
++static int w9021_command(struct w9021 *w, u8 command)
++{
++	int ret = i2c_master_send(w->client, &command, 1);
++
++	if (ret == 1)
++		return 0;
++	dev_warn_ratelimited(&w->client->dev, "command %#x failed: %d\n", command, ret);
++	return ret < 0 ? ret : -EIO;
++}
++
++/* Does the chip itself say that it charges a pen? */
++static bool w9021_charge_confirmed(struct w9021 *w)
++{
++	u8 d[W9021_REPLY_LEN] = {};
++	bool confirmed = false;
++	int i;
++
++	/* The reply comes with an interrupt, and must not end up in its handler. */
++	disable_irq(w->client->irq);
++	for (i = 0; i < 3; i++) {
++		if (i)
++			usleep_range(4500, 5500);
++		if (w9021_command(w, W9021_CMD_CHARGE_STATE) ||
++		    i2c_master_recv(w->client, d, sizeof(d)) != sizeof(d))
++			continue;
++		if (!((d[0] & 0x0f) == W9021_NOTI_PACKET && d[1] == W9021_NOTI_CHARGE) &&
++		    !((d[0] & 0x0f) == W9021_REPLY_PACKET && d[1] == W9021_REPLY_CHARGE))
++			continue;
++		if (d[4] & W9021_CHARGE_FAILED)
++			continue;
++
++		switch (d[2] & 0x0f) {
++		case 4:		/* after start */
++		case 5:		/* after reset */
++		case 6:		/* kept on */
++		case 8:
++		case 10:	/* "full" charge, a mode and not a level */
++			confirmed = true;
++			break;
++		}
++		if (confirmed)
++			break;
++	}
++	enable_irq(w->client->irq);
++
++	if (!confirmed)
++		dev_warn(&w->client->dev, "no charge of the pen, last packet %*ph\n",
++			 (int)sizeof(d), d);
++	return confirmed;
++}
++
++static void w9021_charge_stop(struct w9021 *w)
++{
++	if (w->charging == W9021_CHARGE_OFF)
++		return;
++	/* If this is lost, the chip stops by itself within the minute. */
++	w9021_command(w, W9021_CMD_CHARGE_STOP);
++	w->charging = W9021_CHARGE_OFF;
++	dev_info(&w->client->dev, "pen charging stopped, pen %s\n",
++		 w->pen_in ? "in its holder" : "out");
++}
++
++/* Returns true when the pen came or went. */
++static bool w9021_read_pdct(struct w9021 *w)
++{
++	int in = gpiod_get_value_cansleep(w->pdct);
++
++	/* An unreadable pin is no pen. */
++	if (w->pen_in == (in > 0))
++		return false;
++
++	w->pen_in = in > 0;
++	w->rounds = w->pen_in ? W9021_CHARGE_ROUNDS : 0;
++	input_report_switch(w->input, SW_PEN_INSERTED, w->pen_in);
++	input_sync(w->input);
++	return true;
++}
++
++static void w9021_pen_work(struct work_struct *work)
++{
++	struct w9021 *w = container_of(work, struct w9021, pen_work.work);
++	unsigned int next = W9021_PEN_SETTLE_MS;
++	u8 command = W9021_CMD_CHARGE_START;
++
++	guard(mutex)(&w->pen_lock);
++
++	w9021_read_pdct(w);
++
++	/* Not twice for one insertion when the chip refuses or does not confirm. */
++	if (w->charging != W9021_CHARGE_OFF && READ_ONCE(w->charge_disabled))
++		w->rounds = 0;
++	else if (w->charging == W9021_CHARGE_STARTED && w->pen_in && READ_ONCE(charge)) {
++		if (w9021_charge_confirmed(w)) {
++			w->charging = W9021_CHARGE_ON;
++			next = W9021_CHARGE_ROUND_MS - W9021_PEN_SETTLE_MS;
++			goto again;
++		}
++		w->rounds = 0;
++	}
++
++	if (!w->pen_in || !READ_ONCE(charge) || !w->rounds) {
++		w9021_charge_stop(w);
++		return;
++	}
++
++	w->rounds--;
++	if (READ_ONCE(w->charge_disabled)) {
++		WRITE_ONCE(w->charge_disabled, false);
++		command = W9021_CMD_CHARGE_ENABLE;
++	}
++	if (w->charging == W9021_CHARGE_OFF)
++		dev_info(&w->client->dev, "pen charging starts\n");
++	w->charging = command == W9021_CMD_CHARGE_START ? W9021_CHARGE_STARTED :
++							  W9021_CHARGE_ENABLED;
++	if (w9021_command(w, command)) {
++		w->rounds = 0;
++		w9021_charge_stop(w);
++		return;
++	}
++again:
++	schedule_delayed_work(&w->pen_work, msecs_to_jiffies(next));
++}
++
++static irqreturn_t w9021_pdct_irq(int irq, void *data)
++{
++	struct w9021 *w = data;
++
++	guard(mutex)(&w->pen_lock);
++
++	/* Stop at once, start when the pen has settled. */
++	if (w9021_read_pdct(w))
++		mod_delayed_work(system_percpu_wq, &w->pen_work,
++				 w->pen_in ? msecs_to_jiffies(W9021_PEN_SETTLE_MS) : 0);
++
++	return IRQ_HANDLED;
++}
++
++/* The pin says nothing while the chip has no power. */
++static void w9021_pen_off(void *data)
++{
++	struct w9021 *w = data;
++
++	disable_delayed_work_sync(&w->pen_work);
++	guard(mutex)(&w->pen_lock);
++	w9021_charge_stop(w);
++}
++
+ static irqreturn_t w9021_irq(int irq, void *data)
+ {
+ 	struct w9021 *w = data;
+@@ -68,8 +267,17 @@
+ 		return IRQ_HANDLED;
+ 	}
+ 
++	if ((d[0] & 0x0f) == W9021_NOTI_PACKET && d[1] == W9021_NOTI_ERROR &&
++	    d[4] == 0x10 && d[5] == 0x11) {
++		dev_warn(&w->client->dev, "the digitizer switched pen charging off\n");
++		WRITE_ONCE(w->charge_disabled, true);
++		if (w->pdct)
++			mod_delayed_work(system_percpu_wq, &w->pen_work, 0);
++		return IRQ_HANDLED;
++	}
++
+ 	if ((d[0] & 0x0f) != W9021_COORD_PACKET)
+-		return IRQ_HANDLED;	/* notifications and replies: nothing asked for them */
++		return IRQ_HANDLED;	/* other notifications and replies: nothing asked for them */
+ 
+ 	if (!(d[0] & W9021_RDY)) {
+ 		w9021_out_of_range(w);
+@@ -125,6 +333,15 @@
+ 	if (!w)
+ 		return -ENOMEM;
+ 	w->client = client;
++	i2c_set_clientdata(client, w);
++	INIT_DELAYED_WORK(&w->pen_work, w9021_pen_work);
++	ret = devm_mutex_init(dev, &w->pen_lock);
++	if (ret)
++		return ret;
++
++	w->pdct = devm_gpiod_get_optional(dev, "pdct", GPIOD_IN);
++	if (IS_ERR(w->pdct))
++		return dev_err_probe(dev, PTR_ERR(w->pdct), "no pdct gpio\n");
+ 
+ 	w->vdd = devm_regulator_get(dev, "vdd");
+ 	if (IS_ERR(w->vdd))
+@@ -135,7 +352,7 @@
+ 	ret = devm_add_action_or_reset(dev, w9021_power_off, w->vdd);
+ 	if (ret)
+ 		return ret;
+-	msleep(200);	/* stock waits 200 ms after power-on before the query */
++	msleep(W9021_POWER_ON_MS);
+ 
+ 	for (i = 0; i < 3; i++) {
+ 		ret = i2c_master_recv(client, buf, sizeof(buf));
+@@ -176,16 +393,90 @@
+ 	input_set_capability(input, EV_KEY, BTN_TOUCH);
+ 	input_set_capability(input, EV_KEY, BTN_STYLUS);
+ 	__set_bit(INPUT_PROP_DIRECT, input->propbit);
++	if (w->pdct)
++		input_set_capability(input, EV_SW, SW_PEN_INSERTED);
+ 
+ 	ret = input_register_device(input);
+ 	if (ret)
+ 		return ret;
+ 
++	/* The wait in resume must not hold up the other devices. */
++	device_enable_async_suspend(dev);
++
+ 	/* trigger from the device tree: level low, as stock (IRQF_TRIGGER_LOW) */
+-	return devm_request_threaded_irq(dev, client->irq, NULL, w9021_irq, IRQF_ONESHOT,
+-					 "wacom-w9021", w);
++	ret = devm_request_threaded_irq(dev, client->irq, NULL, w9021_irq, IRQF_ONESHOT,
++					"wacom-w9021", w);
++	if (ret || !w->pdct)
++		return ret;
++
++	w->pdct_irq = gpiod_to_irq(w->pdct);
++	if (w->pdct_irq < 0)
++		return dev_err_probe(dev, w->pdct_irq, "no pdct interrupt\n");
++
++	ret = devm_add_action_or_reset(dev, w9021_pen_off, w);
++	if (ret)
++		return ret;
++	schedule_delayed_work(&w->pen_work, msecs_to_jiffies(W9021_PEN_FIRST_MS));
++
++	return devm_request_threaded_irq(dev, w->pdct_irq, NULL, w9021_pdct_irq,
++					 IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
++					 "wacom-w9021-pdct", w);
+ }
+ 
++static void w9021_pen_suspend(struct w9021 *w)
++{
++	if (!w->pdct)
++		return;
++	disable_irq(w->pdct_irq);
++	w9021_pen_off(w);
++}
++
++static void w9021_pen_resume(struct w9021 *w)
++{
++	if (!w->pdct)
++		return;
++	enable_delayed_work(&w->pen_work);
++	enable_irq(w->pdct_irq);
++	schedule_delayed_work(&w->pen_work, msecs_to_jiffies(W9021_PEN_FIRST_MS));
++}
++
++/* Left on, the chip looks for a pen all through suspend, and nobody reads it. */
++static int w9021_suspend(struct device *dev)
++{
++	struct w9021 *w = dev_get_drvdata(dev);
++	int ret;
++
++	w9021_pen_suspend(w);
++	disable_irq(w->client->irq);
++	w9021_out_of_range(w);
++
++	ret = regulator_disable(w->vdd);
++	if (ret) {
++		enable_irq(w->client->irq);
++		w9021_pen_resume(w);
++	}
++
++	return ret;
++}
++
++static int w9021_resume(struct device *dev)
++{
++	struct w9021 *w = dev_get_drvdata(dev);
++	int ret;
++
++	ret = regulator_enable(w->vdd);
++	if (ret)
++		return ret;
++
++	msleep(W9021_POWER_ON_MS);
++	enable_irq(w->client->irq);
++	w9021_pen_resume(w);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(w9021_pm_ops, w9021_suspend, w9021_resume);
++
+ static const struct of_device_id w9021_of_match[] = {
+ 	{ .compatible = "wacom,w9021" },
+ 	{ }
+@@ -196,6 +487,7 @@
+ 	.driver = {
+ 		.name = "wacom-w9021",
+ 		.of_match_table = w9021_of_match,
++		.pm = pm_sleep_ptr(&w9021_pm_ops),
+ 	},
+ 	.probe = w9021_probe,
+ };
