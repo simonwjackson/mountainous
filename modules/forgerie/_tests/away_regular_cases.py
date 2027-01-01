@@ -29,6 +29,7 @@ case("one machine under two names", 5, setup("alias", places=("a@one", "a@one.la
 case("the second place is this machine", 5, setup("self", places=("a@one", "a@here")))
 case("a place does not say which machine it is", 5, setup("mute", places=("a@one", "a@mute")))
 case("too little room there", 5, setup("room", leaveThereGb=10**9))
+s = setup("big", leaveThereGb=(os.statvfs(B).f_bavail * os.statvfs(B).f_frsize - 5e9) / 1e9); os.makedirs(s.f + "/node_modules"); open(s.f + "/node_modules/big", "w").truncate(10**10); s.old(); case("node_modules counts for the room that is needed there", 5, s)
 case("the second copy has a wrong hash", 6, setup("spoils2"), SPOILS="two")
 case("the first copy has a wrong hash", 6, setup("spoils1"), SPOILS="one")
 case("the second place dies in the middle of a copy", 6, setup("dies"), DIES="two")
