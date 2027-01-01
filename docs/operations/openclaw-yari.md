@@ -140,6 +140,12 @@ the copy made while both gateways were stopped, with the old app profile and the
 - The switch brings all that changed on the branch since Yari's last one. Look at the units first, and take `vault-votes` when
   `vault-keeper` is among them.
 
+### What runs OpenClaw beside a gateway waits for it
+
+Each such unit opens the gateway's database by itself. On 2027-01-01 the chat-sharing units took it first, and both gateways failed
+their first start. `_lib/openclaw-after-gateway.nix` makes the sharing unit and the four job units wait until the gateway is healthy.
+They show `active (running)` while they wait, so a switch does not wait with them. A job unit has done its work at `active (exited)`.
+
 ### The weekly updates that failed on 2026-12-27
 
 `app-update-openclaw` (exit 1, 02:15) and `app-update-pyxis` (exit 1, Dec 26 at 22:15) failed on Unzen. A switch of Unzen that day

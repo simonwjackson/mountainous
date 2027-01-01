@@ -51,6 +51,6 @@ assert unit.after == [ "openclaw-gateway.service" ];
 assert unit.requires == [ "openclaw-gateway.service" ];
 assert unit.partOf == [ "openclaw-gateway.service" ];
 assert unit.wantedBy == [ "multi-user.target" ];
-assert unit.serviceConfig.Type == "oneshot" && unit.serviceConfig.RemainAfterExit;
+assert unit.serviceConfig.Type == "exec" && unit.serviceConfig.RemainAfterExit;
 assert unit.serviceConfig.Restart == "on-failure";
 true

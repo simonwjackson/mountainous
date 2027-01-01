@@ -11,6 +11,7 @@
 }:
 let
   package = import ./openclaw-package.nix { inherit pkgs inputs; };
+  afterGateway = import ./openclaw-after-gateway.nix { inherit pkgs; };
   identityProxy = import ./claw-identity-proxy.nix { inherit pkgs; };
   admin = pkgs.writeShellApplication {
     name = "openclaw-admin";
@@ -199,12 +200,14 @@ in
           OPENCLAW_CONFIG_PATH = "/etc/openclaw/openclaw.json";
           OPENCLAW_NIX_MODE = "1";
         };
+        inherit (afterGateway) unitConfig;
         script = ''
+          ${afterGateway.wait}
           FRONT_DOOR_API_KEY="$(cat "$CREDENTIALS_DIRECTORY/front-door")"
           export FRONT_DOOR_API_KEY
           exec ${profilePath}/bin/openclaw node run --host ${person.peerNodeName}.hummingbird-lake.ts.net --port 443 --tls --commands openclaw.sessions.list.v1,openclaw.sessions.read.v1
         '';
-        serviceConfig = {
+        serviceConfig = afterGateway.serviceConfig // {
           User = "openclaw";
           Group = "openclaw";
           LoadCredential = [ "front-door:/run/host-credentials/front-door" ];

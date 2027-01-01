@@ -39,6 +39,7 @@
           ${pkgs.nodejs_24}/bin/node --test tests/openclaw-fullscreen.test.mjs
           touch $out
         '';
+        openclaw-start-order = import ./_tests/openclaw-start-order.nix { inherit pkgs lib inputs; };
         openclaw-people =
           assert import ./_tests/openclaw-people.nix { inherit lib host; };
           pkgs.runCommand "openclaw-people-drift" { } "touch $out";

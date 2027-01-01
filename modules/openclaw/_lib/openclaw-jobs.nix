@@ -8,6 +8,7 @@
   admin,
 }:
 let
+  afterGateway = import ./openclaw-after-gateway.nix { inherit pkgs; };
   morningBrief = pkgs.writeText "openclaw-morning-brief.json" (
     builtins.toJSON (
       (import ./openclaw-morning-brief.nix)
@@ -39,6 +40,7 @@ let
         pkgs.jq
       ];
       text = ''
+        ${afterGateway.wait}
         call_gateway() {
           local result
           if ! result=$(openclaw-admin gateway call "$1" --json --timeout 30000 --params "$2"); then
@@ -64,14 +66,13 @@ let
     requires = [ "openclaw-gateway.service" ];
     after = [ "openclaw-gateway.service" ];
     partOf = [ "openclaw-gateway.service" ];
-    serviceConfig = {
-      Type = "oneshot";
+    serviceConfig = afterGateway.serviceConfig // {
       RemainAfterExit = true;
       ExecStart = lib.getExe (ensureJob name job);
       Restart = "on-failure";
       RestartSec = 15;
     };
-    unitConfig.StartLimitIntervalSec = 0;
+    inherit (afterGateway) unitConfig;
   };
 in
 {
