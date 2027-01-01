@@ -24,43 +24,52 @@ ssh -F /dev/null root@rokko systemctl reboot
 The status must say `tabs6-current+3-0.conf` and, for `lastgood`, the Korri
 system.
 
-## Before the first start: keep Denial's settings
+## Before the first start of a newer Denial: keep its settings
 
-LAST KNOWN GOOD runs Denial 0.7.12. Denial 0.7.15 rewrites `shortcuts.json`,
-which 0.7.12 cannot read. Before the restart into the new system, copy both
-folders aside on the tablet (owner and modes stay):
+LAST KNOWN GOOD runs Denial 0.7.12. Denial 0.7.15 rewrites `shortcuts.json` from
+schema 14 to 15. 0.7.12 moves such a file aside and starts with the default
+shortcuts (docs/asama.md, "The switch to Denial 0.7.15, and the way back").
+Before the restart into the new system, copy both folders aside on the tablet.
+Owner and modes stay. Each copy has a folder of its own, and none is written
+over: `/var/lib/denial-before-perpetua` is the state of 2027-01-01, 7:23 AM.
 
 ```sh
 ssh -F /dev/null root@rokko bash -s <<'END'
 set -eu
-keep=/var/lib/denial-before-perpetua
+keep=/var/lib/denial-before-$(date +%F-%H%M)
 mkdir -m 700 "$keep"
+readlink -e /run/booted-system > "$keep/system"
 cd /home/simon
 cp -a --parents .config/denial .local/state/denial "$keep/"
 for dir in .config/denial .local/state/denial; do
   diff -r --no-dereference "$dir" "$keep/$dir" || echo "$dir: Denial wrote meanwhile; look at the lines above"
 done
 sync
+ls -ld /var/lib/denial-before-*
 END
 ```
 
-After a return to LAST KNOWN GOOD, put them back. Denial must not run while
-you do; what the newer Denial wrote stays beside them as `denial.newer`:
+After a return to a system with an older Denial (LAST KNOWN GOOD, or the one
+named in `system`), put them back: give the folder after `-s --`. Denial must
+not run while you do. What the newer Denial wrote stays beside them as
+`denial.newer-DATE`. Take the older system that is on the tablet, and do not
+build 0.7.12 again: upstream's server no longer has its packages.
 
 ```sh
-ssh -F /dev/null root@rokko bash -s <<'END'
+ssh -F /dev/null root@rokko bash -s -- /var/lib/denial-before-DATE <<'END'
 set -eu
-test "$(uname -r)" = 7.3.4
-keep=/var/lib/denial-before-perpetua
+keep=$1
 test -d "$keep/.config/denial" && test -d "$keep/.local/state/denial"
+if nix-store -qR /run/booted-system | grep -q -- '-denial-0\.7\.15$'; then echo 'This system runs 0.7.15: nothing to put back'; exit 1; fi
 systemctl stop getty@tty1.service
 loginctl terminate-user simon || true
 for _ in $(seq 20); do pgrep -u simon -x deniald > /dev/null || break; sleep 1; done
-! pgrep -u simon -x deniald
+if pgrep -u simon -x deniald; then echo 'Denial still runs'; exit 1; fi
 cd /home/simon
+newer=denial.newer-$(date +%F-%H%M)
 for dir in .config .local/state; do
-  test ! -e "$dir/denial.newer"
-  mv "$dir/denial" "$dir/denial.newer"
+  test ! -e "$dir/$newer"
+  mv "$dir/denial" "$dir/$newer"
   cp -a "$keep/$dir/denial" "$dir/denial"
 done
 sync
