@@ -211,6 +211,37 @@ The charger chip keeps its limits through a cable change and maybe a restart. A
 system without this unit, as Korri 7.3.4, may then fill the battery only to
 4.15 V. On 2027-01-01 the chip had 4.35 V (register 0x12 was 0x64).
 
+## Who charges: the program or the kernel driver
+
+`tabs6.kernelCharger` (`modules/devices/tabs6/_lib/tabs6/charger/`) is off:
+`tabs6-charged` charges, and modprobe cannot load `sm5705_charger`. With
+`tabs6.kernelCharger = true;` the driver takes its place under the same unit
+name. That needs a new system and a restart, and no kernel build. Never load the
+driver by hand with `insmod` while the program runs: both would write the chip.
+The driver has not run on a tablet yet.
+
+## One start that is different: rokko-try
+
+`rokko-try once` changes the next start only; the start after it is the normal
+entry again, also after a hang. It refuses while the system is not accepted.
+`tabs6-boot-good` accepts nothing in such a start.
+
+The boot votes: without them the chip may save power, and a part without a vote
+of its own may hang the tablet.
+
+```sh
+ssh -F /dev/null root@rokko 'rokko-try once qnoc_sm8150.drop_boot_votes=1 && systemctl reboot'
+ssh -F /dev/null root@rokko 'grep -o "rokko.try=1.*" /proc/cmdline; journalctl -k -b | grep -i sync_state'
+```
+
+"sync_state() pending due to" a NoC's user means that the votes still stand.
+After a hang, hold power and volume-down until the tablet restarts, then let go:
+the normal entry starts. Keep volume-down held only to choose by hand.
+
+`rokko-try menu --dtb FILE` adds an entry to the boot menu with the same kernel
+and another device tree, for a new kernel whose device tree does not start. Run
+it after the install and before the restart. `rokko-try undo` takes all away.
+
 ## When a start dies before its log
 
 `tabs6-reset-reason` logs why the PMIC last turned off, and which logs of an
