@@ -281,13 +281,13 @@ skill); `flake.nix` pins each to the commit of an `integration/*` tag:
 The table is of 0.7.10. What a fork carries now, its integration tag's
 `.github/README.md` lists, and that is the place to look.
 
-The configuration is v0.7.12 since 2026-12-26 (3ad35d87): the three
+The configuration is v0.7.15 since 2027-01-01 (1d77c018): the three
 `denial-arch-*` inputs are its signed packages (Flutter 3.50.3, engine ABI
 `denial-flutter-engine-abi=3.50.3.denial1`, Dart 3.14.3, as before), and the
-source pins are denial integration/2026-12-26-0875b69afb5c (45 branches),
-nutus integration/2026-12-26-e666213d1738 (41 branches on denial-apps 1a91d9e)
+source pins are denial integration/2027-01-01-781312c1cee4 (48 branches),
+nutus integration/2027-01-01-cff2b2cb7381 (46 branches on denial-apps 862ba2c)
 and phonewave integration/2026-12-26-dde88ac9fba6 (13 branches), one of each
-for all apps and all devices. GPUI's locked commit is 55932858; for the apps'
+for all apps and all devices. GPUI's locked commit is cf418255; for the apps'
 own see "Copying with a finger" below.
 rokko builds from the same pins: the package checks that the engine and
 the source belong together, and upstream's server keeps only its last

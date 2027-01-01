@@ -142,22 +142,20 @@
       flake = false;
     };
     # Every Denial device's Denial (device.nix): the integration fork
-    # Data Saver and live option rows on recompithecus/denial integration/2026-12-27-fc9ec0498fa1:
-    # upstream v0.7.12 (3ad35d87) with 50 branches. Its README lists them, and
-    # each branch says what it is for. All of scratch/asama-bar-join 1f5977ce,
-    # the last on 0.7.10, is in it. Its settings lock names the nutus
-    # and gpui commits below.
+    # recompithecus/denial, tag integration/2027-01-01-781312c1cee4: upstream
+    # v0.7.15 (1d77c018) with 48 branches. Its README lists them, and each
+    # branch says what it is for. Its settings lock names the nutus and gpui
+    # commits below.
     denial-source = {
-      url = "github:recompithecus/denial/e2eaad48e67e1144672c5bad2bb119e058b01589";
+      url = "github:recompithecus/denial/781312c1cee4f102ca4a42e60d3f1907acca7ecd";
       flake = false;
     };
     # The apps of every Denial device (device.nix; clock-messages.nix for
     # asama's Clock and Phone): the integration fork recompithecus/nutus, tag
-    # integration/2026-12-27-7545ebc7a45f, on denial-apps 1a91d9e, with
-    # the AI quota page's rows.
-    # Its README lists them.
+    # integration/2027-01-01-cff2b2cb7381, on denial-apps 862ba2c, with all 46
+    # branches. Its README lists them.
     denial-apps-source = {
-      url = "github:recompithecus/nutus/7545ebc7a45f8669051643aa6e0e78e8cf711389";
+      url = "github:recompithecus/nutus/cff2b2cb7381937efaf28feeafd5b668473289da";
       flake = false;
     };
     # GPUI, the commit that denial-source's settings/SOURCE_LOCK.json names
@@ -182,7 +180,7 @@
     # move with Denial and no other app is built again. Naming it gives Settings
     # its AI providers.
     denial-keyring-apps = {
-      url = "github:recompithecus/nutus/121f0b932d4f873cb05b91e36a0c01c6831c3469";
+      url = "github:recompithecus/nutus/cff2b2cb7381937efaf28feeafd5b668473289da";
       flake = false;
     };
     # Clock and Phone on asama (modules/devices/denial/_session/denial/clock-messages.nix),
@@ -190,7 +188,7 @@
     # device. phone.nix refuses a commit without local/messages-read-when-seen
     # or local/phone-unsent-states.
     asama-clock-messages-apps = {
-      url = "github:recompithecus/nutus/7545ebc7a45f8669051643aa6e0e78e8cf711389";
+      url = "github:recompithecus/nutus/cff2b2cb7381937efaf28feeafd5b668473289da";
       flake = false;
     };
     # The shell from source (modules/devices/denial/_session/denial/shell.nix): the
@@ -206,7 +204,7 @@
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/5fcd6b689753a6e5be43d49a113716ca4a1c863e";
+      url = "github:simonwjackson/denial-plugins/6b2e1e93b9300b63cda716729817da5f5852a740";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the
