@@ -5,6 +5,8 @@
 #   the tablet on 2026-12-31: clean in all paths.
 # - ufs-phy-g4: Samsung's receive values for the flash link. Compile tested;
 #   that they cure the link errors is inferred, not proven.
+# - touch-events: no finger is lost with two fingers down. Checked against
+#   4178 recorded scans, not yet on the tablet.
 #
 # gts6lwifi.patch is the net diff of the local port, including devices/check:
 # 75caa529bfc2369362f183344b711a365db77f79..f3c237814d47fed06172d152f579ef8fef66042f
@@ -17,6 +19,7 @@ let
     ./ps-hold.patch
     ./speaker-clock.patch
     ./ufs-phy-g4.patch
+    ./touch-events.patch
   ];
   # By content: a Korri pin that moves must not compile the kernel again.
   product = builtins.toFile "korri.config" (
@@ -76,6 +79,8 @@ in
     for patch in ${pkgs.lib.concatMapStringsSep " " (patch: "${patch}") patches}; do
       git apply --whitespace=nowarn "$patch"
     done
+    # An empty patch applies without a word.
+    grep -q FTS_READ_ONE_SIZE drivers/input/touchscreen/fts1ba90a.c
     patchShebangs scripts devices
     # The port already folds the product fragment into the board config.
     # Verify the pinned Korri fragment too, including disabled symbols.

@@ -1,0 +1,107 @@
+From fbc496d61d341f7c0008db4e1f54bd7be4f94404 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 31 Dec 2026 23:25:50 -0700
+Subject: [PATCH] Input: fts1ba90a - read 8-byte events, so that no finger is
+ lost
+
+READ_ONE_EVENT returns 16 bytes. The driver took them for one event, but
+on the Tab S6 (fw 0x0037) an event is 8 bytes and the second half holds
+the next one of the same scan. It was dropped, and the READ_ALL_EVENT
+that followed returned zeros. With two fingers down, the finger that
+landed first sent almost no moves, and presses were lost.
+
+Recorded on the tablet through the i2c trace points, 90 s of pinches and
+taps: all 4178 scans fit the 8-byte layout, the count in byte 7 included.
+Replaying them through the handler, before and after:
+
+  presses seen                 154 -> 238 (releases 153 -> 238)
+  moves of the first finger     80 -> 3554, with two fingers down
+  moves of the later finger   1569 -> 4011
+
+READ_ALL_EVENT is now needed only from the third event on.
+
+Prepared with an LLM.
+---
+ drivers/input/touchscreen/fts1ba90a.c | 26 ++++++++++++++++----------
+ 1 file changed, 16 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/input/touchscreen/fts1ba90a.c b/drivers/input/touchscreen/fts1ba90a.c
+index c66dcc6ff..39528f2e3 100644
+--- a/drivers/input/touchscreen/fts1ba90a.c
++++ b/drivers/input/touchscreen/fts1ba90a.c
+@@ -27,7 +27,13 @@
+ #include <linux/of.h>
+ #include <linux/regulator/consumer.h>
+ 
+-#define FTS_EVENT_SIZE			16
++/*
++ * READ_ONE_EVENT returns 16 bytes, but an event is 8 (fw 0x0037): the second
++ * half holds the next event of the same scan, and READ_ALL_EVENT continues
++ * after it. Byte 7 counts the events still to come, including the second half.
++ */
++#define FTS_EVENT_SIZE			8
++#define FTS_READ_ONE_SIZE		16
+ #define FTS_FIFO_MAX			32
+ #define FTS_FINGER_MAX			10
+ #define FTS_I2C_RETRY_CNT		3
+@@ -178,13 +184,13 @@ static int fts1ba90a_read(struct fts1ba90a *ts, const u8 *cmd, int cmd_len,
+ static int fts1ba90a_wait_for_ready(struct fts1ba90a *ts)
+ {
+ 	u8 cmd = FTS_READ_ONE_EVENT;
+-	u8 data[FTS_EVENT_SIZE];
++	u8 data[FTS_READ_ONE_SIZE];
+ 	int err_cnt = 0;
+ 	int retry = 0;
+ 	int ret;
+ 
+ 	for (;;) {
+-		ret = fts1ba90a_read(ts, &cmd, 1, data, FTS_EVENT_SIZE);
++		ret = fts1ba90a_read(ts, &cmd, 1, data, FTS_READ_ONE_SIZE);
+ 		if (ret < 0)
+ 			return ret;
+ 
+@@ -225,7 +231,7 @@ static int fts1ba90a_write_wait_echo(struct fts1ba90a *ts, const u8 *cmd,
+ 				     int echo_timeout_ms)
+ {
+ 	u8 read_cmd = FTS_READ_ONE_EVENT;
+-	u8 data[FTS_EVENT_SIZE];
++	u8 data[FTS_READ_ONE_SIZE];
+ 	int cmp = min(cmd_len, 4);
+ 	int retry = 0;
+ 	int ret;
+@@ -238,7 +244,7 @@ static int fts1ba90a_write_wait_echo(struct fts1ba90a *ts, const u8 *cmd,
+ 		msleep(delay_ms);
+ 
+ 	for (;;) {
+-		ret = fts1ba90a_read(ts, &read_cmd, 1, data, FTS_EVENT_SIZE);
++		ret = fts1ba90a_read(ts, &read_cmd, 1, data, FTS_READ_ONE_SIZE);
+ 		if (ret < 0)
+ 			return ret;
+ 
+@@ -454,18 +460,18 @@ static irqreturn_t fts1ba90a_irq_handler(int irq, void *dev_id)
+ 	u8 cmd = FTS_READ_ONE_EVENT;
+ 	int left, i;
+ 
+-	if (fts1ba90a_read(ts, &cmd, 1, data, FTS_EVENT_SIZE) < 0)
++	if (fts1ba90a_read(ts, &cmd, 1, data, FTS_READ_ONE_SIZE) < 0)
+ 		return IRQ_HANDLED;
+ 
+ 	left = data[7] & 0x3f;
+ 	if (left >= FTS_FIFO_MAX)
+ 		left = FTS_FIFO_MAX - 1;
+ 
+-	if (left > 0) {
++	if (left > 1) {
+ 		cmd = FTS_READ_ALL_EVENT;
+-		if (fts1ba90a_read(ts, &cmd, 1, &data[FTS_EVENT_SIZE],
+-				   left * FTS_EVENT_SIZE) < 0)
+-			left = 0;
++		if (fts1ba90a_read(ts, &cmd, 1, &data[FTS_READ_ONE_SIZE],
++				   (left - 1) * FTS_EVENT_SIZE) < 0)
++			left = 1;
+ 	}
+ 
+ 	for (i = 0; i <= left; i++) {
+-- 
+2.55.0
+
