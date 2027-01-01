@@ -28,6 +28,10 @@
             "nofail"
           ];
           assert !c.fileSystems."/srv/lakes/towada".neededForBoot;
+          # Towada is its five disks; the SN770 ending 672 left the pool.
+          assert
+            c.environment.etc."towada/members".text
+            == lib.concatLines (map (id: "towada.0${toString id}") (lib.range 0 4));
           assert lib.hasSuffix "/bin/tailscale wait"
             c.systemd.services.tailscale-wait-online.serviceConfig.ExecStart;
           pkgs.runCommand "unzen-boot" { } "touch $out";

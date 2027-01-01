@@ -334,6 +334,10 @@ in
           inherit pkgs;
           towadaModule = towada;
         };
+        towada-fast-leave-vm = import ./_tests/towada-fast-leave-vm.nix {
+          inherit pkgs;
+          towadaModule = towada;
+        };
       };
     };
 }
