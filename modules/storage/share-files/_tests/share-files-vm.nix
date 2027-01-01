@@ -22,6 +22,7 @@ pkgs.testers.runNixOSTest {
       user = "agent";
       onCalendar = "2000-01-01";
       notWith = [ "night.service" ];
+      notBeside = "/home/agent/state/mover.lock";
     };
     systemd.services.night.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
   };
@@ -40,6 +41,14 @@ pkgs.testers.runNixOSTest {
         machine.execute("systemctl start share-files")
         assert own("b/p/f") > 0
         machine.succeed("systemctl stop night")
+
+    with subtest("not beside the run that moves folders away"):
+        machine.succeed("su - agent -c 'mkdir -p state; touch state/mover.lock'")
+        machine.succeed("systemd-run --unit=mover flock /home/agent/state/mover.lock ${pkgs.coreutils}/bin/sleep infinity")
+        machine.wait_until_fails("flock -n /home/agent/state/mover.lock true", timeout=20)
+        machine.succeed("systemctl start share-files")
+        assert own("b/p/f") > 0
+        machine.succeed("systemctl stop mover")
 
     with subtest("the unit shares what is the same, and changes nothing of any file"):
         machine.succeed("systemctl start share-files")

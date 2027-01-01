@@ -122,6 +122,8 @@ in
         onCalendar = "11:40 UTC";
         ask = "127.0.0.1:4410";
         notWith = [ "home-copy.service" ];
+        # The lock of forgerie-away-regular's run.
+        notBeside = "/var/lib/agents/.local/state/forgerie-away-regular.ran.lock";
       };
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;

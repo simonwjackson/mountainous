@@ -34,6 +34,11 @@ let
           example = "127.0.0.1:4410";
           description = "A server beside it: when that answers slowly, this stops.";
         };
+        notBeside = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Lock file of a run that works on the same folders: when that holds it, this skips the night, and the other way round.";
+        };
         notWith = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
@@ -71,6 +76,10 @@ let
               ++ lib.optionals (cfg.ask != "") [
                 "--ask"
                 cfg.ask
+              ]
+              ++ lib.optionals (cfg.notBeside != "") [
+                "--not-beside"
+                cfg.notBeside
               ]
               ++ cfg.folders
             );
