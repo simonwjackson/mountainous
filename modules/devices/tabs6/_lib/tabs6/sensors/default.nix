@@ -65,7 +65,9 @@ in
         restartIfChanged = false;
         # hexagonrpcd ends when the DSP crashes. Then, as in the port, it starts
         # again with the DSP, but three starts in a day are the end until a reboot.
-        unitConfig = { StartLimitIntervalSec = "1d"; StartLimitBurst = 3; };
+        # The mark is from boot-assessment.sh: tabs6-boot-good also succeeds when it
+        # has rejected the system and the tablet is about to restart.
+        unitConfig = { ConditionPathExists = "/run/tabs6-accepted"; StartLimitIntervalSec = "1d"; StartLimitBurst = 3; };
         serviceConfig = {
           Type = "exec";
           ExecCondition = "+${control} allowed";
