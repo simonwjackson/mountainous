@@ -13,7 +13,7 @@ cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
-files=0 bad=0 named='' deleted=0
+bad=0 named='' deleted=0
 : >"$list.bad"; flag() { named=1; printf '%s\n' "${1//$'\n'/?}" >>"$list.bad"; } # what this look could not read: the store hears of it at the end
 # Looking may take this long. Then the copy is made with what was found and, for the rest, the names of the last whole look: a run that systemd
 # stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
@@ -29,22 +29,24 @@ away() { [ ! -e "$1" ] && [ ! -L "$1" ] && echo "gone before the copy: $1"; }
 whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; flag "$2"; bad=1; }; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
-  local f kind size line code=0
-  (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %p\0' 2>"$list.lost") >"$list.seen" || code=$?
+  local f kind size line prefix=$1 code=0
+  # Escape the folder for find's format, not the shell. Emit selected names in
+  # batches rather than interpreting hundreds of thousands of records in Bash.
+  prefix=${prefix//\\/\\\\}; prefix=${prefix//%/%%}
+  (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 \
+    \( -type l -o -type f ! -size "+${LIMIT}c" \) -printf "$prefix/%p\0" -o \
+    ! -type d -fprintf "$list.seen" '%y %s %p\0' 2>"$list.lost") >>"$list" || code=$?
   [ "$code" -le 1 ] || away "$1" || whole "$code" "$1"
-  # Cut by hand: read would take the spaces at the ends of a name away, and restic would then call it gone.
-  exec 3>>"$list" # opened once: for each name it took a tenth of the look
-  while IFS= read -r -d '' line; do
-    kind=${line%% *}; line=${line#* }; size=${line%% *}; f=${line#* }
-    case $kind in
-    f) [ "$size" -le "$LIMIT" ] || { echo "ONLY AT NIGHT, $size bytes: $1/$f"; continue; } ;;
-    l) ;;
-    d) continue ;; # a repository inside this one, which has its own turn
-    *) echo "SKIPPED, no file: $1/$f"; continue ;;
-    esac
-    printf '%s\0' "$1/$f" >&3; files=$((files + 1))
-  done <"$list.seen"
-  exec 3>&-
+  if [ -f "$list.seen" ]; then
+    while IFS= read -r -d '' line; do
+      kind=${line%% *}; line=${line#* }; size=${line%% *}; f=${line#* }
+      case $kind in
+      f) echo "ONLY AT NIGHT, $size bytes: $1/$f" ;;
+      *) echo "SKIPPED, no file: $1/$f" ;;
+      esac
+    done <"$list.seen"
+  fi
+  rm -f "$list.seen"
   # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
   while IFS= read -r line; do
     case $line in *': No such file or directory' | *': Not a directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; flag "$1" ;; esac
@@ -187,6 +189,8 @@ for one in "${todo[@]:from}" "${todo[@]:0:from}"; do
 done
 rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from" "$STAMP/during" "$STAMP/stuck"
 if [ -n "$late" ]; then echo "CUT: looking took too long, so new files of the last folders are missing in this version" >&2; bad=1; fi
+files=$(LC_ALL=C tr -cd '\000' <"$list" | wc -c)
+files=$((files - 1)) # the stamp is not a work file
 if [ -n "$late$skipped" ]; then
   if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
 fi
