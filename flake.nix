@@ -142,12 +142,10 @@
       flake = false;
     };
     # Every Denial device's Denial (device.nix): the integration fork
-    # recompithecus/denial, tag integration/2027-01-01-781312c1cee4: upstream
-    # v0.7.15 (1d77c018) with 48 branches. Its README lists them, and each
-    # branch says what it is for. Its settings lock names the nutus and gpui
-    # commits below.
+    # staging/power-gauge: integration/2027-01-01-781312c1cee4 (0.7.15)
+    # plus the centred first step. The settings lock is unchanged.
     denial-source = {
-      url = "github:recompithecus/denial/781312c1cee4f102ca4a42e60d3f1907acca7ecd";
+      url = "github:recompithecus/denial/da277213b9e8893d45ae7de58036eff9d0b0b8b8";
       flake = false;
     };
     # The apps of every Denial device (device.nix; clock-messages.nix for
@@ -204,7 +202,7 @@
     # (from-inputs.nix). nixosModules.dark-mode runs Dark mode's schedule
     # service (modules/devices/denial/_session/denial/dark-mode.nix).
     simon-denial-plugins = {
-      url = "github:simonwjackson/denial-plugins/2f82becda5fab9332fc4e022292bbae88d35412b";
+      url = "github:simonwjackson/denial-plugins/aec826bd08ea910c69cd0a74cd285080d69de933";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Simon's theme, Acceptance (appearance.theme: design-language): the

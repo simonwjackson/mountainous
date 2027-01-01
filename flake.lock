@@ -707,17 +707,17 @@
     "denial-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798778488,
-        "narHash": "sha256-DJXHBvfqHd9+yH0UymtWcz5Y+C3ZZGte0Jkjn+dAU3Q=",
+        "lastModified": 1798842998,
+        "narHash": "sha256-LfO2oS4u8vIhTqODVW1g56rLn9OHLfbmJtJ4D6APfTw=",
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "781312c1cee4f102ca4a42e60d3f1907acca7ecd",
+        "rev": "da277213b9e8893d45ae7de58036eff9d0b0b8b8",
         "type": "github"
       },
       "original": {
         "owner": "recompithecus",
         "repo": "denial",
-        "rev": "781312c1cee4f102ca4a42e60d3f1907acca7ecd",
+        "rev": "da277213b9e8893d45ae7de58036eff9d0b0b8b8",
         "type": "github"
       }
     },
@@ -4814,17 +4814,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798782529,
-        "narHash": "sha256-8ovTjbOL0gcQs+Rgkm4ToL0F2dnrs4dsIYvOgtx6gkc=",
+        "lastModified": 1798843018,
+        "narHash": "sha256-H7JrhYDluh5AC848XX3GUeOj4U0F5hLVxw3dWlM1vXw=",
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "2f82becda5fab9332fc4e022292bbae88d35412b",
+        "rev": "aec826bd08ea910c69cd0a74cd285080d69de933",
         "type": "github"
       },
       "original": {
         "owner": "simonwjackson",
         "repo": "denial-plugins",
-        "rev": "2f82becda5fab9332fc4e022292bbae88d35412b",
+        "rev": "aec826bd08ea910c69cd0a74cd285080d69de933",
         "type": "github"
       }
     },
