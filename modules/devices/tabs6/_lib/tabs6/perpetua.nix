@@ -73,7 +73,7 @@ in
     cp -r ${inputs.gts6-perpetua} linux
     chmod -R u+w linux
     cd linux
-    for patch in ${toString patches}; do
+    for patch in ${pkgs.lib.concatMapStringsSep " " (patch: "${patch}") patches}; do
       git apply --whitespace=nowarn "$patch"
     done
     patchShebangs scripts devices
