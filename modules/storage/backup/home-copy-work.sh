@@ -15,11 +15,8 @@ WORK=$PWD
 mkdir -p "$STAMP"; date -u +%FT%TZ >"$STAMP/looked"; printf '%s\0' "$STAMP/looked" >"$list"
 bad=0 named='' deleted=0
 : >"$list.bad"; flag() { named=1; printf '%s\n' "${1//$'\n'/?}" >>"$list.bad"; } # what this look could not read: the store hears of it at the end
-# Looking may take this long. Then the copy is made with what was found and, for the rest, the names of the last whole look: a run that systemd
-# stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
-# The next one begins where this one stopped, so that not always the same are left.
-# LATEST seconds after the start is the end in any case: after a slow search the rest of the 14 minutes has to be enough for the sending.
-late=; late() { { [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] || [ "$SECONDS" -ge "${LATEST:-540}" ]; } && late=1; }
+# Count discovery as part of the look. Stop starting new work after six minutes.
+late=; late() { [ "$SECONDS" -ge "${LATEST:-${LOOK:-360}}" ] && late=1; }
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
@@ -170,27 +167,42 @@ plain() { # FOLDER
   add "$1" <"$list.rest"; rm -f "$list.rest" "$list.level"
 }
 # Checkout, index and HEAD mtimes are hints, not proof of unchanged files.
+# Keep each timestamp separately: touching an index must count even if HEAD is newer.
+declare -A observed=() checked=() ordered=() changed=() queued=()
+recent=()
 if [ "${#todo[@]}" -gt 0 ]; then
-  (stat --printf='%Y %n\0' -- "${!priority_owner[@]}" 2>/dev/null || :) | LC_ALL=C sort -z -k1,1nr >"$list.order"
-  declare -A ordered=()
-  recent=()
-  while IFS= read -r -d '' one; do
-    one=${priority_owner[${one#* }]}
+  (stat --printf='%Y\t%y\t%n\0' -- "${!priority_owner[@]}" 2>/dev/null || :) | LC_ALL=C sort -z -k1,1nr >"$list.order"
+  while IFS= read -r -d '' line; do
+    token=${line#*$'\t'}; path=${token#*$'\t'}; one=${priority_owner[$path]}
+    observed[$one]+="${token%%$'\t'*}:$path "
     [ -z "${ordered[$one]:-}" ] || continue
     recent+=("$one"); ordered[$one]=1
   done <"$list.order"
-  # A directory that could not be measured still gets its original check.
   for one in "${todo[@]}"; do [ -n "${ordered[$one]:-}" ] || recent+=("$one"); done
-  todo=("${recent[@]}")
 fi
-for one in "$WORK" "${lost[@]}"; do todo+=("plain $one"); done
-# From here on, not from the start: when the search above is slow, each run still gets on.
-begin=$SECONDS
-# `during` names the place that was being looked at when the last run was cut or killed, `from` the one that it did not come to. When two looks
+if [ -f "$STAMP/checked" ]; then
+  while IFS= read -r -d '' one && IFS= read -r -d '' token; do checked[$one]=$token; done <"$STAMP/checked"
+fi
+if [ -f "$STAMP/queue" ]; then
+  while IFS= read -r -d '' one; do queued[$one]=1; done <"$STAMP/queue"
+fi
+todo=()
+for one in "${recent[@]}"; do
+  if [ "${observed[$one]:-}" != "${checked[$one]:-}" ]; then todo+=("$one"); changed[$one]=1; fi
+done
+recent+=("plain $WORK")
+for one in "${lost[@]}"; do recent+=("plain $one"); done
+for one in "${recent[@]}"; do
+  if [ -z "${changed[$one]:-}" ] && [ -n "${queued[$one]:-}" ]; then todo+=("$one"); fi
+done
+for one in "${recent[@]}"; do
+  if [ -z "${changed[$one]:-}${queued[$one]:-}" ]; then todo+=("$one"); fi
+done
+# `during` names the place that was being looked at when the last run was cut or killed, `queue` the paths it did not come to. When two looks
 # in a row end in the same place, it is left out for a day, by name: else no run would ever come past it.
 read_() { REPLY=; [ ! -s "$1" ] || IFS= read -r -d '' REPLY <"$1" || true; }
 read_ "$STAMP/during"; at=$REPLY; read_ "$STAMP/stuck"
-if [ -z "$at" ]; then rm -f "$STAMP/stuck"; read_ "$STAMP/from"; at=$REPLY
+if [ -z "$at" ]; then rm -f "$STAMP/stuck"
 elif [ "$at" = "$REPLY" ]; then printf '%(%s)T %s\0' -1 "$at" >>"$STAMP/skip"; rm -f "$STAMP/stuck"
 else printf %s "$at" >"$STAMP/stuck"; fi
 declare -A skip=()
@@ -199,23 +211,47 @@ if [ -e "$STAMP/skip" ]; then
   while IFS= read -r -d '' one; do [ "${one%% *}" -le "$day" ] || skip[${one#* }]=${one%% *}; done <"$STAMP/skip"
   : >"$STAMP/skip"; for one in "${!skip[@]}"; do printf '%s %s\0' "${skip[$one]}" "$one" >>"$STAMP/skip"; done
 fi
-from=0 cut='' skipped=''; for i in "${!todo[@]}"; do [ "${todo[$i]}" != "$at" ] || from=$i; done
-for one in "${todo[@]:from}" "${todo[@]:0:from}"; do
-  if late; then printf %s "$one" >"$STAMP/from"; : >"$STAMP/during"; break; fi
+cut='' skipped=''
+declare -A reached=()
+for one in "${todo[@]}"; do
+  if late; then : >"$STAMP/during"; break; fi
   if [ -n "${skip[$one]:-}" ]; then echo "LEFT OUT FOR A DAY, two looks in a row were cut here: ${one#plain }" >&2; flag "${one#plain }"; skipped=1; continue; fi
   printf %s "$one" >"$STAMP/during"
   case $one in "plain "*) plain "${one#plain }" ;; *) look "$one" ;; esac
   [ -z "$cut" ] || break
+  reached[$one]=1
+  checked[$one]=${observed[$one]:-}
 done
-rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from" "$STAMP/during" "$STAMP/stuck"
+{
+  for one in "${todo[@]}"; do
+    if [ -z "${reached[$one]:-}" ]; then printf '%s\0' "$one"; fi
+  done
+} >"$STAMP/queue.new"
+mv "$STAMP/queue.new" "$STAMP/queue"
+{
+  for one in "${recent[@]}"; do
+    if [ -n "${checked[$one]:-}" ]; then printf '%s\0%s\0' "$one" "${checked[$one]}"; fi
+  done
+} >"$STAMP/checked.new"
+mv "$STAMP/checked.new" "$STAMP/checked"
+rm -f "$list.one" "$STAMP/from" "$STAMP/during" "$STAMP/stuck"
 if [ -n "$late" ]; then echo "CUT: looking took too long, so new files of the last folders are missing in this version" >&2; bad=1; fi
 files=$(LC_ALL=C tr -cd '\000' <"$list" | wc -c)
 files=$((files - 1)) # the stamp is not a work file
+# Save discovered names before upload. The last accepted list remains separate.
+if [ -e "$STAMP/pending" ]; then
+  sort -zu "$list" "$STAMP/pending" >"$STAMP/pending.new"
+else
+  cp "$list" "$STAMP/pending.new"
+fi
+mv "$STAMP/pending.new" "$STAMP/pending"
+cp "$STAMP/pending" "$list"
 if [ -n "$late$skipped$named" ] || [ "$bad" != 0 ]; then
   if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
 fi
 echo "$files files in no commit, $repos repositories; $deleted names that git or the look has, and that are deleted or gone by now"
-echo "Look finished at ${SECONDS}s; starting restic"
+send_start=$SECONDS
+echo "Look: ${send_start}s; starting restic"
 # 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list, or a folder
 # of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no
 # version yet, so the copy is made once more. Any other complaint, or none at all, is an alarm.
@@ -245,11 +281,13 @@ for try in 1 2; do
   [ "$other" = 0 ] && [ "$((gone + back))" != 0 ] || break
   [ "$back" != 0 ] || { rc=0; break; }
 done
+echo "Send: $((SECONDS - send_start))s (restic status $rc)"
 case $rc in
 0)
   # Publish only after restic accepted this list. A failed whole scan/upload
   # must not erase the names a following cut needs from the last good copy.
-  cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last" ;;
+  cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last"
+  rm -f "$STAMP/pending" ;;
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;
 *) echo "NOTHING WAS COPIED: restic ended with $rc, see above. A store is made once, by hand: docs/operations/home-copy.md" >&2; exit "$rc" ;;
 esac

@@ -156,6 +156,41 @@ slow() { rc=0; WORK=$W LIMIT=2000 AS=$work/slow LOOK=1 STAMP=$work/stamp bash -e
 until got >"$work/got"; grep -q plain/after-all "$work/got" && grep -q clean/after-all "$work/got"; do n=$((n + 1)); [ "$n" -lt 15 ]; told slow; [ "$rc" = 1 ]; [ ! -e "$work/tell.whole" ]; [ "$(head -n 1 "$work/tell.part")" = "(cut)" ]; done
 [ "$n" -gt 1 ]; rm "$W/chat/plain/after-all" "$W/chat/clean/after-all"; told wrun; [ "$rc" = 0 ]; [ -e "$work/tell.whole" ]; [ ! -e "$work/stamp/from" ]; TELL=false wrun; [ "$rc" = 1 ]
 echo "ok: a cut look goes on where the last one stopped ($n runs), and only a whole one is told"
+# Each cut leaves a path queue, and a new index change goes ahead of it.
+(
+  W=$work/queue-work; mkdir -p "$W"; stamp=$work/queue-stamp
+  for n in a b c; do
+    git init -q "$W/$n"; echo base >"$W/$n/base"
+    git -C "$W/$n" add base; git -C "$W/$n" commit -qm base
+  done
+  touch -d '3 hours ago' "$W/a" "$W/a/.git/HEAD" "$W/a/.git/index"
+  touch -d '2 hours ago' "$W/b" "$W/b/.git/HEAD" "$W/b/.git/index"
+  touch -d '1 hour ago' "$W/c" "$W/c/.git/HEAD" "$W/c/.git/index"
+  printf '#!%s\ncase "$*" in *" diff --cached "*) sleep 2.1 ;; esac\nexec env "$@"\n' "$BASH" >"$work/one-repo"
+  chmod +x "$work/one-repo"
+  run_queue() { WORK=$W LIMIT=2000 AS=$work/one-repo LOOK=$1 STAMP=$stamp bash -eu "$WORKRUN" >"$work/out" 2>"$work/err"; }
+  run_queue 120
+  for n in a b c; do echo edit >"$W/$n/edit"; done
+  # Plain file creation updates directory times; restore the hint in this fixture.
+  touch -d '3 hours ago' "$W/a"; touch -d '2 hours ago' "$W/b"; touch -d '1 hour ago' "$W/c"
+  rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]; grep -qzxF "$W/c/edit" "$stamp/last"
+  grep -qzxF "$W/b" "$stamp/queue"
+  echo recent >>"$W/c/edit"; git -C "$W/c" add edit
+  rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]
+  restic -r "$WR" dump latest "$W/c/edit" | grep -qx recent
+  rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]; grep -qzxF "$W/b/edit" "$stamp/last"
+  rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]; grep -qzxF "$W/a/edit" "$stamp/last"
+  # Kill the scanner during sending, then do not look at any path on retry.
+  echo unsaved >"$W/b/unsaved"
+  wrap 'kill -KILL "$PPID"; exit 1'
+  rc=0; run_queue 120 || rc=$?; [ "$rc" = 137 ]
+  grep -qzxF "$W/b/unsaved" "$stamp/pending"
+  ! grep -qzxF "$W/b/unsaved" "$stamp/last"
+  wrap :; rc=0; run_queue 0 || rc=$?; [ "$rc" = 1 ]
+  restic -r "$WR" dump latest "$W/b/unsaved" | grep -qx unsaved
+  grep -q '^Look: .*s; starting restic' "$work/out"; grep -q '^Send: .*s (restic status ' "$work/out"
+)
+echo "ok: the path queue survives consecutive cuts, changed checkouts go first, and a killed upload is retried"
 # The end is also 9 minutes after the start, however short the look was: here a slow search has used them up.
 LATEST=0 told wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; [ ! -e "$work/tell.whole" ]; told wrun; [ "$rc" = 0 ]
 # Killed twice while it looks at the same repository: the third run leaves that out by name, copies the rest, and keeps what it knew of it.
