@@ -49,12 +49,12 @@ let
         )
       );
       restic =
-        name: account:
+        name: account: program:
         pkgs.writeShellApplication {
           name = "restic-${name}";
           runtimeInputs = [
             pkgs.openssh
-            pkgs.restic
+            program
           ];
           text = ''
             export RESTIC_CACHE_DIR=/permafrost/cache/restic-${name}
@@ -71,9 +71,9 @@ let
           '';
         };
       tools = {
-        often = restic "areas-often" accounts.often;
-        night = restic "areas-night" accounts.night;
-        work = restic "work" accounts.work;
+        often = restic "areas-often" accounts.often pkgs.restic;
+        night = restic "areas-night" accounts.night pkgs.restic;
+        work = restic "work" accounts.work (import ../backup/_lib/restic-record-path.nix pkgs);
       };
       script =
         name: file: runtimeInputs:

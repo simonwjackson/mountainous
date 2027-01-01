@@ -14,6 +14,9 @@ echo "ok: over ssh and rclone, with rclone's word about its configuration"
 echo $W/chat/tree/soon >/root/vanish; run; [ "$rc" = 0 ] || { cat /root/err; exit 1; }; grep -qx "gone during the copy: $W/chat/tree/soon" /root/out
 echo "ok: one that vanished is no alarm over the real way"
 rm /root/vanish
+# The way of docs/operations/home-copy.md when the versions cannot be listed: the newest record's name on the store, and a restore by it.
+id=$(ls -t "$HOMEOF/repo/snapshots" | head -n 1); [ "${#id}" = 64 ]; restic-work restore "$id" --target /root/back --include $W/chat/tree; [ "$(cat /root/back$W/chat/tree/a)" = one ]
+echo "ok: the newest version comes back by its full name, without listing any"
 # A run that was killed leaves its lock; the next one takes away what is stale, and only that.
 head -c 90000 /dev/urandom >$W/chat/tree/big; (restic-work backup --limit-upload 1 $W >/dev/null 2>&1 & echo $! >/root/pid; wait) & sleep 6; locks() { restic-work list locks 2>/dev/null | wc -l; }
 [ "$(locks)" -ge 1 ]; run; [ "$rc" = 0 ]; [ "$(locks)" -ge 1 ]; echo "ok: the lock of a run that lives stays"

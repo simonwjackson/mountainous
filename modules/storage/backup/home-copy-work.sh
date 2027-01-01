@@ -196,9 +196,12 @@ echo "$files files in no commit, $repos repositories; $deleted names that git or
 # 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list, or a folder
 # of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no
 # version yet, so the copy is made once more. Any other complaint, or none at all, is an alarm.
+# The version names only the folders. With a name for each file, listing the versions took more memory than fuji has (_lib/restic-record-path.nix).
+record=(--record-path "$WORK")
+while IFS= read -r one; do [ -z "$one" ] || record+=(--record-path "$one"); done <<<"${ALSO:-}"
 for try in 1 2; do
   rc=0
-  restic-work backup --files-from-raw "$list" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
+  restic-work backup --files-from-raw "$list" "${record[@]}" --host "$NAME" --group-by host,tags --ignore-inode --tag work --quiet 2>"$err" || rc=$?
   cat "$err" >&2
   [ "$rc" = 3 ] || break
   gone=0 back=0 other=0

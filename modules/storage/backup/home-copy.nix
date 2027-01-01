@@ -69,7 +69,7 @@ in
         pkgs.runCommand "home-copy-scripts"
           {
             nativeBuildInputs = [
-              pkgs.restic
+              (import ./_lib/restic-record-path.nix pkgs)
               pkgs.jq
               pkgs.git
               pkgs.util-linux
@@ -110,7 +110,7 @@ in
         name = "restic-work";
         runtimeInputs = [
           pkgs.openssh
-          pkgs.restic
+          (import ./_lib/restic-record-path.nix pkgs)
         ];
         text = ''
           export RESTIC_CACHE_DIR=/permafrost/cache/restic-work

@@ -32,7 +32,7 @@ pkgs.testers.runNixOSTest {
     environment.systemPackages = [
       pkgs.git
       pkgs.jq
-      pkgs.restic
+      (import ../_lib/restic-record-path.nix pkgs)
       (pkgs.writeShellScriptBin "restic-work" ''
         export RESTIC_PASSWORD=test RESTIC_CACHE_DIR=/root/cache
         [ "$1" != backup ] || [ ! -e /root/vanish ] || rm -f "$(cat /root/vanish)"

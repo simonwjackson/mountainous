@@ -92,6 +92,16 @@ ALSO=$E wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; [ ! -s "$work/err" 
 for f in repo/new repo/.worktrees/w/new orphan/d/own; do grep -qx "$E/$f" "$work/got"; done; if grep -q beside "$work/got"; then exit 1; fi; got | grep -qx "$W/chat/beside.md"
 ALSO=$E/repo$'\n'$work/nowhere wrun; grep -qx "NOT COPIED, is not there: $work/nowhere" "$work/err"; restic -r "$WR" ls latest | grep -qx "$E/repo/new"; rm -rf "$E"; wrun; [ "$rc" = 0 ]
 echo "ok: repositories in a folder elsewhere go along, and one that is not there is named"
+# A version names the folders, not each file (309 versions with 295 562 names each could not be listed on fuji, 2026-12-31). One of the old kind stays
+# readable, and the next one builds on it: the files lie at the same paths in both.
+last() { restic -r "$WR" snapshots --json | jq -c 'max_by(.time)'; }
+many=$W/chat/plain/many; mkdir "$many"; for i in $(seq 1 2000); do echo "$i" >"$many/a-file-with-some-name-$i"; done
+restic -r "$WR" backup -q --tag work --host host --group-by host,tags --ignore-inode --files-from-raw <(find "$many" -type f -print0); old=$(last); [ "$(jq '.paths | length' <<<"$old")" = 2000 ]
+wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; new=$(last); [ "$(jq -c .paths <<<"$new")" = "[\"$W\"]" ]; [ "$(jq -r .parent <<<"$new")" = "$(jq -r .id <<<"$old")" ]; [ "$(jq .summary.files_unmodified <<<"$new")" -ge 2000 ]
+[ "$(stat -c %s "$WR/snapshots/$(jq -r .id <<<"$new")")" -lt 1000 ]; [ "$(stat -c %s "$WR/snapshots/$(jq -r .id <<<"$old")")" -gt 2000 ]
+for v in "$old" "$new"; do rm -rf "$work/back"; restic -r "$WR" restore -q "$(jq -r .id <<<"$v")" --target "$work/back" --include "$many"; diff -r "$many" "$work/back$many"; done; rm -rf "$many" "$work/back"
+ALSO=$work/elsewhere wrun; [ "$(last | jq -c .paths)" = "[\"$work/elsewhere\",\"$W\"]" ]; wrun
+echo "ok: a version names its folders and stays small, and one that names every file is still read"
 # Something vanishes between the list and the copy: that is work going on. The stand-in deletes it and then calls the real restic.
 echo soon >"$W/chat/plain/soon"; mv "$work/bin/restic-work" "$work/bin/real-work"; wrap() { printf '#!%s\n[ "$1" != unlock ] || exec real-work "$@"\n%s\nexec real-work "$@"\n' "$BASH" "$1" >"$work/bin/restic-work"; chmod +x "$work/bin/restic-work"; }
 wrap "rm -f '$W/chat/plain/soon'"; wrun; [ "$rc" = 0 ] || { cat "$work/err"; exit 1; }; grep -qx "gone during the copy: $W/chat/plain/soon" "$work/out"
