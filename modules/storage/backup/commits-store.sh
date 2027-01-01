@@ -27,11 +27,24 @@ if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^git-receive-pack\ \'(/[^\'[:cntrl:]]+\.git
   exec git -c core.hooksPath="$HOOKS" -c receive.shallowUpdate=true -c receive.denyDeletes=false -c receive.denyNonFastForwards=false -c receive.denyCurrentBranch=ignore \
     -c transfer.hideRefs=refs/kept -c core.logAllRefUpdates=always -c gc.reflogExpire=never -c gc.reflogExpireUnreachable=never -c gc.pruneExpire=never receive-pack "$at"
 fi
+# The same quota check serves preflight and upload; neither reads pack contents.
+room() {
+  local used=0
+  if [ -e "$1" ]; then used=$(du -sb "$1") || return 1; used=${used%%$'\t'*}; fi
+  if [ "$used" -ge "${LIMIT:-4294967296}" ]; then
+    echo "the files of this repository are over the limit: look, and delete old ones by hand" >&2
+    return 1
+  fi
+}
+if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^room\ \'(/[^\'[:cntrl:]]+\.git)\'$ ]] && [[ "${BASH_REMATCH[1]}/" != *"/../"* ]]; then
+  room "$TOP${BASH_REMATCH[1]}.files"
+  exit
+fi
 # What cannot be pushed: one file, named by what is in it, so that none is ever written over.
 if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^file\ \'(/[^\'[:cntrl:]]+\.git)\'\ ([0-9a-f]{64})$ ]] && [[ "${BASH_REMATCH[1]}/" != *"/../"* ]]; then
-  at=$TOP${BASH_REMATCH[1]}.files name=${BASH_REMATCH[2]}; mkdir -p "$at"; new=$(mktemp "$at/.new.XXXXXX"); trap 'rm -f "$new"' EXIT
-  # A clone that changes often sends its file whole each time.
-  used=$(du -sb "$at" | cut -f1); [ "$used" -lt "${LIMIT:-4294967296}" ] || { echo "the files of this repository are over the limit: look, and delete old ones by hand" >&2; exit 1; }
+  at=$TOP${BASH_REMATCH[1]}.files name=${BASH_REMATCH[2]}
+  room "$at"
+  mkdir -p "$at"; new=$(mktemp "$at/.new.XXXXXX"); trap 'rm -f "$new"' EXIT
   cat >"$new"; [ "$(sha256sum <"$new")" = "$name  -" ] || { echo "it did not arrive whole" >&2; exit 1; }
   [ -e "$at/$name" ] || mv "$new" "$at/$name"
   exit 0

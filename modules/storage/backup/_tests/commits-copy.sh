@@ -61,7 +61,26 @@ echo "ok: a partial and a shallow clone come back from their remote and the file
 git init -q -b main "$R/one/hole"; c "$R/one/hole" lost; c "$R/one/hole" kept; o=$(git -C "$R/one/hole" rev-parse main:lost); rm -f "$R/one/hole/.git/objects/${o:0:2}/${o:2}"; good; says "COULD NOT BE PUSHED.*one/hole"; [ -n "$(ls "$TOP$R/one/hole.git.files")" ]; [ "$(cat "$TOP/.lost")" = "$R/one/hole/.git" ]; good; says "0 had news"
 git -C "$R/one/hole" tag -a v -m v; mkdir -p "$R/one/hole/.git/refs/remotes/x"; echo 1234567812345678123456781234567812345678 >"$R/one/hole/.git/refs/remotes/x/old"; git -C "$R/one/hole" update-ref refs/heads/main "$(git -C "$R/one/hole" commit-tree -p main -m later 'main^{tree}')"; good; says "1 sent"; if grep -q "COULD NOT" "$work/out"; then exit 1; fi; [ "$(wc -l <"$TOP/.lost")" = 1 ]
 echo "ok: one with a lost object goes as a file, is told once, and a remote's branch that lost its commit stops nothing"
-c "$R/one/part" more; export LIMIT=10; run; unset LIMIT; [ "$rc" = 1 ]; grep -q "over the limit" "$work/err"; [ "$(cat "$TOP/.bad")" = "$R/one/part/.git" ]; good; [ ! -e "$TOP/.bad" ]; echo "ok: files over the limit are a failure"
+# Count actual pack invocations, without replacing Git's behavior.
+mkdir "$work/pack-bin"; export PACK_LOG=$work/packs REAL_GIT=$(command -v git)
+printf '#!%s\nfor arg; do [ "$arg" != pack-objects ] || echo pack >>"$PACK_LOG"; done\nexec "$REAL_GIT" "$@"\n' "$BASH" >"$work/pack-bin/git"; chmod +x "$work/pack-bin/git"
+export PATH="$work/pack-bin:$PATH"; : >"$PACK_LOG"
+P=$R/one/part; c "$P" more; export LIMIT=10; run
+[ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; grep -q 'over the limit' "$work/err"; [ "$(cat "$TOP/.bad")" = "$P/.git" ]
+backoff() {
+  python3 - "$STATE_DIRECTORY/seen.json" "$P/.git" "$1" <<'TEST'
+import json, sys, time
+p, repo, delay = sys.argv[1:]
+with open(p) as f: state = json.load(f)
+entry = state['full'][repo]
+assert 0 <= int(delay) - (entry[1] - time.time()) < 30, entry
+entry[1] = 0
+with open(p, 'w') as f: json.dump(state, f)
+TEST
+}
+c "$P" newer; c "$A" afterfull; run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; grep -q 'NOT COPIED.*retry after' "$work/err"; says '1 sent, 1 bad'; [ "$(cat "$TOP/.bad")" = "$P/.git" ]
+for delay in 3600 21600; do backoff "$delay"; run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; done
+backoff 86400; unset LIMIT; good; [ ! -e "$TOP/.bad" ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]; echo 'ok: quota preflight, 1/6/24-hour retry, and recovery'
 # One that cannot be read, or a store that does not answer: no word "good", and every run tries again.
 git init -q -b main "$R/one/bad"; c "$R/one/bad" x; mv "$R/one/bad/.git/objects" "$work/objects"; mkdir "$R/one/bad/.git/objects"; c "$A" next
 run; [ "$rc" = 1 ]; [ ! -e "$TOP/.good" ]; says "1 sent, 1 bad"; grep -q "ITS COMMITS ARE NOT COPIED: $R/one/bad/.git" "$work/err"; rm -r "$R/one/bad/.git/objects"; mv "$work/objects" "$R/one/bad/.git/objects"; good; says "1 had news, 1 sent"
