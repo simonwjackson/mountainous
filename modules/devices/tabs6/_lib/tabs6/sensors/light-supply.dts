@@ -1,0 +1,13 @@
+/dts-v1/;
+/plugin/;
+
+/* PM8150L L8, 1.8 V: "sensor_vdd" of Samsung's qcom,ssc@5c00000. Samsung's kernel
+ * turns it on before it starts the sensor DSP and leaves it on. Nothing else in our
+ * device tree uses it, so nobody turns it on. */
+/ {
+	compatible = "samsung,gts6lwifi";
+};
+
+&vreg_l8c_1p8 {
+	regulator-always-on;
+};

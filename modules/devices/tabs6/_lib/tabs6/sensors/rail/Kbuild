@@ -1,0 +1,1 @@
+obj-m := tabs6_sensor_rail.o
