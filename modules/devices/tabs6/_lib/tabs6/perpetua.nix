@@ -102,6 +102,7 @@ in
     for line in CHARGER_SM5705 INPUT_REGULATOR_HAPTIC TOUCHSCREEN_WACOM_W9021; do
       grep -qx "CONFIG_$line=m" devices/gts6lwifi/kernel.config
     done
+    grep -q 'IMPORT_NS("IIO_CONSUMER")' drivers/power/supply/sm5705_charger.c
     grep -q drop_boot_votes drivers/interconnect/qcom/sm8150.c
     grep -q iris_core_teardown drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
     patchShebangs scripts devices
