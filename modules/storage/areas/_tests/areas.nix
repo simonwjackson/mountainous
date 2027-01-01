@@ -118,6 +118,11 @@ pkgs.testers.runNixOSTest {
         storeKey = key.snakeOilEd25519PublicKey;
       };
       mountainous.forgerie.package = server;
+      # What is looked at here is the unit's asserts, not which server the guard lets start (modules/forgerie/_tests/update-vm.nix).
+      systemd.user.services.forgerie-rs-server.serviceConfig.ExecStart =
+        lib.mkForce "${server}/bin/forgerie-server";
+      # Its drop-ins in the home would put the guard before it again.
+      systemd.services.forgerie-guard.enable = lib.mkForce false;
       environment.systemPackages = [
         pkgs.git
         pkgs.sqlite

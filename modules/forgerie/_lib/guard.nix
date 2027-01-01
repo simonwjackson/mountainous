@@ -60,7 +60,8 @@ in
   config = lib.mkIf (cfg.package != null) {
     environment.etc."forgerie-server.json".text = builtins.toJSON {
       server = "${cfg.package}";
-      runner = "${cfg.runner}";
+      # A test may have a server alone. Then no updater takes this system: the pair has to be whole.
+      runner = lib.optionalString (cfg.runner != null) "${cfg.runner}";
       inherit (cfg) commit mayGoBack;
       back = lib.optionalString (cfg.back != null) "${cfg.back}/bin/forgerie-back";
     };
