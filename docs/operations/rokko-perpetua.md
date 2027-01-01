@@ -155,6 +155,7 @@ reads back as 450 mA for the battery: the chip has steps of 50):
 | First reading | 2000 mA | 2000 mA | 4.15 V |
 | About 20 s later, third good reading | 2000 mA | 2000 mA | 4.24 V, never more |
 | Unit stopped or killed, until its next reading | 475 mA | 450 mA | 4.15 V |
+| Unit hangs: systemd kills it 60 s after its last whole round | 475 mA | 450 mA | 4.15 V, until it runs again |
 | Battery at 41 C or more, above 4.00 V | 2000 mA | 200 mA, and the charge pin off | 4.15 V |
 
 To see the stop without a warm battery, give the program another `/sys`. Only its
