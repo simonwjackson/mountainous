@@ -4,6 +4,23 @@ rokko (Galaxy Tab S6, SM-T860; `tabs6` until 2026-12-31) runs Perpetua 7.4.0.
 LAST KNOWN GOOD on its boot partition is Korri 7.3.4 and stays so: never run
 `tabs6-esp mark-good`.
 
+## What runs
+
+Since 2027-01-01, 12:16 PM:
+`/nix/store/isz86ks2n5q5mifxiwdnwzy7z3acys4s-nixos-system-rokko-26.11.20260923.4975466`,
+with Denial 0.7.15 and Korri's bundle `38wkyci2…`. aka holds it with the root
+`/home/simon/rokko-system-1b58a9d1`. Seen on the tablet:
+
+| What | Result |
+| --- | --- |
+| Boot | accepted 42 s after power-on; the video decoder was ready |
+| Korri | `korri-bundle-follow check`: SAME |
+| Microphones | Volume 31, Digital Volume 128 |
+| Touch | pinch and taps work |
+| Thermistors at the start | battery 25.5 C, charger 36.0 C |
+| Faked 42 C | charge pin off, -16 mA; also with the full voltage held at 4240 mV for about 4 s |
+| Charge program stopped with SIGSTOP | killed after 58 s; 475/450 mA and 4150 mV; 2000/2000 mA and 4240 mV again after about 26 s |
+
 ## Install
 
 Build on aka. Keep a root there (`--out-link`), or the weekly clean-up takes the
@@ -204,52 +221,39 @@ errors only (`_lib/tabs6/early-log.nix`).
 ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-reset-reason -o cat'
 ```
 
-## Once: from the trial of 2026-12-31
-
-The trial left its own entry `tabs6-current.conf` with its kernel in
-`/tabs6/trial`, and Korri's entry as `tabs6-current.conf.saved`. An install
-replaces the first, writes its kernel to `/tabs6/current` and never reads the
-other two. From then on `rokko-trial.sh restore` refuses, because
-`/tabs6/current` no longer holds Korri's kernel. Korri stays in LAST KNOWN GOOD.
-
-Before the restart out of the trial system, give it the stop order that the new
-system has (Wi-Fi before the modem). Without it the last writes may not reach
-flash:
-
-```sh
-ssh -F /dev/null root@rokko 'mkdir -p /run/systemd/system/rmtfs.service.d && printf "[Unit]\nBefore=NetworkManager.service wpa_supplicant.service\n" > /run/systemd/system/rmtfs.service.d/90-stop-order.conf && systemctl daemon-reload && sync && systemctl reboot'
-```
-
-After `Accepted`, remove what the trial left (42 MB on the boot partition, and
-its root in the store):
-
-```sh
-ssh -F /dev/null root@rokko bash -s <<'END'
-set -eu
-tabs6-esp status | grep -q '^current .*(tabs6-current.conf)$'
-loop=$(losetup --find --show --sector-size 512 /dev/disk/by-partlabel/cache)
-dir=$(mktemp -d)
-trap 'umount "$dir"; losetup -d "$loop"; rmdir "$dir"' EXIT
-mount -t vfat "$loop" "$dir"
-grep -q '^linux /tabs6/current/Image$' "$dir/loader/entries/tabs6-current.conf"
-rm -rf "$dir/tabs6/trial" "$dir/loader/entries/tabs6-current.conf.saved"
-sync -f "$dir"
-rm -f /nix/var/nix/gcroots/tabs6-trial
-END
-```
-
 ## The name on the tailnet
 
-The saved node still asks for the name `tabs6`, so `tailscale-join` sees a
-running node with another name, leaves it alone and tries again every 30 s. Ask
-for the new name once. The node, its key and 100.123.225.66 stay; never log out.
+The node is `rokko` since 2027-01-01, with its old key and address,
+100.123.225.66. In LAST KNOWN GOOD, whose host name is `tabs6`, `tailscale-join`
+finds another name, leaves the node alone and tries again every 30 s; that is
+harmless. Never log out. To ask for a name by hand:
+`tailscale set --hostname=rokko`.
+
+## Back to the system before Denial 0.7.15
+
+`/nix/store/gwgzc1g9dgbcs4qzw38a21bqf8wfdlzg-nixos-system-rokko-26.11.20260923.4975466`
+(mountainous 33c986d2) has the same kernel, Korri bundle, microphones and decoder
+unit, and Denial 0.7.12. It also has Korri's old charge loop: 2 A, without a look
+at the temperature, and perhaps only up to 4.15 V. aka holds it with the root
+`/home/simon/rokko-system-33c986d2`. Do not build it again: upstream's server no
+longer has the packages of 0.7.12.
+
+On aka, when the tablet does not have it any more:
 
 ```sh
-ssh -F /dev/null -o HostKeyAlias=rokko root@100.123.225.66 'tailscale set --hostname=rokko; sleep 5; tailscale status --self --peers=false; systemctl restart tailscale-join; systemctl is-active tailscaled'
+NIX_SSHOPTS='-F /dev/null' nix copy --no-check-sigs --to ssh-ng://root@rokko /nix/store/gwgzc1g9dgbcs4qzw38a21bqf8wfdlzg-nixos-system-rokko-26.11.20260923.4975466
 ```
 
-The name `tabs6` stops to resolve at that moment. In Korri's LAST KNOWN GOOD
-system, whose host name is `tabs6`, the same unit then retries; that is harmless.
+Then:
+
+```sh
+back=/nix/store/gwgzc1g9dgbcs4qzw38a21bqf8wfdlzg-nixos-system-rokko-26.11.20260923.4975466
+ssh -F /dev/null root@rokko "nix-env -p /nix/var/nix/profiles/system --set $back && $back/bin/switch-to-configuration boot && tabs6-esp status && sync && systemctl reboot"
+```
+
+It gets three counted starts too. After `Accepted`, put Denial's settings back
+with the block in "Before the first start of a newer Denial": its folder is the
+newest `/var/lib/denial-before-DATE` from before 12:16 PM on 2027-01-01.
 
 ## Back to Korri 7.3.4
 

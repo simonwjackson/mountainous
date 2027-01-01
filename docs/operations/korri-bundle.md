@@ -30,5 +30,5 @@ takes the old bundle back when they do not come up. Nothing runs it by itself.
 | Host | 2027-01-01 |
 | --- | --- |
 | aka | DIFFERENT: active `ds9kp421…`, the system names `zar9vqxf…`. Left as it is: other chats build and test there |
-| rokko | found with the korrid of 2026-12-17 under the system of 2027-01-01, whose bundle is `38wkyci2…` |
+| rokko | SAME, `38wkyci2…`. Before, it ran the korrid of 2026-12-17 under the system of 2027-01-01 |
 | asama, daisen, ibuki | not looked at |
