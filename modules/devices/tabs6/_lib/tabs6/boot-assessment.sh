@@ -13,6 +13,13 @@ uptime_s() {
   echo "${up%%.*}"
 }
 deadline=$(( $(uptime_s) + timeout ))
+# A start by rokko-try has other parameters or another device tree than the
+# entry it would accept.
+if grep -qw 'rokko.try=1' "$proc/cmdline"; then
+  rokko-try done
+  echo 'A start by rokko-try: nothing is accepted'
+  exit 0
+fi
 reason='cannot inspect the cache ESP'
 marker=/run/tabs6-recovery-required
 hold() {

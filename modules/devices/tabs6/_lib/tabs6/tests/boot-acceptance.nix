@@ -1,7 +1,7 @@
 # The generated tabs6-boot-good script and Korri's tabs6-esp on a real FAT
 # partition, in a VM. Start: the boot partition as the trial of 2026-12-31
 # left it. Only the tablet's own files (/sys, /proc) and systemctl are ours.
-{ pkgs, tabs6-esp, assessment }:
+{ pkgs, tabs6-esp, rokko-try, assessment }:
 let
   system = name: pkgs.runCommand "system-${name}" { } ''
     mkdir $out
@@ -17,7 +17,7 @@ let
   };
 in
 vm.runInLinuxVM (pkgs.runCommand "tabs6-boot-acceptance" {
-  nativeBuildInputs = [ tabs6-esp pkgs.util-linux pkgs.dosfstools pkgs.diffutils pkgs.gnugrep pkgs.gnused ];
+  nativeBuildInputs = [ tabs6-esp rokko-try pkgs.util-linux pkgs.dosfstools pkgs.diffutils pkgs.gnugrep pkgs.gnused ];
   korri = system "korri";
   lastgood = system "lastgood";
   trial = system "trial";
