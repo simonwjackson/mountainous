@@ -27,11 +27,12 @@
 #define SM5705_STEP_UP_MS		10000
 /* Stock's limit for an unknown source; ours also while a sensor is missing. */
 #define SM5705_SAFE_MA			475
-/* No limit, input or setting passes this while nobody knows how old the
- * battery is. It is stock's full voltage from 1000 cycles on. The register
- * code below stops at it too, whatever the caller asks for.
+/* No limit, input or setting passes this: stock's full voltage for a battery
+ * below 300 cycles (age_data, overlay line 8049). The register code below stops
+ * at it too, whatever the caller asks for. An older battery gets less, and one
+ * of unknown age 4240 (sm5705_age).
  */
-#define SM5705_CEILING_MV		4240
+#define SM5705_CEILING_MV		4350
 /* Good readings in a row before the full voltage rises above 4.15 V. */
 #define SM5705_GOOD_POLLS		3
 /* The least that each register takes. */
