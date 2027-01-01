@@ -17,6 +17,7 @@ class SkipFile(Bad): pass
 class RoomTimeout(SkipFile): pass
 class Full(SkipFile): pass
 class Oversize(Full): pass
+SIZE_TTL = 6 * 3600
 
 def git(store,*a,given=None,ok=(0,)):
     p=subprocess.run(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-c','pack.window=0','-c','pack.threads=2','--git-dir='+store,*a],input=given,capture_output=True,text=True,errors='surrogateescape',env=E,cwd='/')
@@ -106,20 +107,20 @@ def room(store):
 def send_file(store,refs,more,want,free,previous,missing='allow-promisor'):
     header=''.join(f'{s} {r}\n' for s,r in [*sorted(refs),*((s,n) for n,s in sorted(more.items())),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'
     # The header names the refs; want also names the remote tips that Git subtracts.
-    digest=hashlib.sha256(header+want.encode()).hexdigest()
+    digest=hashlib.sha256(header+want.encode()+b'\0'+missing.encode()).hexdigest()
     size=previous[1] if previous and previous[0]==digest else None
     if free==0: raise Full('store files over the limit')
-    if free is not None and size is not None and free<size: raise Oversize(size,digest)
+    if free is not None and size is not None and free<size: raise Oversize(size,digest,previous[2])
     with tempfile.TemporaryFile(dir=os.environ['STATE_DIRECTORY']) as f:
         f.write(header); f.flush()
         p=subprocess.run(['git','-c','core.fsmonitor=false','-c','pack.threads=1','--git-dir='+store,'pack-objects','--revs','--stdout','--quiet','--window=0','--missing='+missing],input=want.encode(),stdout=f,stderr=subprocess.PIPE,env=E,cwd='/')
         if p.returncode: raise Bad('git pack-objects: '+p.stderr.decode(errors='replace')[:300])
         size=f.tell()
-        if free is not None and size>free: raise Oversize(size,digest)
+        if free is not None and size>free: raise Oversize(size,digest,time.time())
         f.seek(0); name=hashlib.file_digest(f,'sha256').hexdigest(); f.seek(0)
         suffix='' if free is None else f' {size}'
         p=file_command(f"file '{place(store)}' {name}{suffix}",file=f)
-        if free is not None and p.returncode==3 and p.stdout==b'file too large\n' and not p.stderr: raise Oversize(size,digest)
+        if free is not None and p.returncode==3 and p.stdout==b'file too large\n' and not p.stderr: raise Oversize(size,digest,time.time())
         if p.returncode: raise Bad('store file upload failed: '+p.stderr.decode(errors='replace').strip()[:300])
 def send(store,refs,more):
     tops={r.split('/')[1] for _,r in refs if r.count('/')>1}|{'heads','tags','remotes'}
@@ -132,7 +133,7 @@ def load(path):
         seen,lost,sizes=(state.get(k,v) for k,v in [('seen',{}),('lost',[]),('sizes',{})])
         if not isinstance(seen,dict) or not all(isinstance(v,str) for v in seen.values()): return {}
         if not isinstance(lost,list) or not all(isinstance(v,str) for v in lost): return {}
-        if not isinstance(sizes,dict) or not all(isinstance(v,list) and len(v)==4 and all(type(n) is int and n>=0 for n in (v[0],v[1],v[3])) and isinstance(v[2],str) for v in sizes.values()): return {}
+        if not isinstance(sizes,dict) or not all(isinstance(v,list) and len(v)==5 and all(type(n) is int and n>=0 for n in (v[0],v[1],v[3])) and isinstance(v[2],str) and type(v[4]) in (int,float) for v in sizes.values()): return {}
         return state
     except (OSError,ValueError): return {}
 
@@ -153,7 +154,7 @@ def main():
         try:
             saved=sizes.pop(s,None)
             st=os.stat(s); identity=[st.st_dev,st.st_ino]
-            previous=saved[2:] if saved and saved[:2]==identity else None
+            previous=saved[2:] if saved and saved[:2]==identity and 0<=t-saved[4]<SIZE_TTL else None
             refs=[l.split(' ',1) for l in git(s,'for-each-ref','--format=%(objectname) %(refname)').splitlines()]; more=heads(s)|{'refs/top/'+r[5:]:c for c,r in refs if r.count('/')==1}   # refs/keepme: git takes no such name in a push
             refs=held(s,refs); want=alone(s,refs,more)
             if want:
@@ -191,7 +192,7 @@ def main():
             seen[s]=now; keep()   # a run that is cut keeps what it had
         except (Bad,OSError) as e:
             if not os.path.exists(s+'/HEAD'): print('gone meanwhile:',s); continue
-            if isinstance(e,Oversize): sizes[s]=[*identity,e.args[1],e.args[0]]
+            if isinstance(e,Oversize): sizes[s]=[*identity,e.args[1],e.args[0],e.args[2]]
             elif isinstance(e,Full) and previous is not None: sizes[s]=[*identity,*previous]
             if isinstance(e,Oversize): e=f'last pack needs {e.args[0]} bytes; store reports {free} free'
             bad.append(s); seen.pop(s,None); keep(); print(f'ITS COMMITS ARE NOT COPIED: {s.replace(chr(10), chr(92)+'n')}: {e}',file=sys.stderr)

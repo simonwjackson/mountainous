@@ -71,6 +71,15 @@ run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; unset LIMIT; good; [ "$(wc -l <"$PACK_
 # Positive room, but not enough for the pack. The next run must not pack again.
 : >"$PACK_LOG"; c "$P" oversize; used=$(du -sb "$TOP$P.git.files"); export LIMIT=$(( ${used%%$'\t'*} + 1 ))
 run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]; run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]
+# An old refusal must not stop a retry when the objects could have changed.
+python3 - "$STATE_DIRECTORY/seen.json" "$P/.git" <<'TEST'
+import json, sys, time
+path, repo = sys.argv[1:]
+with open(path) as f: state = json.load(f)
+state['sizes'][repo][4] = time.time() - 21601
+with open(path, 'w') as f: json.dump(state, f)
+TEST
+: >"$PACK_LOG"; run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]
 need=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sizes"][sys.argv[2]][3])' "$STATE_DIRECTORY/seen.json" "$P/.git")
 LIMIT=$(( ${used%%$'\t'*} + need )) good
 [ "$(wc -l <"$PACK_LOG")" = 2 ]; : >"$PACK_LOG"
