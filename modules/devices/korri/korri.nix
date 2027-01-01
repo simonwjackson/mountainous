@@ -37,6 +37,20 @@ let
       # at Group=. Remove when the plugin declares its group through NixOS.
       users.groups.korri-sunshine-input-seat.gid = 980;
 
+      # A new system does not change which korrid runs. This reports it, and
+      # `switch` by hand takes the new one (docs/operations/korri-bundle.md).
+      environment.systemPackages = [
+        (pkgs.writeShellApplication {
+          name = "korri-bundle-follow";
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.gnused
+            config.systemd.package
+          ];
+          text = builtins.readFile ./_lib/korri-bundle-follow.sh;
+        })
+      ];
+
       # Korri devices ship with an empty root password. Here base.nix gives
       # root the fleet password file, which wins with immutable users anyway.
       # Clearing Korri's value states that and removes NixOS's warning about
@@ -61,6 +75,12 @@ let
   };
 in
 {
+  perSystem = { pkgs, ... }: {
+    checks.korri-bundle-follow = pkgs.runCommand "korri-bundle-follow" { } ''
+      bash ${./_tests/korri-bundle-follow.sh} ${./_lib/korri-bundle-follow.sh} | tee $out
+    '';
+  };
+
   # The whole product, for a device people use at its own screen.
   nixos.modules.korri = dedicated inputs.korri.nixosModules.korri-product;
   # Korri's server part alone (korri ADR 0051): korrid, plugins, games and
