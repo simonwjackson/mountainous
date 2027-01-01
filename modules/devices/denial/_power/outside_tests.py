@@ -122,25 +122,21 @@ class OutsideTests:
         self.cooling['policy0'].write_text('3')
         self.maxima['policy0'].write_text('2400000')
         self.cooling['gpu'].write_text('3')
-        self.assertEqual(limits.reclaim(), ['policy6'])
-        self.assertIn('policy0', limits.waiting)
-        self.assertEqual(self.ceilings(), {'policy0': '2400000', 'policy6': '768000', 'gpu': '160000000'})
+        self.assertEqual(limits.reclaim(), ['policy0', 'policy6'])
+        self.assertNotIn('policy0', limits.waiting)
+        self.assertEqual(self.ceilings(), {'policy0': '384000', 'policy6': '768000', 'gpu': '160000000'})
         self.assertFalse(limits.recovering)
         self.cooling['policy0'].write_text('0')
         self.maxima['policy0'].write_text('3628800')
         self.assertEqual(limits.reclaim(), ['policy0'])
 
-    def test_service_holds_again_when_cool(self):
+    def test_service_holds_while_still_warm(self):
         limits = self.device()
         proxy = self.serving(limits)
         proxy.Apply(0, 0, 100, 0, 100)
         held = self.ceilings()
         self.cooling['policy0'].write_text('3')
         self.korri_reasserts()
-        self.until(lambda: self.maxima['policy6'].read_text().strip() == '768000')
-        self.assertEqual(self.maxima['policy0'].read_text().strip(), '3628800')
-        # Thermal releases without a write that anyone could watch.
-        self.cooling['policy0'].write_text('0')
         self.until(lambda: self.ceilings() == held)
 
     def test_outside_reset_during_apply_keeps_the_old_level(self):

@@ -64,6 +64,8 @@ class Power(dbus.service.Object):
         waiting = self.limits.waiting
         try:
             names = self.limits.reclaim(self.observed)
+            # Gio dispatches on this same GLib context. settle() does not
+            # pump it, so writes during the pass reach written() afterwards.
             self.observed.clear()
             if waiting != self.limits.waiting:
                 self.Changed(self.GetState())

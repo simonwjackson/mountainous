@@ -150,14 +150,15 @@ class Limits:
                 info['cpus'] = domain.cpus()
             yield domain, info, warm
 
-    def displaced(self, domain, current):
+    def displaced(self, domain, current, warm=False):
         # sysfs holds one maximum request per domain, and the lowest request
         # wins. A ceiling above ours therefore proves that another program
-        # replaced our request. At or above every normal clock it caps nothing,
-        # so lowering it again overrides nobody. Any other value may be a cap.
+        # replaced our request. When cool, only reclaim a full-speed rewrite.
+        # While warm, a lower visible ceiling may be cooling alone. Reclaim
+        # only by lowering below it, never by raising to the chosen target.
         entry = self.owned.get(domain.id, ())
         return (len(entry) in (2, 3) and current > entry[-1]
-                and current >= max(domain.normal()))
+                and (warm or current >= max(domain.normal())))
 
     def state(self):
         return dict(**vars(self.settings), active=self.chosen or bool(self.owned),
@@ -199,15 +200,16 @@ class Limits:
             if warm:
                 # A write event can be our own. Only discount it when our
                 # submission also reads back. Otherwise wait for unmasking.
-                if entry and (current > entry[-1] or (name in observed and
-                        (name not in self.submitted or current != entry[-1]))):
+                if self.displaced(d, current, warm=True):
+                    self.uncertain.discard(name)
+                elif entry and name in observed and (name not in self.submitted or current != entry[-1]):
                     self.uncertain.add(name)
                 if not entry or len(entry) != 2 or name in self.uncertain:
                     waiting.add(name)
                     continue
                 if current == target == entry[1]:
                     continue
-                if target >= current or target == entry[1]:
+                if target >= current:
                     waiting.add(name)
                     continue
             else:
@@ -252,7 +254,7 @@ class Limits:
                 current = info['current']
                 if current == target:
                     continue
-                displaced = self.displaced(d, current)
+                displaced = self.displaced(d, current, warm)
                 attempted.append((d, info))
                 try:
                     self.write(d, info['baseline'], current, target, deadline, lower=warm)
@@ -364,7 +366,11 @@ class Limits:
                         time.sleep(0.01)
                         current = d.current()
                     guard(self.root, d)
-                # A third-party ceiling is not ours to undo.
+                # Reset only restores from our own unmasked readback. Leave
+                # any other visible cap alone. A warm reclaim replaces the
+                # single sysfs request: if a writer other than Korri set an
+                # intermediate cap hidden by cooling, we cannot recover it.
+                # Restore the trusted baseline, not the transient cooling cap.
                 if current == expected and current != baseline:
                     self.write(d, baseline, current, baseline, deadline)
                 guard(self.root, d)

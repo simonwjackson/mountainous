@@ -149,3 +149,46 @@ class WaitingTests:
         limits.reclaim()
         self.assertEqual(cpu.user(), original)
         self.assertFalse(limits.recovering)
+
+    def test_warm_lower_survives_korri_before_cooling_releases(self):
+        limits, cpu, gpu = self.requests()
+        limits.apply(Range(100))
+        cpu.cap.write_text('1900800')
+        limits.apply(Range(0))
+        self.assertEqual(cpu.user(), 384000)
+        self.korri_reasserts()
+        self.assertEqual(cpu.current(), 1900800)
+        limits.reclaim({'policy0', 'policy6'})
+        self.assertEqual(cpu.user(), 384000)
+        self.assertFalse(limits.waiting)
+
+    def test_reset_after_warm_reclaim_respects_a_visible_foreign_request(self):
+        for later in (None, 787200):
+            limits, cpu, gpu = self.requests()
+            limits.apply(Range(0))
+            cpu.cap.write_text('1900800')
+            self.korri_reasserts()
+            limits.reclaim({'policy0', 'policy6'})
+            self.assertEqual(cpu.user(), 384000)
+            if later:
+                cpu.maximum.write_text(str(later))
+            with self.assertRaisesRegex(ValueError, 'Restore incomplete'):
+                limits.restore()
+            cpu.cap.write_text('0')
+            limits.restore()
+            self.assertEqual(cpu.user(), later or 3628800)
+
+    def test_ambiguous_rewrite_becomes_proven_during_partial_release(self):
+        limits, cpu, gpu = self.requests()
+        limits.apply(Range(50))
+        held = cpu.user()
+        limits.reclaim({'policy0'})
+        cpu.cap.write_text('787200')
+        self.korri_reasserts()
+        limits.reclaim({'policy0', 'policy6'})
+        self.assertEqual(cpu.user(), 3628800)
+        self.assertEqual(limits.waiting, {'policy0'})
+        cpu.cap.write_text('2496000')
+        self.assertEqual(limits.reclaim(), ['policy0'])
+        self.assertEqual(cpu.user(), held)
+        self.assertFalse(limits.waiting)
