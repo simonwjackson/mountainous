@@ -17,6 +17,7 @@ in
       assert c.systemd.settings.Manager.RebootWatchdogSec == "30s";
       assert lib.elem "multi-user.target" c.systemd.services.tabs6-boot-good.wantedBy;
       assert lib.all (unit: c.systemd.services ? ${lib.removeSuffix ".service" unit}) c.tabs6.bootGood.units;
+      assert lib.elem "ramoops.mem_name=oops" c.boot.kernelParams && c.boot.consoleLogLevel == 4;
       # Wi-Fi stops before the modem, or the last writes do not reach flash.
       assert lib.elem "NetworkManager.service" c.systemd.services.rmtfs.before;
       pkgs.runCommand "tabs6-system" { } "touch $out";
