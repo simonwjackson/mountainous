@@ -71,10 +71,10 @@ while IFS= read -r one; do
   code=0; find "$(realpath -- "$one")" -name .git -print0 -prune >>"$list.git" || code=$?
   whole "$code" "$one"
 done <<<"${ALSO:-}"
-declare -A repo=()
+declare -A repo=() priority_owner=()
 todo=()
 while IFS= read -r -d '' one; do
-  one=${one%/.git}; repo[$one]=1
+  one=${one%/.git}; repo[$one]=1; at=
   # A worktree whose repository is gone (9 of 600 on fuji, 8d35): git can say nothing about it, now or ever, and its files are still
   # somebody's. So it is copied like a folder without git, below. Only this one case: a repository that is there and broken is an alarm.
   if [ -f "$one/.git" ] && IFS= read -r at <"$one/.git" && [ "${at#gitdir: }" != "$at" ]; then
@@ -82,6 +82,12 @@ while IFS= read -r -d '' one; do
     if [ ! -e "$at" ]; then echo "ITS REPOSITORY IS GONE, copied like a folder without git: $one"; lost+=("$one"); continue; fi
   fi
   todo+=("$one")
+  priority_owner[$one]=$one
+  if [ -d "$one/.git" ]; then at=$one/.git; fi
+  if [ -n "$at" ]; then
+    priority_owner[$at/index]=$one
+    priority_owner[$at/HEAD]=$one
+  fi
 done <"$list.git"
 look() { # REPOSITORY
   local one=$1 top ref line at
@@ -163,14 +169,15 @@ plain() { # FOLDER
   done
   add "$1" <"$list.rest"; rm -f "$list.rest" "$list.level"
 }
-# Directory mtime is a cheap priority hint, not a reason to omit a checkout.
-# It sees new/deleted top-level entries, but not every edit below them.
+# Checkout, index and HEAD mtimes are hints, not proof of unchanged files.
 if [ "${#todo[@]}" -gt 0 ]; then
-  (stat --printf='%Y %n\0' -- "${todo[@]}" 2>/dev/null || :) | LC_ALL=C sort -z -k1,1nr >"$list.order"
+  (stat --printf='%Y %n\0' -- "${!priority_owner[@]}" 2>/dev/null || :) | LC_ALL=C sort -z -k1,1nr >"$list.order"
   declare -A ordered=()
   recent=()
   while IFS= read -r -d '' one; do
-    one=${one#* }; recent+=("$one"); ordered[$one]=1
+    one=${priority_owner[${one#* }]}
+    [ -z "${ordered[$one]:-}" ] || continue
+    recent+=("$one"); ordered[$one]=1
   done <"$list.order"
   # A directory that could not be measured still gets its original check.
   for one in "${todo[@]}"; do [ -n "${ordered[$one]:-}" ] || recent+=("$one"); done
