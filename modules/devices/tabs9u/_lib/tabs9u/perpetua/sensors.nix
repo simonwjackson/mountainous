@@ -8,7 +8,7 @@
 let
   guarded = config.system.build.tabs9uGuarded;
   port = "${inputs.gts9u}/packaging";
-  inherit (import ./sensor-packages.nix { inherit pkgs port; }) hexagonrpc libssc iio-sensor-proxy;
+  inherit (import ../../../../_dsp-sensors/packages.nix { inherit pkgs port; }) hexagonrpc libssc iio-sensor-proxy;
   files = "/run/tabs9u-sensor-files"; # not tabs9u-sensors: that is the mark of guarded
   ready = "/run/tabs9u-sensors-ready";
   # $1 = first: hand the DSP its configuration too. It keeps that until the tablet restarts.
@@ -65,7 +65,7 @@ in
         PrivateMounts = true;
         RuntimeDirectory = "tabs9u-sensor-files";
         RuntimeDirectoryMode = "0700";
-        ExecStart = "${pkgs.python3}/bin/python3 -B ${./sensor-files.py} ${port}/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-fingerprint-provision ${files}";
+        ExecStart = "${pkgs.python3}/bin/python3 -B ${../../../../_dsp-sensors/sensor-files.py} ${port}/ubuntu-gts9u-device/usr/libexec/ubuntu-gts9u-fingerprint-provision ${files}";
       };
     };
     systemd.services.tabs9u-hexagonrpcd = {
