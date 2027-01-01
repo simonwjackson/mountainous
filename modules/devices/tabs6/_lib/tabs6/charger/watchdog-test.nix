@@ -35,7 +35,7 @@ pkgs.testers.runNixOSTest {
     )
     with subtest("it runs longer than its watchdog"):
         machine.succeed("systemctl start tabs6-charge")
-        machine.wait_until_succeeds(limits(25, 38, 76), timeout=40)
+        machine.wait_until_succeeds(limits(36, 38, 76), timeout=40)
         machine.sleep(75)
         assert show("NRestarts") == "0", show("NRestarts")
 
@@ -43,7 +43,7 @@ pkgs.testers.runNixOSTest {
         # Keep what --safe leaves, before the next start raises it.
         machine.succeed("systemctl kill -s SIGSTOP --kill-whom=main tabs6-charge")
         machine.wait_until_succeeds(limits(16, 7, 15), timeout=80)
-        machine.wait_until_succeeds(limits(25, 38, 76), timeout=60)
+        machine.wait_until_succeeds(limits(36, 38, 76), timeout=60)
         assert show("NRestarts") == "1", show("NRestarts")
         machine.succeed("journalctl -u tabs6-charge | grep -q 'Watchdog timeout'")
 
@@ -51,6 +51,6 @@ pkgs.testers.runNixOSTest {
         machine.succeed(f"mv {chip}/12 {chip}/12.old; mkfifo {chip}/12")
         machine.wait_until_succeeds("test $(systemctl show -P NRestarts tabs6-charge) -ge 2", timeout=150)
         machine.succeed(f"mv {chip}/12.old {chip}/12")
-        machine.wait_until_succeeds(limits(25, 38, 76), timeout=150)
+        machine.wait_until_succeeds(limits(36, 38, 76), timeout=150)
   '';
 }

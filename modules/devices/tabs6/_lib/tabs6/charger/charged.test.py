@@ -82,15 +82,67 @@ class Charged(unittest.TestCase):
         self.assertEqual(self.reg("10") & 0x40, 0x40)
         self.assertEqual(self.reg("12"), 0x40 | 16)  # 4.15 V, auto-stop stays
         self.tick(2)
-        self.assertEqual(self.reg("12"), 0x40 | 25)  # 4.24 V
+        self.assertEqual(self.reg("12"), 0x40 | 36)  # 4.35 V
         self.assertEqual(self.reg("pin"), 0)
 
-    def test_it_never_writes_more_than_4240_mv(self):
-        (self.chip / "12").write_text(str(0x40 | 36))
+    def test_it_never_writes_more_than_4350_mv(self):
+        (self.chip / "12").write_text(str(0x40 | 63))
         self.run_it()
         self.tick(20)
-        self.assertEqual(self.volt(), 25)
-        self.assertLessEqual(max(v & 0x3F for r, v in self.writes() if r == "12"), 25)
+        self.assertEqual(self.volt(), 36)
+        self.assertLessEqual(max(v & 0x3F for r, v in self.writes() if r == "12"), 36)
+
+    def count(self, text=None):
+        file = self.sys / "var/lib/tabs6-charge/charged-mah"
+        if text is not None:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
+        return file.read_text()
+
+    def test_the_count_picks_the_full_voltage(self):
+        cases = {"0\n": 36, f"{178 * 7040 - 100}\n": 36, f"{178 * 7040}\n": 34, f"{278 * 7040}\n": 32,
+                 f"{578 * 7040}\n": 30, f"{878 * 7040}\n": 25,
+                 # Unknown is old.
+                 "": 25, "\n": 25, "-5\n": 25, "unknown\n": 25, "12": 25, "9" * 30 + "\n": 25}
+        for text, volt in cases.items():
+            with self.subTest(text):
+                self.setUp()
+                self.count(text)
+                self.run_it()
+                self.assertEqual(self.volt(), 16)
+                self.tick(3)
+                self.assertEqual(self.volt(), volt)
+                if not text.strip().isdigit():
+                    self.assertEqual(self.count(), text)
+
+    def test_it_counts_what_goes_in(self):
+        self.count("1000\n")
+        self.run_it()
+        self.tick(16)  # 1500 mA for 160 s: 66 mAh
+        self.assertEqual(self.count(), "1000\n")
+        self.tick()
+        self.assertEqual(self.count(), "1070\n")
+        # Out of the battery is not in, and unplugging saves the rest.
+        self.tick(5)
+        self.battery(3900, -800)
+        self.tick(20)
+        self.assertEqual(self.count(), "1070\n")
+        (self.chip / "08").write_text(str(0x22))
+        self.tick()
+        self.assertEqual(self.count(), "1091\n")
+        # It goes on from there.
+        self.proc.kill()
+        self.proc.wait(5)
+        (self.chip / "08").write_text(str(0x21))
+        self.battery(3900, 1500)
+        self.run_it()
+        self.tick(17)
+        self.assertEqual(self.count(), "1161\n")
+
+    def test_no_place_for_the_count(self):
+        self.run_it()
+        self.tick(40)
+        self.assertEqual((*self.limits(), self.volt()), (76, 38, 36))
 
     def test_it_pauses_at_41_and_resumes_at_39(self):
         self.battery(4100, 1500)
@@ -127,13 +179,13 @@ class Charged(unittest.TestCase):
             self.tick()
             self.assertEqual(self.volt(), 16)
         self.tick()
-        self.assertEqual(self.volt(), 25)
+        self.assertEqual(self.volt(), 36)
         self.assertEqual(self.limits(), (76, 38))
 
     def test_a_lost_reading_and_back(self):
         self.run_it()
         self.tick(2)
-        self.assertEqual(self.volt(), 25)
+        self.assertEqual(self.volt(), 36)
         sensor = self.iio / "in_temp_battery_therm_input"
         sensor.unlink()
         self.tick()
@@ -142,12 +194,12 @@ class Charged(unittest.TestCase):
         self.tick()
         self.assertEqual((*self.limits(), self.volt()), (76, 38, 16))
         self.tick(2)
-        self.assertEqual(self.volt(), 25)
+        self.assertEqual(self.volt(), 36)
 
     def test_replug(self):
         self.run_it()
         self.tick(2)
-        self.assertEqual(self.volt(), 25)
+        self.assertEqual(self.volt(), 36)
         (self.chip / "08").write_text(str(0x22))
         self.tick()
         self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
@@ -155,12 +207,12 @@ class Charged(unittest.TestCase):
         self.tick(2)
         self.assertEqual(self.volt(), 16)
         self.tick()
-        self.assertEqual((*self.limits(), self.volt()), (76, 38, 25))
+        self.assertEqual((*self.limits(), self.volt()), (76, 38, 36))
 
     def test_killed_and_started_again_in_each_state(self):
         # name: temperature, mV, mA, then pin, charge code and volt code at the end
         states = {
-            "normal": (25000, 3900, 1500, 0, 38, 25),
+            "normal": (25000, 3900, 1500, 0, 38, 36),
             "paused": (40609, 4100, 0, 1, 2, 16),
             "warm": (43000, 3900, 1500, 0, 34, 16),
             "hot": (52000, 3900, 0, 1, 2, 16),
@@ -200,7 +252,7 @@ class Charged(unittest.TestCase):
                 self.tick()
                 self.assertEqual((self.reg("pin"), self.volt()), (0, 16))
                 self.tick(3)
-                self.assertEqual(self.volt(), 25)
+                self.assertEqual(self.volt(), 36)
 
     def reports(self):
         n = 0
@@ -264,7 +316,7 @@ class Charged(unittest.TestCase):
     def fast(self):
         self.source()
         said = self.run_it() + self.tick(80)
-        self.assertEqual((*self.limits(), self.volt()), (116, 58, 25))
+        self.assertEqual((*self.limits(), self.volt()), (116, 58, 36))
         return said
 
     def test_it_goes_to_3_a_in_steps(self):

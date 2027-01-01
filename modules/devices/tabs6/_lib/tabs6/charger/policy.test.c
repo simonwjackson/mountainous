@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "battery-cycles.h"
 #include "sm5705-charger-policy.h"
 #include "usb-source.h"
 
@@ -70,7 +71,7 @@ static void limits(void)
 	CHECK(sm5705_input_code(2000) == 76 && sm5705_charge_code(2000) == 38);
 	CHECK(sm5705_input_code(475) == 15 && sm5705_charge_code(475) == 7);
 	CHECK(sm5705_float_code(4240) == 25 && sm5705_float_code(4150) == 16);
-	CHECK(sm5705_float_code(4250) == 25 && sm5705_float_code(99999) == 25);
+	CHECK(sm5705_float_code(4350) == 36 && sm5705_float_code(99999) == 36);
 	CHECK(sm5705_topoff_code(350) == 10);
 	CHECK(sm5705_input_code(3000) == 116 && sm5705_input_code(99999) == 116);
 	CHECK(sm5705_charge_code(3000) == 58 && sm5705_charge_code(99999) == 58);
@@ -130,7 +131,7 @@ static void cold(void)
 	CHECK(normal());
 	temp_to(150);
 	CHECK(o.enable && o.charge_ma == 1200 && o.input_ma == 2000);
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 	temp_to(199);
 	CHECK(o.charge_ma == 1200);
 	temp_to(200);
@@ -201,7 +202,7 @@ static void voltage(void)
 	tick();
 	CHECK(o.float_mv == 4150);
 	tick();
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 	/* Warm and back. */
 	temp_to(410);
 	CHECK(o.float_mv == 4150);
@@ -210,7 +211,7 @@ static void voltage(void)
 	temp_to(390);
 	CHECK(normal() && o.float_mv == 4150);
 	ticks(2);
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 	/* A lost reading and back. */
 	in.battery_temp_ok = false;
 	tick();
@@ -219,14 +220,14 @@ static void voltage(void)
 	ticks(2);
 	CHECK(o.float_mv == 4150);
 	tick();
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 	/* A write that did not stick counts as a bad reading. */
 	in.write_failed = true;
 	tick();
 	CHECK(o.float_mv == 4150);
 	in.write_failed = false;
 	ticks(3);
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 	/* Cable out and in. */
 	in.supply = false;
 	tick();
@@ -235,7 +236,7 @@ static void voltage(void)
 	ticks(2);
 	CHECK(o.float_mv == 4150);
 	tick();
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 	/* Not while more flows than allowed. */
 	start();
 	in.ibat_ma = 2100;
@@ -243,7 +244,7 @@ static void voltage(void)
 	CHECK(o.float_mv == 4150);
 	in.ibat_ma = 2050;
 	tick();
-	CHECK(o.float_mv == 4240);
+	CHECK(o.float_mv == 4350);
 }
 
 /* After a start nobody knows whether a stop was on. */
@@ -316,7 +317,7 @@ static void full(void)
 	in.vbat_mv = 4260;
 	in.ibat_ma = 0;
 	ticks(3);
-	CHECK(o.enable && o.float_mv == 4240);
+	CHECK(o.enable && o.float_mv == 4350);
 	in.vbat_mv = 4349;
 	in.ibat_ma = 360;
 	ticks(4);
@@ -378,11 +379,26 @@ static void full(void)
 
 static void ages(void)
 {
+	int i;
+
 	start();
 	CHECK(sm5705_age(0)->float_mv == 4350 && sm5705_age(299)->float_mv == 4350);
 	CHECK(sm5705_age(300)->float_mv == 4330 && sm5705_age(400)->float_mv == 4310);
 	CHECK(sm5705_age(700)->float_mv == 4290 && sm5705_age(1000)->float_mv == 4240);
 	CHECK(sm5705_age(-1)->float_mv == 4240);
+	/* This tablet: 24 by stock, 98 for the gap, and what was charged since. */
+	CHECK(battery_cycles(0) == 122 && battery_cycles(7039) == 122);
+	CHECK(battery_cycles(7040) == 123 && battery_cycles(-1) == -1);
+	CHECK(battery_cycles(177 * 7040L + 7039) == 299 && battery_cycles(178 * 7040L) == 300);
+	/* Each step as the chip gets it, and it follows the count while it runs. */
+	for (i = 0; i < 6; i++) {
+		static const int steps[][2] = { { 122, 4350 }, { 299, 4350 }, { 300, 4330 },
+						{ 400, 4310 }, { 700, 4290 }, { -1, 4240 } };
+
+		in.cycles = steps[i][0];
+		ticks(3);
+		CHECK(o.float_mv == steps[i][1]);
+	}
 }
 
 static void budget(void)
@@ -455,7 +471,7 @@ static void fast(void)
 	in.offers_3a = true;
 	in.ibat_ma = 2000;
 	ticks(20);
-	CHECK(o.enable && o.input_ma == 3000 && o.charge_ma == 3000 && o.float_mv == 4240);
+	CHECK(o.enable && o.input_ma == 3000 && o.charge_ma == 3000 && o.float_mv == 4350);
 }
 
 static bool base(void)
@@ -476,7 +492,7 @@ static void three_amps(void)
 	in.offers_3a = true;
 	in.ibat_ma = 1500;
 	ticks(3);
-	CHECK(normal() && o.float_mv == 4240);
+	CHECK(normal() && o.float_mv == 4350);
 	for (last = 2000; last < 3000; last += 200) {
 		tick();
 		CHECK(o.input_ma == last + 200 && o.charge_ma == last + 200);
@@ -715,7 +731,8 @@ static void any_input(void)
 		    in.charger_temp >= 800 || !in.battery_temp_ok || !in.gauge_ok ||
 		    in.battery_temp >= 410 || in.battery_temp <= 150 || !in.supply)
 			CHECK(base());
-		CHECK(o.float_mv == 4150 || o.float_mv == 4240);
+		CHECK(o.float_mv == 4150 || o.float_mv == sm5705_age(in.cycles)->float_mv);
+		CHECK(in.cycles >= 0 || o.float_mv <= 4240);
 		good = in.supply && !in.overvoltage && in.battery_temp_ok && in.gauge_ok &&
 		       !in.write_failed && in.battery_temp > 50 && in.battery_temp < 410 ?
 		       good + 1 : 0;
