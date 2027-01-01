@@ -574,6 +574,30 @@ the shell, Settings, the Polkit agent and the shared apps from
 `modules/devices/denial/_session/denial/device.nix`. `checks.denial-versions`
 fails when one of them differs.
 
+Power on Denial upgrades (2026-12-31):
+
+Both `modules/hosts/asama.nix` and `modules/hosts/daisen.nix` select
+`power-limits`. That layer installs Power1 and its recovery service and enables
+`localPlugins.power` from `simon-denial-plugins`. Leave the layer on both hosts.
+Tab S6 does not use it. Silent mode still uses ASAMA’s fan service and hardware switch.
+
+Before changing `denial-source`, check the new fork tag for
+[stepped plugin tiles](https://github.com/recompithecus/denial/tree/local/quick-tile-range)
+and `ShellQuickTilePanel` (upstream since 0.7.15). The current
+[device backport](https://github.com/recompithecus/denial/tree/scratch/quick-tile-range-fleet)
+supplies both. `modules/devices/denial/_session/denial/shell.nix` stops evaluation
+on an unreviewed revision. Do not just change the revision in the assertion.
+
+- If the new tag provides both interfaces and renders stepped tiles, remove
+  `power-range.patch` and its application. Update `denial-versions-check.nix`
+  in the same change. Otherwise port only the missing parts and check the new base.
+- Verify the APIs used by Builds and Tailscale, including Detail and Tint. Match
+  the plugin repository’s `tools/denial-sdk` to the SDK used by the shell.
+- Run the focused `denial-versions` and `power-limits` checks. On both devices,
+  verify the five levels, long press, clock ceilings and Reset. Check that Silent
+  remains independent on ASAMA. Never remove the service while
+  `/run/power-limits/restore.json` exists. Let recovery finish first.
+
 Tasks (2026-12-17): the task manager proposed upstream in
 denialwm/denial-apps#11, `modules/devices/denial/_session/denial/tasks.nix`. It lists
 open apps by window, the Android container, services and the system, and
