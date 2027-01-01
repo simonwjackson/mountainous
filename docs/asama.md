@@ -197,18 +197,26 @@ the folder, as the old system has no `dmail-state`.
 
 ### The switch to Denial 0.7.15, and the way back
 
-Before the switch, on each device and as its user, copy `~/.config/denial` and
-`~/.local/state/denial` aside. 0.7.15 rewrites `shortcuts.json` from schema 14
-to 15, and 0.7.12 moves a schema 15 file aside and starts with the default
-shortcuts. Settings stay at schema 30.
+Installed on asama on 2027-01-01 with `switch`, without a restart of the phone:
+the kernel is the same. Denial was then restarted. Two checks cannot run in the
+emulated build, so they ran on the phone, and both pass: `vector5-firefox-check`
+(Vector5's `passthru.firefoxCheck`; it is not in the system, so copy it over) and
+a call to photo search:
 
-After the switch run `vector5-firefox-check` on the device (Vector5's
-`passthru.firefoxCheck`; it is not in the system, so copy it over). It takes the
-place of a check that the emulated build cannot run.
+```sh
+busctl --user call org.denialwm.PhotoSearch1 /org/denialwm/PhotoSearch1 org.denialwm.PhotoSearch1 State
+```
 
-Back: switch to the device's generation from before, put the two folders back,
-and restart Denial. Use the generation that is on the device and do not rebuild
-0.7.12: upstream's server no longer has the 0.7.12 packages.
+On another device, first copy `~/.config/denial` and `~/.local/state/denial`
+aside as its user. 0.7.15 rewrites `shortcuts.json` from schema 14 to 15, and
+0.7.12 moves a schema 15 file aside and starts with the default shortcuts.
+Settings stay at schema 30.
+
+The way back on asama is `/home/simon/denial-before-0715`: `system` names the
+system from before, `config` and `state` are the two folders. Make that system
+the profile and switch to it, put the two folders back, and restart Denial. Use
+the system that is on the phone and do not rebuild 0.7.12: upstream's server no
+longer has the 0.7.12 packages.
 
 ## Private files
 
