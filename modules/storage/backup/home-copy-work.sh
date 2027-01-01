@@ -169,7 +169,7 @@ plain() { # FOLDER
 # Checkout, index and HEAD mtimes are hints, not proof of unchanged files.
 # Keep each timestamp separately: touching an index must count even if HEAD is newer.
 declare -A observed=() checked=() ordered=() changed=() queued=()
-recent=()
+recent=() backlog=()
 if [ "${#todo[@]}" -gt 0 ]; then
   (stat --printf='%Y\t%y\t%n\0' -- "${!priority_owner[@]}" 2>/dev/null || :) | LC_ALL=C sort -z -k1,1nr >"$list.order"
   while IFS= read -r -d '' line; do
@@ -184,7 +184,7 @@ if [ -f "$STAMP/checked" ]; then
   while IFS= read -r -d '' one && IFS= read -r -d '' token; do checked[$one]=$token; done <"$STAMP/checked"
 fi
 if [ -f "$STAMP/queue" ]; then
-  while IFS= read -r -d '' one; do queued[$one]=1; done <"$STAMP/queue"
+  while IFS= read -r -d '' one; do queued[$one]=1; backlog+=("$one"); done <"$STAMP/queue"
 fi
 todo=()
 for one in "${recent[@]}"; do
@@ -192,8 +192,10 @@ for one in "${recent[@]}"; do
 done
 recent+=("plain $WORK")
 for one in "${lost[@]}"; do recent+=("plain $one"); done
-for one in "${recent[@]}"; do
-  if [ -z "${changed[$one]:-}" ] && [ -n "${queued[$one]:-}" ]; then todo+=("$one"); fi
+declare -A present=()
+for one in "${recent[@]}"; do present[$one]=1; done
+for one in "${backlog[@]}"; do
+  if [ -z "${changed[$one]:-}" ] && [ -n "${present[$one]:-}" ]; then todo+=("$one"); fi
 done
 for one in "${recent[@]}"; do
   if [ -z "${changed[$one]:-}${queued[$one]:-}" ]; then todo+=("$one"); fi
