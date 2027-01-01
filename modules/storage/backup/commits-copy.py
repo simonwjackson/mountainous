@@ -13,7 +13,9 @@ E={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_NO_LAZY_FETCH':'1','GIT_TERMINAL_P
 OURS={'kept','worktree-heads','stashes','top'}   # below refs/ there: the store refuses the first from here, the others are made here
 TO=os.environ['TO']; HOSTS=os.environ['HOSTS'].lower().split()
 class Bad(Exception): pass
-class Full(Bad): pass
+class SkipFile(Bad): pass
+class RoomTimeout(SkipFile): pass
+class Full(SkipFile): pass
 class Oversize(Full): pass
 
 def git(store,*a,given=None,ok=(0,)):
@@ -91,30 +93,33 @@ def answers():
         at=there('id')
         if at or wait is None: return at
         print(f'the store does not answer; again in {wait} s',flush=True); time.sleep(wait)
-def file_command(word, file=subprocess.DEVNULL):
-    return subprocess.run([*os.environ['SSH'].split(),TO.removeprefix('ssh://'),word],stdin=file,capture_output=True)
+def file_command(word, file=subprocess.DEVNULL, timeout=None):
+    return subprocess.run([*os.environ['SSH'].split(),TO.removeprefix('ssh://'),word],stdin=file,capture_output=True,timeout=timeout)
 
 def room(store):
-    p=file_command(f"room '{place(store)}'")
+    p=file_command(f"room '{place(store)}'",timeout=15)
     if p.stderr: return None
     if p.returncode==3 and p.stdout==b'room 0\n': return 0
     if p.returncode==0 and re.fullmatch(rb'room [1-9][0-9]{0,18}\n',p.stdout): return int(p.stdout[5:])
     return None
 
 def send_file(store,refs,more,want,free,previous,missing='allow-promisor'):
+    header=''.join(f'{s} {r}\n' for s,r in [*sorted(refs),*((s,n) for n,s in sorted(more.items())),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'
+    # The header names the refs; want also names the remote tips that Git subtracts.
+    digest=hashlib.sha256(header+want.encode()).hexdigest()
+    size=previous[1] if previous and previous[0]==digest else None
     if free==0: raise Full('store files over the limit')
-    if free is not None and previous is not None and free<=previous:
-        raise Oversize(previous)
+    if free is not None and size is not None and free<size: raise Oversize(size,digest)
     with tempfile.TemporaryFile(dir=os.environ['STATE_DIRECTORY']) as f:
-        f.write(''.join(f'{s} {r}\n' for s,r in [*refs,*((s,n) for n,s in more.items()),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'); f.flush()
+        f.write(header); f.flush()
         p=subprocess.run(['git','-c','core.fsmonitor=false','-c','pack.threads=1','--git-dir='+store,'pack-objects','--revs','--stdout','--quiet','--window=0','--missing='+missing],input=want.encode(),stdout=f,stderr=subprocess.PIPE,env=E,cwd='/')
         if p.returncode: raise Bad('git pack-objects: '+p.stderr.decode(errors='replace')[:300])
         size=f.tell()
-        if free is not None and size>free: raise Oversize(size)
+        if free is not None and size>free: raise Oversize(size,digest)
         f.seek(0); name=hashlib.file_digest(f,'sha256').hexdigest(); f.seek(0)
         suffix='' if free is None else f' {size}'
         p=file_command(f"file '{place(store)}' {name}{suffix}",file=f)
-        if free is not None and p.returncode==3 and p.stdout==b'file too large\n' and not p.stderr: raise Oversize(size)
+        if free is not None and p.returncode==3 and p.stdout==b'file too large\n' and not p.stderr: raise Oversize(size,digest)
         if p.returncode: raise Bad('store file upload failed: '+p.stderr.decode(errors='replace').strip()[:300])
 def send(store,refs,more):
     tops={r.split('/')[1] for _,r in refs if r.count('/')>1}|{'heads','tags','remotes'}
@@ -127,7 +132,7 @@ def load(path):
         seen,lost,sizes=(state.get(k,v) for k,v in [('seen',{}),('lost',[]),('sizes',{})])
         if not isinstance(seen,dict) or not all(isinstance(v,str) for v in seen.values()): return {}
         if not isinstance(lost,list) or not all(isinstance(v,str) for v in lost): return {}
-        if not isinstance(sizes,dict) or not all(isinstance(v,list) and len(v)==3 and all(type(n) is int and n>=0 for n in v) for v in sizes.values()): return {}
+        if not isinstance(sizes,dict) or not all(isinstance(v,list) and len(v)==4 and all(type(n) is int and n>=0 for n in (v[0],v[1],v[3])) and isinstance(v[2],str) for v in sizes.values()): return {}
         return state
     except (OSError,ValueError): return {}
 
@@ -135,6 +140,7 @@ def main():
     f=os.environ['STATE_DIRECTORY']+'/seen.json'; S=load(f); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=[]; moved=sent=0; gone=False   # gone: it waited for the store once and in vain, so not again for each repository
     # What was sent counts only for the store it went to: another one, or an empty one, has another id and gets everything.
     at=answers() or sys.exit('NOTHING WAS COPIED: the store does not answer'); seen=S.get('seen',{}) if S.get('id')==at else {}; lost=set(S.get('lost',[])) if S.get('id')==at else set()
+    room_timeouts=0
     sizes=S.get('sizes',{}) if S.get('id')==at else {}
     def keep():
         with open(f+'.new','w') as o: json.dump({'id':at,'seen':{s:v for s,v in seen.items() if s in known},'lost':sorted(lost&known),'sizes':{s:v for s,v in sizes.items() if s in known}},o)
@@ -147,7 +153,7 @@ def main():
         try:
             saved=sizes.pop(s,None)
             st=os.stat(s); identity=[st.st_dev,st.st_ino]
-            previous=saved[2] if saved and saved[:2]==identity else None
+            previous=saved[2:] if saved and saved[:2]==identity else None
             refs=[l.split(' ',1) for l in git(s,'for-each-ref','--format=%(objectname) %(refname)').splitlines()]; more=heads(s)|{'refs/top/'+r[5:]:c for c,r in refs if r.count('/')==1}   # refs/keepme: git takes no such name in a push
             refs=held(s,refs); want=alone(s,refs,more)
             if want:
@@ -156,20 +162,26 @@ def main():
                 part=os.path.exists(s+'/shallow') or git(s,'config','--get-regexp',r'^(remote\..*\.promisor|extensions\.partialclone)$',ok=(0,1))
                 asked=False
                 def file_copy(missing='allow-promisor'):
-                    nonlocal asked,free
-                    if not asked: free=room(s); asked=True
+                    nonlocal asked,free,room_timeouts
+                    if not asked:
+                        if room_timeouts>=2: raise RoomTimeout('store room check skipped after two timeouts in this run')
+                        asked=True
+                        try: free=room(s)
+                        except subprocess.TimeoutExpired:
+                            room_timeouts+=1
+                            raise RoomTimeout('store room check timed out after 15 seconds') from None
                     return send_file(s,refs,more,want,free,previous,missing)
                 free=None
                 go=file_copy if part else lambda: send(s,refs,more)
                 try:
                     try: go()
-                    except Full: raise
+                    except SkipFile: raise
                     except Bad:   # the store, or this repository?
                         if gone: raise
                         if not answers(): gone=True; raise
                         go()
                     lost.discard(s)   # whole again: the next time is told again
-                except Full: raise
+                except SkipFile: raise
                 except Bad as e:   # an old object is lost here, or the push is refused: all that is there goes as a file
                     file_copy('allow-any')
                     if s not in lost:   # told once
@@ -179,8 +191,8 @@ def main():
             seen[s]=now; keep()   # a run that is cut keeps what it had
         except (Bad,OSError) as e:
             if not os.path.exists(s+'/HEAD'): print('gone meanwhile:',s); continue
-            if isinstance(e,Oversize): sizes[s]=[*identity,e.args[0]]
-            elif isinstance(e,Full) and previous is not None: sizes[s]=[*identity,previous]
+            if isinstance(e,Oversize): sizes[s]=[*identity,e.args[1],e.args[0]]
+            elif isinstance(e,Full) and previous is not None: sizes[s]=[*identity,*previous]
             if isinstance(e,Oversize): e=f'last pack needs {e.args[0]} bytes; store reports {free} free'
             bad.append(s); seen.pop(s,None); keep(); print(f'ITS COMMITS ARE NOT COPIED: {s.replace(chr(10), chr(92)+'n')}: {e}',file=sys.stderr)
     keep(); print(f'{len(all_)} repositories, {moved} had news, {sent} sent, {len(bad)} bad, {time.time()-t:.0f} s')

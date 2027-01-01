@@ -71,6 +71,11 @@ run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; unset LIMIT; good; [ "$(wc -l <"$PACK_
 # Positive room, but not enough for the pack. The next run must not pack again.
 : >"$PACK_LOG"; c "$P" oversize; used=$(du -sb "$TOP$P.git.files"); export LIMIT=$(( ${used%%$'\t'*} + 1 ))
 run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]; run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]
+need=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sizes"][sys.argv[2]][3])' "$STATE_DIRECTORY/seen.json" "$P/.git")
+LIMIT=$(( ${used%%$'\t'*} + need )) good
+[ "$(wc -l <"$PACK_LOG")" = 2 ]; : >"$PACK_LOG"
+c "$P" larger; LIMIT=1 run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 0 ]
+used=$(du -sb "$TOP$P.git.files"); LIMIT=$(( ${used%%$'\t'*} + 1 )); run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]
 mv "$P" "$work/replaced"; git clone -q --depth 1 "file://$far" "$P"; c "$P" replacement
 run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 2 ]; unset LIMIT; good; [ ! -e "$TOP/.bad" ]; echo 'ok: quota preflight, size memory, replacement and recovery'
 odd=$R/one/$'line\nbreak'; git init -q -b main "$odd"; c "$odd" content
