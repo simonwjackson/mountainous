@@ -133,6 +133,20 @@ The choice outlives the system. After a return to LAST KNOWN GOOD, korrid is
 still the newer one: run the block with `switch` there too. It takes the bundle
 of the system that runs.
 
+## Charging
+
+`tabs6-charge` charges by the temperature of the battery, with Samsung's steps
+(`_lib/tabs6/charger/sm5705-charger-policy.h`) and at most 2 A. Between 41 C and
+39 C it pauses; below 4.00 V it goes on at 1.8 A up to 4.15 V. At 50 C and 0 C
+nothing charges. Without a reading it stays at 475 mA.
+
+```sh
+ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-charge -o short'
+```
+
+The first line must show a temperature for battery and charger that fits the
+room. `no reading` means that the device tree has no thermistors.
+
 ## When a start dies before its log
 
 `tabs6-reset-reason` logs why the PMIC last turned off, and which logs of an

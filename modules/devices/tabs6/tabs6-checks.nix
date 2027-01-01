@@ -10,7 +10,10 @@ in
     checks.tabs6-system =
       assert c.boot.kernelPackages.kernel.version == "7.4.0";
       # Kernel, modules and device tree come from one build.
-      assert c.hardware.deviceTree.package == "${c.boot.kernelPackages.kernel}/dtbs";
+      # The thermistors are an overlay on that device tree.
+      assert c.hardware.deviceTree.dtbSource == "${c.boot.kernelPackages.kernel}/dtbs";
+      # Nothing raises the charge current without looking at the battery.
+      assert lib.hasInfix "/bin/tabs6-charged" c.systemd.services.tabs6-charge.serviceConfig.ExecStart;
       assert lib.hasInfix "options qcom_iris allow_fw_boot=1" c.boot.extraModprobeConfig;
       assert c.system.boot.loader.kernelFile == "Image";
       assert !c.boot.initrd.enable && !c.tabs6.placeholderKernel;
@@ -28,6 +31,8 @@ in
       }
       touch $out
     '';
+
+    checks.tabs6-charger = import ./_lib/tabs6/charger/check.nix { inherit pkgs; };
 
     checks.tabs6-boot-acceptance = import ./_lib/tabs6/tests/boot-acceptance.nix {
       inherit pkgs;

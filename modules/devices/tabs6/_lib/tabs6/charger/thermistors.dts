@@ -1,0 +1,30 @@
+/dts-v1/;
+/plugin/;
+
+/* The thermistors of the battery and the charger on the ADC of pm8150l
+ * (0x4d, 0x4f), with the settings of Samsung's vadc nodes wpc_thm and chg_thm
+ * ("adc-temp" and "adc-chg-temp" of sec-battery). */
+/ {
+	compatible = "samsung,gts6lwifi";
+};
+
+&pm8150l_adc {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@4d {
+		reg = <0x4d>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "battery_therm";
+	};
+
+	channel@4f {
+		reg = <0x4f>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "charger_therm";
+	};
+};
