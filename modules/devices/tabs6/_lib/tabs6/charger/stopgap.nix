@@ -20,7 +20,7 @@ in
     description = lib.mkForce "Tab S6 charging by battery temperature (SM5705)";
     environment = lib.mkForce { };
     serviceConfig = {
-      # At most 4.24 V, as for an old battery: nobody knows its age.
+      # At most 4.35 V, by the count of cycles (battery-cycles.h).
       # At most 2 A, and 3 A only from a source that offers them at 5 V.
       ExecStart = lib.mkForce "${charged}/bin/tabs6-charged";
       # Nobody watches the battery until it runs again.
@@ -33,6 +33,8 @@ in
       WatchdogSec = 60;
       WatchdogSignal = "SIGKILL";
       NotifyAccess = "main";
+      # What went into the battery, for its age.
+      StateDirectory = "tabs6-charge";
       # For ExecStopPost too: it must not hang either.
       TimeoutStopSec = 20;
     };

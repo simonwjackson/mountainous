@@ -140,8 +140,17 @@ ssh -F /dev/null root@rokko bash -s -- switch < modules/devices/korri/_lib/korri
 source that offers them at 5 V (below). Between 41 C and
 39 C it pauses; below 4.00 V it goes on at 1.8 A up to 4.15 V. At 50 C and 0 C
 nothing charges. Without a reading it stays at 475 mA. The battery fills to
-4.24 V, Samsung's value for an old one, because its age is not known. That takes
-three good readings first; until then, and when the unit stops, it is 4.15 V.
+4.35 V, Samsung's value below 300 cycles. That takes three good readings first;
+until then, and when the unit stops, it is 4.15 V.
+
+Samsung's own count was 24 cycles on 2026-09-25 (sec_efs, eighth number of
+`cisd_data`, `CISD_DATA_CYCLE`). The unit adds 98 for the time until 2027-01-01,
+one a day, and counts from there what goes into the battery, in mAh, in
+`/var/lib/tabs6-charge/charged-mah`. One cycle is 7040. From 300, 400, 700 and 1000
+cycles it fills to 4.33, 4.31, 4.29 and 4.24 V. A file it cannot read means 4.24 V; no
+file means that the count starts at 122. Charging under another system is not
+counted. Samsung counts cycles only, not years, and this battery is from about
+2020 (inferred: `batt_after_manufactured` was 342, which fits weeks).
 
 ```sh
 ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-charge -o short'
@@ -171,10 +180,10 @@ reads back as 450 mA for the battery: the chip has steps of 50):
 | --- | --- | --- | --- |
 | Before the unit starts | as the last system left it | the same | 4.35 V on 2027-01-01 |
 | First reading | 2000 mA | 2000 mA | 4.15 V |
-| About 20 s later, third good reading | 2000 mA | 2000 mA | 4.24 V, never more |
-| Then, only from a 3 A source: 200 mA more every 10 s | up to 3000 mA | up to 3000 mA | 4.24 V |
-| Charger chip at 80 C, until 77 C | 1000 mA | 1500 mA | 4.24 V |
-| Battery at 41 C and charger at 59.5 C, until the battery is at 38 C | 730 mA | as its temperature allows | 4.15 V, 4.24 V below 39 C |
+| About 20 s later, third good reading | 2000 mA | 2000 mA | 4.35 V, never more |
+| Then, only from a 3 A source: 200 mA more every 10 s | up to 3000 mA | up to 3000 mA | 4.35 V |
+| Charger chip at 80 C, until 77 C | 1000 mA | 1500 mA | 4.35 V |
+| Battery at 41 C and charger at 59.5 C, until the battery is at 38 C | 730 mA | as its temperature allows | 4.15 V, 4.35 V below 39 C |
 | Unit stopped or killed, until its next reading | 475 mA | 450 mA | 4.15 V |
 | Unit hangs: systemd kills it 60 s after its last whole round | 475 mA | 450 mA | 4.15 V, until it runs again |
 | Battery at 41 C or more, above 4.00 V | 2000 mA | 200 mA, and the charge pin off | 4.15 V |
@@ -189,28 +198,38 @@ program looks at the cable, the offer and the input voltage every second. A chan
 takes it back to 2 A. If the input sags to 4.5 V, it goes down by 100 mA a second until
 that ends, and stays there until the next cable.
 
-The first charge with a 3 A source, someone beside it, battery below 60 %:
+### The first charge with 3 A and 4.35 V
+
+It tests both, so stay near the tablet until it is full. Start below 60 %, screen
+off. The tablet must lie on something that does not burn, with air around it.
 
 ```sh
 ssh -F /dev/null root@rokko bash -s <<'END'
 t() { cat /sys/bus/iio/devices/iio:device*/in_temp*"$1"_therm_input; }
 g=/sys/class/power_supply/sm5705-fuelgauge
+journalctl -u tabs6-charge -b -o cat -n 20
 while sleep 10; do
-  echo "$(date +%T) battery $(t battery) charger $(t charger) mC, $(( $(cat $g/voltage_now) / 1000 )) mV, $(( $(cat $g/current_now) / 1000 )) mA"
+  echo "$(date +%T) battery $(t battery) charger $(t charger) mC, $(cat $g/capacity) %, $(( $(cat $g/voltage_now) / 1000 )) mV, $(( $(cat $g/current_now) / 1000 )) mA"
   journalctl -u tabs6-charge -o cat --since '-10s' -q
 done
 END
 ```
 
-| Watch | Expected | Go back to 2 A when |
-| --- | --- | --- |
-| Log | `3 A by ...`, then six lines of `input` from 2000 to 3000 mA in about 70 s | it steps up although the source line says no, or `not everything was set` |
-| Battery temperature | rises slowly, below 40 C | 40 C, or 3 C more in 5 min |
-| Charger temperature | below 70 C | 75 C (the program itself acts at 80) |
-| Battery voltage | never above 4.24 V | 4.26 V |
-| Battery current | 2.0 to 3.0 A, screen off | above 3.1 A |
-| Input | no line with less than the last one | it sags below 2000 mA: source or cable is too weak |
-| Cable, plug, adapter by hand, after 5, 15 and 30 min | warm | too hot to hold, a smell, or a plug that got discoloured |
+The sensors read up to 2 C off here; the unit's own lines have Samsung's table.
+
+| Watch | Expected | Act when | Then |
+| --- | --- | --- | --- |
+| First log line | `battery: 122 cycles, full at 4350 mV` | another number | 4.24 V |
+| Source line | `3 A by pull-up` or `3 A by Power Delivery` | it says no and the input still goes above 2000 mA | 2 A |
+| Input | 2000 to 3000 mA in six lines, about 70 s | a line with less: source or cable sags. Below 2000 mA they are too weak | another cable |
+| Battery temperature | slowly up, below 40 C | 40 C, or 3 C more in 5 min | 2 A |
+| Charger temperature | below 70 C | 75 C (the unit itself acts at 80) | 2 A |
+| Battery current | 2.0 to 3.0 A up to about 4.2 V, then less and less | above 3.1 A | 2 A |
+| Battery voltage | at most 4.35 V | 4.37 V | pull the cable |
+| Above 4.24 V, which is new | current falls, temperature does not rise | the temperature still rises 10 min after 4.30 V | 4.24 V |
+| Full | `full` at 4.31 V or more and 350 mA or less, far above the 81 % of 4.24 V | not full 6 h after the start | pull the cable |
+| An hour after full | voltage above 4.28 V, no new charge | it charges again within 30 min, more than once | 4.24 V |
+| By hand after 5, 15, 30 min and at full | cable, plug, adapter warm; back of the tablet flat | too hot to hold, a smell, a bulge, a lifted screen | pull the cable, do not charge again |
 
 Back to 2 A within a second, until the next restart or until the file is gone:
 
@@ -218,8 +237,21 @@ Back to 2 A within a second, until the next restart or until the file is gone:
 ssh -F /dev/null root@rokko 'touch /run/tabs6-charge-2a; sleep 3; journalctl -u tabs6-charge -o cat -n 3'
 ```
 
-When something is hot or smells, pull the cable first. To stay at 2 A for good,
-install the system before this one.
+Back to 4.24 V, for good (this ends the count, so note the old number):
+
+```sh
+ssh -F /dev/null root@rokko 'cat /var/lib/tabs6-charge/charged-mah; echo unknown > /var/lib/tabs6-charge/charged-mah; systemctl restart tabs6-charge; sleep 25; journalctl -u tabs6-charge -o cat -n 4'
+```
+
+When something is hot or smells, pull the cable first.
+
+To undo one of the two for good: for 4.35 V, revert its commit ("the battery fills to
+4.35 V"). For 3 A, add this line to `charger/stopgap.nix`; it is the file from above,
+made at each start. A revert of the 3 A commit alone conflicts with the one after it.
+
+```nix
+systemd.tmpfiles.rules = [ "f /run/tabs6-charge-2a" ];
+```
 
 ### See it stop
 
@@ -253,7 +285,7 @@ too:
 ssh -F /dev/null root@rokko 'rm -r /run/systemd/system/tabs6-charge.service.d/90-fake.conf /run/tabs6-fake; systemctl daemon-reload; systemctl restart tabs6-charge; sleep 27; systemctl show tabs6-charge -p Environment; journalctl -u tabs6-charge -o cat -n 3'
 ```
 
-After the undo the log must end with `charging` at 4240 mV.
+After the undo the log must end with `charging` at 4350 mV.
 
 The charger chip keeps its limits through a cable change and maybe a restart. A
 system without this unit, as Korri 7.3.4, may then fill the battery only to
