@@ -570,7 +570,7 @@ the dark. Not tried yet: the light sensor in light, and Denial turning the scree
 * The port also restarts the proxy when the interrupt `q6v5 handover` does not end.
   Perpetua turns that interrupt off after the first signal, so it cannot happen here.
 * The programs are built on x86_64 with the aarch64 libraries of the system
-  (`perpetua/cross.nix`), so they need no aarch64 builder.
+  (`modules/devices/_dsp-sensors/cross.nix`, shared with the Tab S6), so they need no aarch64 builder.
 
 Denial takes the rotation of the built-in screen, and the light, from
 iio-sensor-proxy when `steinerd` is absent, as here. The switch for automatic
