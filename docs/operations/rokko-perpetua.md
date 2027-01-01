@@ -101,37 +101,20 @@ ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-boot-good -o cat; tabs6-esp 
 
 ## After the start: Korri's service bundle
 
-An install does not change which korrid runs. Korri keeps its services
-(korrid, InputPlumber, inputd, the signer) in a bundle of their own, and a new
-system only names one for a device that has none (Korri
-`services/inputd/deploy/README.md`, "Full host maintenance gate" and above).
-The tablet ran the korrid of 2026-12-17 under the system of 2027-01-01 until
-somebody looked. So after `Accepted`, check, and switch when it differs:
+An install does not change which korrid runs (docs/operations/korri-bundle.md).
+So after `Accepted`:
 
 ```sh
-ssh -F /dev/null root@rokko bash -s -- check <<'END'
-set -eu
-system=$(readlink -e /run/booted-system)
-test "$(readlink -e /run/current-system)" = "$system"
-bundle=$(sed -n 's/^Environment="KORRI_BUNDLE_INITIAL_PACKAGE=\(.*\)"$/\1/p' "$system/etc/systemd/system/korri-bundle-selector.service")
-test -x "$bundle/bin/korrid"
-if [ "$1" = switch ]; then
-  if systemctl list-units --no-legend 'korri-game-*' | grep -q .; then echo 'A game runs: end it first'; exit 1; fi
-  "$system/sw/bin/korri-bundle-select" switch "$bundle" "$system/sw/bin/systemctl"
-fi
-active=$(readlink -e /nix/var/nix/gcroots/korri-bundle/active)
-running=$(readlink -e "/proc/$(systemctl show korrid -p MainPID --value)/exe")
-echo "system:  $bundle"; echo "active:  $active"; echo "running: $running"
-if [ "$active" = "$bundle" ] && [ "$running" = "$(readlink -e "$bundle/bin/korrid")" ]; then echo SAME; else echo 'DIFFERENT: run this again with switch'; exit 1; fi
-END
+ssh -F /dev/null root@rokko korri-bundle-follow check
+ssh -F /dev/null root@rokko korri-bundle-follow switch   # only when it says DIFFERENT
 ```
 
-With `switch` in place of `check`, Korri restarts its services, waits up to
-30 s for them, and takes the old bundle back when they fail.
+The choice outlives the system. LAST KNOWN GOOD does not have the command: after
+a return to it, send the script from a checkout, with `switch`.
 
-The choice outlives the system. After a return to LAST KNOWN GOOD, korrid is
-still the newer one: run the block with `switch` there too. It takes the bundle
-of the system that runs.
+```sh
+ssh -F /dev/null root@rokko bash -s -- switch < modules/devices/korri/_lib/korri-bundle-follow.sh
+```
 
 ## Charging
 
@@ -146,6 +129,55 @@ ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-charge -o short'
 
 The first line must show a temperature for battery and charger that fits the
 room. `no reading` means that the device tree has no thermistors.
+
+Each register as the chip has it, in mA and mV:
+
+```sh
+ssh -F /dev/null root@rokko bash -s <<'END'
+set -eu
+for a in /sys/bus/i2c/devices/i2c-*; do case $(readlink -e "$a/of_node") in */i2c@890000) bus=${a##*-} ;; esac; done
+r() { echo $(( $(i2cget -y "$bus" 0x49 "$1" b) )); }
+echo "charge mode: $(( $(r 0x0c) & 7 )) (5 charges)"
+echo "input $(( ($(r 0x0d) & 127) * 25 + 100 )) mA, battery $(( ($(r 0x10) & 63) * 50 + 100 )) mA, at most $(( (($(r 0x12) & 63) - 2) * 10 + 4010 )) mV"
+g=/sys/class/power_supply/sm5705-fuelgauge
+echo "now: $(( $(cat $g/voltage_now) / 1000 )) mV, $(( $(cat $g/current_now) / 1000 )) mA into the battery"
+END
+```
+
+475 mA reads back as 450 mA for the battery: the chip has steps of 50.
+
+To see the stop without a warm battery, give the program another `/sys`. Only its
+three readings come from there; the chip and the charge pin stay the real ones.
+
+```sh
+ssh -F /dev/null root@rokko bash -s <<'END'
+set -eu
+f=/run/tabs6-fake
+mkdir -p $f/bus/iio/devices/iio:device0 $f/class/power_supply/sm5705-fuelgauge /run/systemd/system/tabs6-charge.service.d
+echo 26165 > $f/bus/iio/devices/iio:device0/in_temp_battery_therm_input    # 25.0 C
+echo 26500 > $f/bus/iio/devices/iio:device0/in_temp_charger_therm_input    # 25.0 C
+echo 4100000 > $f/class/power_supply/sm5705-fuelgauge/voltage_now          # 4.10 V
+ln -sfn /sys/class/power_supply/sm5705-fuelgauge/current_now $f/class/power_supply/sm5705-fuelgauge/current_now
+printf '[Service]\nEnvironment=TABS6_SYSFS=%s\n' $f > /run/systemd/system/tabs6-charge.service.d/90-fake.conf
+systemctl daemon-reload
+systemctl restart tabs6-charge
+sleep 25
+echo 42700 > $f/bus/iio/devices/iio:device0/in_temp_battery_therm_input    # 42.0 C
+for _ in 1 2 3 4; do sleep 10; cat /sys/class/power_supply/sm5705-fuelgauge/current_now; done
+journalctl -u tabs6-charge -o cat -n 4
+END
+```
+
+The log must say `stopped, battery warm`, and the current must fall to about 0 or
+below. Undo it, also when something went wrong; a restart of the tablet undoes it
+too:
+
+```sh
+ssh -F /dev/null root@rokko 'rm -r /run/systemd/system/tabs6-charge.service.d/90-fake.conf /run/tabs6-fake; systemctl daemon-reload; systemctl restart tabs6-charge; sleep 12; systemctl show tabs6-charge -p Environment; journalctl -u tabs6-charge -o cat -n 2'
+```
+
+The program only lowers the full voltage. After a stop, a restart of the program
+or an unplugged cable it stays at 4.15 V until the chip forgets its registers.
 
 ## When a start dies before its log
 
