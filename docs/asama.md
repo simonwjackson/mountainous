@@ -212,10 +212,14 @@ aside as its user. 0.7.15 rewrites `shortcuts.json` from schema 14 to 15, and
 0.7.12 moves a schema 15 file aside and starts with the default shortcuts.
 Settings stay at schema 30.
 
-The way back on asama is `/home/simon/denial-before-0715`: `system` names the
+Installed on daisen the same day and in the same way: the kernel and the four
+boot images are those of its generation 25, so the boot hook wrote nothing.
+`vector5-firefox-check` and `scripts/check-power-limits` pass there.
+
+The way back on asama and on daisen is `/home/simon/denial-before-0715`: `system` names the
 system from before, `config` and `state` are the two folders. Make that system
 the profile and switch to it, put the two folders back, and restart Denial. Use
-the system that is on the phone and do not rebuild 0.7.12: upstream's server no
+the system that is on the device and do not rebuild 0.7.12: upstream's server no
 longer has the 0.7.12 packages.
 
 ## Private files
