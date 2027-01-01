@@ -119,6 +119,7 @@ in
         "/var/lib/store-room"
         "/var/lib/commits-copy"
         "/var/lib/share-files"
+        "/var/lib/forgerie-egress"
       ];
       # 4:40 AM in Denver, after the copies of the night. Trial of 2027-01-01 in share.py.
       mountainous.shareFiles = {
@@ -131,6 +132,7 @@ in
         notBeside = "/var/lib/agents/.local/state/forgerie-away-regular.ran.lock";
       };
       # Built on x86_64, never in emulation.
+      mountainous.forgerie.egressInterface = "enp0s6";
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
       mountainous.forgerie.runner = inputs.forgerie-rs.cross.aarch64-linux.runner;
       mountainous.forgerie.commit = inputs.forgerie-rs.rev;

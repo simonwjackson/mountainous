@@ -340,9 +340,15 @@ def settle(name):
         else: die(f'{name}: a send was killed, and somebody made files in its place. The old folder is {gone}')
     if os.path.isdir(new) and not os.path.lexists(new+'/files') and os.path.exists(new+'/about.json') and os.path.isdir(top) and not isnote(top):
         unlock([(f'{top}/{d}',a) for d,a,h in json.load(open(new+'/about.json'))['worktrees']]); wipe(new); print('BACK',name,': the rest of a run that was killed'); return True
+def check_egress():
+    if check := os.environ.get('FORGERIE_AWAY_EGRESS_CHECK'):
+        try: subprocess.run([check], check=True, timeout=5)
+        except (OSError, subprocess.SubprocessError): die('monthly egress check did not allow sending')
+
 def send(name):
     global LENT
     yes()
+    check_egress()
     synchronised() or die('the clock of this machine is not synchronised: nobody can count days')
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
     top=f'{W}/{name}'; r=rule(name)
@@ -372,6 +378,7 @@ def send(name):
                 extra[f'bundles/{i}.bundle']=b
         text=note(name); info={'name':name,'note':text,'sent':time.time(),'worktrees':[[os.path.relpath(d,top),a,h] for a,c,d,h in locks]}
         for host,place in places():   # each copy is read from the disk here and compared there by itself
+            check_egress()
             t=subprocess.Popen([*SSH,host,f"umask 077; cd {place} && mkdir -p {name.split('/')[0]} && exec {PY} -c '{TAKE.replace(chr(39),chr(39)+chr(92)+chr(39)+chr(39))}' {place}/{name}"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=False)
             with tarfile.open(fileobj=t.stdin,mode='w|',format=tarfile.PAX_FORMAT,errors='surrogateescape',bufsize=1<<20) as o:
                 def add(n,b): i=tarfile.TarInfo(n); i.size=len(b); i.mode=0o600; o.addfile(i,io.BytesIO(b))

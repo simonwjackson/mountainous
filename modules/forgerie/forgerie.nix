@@ -49,6 +49,18 @@ in
       data = "/var/lib/forgerie";
       old = "/home/simonwjackson";
       path = "/run/wrappers/bin:%h/.nix-profile/bin:%h/.local/state/nix/profile/bin:/etc/profiles/per-user/%u/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin";
+      hasEgress = cfg.egressInterface != null;
+      egress = action: lib.escapeShellArgs [
+        "${pkgs.python3}/bin/python3"
+        "${./egress.py}"
+        action
+        "--state"
+        "/var/lib/forgerie-egress/month.json"
+        "--tx-bytes"
+        "/sys/class/net/${cfg.egressInterface}/statistics/tx_bytes"
+      ];
+      egressCheck = pkgs.writeShellScript "forgerie-egress-check" "exec ${egress "check"}";
+      egressEnv = lib.optionalString hasEgress ''export FORGERIE_AWAY_EGRESS_CHECK=${egressCheck}'';
       update = pkgs.writeShellApplication {
         name = "forgerie-update";
         runtimeInputs = [
@@ -66,6 +78,11 @@ in
     {
       imports = [ (import ./_lib/guard.nix { inherit user home; }) ];
       options.mountainous.forgerie = {
+        egressInterface = lib.mkOption {
+          type = lib.types.nullOr (lib.types.strMatching "[a-zA-Z0-9_.-]+");
+          default = null;
+          description = "Physical uplink to count for monthly egress; null disables the counter.";
+        };
         package = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
           default = null;
@@ -275,6 +292,24 @@ in
         # npm packages bring programs that are not linked for NixOS.
         programs.nix-ld.enable = true;
 
+        systemd.services.forgerie-egress = lib.mkIf hasEgress {
+          description = "Checkpoint monthly uplink transmit bytes";
+          serviceConfig = {
+            Type = "oneshot";
+            StateDirectory = "forgerie-egress";
+            StateDirectoryMode = "0755";
+            ExecStart = egress "sample";
+          };
+        };
+        systemd.timers.forgerie-egress = lib.mkIf hasEgress {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "10s";
+            OnUnitActiveSec = "1min";
+            AccuracySec = "5s";
+          };
+        };
+
         environment.etc."forgerie-away.json".text = builtins.toJSON cfg.away;
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
           # A new version of Forgerie, with one restart and a way back for the program, never for the chats (update.py).
@@ -287,7 +322,10 @@ in
               pkgs.openssh
               pkgs.python3
             ];
-            text = ''exec python3 ${./away.py} "$@"'';
+            text = ''
+              ${egressEnv}
+              exec python3 ${./away.py} "$@"
+            '';
           })
           # The probe and the run of an automation that Simon turns on, or not: nothing here starts it.
           (pkgs.writeShellApplication {
@@ -301,7 +339,10 @@ in
               pkgs.python3
               pkgs.util-linux
             ];
-            text = ''FORGERIE_AWAY_TOOL=${./away.py} exec python3 ${./away_regular.py} "$@"'';
+            text = ''
+              ${egressEnv}
+              FORGERIE_AWAY_TOOL=${./away.py} exec python3 ${./away_regular.py} "$@"
+            '';
           })
           pkgs.bun
           pkgs.chromium
