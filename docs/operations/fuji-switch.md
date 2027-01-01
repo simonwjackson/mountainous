@@ -12,6 +12,8 @@ leave the link alone. Only `forgerie-update` moves it, to what the new system wa
 
 - The pin is one value: the commit after `rev=` of `forgerie-rs.url` in `flake.nix`, then `nix flake lock`. It has to be what runs, or newer: a
   system for an older server than the data is refused. The launcher and forgerie-back have a pin of their own, `forgerie-tools`.
+- `forgerie-update go` refuses a system for another server than the one that the link names now: two servers can know the same step. Only
+  `go SYSTEM --other-server` takes one, after you saw that it is the newer one.
 - **Never delete the drop-in `90-scoped-release.conf`** in `~forgerie/.config/systemd/user/forgerie-rs-server.service.d` and its twin under
   `user.control`. A generation from before the guard starts a server of its own without them.
 - `forgerie-update` goes back to another server only after `forgerie-back check-rollback` said yes to a fresh copy of the database. Otherwise it

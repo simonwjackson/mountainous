@@ -180,7 +180,7 @@ def go(now,new):
     """(the last words of forgerie-update, whether it stopped the server)."""
     t=int(time.time()); U.protect(new,now)
     # In one command of root's: nobody can switch this off, or put another system in, between the look and the start.
-    p=run(*U.ROOT,f'[ ! -e {S}/off ] || {{ echo "switched off" >&2; exit 9; }}; [ "$(readlink -f {U.E("UPDATE_NOW","/run/current-system")})" = {now} ] || {{ echo "somebody installed another system meanwhile" >&2; exit 9; }}; ! systemctl is-active -q forgerie-update || {{ echo "an update is under way" >&2; exit 9; }}; '+U.unit(new)+f' && {{ [ ! -e {S}/off ] || touch {U.STOP}; }}')
+    p=run(*U.ROOT,f'[ ! -e {S}/off ] || {{ echo "switched off" >&2; exit 9; }}; [ "$(readlink -f {U.E("UPDATE_NOW","/run/current-system")})" = {now} ] || {{ echo "somebody installed another system meanwhile" >&2; exit 9; }}; ! systemctl is-active -q forgerie-update || {{ echo "an update is under way" >&2; exit 9; }}; '+U.unit(new,U.OTHER)+f' && {{ [ ! -e {S}/off ] || touch {U.STOP}; }}')
     if p.returncode==9: raise Stop(p.stderr.strip())
     if p.returncode: raise Trouble('begin:'+new,f'forgerie-update did not start: {p.stderr.strip()[-300:]}')
     for _ in range(720):

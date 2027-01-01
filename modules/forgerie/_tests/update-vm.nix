@@ -39,8 +39,9 @@ let
   # As an update calls it: the unit of its own.
   begin = pkgs.writeShellScriptBin "begin" ''
     cp ${../update.py} /var/t/update.py
-    case $1 in finish) a=finish ;; *) a=/var/t/$1 ;; esac
-    sh -c "$(cd /var/t && python3 -c 'import update; print(update.unit("'"$a"'"))')"
+    # Most cases go to another server on purpose. `begin SYSTEM plain`: without that word.
+    case $1:''${2-} in finish:) a='"finish"' ;; *:plain) a='"/var/t/'$1'"' ;; *) a='"/var/t/'$1'","--other-server"' ;; esac
+    sh -c "$(cd /var/t && python3 -c "import update; print(update.unit($a))")"
   '';
 in
 pkgs.testers.runNixOSTest {
@@ -190,11 +191,14 @@ pkgs.testers.runNixOSTest {
         chat.wait_until_succeeds(f"{lines()} | grep -F '{words}'", 200)
 
     def ends(system):
-        chat.wait_until_fails("systemctl is-active forgerie-update", 60)
-        print(chat.succeed(lines()))
+        ended(); print(chat.succeed(lines()))
         chat.succeed(f"[ $(readlink /var/t/now) = /var/t/{system} ]", "[ ! -e /permafrost/state/forgerie-update.json ]")
         chat.succeed("systemctl --user -M forgerie@ is-active forgerie-rs-server", "head -n 1 /var/lib/forgerie/words | grep kept")
         chat.succeed("[ $(systemctl --failed --no-legend | grep -vc 'forgerie-update.service') = 0 ]")
+
+    def ended():
+        """Its last step too, which also asks for the guard."""
+        chat.wait_until_succeeds("systemctl show -P ActiveState forgerie-update | grep -E 'inactive|failed'", 60)
 
     def never_ancient():
         chat.fail("grep ancient /var/lib/forgerie/words")
@@ -206,7 +210,7 @@ pkgs.testers.runNixOSTest {
 
     def reset(system):
         """That system is in, with the server of `old` and the drop-ins of the guard."""
-        chat.wait_until_succeeds("systemctl show -P ActiveState forgerie-update | grep -E 'inactive|failed'", 60)   # its last step too
+        ended()
         chat.succeed("systemctl --user -M forgerie@ stop forgerie-rs-server; rm -rf /run/user/1001/systemd/user.control/forgerie-rs-server.service.d; systemctl restart forgerie-guard")
         link("old"); chat.succeed(f"$(systemctl show-environment | sed -n 's/^UPDATE_SWITCH=//p') /var/t/{system}")
         chat.succeed("systemctl --user -M forgerie@ reset-failed forgerie-rs-server; systemctl --user -M forgerie@ start forgerie-rs-server; sleep 3; systemctl --user -M forgerie@ is-active forgerie-rs-server")
@@ -280,6 +284,15 @@ pkgs.testers.runNixOSTest {
         chat.fail(f"{lines()} | grep 'comes back'"); chat.succeed("[ $(readlink /var/t/now) = /var/t/falls ]")
         assert chat.succeed("cat /tmp/asked").split() == ["check-rollback", "2" * 40, "/var/t/good/pkg", "700:forgerie", "54"], chat.succeed("cat /tmp/asked")
         chat.succeed("[ -z \"$(ls -d /run/forgerie-recovery-proof.* 2>/dev/null)\" ]", "rm /var/t/back-says-no")
+
+    with subtest("a system for another server than the running one is refused, though both know the same step"):
+        reset("old"); pid = chat.succeed("systemctl --user -M forgerie@ show forgerie-rs-server -P MainPID")
+        since = chat.succeed("date +%s").strip(); chat.succeed("begin good plain"); says("STOP: that system was made for another server"); ends("old")
+        assert pid == chat.succeed("systemctl --user -M forgerie@ show forgerie-rs-server -P MainPID"), "the server was touched"
+        # Cut, and then a script of its own put another server in: the link stays.
+        chat.succeed("cd /var/t && python3 -c 'import update as U; U.keep(old=\"/var/t/old\",new=\"/var/t/good\",snap=\"/x\",back=False,tries=0,net=None,pair=U.linked())'")
+        link("next"); chat.succeed("systemctl --user -M forgerie@ restart forgerie-rs-server"); since = chat.succeed("date +%s").strip(); chat.succeed("begin finish")
+        says("ALARM: somebody put another server in meanwhile"); ended(); chat.succeed("readlink /var/lib/agents/.local/state/forgerie-rs/server | grep next")
 
     with subtest("the same server is down under the new system: it comes back, also when its package cannot say its commit"):
         reset("old"); chat.succeed("rm /var/t/old/pkg/share/forgerie/source-revision; touch /var/t/back-says-no; rm -f /tmp/asked")

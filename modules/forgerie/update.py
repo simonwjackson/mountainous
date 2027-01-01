@@ -15,6 +15,8 @@
                                 there is nothing to ask. Forgerie starts through its guard alone (_lib/guard.nix), else it stays off.
                                 Both systems are kept on aka first (~/fuji-systems), for the day when fuji is lost.
                                 It holds the claim `server` meanwhile; while another one holds it, it waits, 30 min at most.
+                                The system has to be made for the very server that the link names now: two servers can know the same database step,
+                                and the older one must not come back unseen. `go SYSTEM --other-server` allows another one.
   forgerie-update status        where it is, or how it ended
   forgerie-update stop          while it still waits for the claim: it does nothing then
   forgerie-update finish        goes on with an update that was cut. The machine does it by itself (forgerie-update-finish.service): at every
@@ -370,7 +372,8 @@ def mine(end,pkg):
         if time.time()>end: return False
         time.sleep(5)
     return True
-def go(new):
+OTHER='--other-server'
+def go(new,other=False):
     """The exit code."""
     if os.getuid(): sys.exit('as root')
     signal.signal(signal.SIGTERM,lambda *_: sys.exit('stopped; nothing was changed'))
@@ -378,6 +381,7 @@ def go(new):
     if kept(): say('STOP: an update from before is not finished: `forgerie-update finish`. Nothing was changed'); return 1
     if not declared(new) and not dropin(): say('STOP: that system starts a server of its own, which may be too old for the chats, and the drop-in that prevents it is not in the home. Nothing was changed'); return 1
     if w:=too_old(to): say(f'STOP: {w}. Nothing was changed'); return 1
+    if not other and not same(to,pair): say(f'STOP: that system was made for another server than the one that the link names now, {to["server"]} and not {pkg}. It may be older. `{OTHER}` allows it. Nothing was changed'); return 1
     if w:=no_way_back(new,old): say(f'STOP: there would be no way back: {w}. Nothing was changed'); return 1
     net=None
     if parts:=of_the_network(old,new):
@@ -412,12 +416,14 @@ def finish():
     old,new,snap=s['old'],s['new'],s['snap']; now=there(); hands=f'A person has to look; a copy of the chats from before is {snap}'
     say(f'an update was cut, from {old} to {new}'+(', on its way back' if s['back'] else '')+f'; {now} is in')
     def rest():
+        pair=s.get('pair') or linked()
         for _ in range(60):   # after a start of the machine, the account's services come a little later
             if 'MainPID' in show(): break
             time.sleep(1)
         if now not in(old,new): return again(f'ALARM: somebody installed another system meanwhile, {now}; I leave it. {hands}')
+        if not any(same(linked(),x) for x in(pair,declared(new) or pair)): return again(f'ALARM: somebody put another server in meanwhile, {linked()["server"]}; I leave it. {hands}')
         if s['tries']>=3: return again(f'ALARM: it was cut {s["tries"]+1} times; I stop here. {hands}')
-        pair=s.get('pair') or linked(); note(**{**s,'tries':s['tries']+1}); claim(package(now))
+        note(**{**s,'tries':s['tries']+1}); claim(package(now))
         if now==new and s['back']: return back(old,new,snap,'it was on its way back when it was cut')
         if now==new: return judge(old,new,snap,on(new,0,declared(new) or pair) or lost(s.get('net')),'after it was cut')
         if not same(linked(),pair): return back(old,new,snap,'it was cut when the new server could have run already')
@@ -528,22 +534,23 @@ def protect(new,old):
           p=p if p.returncode else run(*AKA,f'mkdir -p ~/fuji-systems && nix-store --realise {path} --add-root ~/fuji-systems/{name} >/dev/null && [ "$(readlink ~/fuji-systems/{name})" = {path} ]',timeout=30)
         except (OSError,subprocess.SubprocessError) as e: say(f'NOT KEPT ON AKA, {name} {path}: {str(e)[-200:]}. The update goes on'); continue
         say(f'{name}: kept on aka' if not p.returncode else f'NOT KEPT ON AKA, {name} {path}: {p.stderr.strip()[-200:]}. The update goes on')
-def start(new):
+def start(new,*other):
     if not re.fullmatch(r'/nix/store/[a-z0-9]{32}-nixos-system-fuji-[0-9A-Za-z.]+',new): sys.exit('not a system of fuji: '+new)
     protect(new,there())
-    print(must(*ROOT,'systemctl is-active -q forgerie-update && { echo "one waits already" >&2; exit 1; }; '+unit(new)) or 'It is at it now. Your turn is cut and goes on by itself; then `forgerie-update status` says how it went.')
+    print(must(*ROOT,'systemctl is-active -q forgerie-update && { echo "one waits already" >&2; exit 1; }; '+unit(new,*other)) or 'It is at it now. Your turn is cut and goes on by itself; then `forgerie-update status` says how it went.')
 def start_finish():
     """By the machine itself as root, or by an agent. While an update runs there is nothing to finish; one that just ended is waited for."""
     print(must(*ROOT,'for i in $(seq 90); do case $(systemctl show forgerie-update -p ActiveState --value) in active|activating) echo "one is at it"; exit 0;; deactivating) sleep 1;; *) break;; esac; done; '+unit('finish')))
 if __name__=='__main__':
     a=sys.argv[1:]
     if a==['run','finish']: sys.exit(finish())
-    elif len(a)==2 and a[0]=='run': sys.exit(go(a[1]))
+    elif len(a) in(2,3) and a[0]=='run' and a[2:] in([],[OTHER]): sys.exit(go(a[1],bool(a[2:])))
     elif a==['after']: after()
     elif a==['finish']: start_finish()
-    elif len(a)==2 and a[0]=='go': start(a[1])
+    elif len(a) in(2,3) and a[0]=='go' and a[2:] in([],[OTHER]): start(*a[1:])
     elif a==['status']: print(must(*ROOT,'systemctl is-active forgerie-update || true; journalctl -u forgerie-update -o cat --no-pager -n 12; readlink -f /run/current-system'))
     elif a==['stop']: print(must(*ROOT,f'systemctl is-active -q forgerie-update || {{ echo "nothing waits" >&2; exit 1; }}; touch {STOP}; for i in $(seq 40); do systemctl is-active -q forgerie-update || break; sleep 1; done; journalctl -u forgerie-update -o cat --no-pager -n 2'))
     elif len(a) in(1,2) and re.fullmatch(r'[0-9a-f]{7,40}|main',a[0]) and a[1:] in([],['--go']):
-        n=prepare(a[0]); a[1:] and start(n)
+        n=prepare(a[0]); c=linked()['commit']   # only a commit that comes after the one that runs goes in without a further word
+        a[1:] and start(n,*([OTHER] if c and not run('git','-C',RS,'merge-base','--is-ancestor',c,a[0]).returncode else []))
     else: sys.exit(__doc__)
