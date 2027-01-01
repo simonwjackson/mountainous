@@ -12,7 +12,10 @@
 # no silent skip: / is in memory here, and without the mount it would begin an empty store there. The marker is made when the chats move
 # in, after the other machine's server was seen to be stopped, is never copied, and goes first when they move out.
 #
-# A unit in ~/.config/systemd/user would win over this one, and over its asserts: never copy that folder to a new machine.
+# WHICH SERVER STARTS is said in one place, a link: _lib/guard.nix.
+#
+# A unit in ~/.config/systemd/user would win over this one, and over its asserts: never copy such a unit to a new machine. The drop-in of
+# the guard there has to stay.
 #
 # What this does not hold against: the agents may log in to other machines, and from there an agent that wants to can become root here.
 { config, ... }:
@@ -61,6 +64,7 @@ in
       };
     in
     {
+      imports = [ (import ./_lib/guard.nix { inherit user home; }) ];
       options.mountainous.forgerie = {
         package = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
@@ -181,7 +185,7 @@ in
             PATH = lib.mkForce path;
           };
           serviceConfig = {
-            ExecStart = "${cfg.package}/bin/forgerie-server";
+            # ExecStart is the guard's: _lib/guard.nix.
             # An address of Tailscale cannot be bound before Tailscale is up.
             Restart = "always";
             RestartSec = 3;

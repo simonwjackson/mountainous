@@ -1,5 +1,7 @@
 # forgerie-update against a made-up server on fuji: its own unit, port and store; the real one is only read for its package. As root, about 12 min:
 #   update-trial.sh UPDATE.PY OLD-PACKAGE NEW-PACKAGE WORK_TRIAL.PY   (two store paths of forgerie-server; both have to be on this machine)
+# NOT RUN since the server starts through the guard (_lib/guard.nix, 2027-01-01): its made-up unit has no link, no pins and no guard yet. What changed
+# there is in update-vm.nix.
 # WORK_TRIAL.PY (beside this) does the part with work under way.
 set -uo pipefail
 SRC=$1 OLD=$2 NEW=$3 WORK=$4 T=/var/lib/forgerie-test B=/permafrost/forgerie-test S=/permafrost/cf1f-snaps R=/run/cf1f-up UN=cf1f-trial; UD=/run/user/$(id -u forgerie)/systemd/user

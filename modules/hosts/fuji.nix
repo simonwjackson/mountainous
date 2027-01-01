@@ -28,6 +28,7 @@ in
       "send-builds"
       "store-room"
       "forgerie"
+      "forgerie-back"
       "forgerie-falls"
       "forgerie-install"
       "forgerie-launch-settings"
@@ -127,7 +128,16 @@ in
       };
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
+      mountainous.forgerie.runner = inputs.forgerie-rs.cross.aarch64-linux.runner;
+      mountainous.forgerie.commit = inputs.forgerie-rs.rev;
+      mountainous.forgerie.back = inputs.forgerie-tools.cross.aarch64-linux.back;
       mountainous.forgerie.launch = inputs.forgerie-tools.cross.aarch64-linux.launch;
+      # The launcher of 949162439 says it cannot read what this one keeps, for the sake of portable build machines: fuji is none. Tried on
+      # 2027-01-01 with fuji's settings: each of the two took over the other's runs, and listed, released and ended them.
+      mountainous.forgerie.mayGoBack.launcher.kept = [
+        9
+        10
+      ];
       # New versions of Forgerie go in by themselves, day and night (Simon, 2026-12-30). `forgerie-install off` stops it at once, without a switch.
       mountainous.forgerieInstall.enable = true;
       mountainous.forgerie.listen = [

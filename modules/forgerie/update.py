@@ -10,6 +10,9 @@
                                 (docs/design/server-health-check.md of forgerie-rs). If not, the system before comes back, checked the same way.
                                 A system that changes Tailscale, sshd or the network has to have the Forgerie that runs. After it, other machines
                                 have to answer over the tailnet, and one of them has to get in here; when none does, the system before comes back.
+                                Before the version before comes back, `forgerie-back check-rollback` tries its server on a fresh copy of today's
+                                database; when that says no, nothing is changed and a person has to look. Only when the very same server runs
+                                there is nothing to ask. Forgerie starts through its guard alone (_lib/guard.nix), else it stays off.
                                 Both systems are kept on aka first (~/fuji-systems), for the day when fuji is lost.
                                 It holds the claim `server` meanwhile; while another one holds it, it waits, 30 min at most.
   forgerie-update status        where it is, or how it ended
@@ -37,6 +40,7 @@ E=os.environ.get; DATA=E('UPDATE_DATA','/var/lib/forgerie'); UNIT=E('UPDATE_UNIT
 HOME=E('UPDATE_HOME','/var/lib/agents'); WATCH=float(E('UPDATE_WATCH','120')); PATIENCE=float(E('UPDATE_PATIENCE','180')); HOUR=float(E('UPDATE_HOUR','3600')); LIMIT=float(E('UPDATE_LIMIT','1800')); SNAP=E('UPDATE_SNAPSHOTS','/permafrost/snapshots'); PROFILE='/nix/var/nix/profiles/system'; STOP=E('UPDATE_STOP','/run/forgerie-update.stop')
 INSTALL='/run/current-system/sw/bin/forgerie-install'
 NEAR=E('UPDATE_NEAR','aka yari').split(); REACH=float(E('UPDATE_REACH','240')); SILENT=float(E('UPDATE_SILENT','90'))
+LINKS=E('UPDATE_LINKS',HOME+'/.local/state/forgerie-rs')   # the link `server`, its pins and the guard: _lib/guard.nix
 STATE=E('UPDATE_STATE',os.path.dirname(SNAP)+'/state/forgerie-update.json')   # / is in memory on fuji; this is on the disk
 RS=E('FORGERIE_RS','/var/lib/agents/code/sandbox/forgerie-rs'); MTN=E('MOUNTAINOUS','/var/lib/agents/code/github/simonwjackson/mountainous'); HUB='git@github.com:simonwjackson/mountainous.git'
 ROOT=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','root@fuji']; AKA=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','simon@aka']
@@ -93,15 +97,93 @@ def gentle():
         if time.time()<end: c=n   # a look that ran out of time saw only a part
     if first: say(f'{len(first)} edit, write or codemode calls ran;',f'{len(c)} still do, and the time is up: their agents hear that they were interrupted' if c else 'they are through')
 def show(): return dict(l.split('=',1) for l in user('show',UNIT,'-p','MainPID,NRestarts,ActiveState,ExecMainStartTimestampMonotonic').stdout.splitlines() if '=' in l)
-def package(path,unit=UNIT,program='forgerie-server'):
-    """The package that a system names in its unit: what has to run after the switch to it."""
-    m=re.search(rf'^ExecStart=(\S+)/bin/{program}( serve)?\s*$',open(f'{path}/etc/systemd/user/{unit}.service').read(),re.M)
-    return m[1] if m else sys.exit(f'STOP {path} names no {program}')
+def declared(path):
+    """The pair that a system was made for; None for one from before guard.nix, whose unit names a server that nobody may start."""
+    try: return json.load(open(f'{path}/etc/forgerie-server.json'))
+    except FileNotFoundError: return None
+def linked():
+    """The pair that starts on this machine, whichever system is in: the one place that names it is the link `server`."""
+    s=os.path.realpath(LINKS+'/server'); mark=s+'/share/forgerie/'
+    try: runner=open(mark+'post-read-v1').read().splitlines()[1].removesuffix('/bin/forgerie-runner')
+    except (OSError,IndexError): sys.exit(f'STOP the link {LINKS}/server names no server with its runner: {s}')
+    try: commit=open(mark+'source-revision').read().strip()
+    except OSError: commit=''
+    return {'server':s,'runner':runner,'commit':commit}
+def same(a,b): return all(a[k]==b[k] for k in('server','runner'))
+def package(path):
+    """The server of that system: of the one that is in, what the link names; an old one has none of its own, and leaves the link alone."""
+    d=None if os.path.realpath(path)==there() else declared(path)
+    return (d or linked())['server']
+def launch_package(path):
+    m=re.search(r'^ExecStart=(\S+)/bin/forgerie-launch serve\s*$',open(f'{path}/etc/systemd/user/{LAUNCH}.service').read(),re.M)
+    return m[1] if m else sys.exit(f'STOP {path} names no forgerie-launch')
+def account(*a,**k):
+    """As the account that owns the chats; never as root."""
+    uid=run('id','-u',USER).stdout.strip(); return run('runuser','-u',USER,'--','env','HOME='+HOME,f'XDG_RUNTIME_DIR=/run/user/{uid}',f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus','FORGERIE_DATA_DIR='+DATA,*a,cwd='/',**k)
+def name(pair):
+    """The link and the pins, to that pair. The server is off. In this order a cut in between leaves a pair that the guard takes."""
+    for l in 'post-read-v1/rescue/server','post-read-v1/rescue/runner','server','post-read-v1/active/server','post-read-v1/active/runner':
+        to=pair['runner' if l.endswith('runner') else 'server']; at=f'{LINKS}/{l}'
+        if os.path.islink(at) and os.readlink(at)==to: continue
+        p=account('nix-store','--add-root',at,'--realise',to) if to.startswith('/nix/store/') else account('ln','-sfnT',to,at)
+        if p.returncode or os.readlink(at)!=to: return f'the link {l} could not be set: {p.stderr.strip()[-200:]}'
+def step():
+    """The step of today's database; None when there is none yet."""
+    if not os.path.exists(DATA+'/server.sqlite'): return None
+    with sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True,timeout=20) as db: return db.execute('pragma user_version').fetchone()[0]
+def too_old(pair):
+    now=step(); knows=json.load(open(pair['server']+'/share/forgerie/formats.json')).get('server',{}).get('database',{}).get('writes',0)
+    if now is not None and knows<now: return f'the database is at step {now}, and {pair["server"]} knows {knows}'
+def dropin():
+    """A system from before guard.nix starts the server in its own unit, unless the drop-in in the home says otherwise."""
+    for d in 'user','user.control':
+        try:
+            if open(f'{HOME}/.config/systemd/{d}/{UNIT}.service.d/90-scoped-release.conf').read().split('\n')[1:3]==['ExecStart=',f'ExecStart=/run/current-system/sw/bin/bash {LINKS}/post-read.sh']: return True
+        except OSError: pass
+    return False
+def held(on):
+    """While a system is switched its targets start what is off. This keeps the server off until `start_server` has looked at what would start. In memory: a
+    start of the machine ends it, and then the drop-in and the system's unit hold."""
+    uid=run('id','-u',USER).stdout.strip(); d=f'/run/user/{uid}/systemd/user.control/{UNIT}.service.d'; f=d+'/00-update-holds.conf'
+    p=account('sh','-c',f'mkdir -p {d} && printf "[Unit]\\nConditionPathExists=/run/forgerie-update.never\\n" >{f}' if on else f'rm -f {f}')
+    r=user('daemon-reload'); return not (p.returncode or r.returncode)
+def start_server(pair):
+    """Why the server was not started, or None. Only the guard may start it, and only with that pair: what systemd has loaded is asked, not a file."""
+    user('daemon-reload'); user('reset-failed',UNIT)   # what `held` put there stays until the guard is seen to be loaded
+    for _ in range(5):
+        p=account('bash',LINKS+'/post-read.sh','--loaded-scoped',pair['server'])
+        if p.returncode!=75: break   # 75: the database could not be read just now
+        time.sleep(3)
+    if p.returncode or not same(linked(),pair):
+        held(True); user('stop',UNIT)
+        return 'the guard does not stand before the server of this system, or does not take it, so FORGERIE STAYS OFF: '+(p.stderr.strip()[-200:] or 'the link names another one')
+    if not held(False): return 'the server could not be let go after the switch'
+    p=user('start',UNIT); p.returncode and say('the start:',p.stderr.strip()[-200:])
+def running():
+    """The pair that runs, from the process itself; None when none does."""
+    pid=int(show().get('MainPID') or 0)
+    try:
+        s=os.readlink(f'/proc/{pid}/exe').rsplit('/bin/',1)[0]; r=dict(x.split('=',1) for x in open(f'/proc/{pid}/environ').read().split('\0') if '=' in x).get('FORGERIE_RUNNER','')
+        return {'server':s,'runner':r.removesuffix('/bin/forgerie-runner')}
+    except OSError: return None
+def may_come_back(pair,program):
+    """None when that pair may open today's data: the very pair that runs now, or one that forgerie-back tried on a fresh private copy."""
+    r=running()
+    if r and same(r,pair) and same(linked(),pair): return
+    d=run('mktemp','-d','/run/forgerie-recovery-proof.XXXXXX').stdout.strip()
+    if not d: return 'no place for a copy of the database'
+    try:
+        a=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True,timeout=20); b=sqlite3.connect(d+'/server.sqlite'); a.backup(b); b.close(); a.close()
+        os.chmod(d+'/server.sqlite',0o600); must('chown','-R',USER+':',d)
+        p=account(program or 'forgerie-back','check-rollback',pair['commit'],pair['server'],d,timeout=180)
+        if p.returncode: return f'check-rollback ended with {p.returncode}: {(p.stderr or p.stdout).strip()[-400:]}'
+    except (OSError,sqlite3.Error,subprocess.SubprocessError,SystemExit) as e: return f'check-rollback could not be asked: {e}'
+    finally: shutil.rmtree(d,ignore_errors=True)
 MUTE='the launcher does not answer'
 def launcher(path,looks=12):
     """The launcher of that system runs and answers, or why not. A switch restarts a unit of a user only when its text changed, so an old one could stay."""
     if not os.path.exists(f'{path}/etc/systemd/user/{LAUNCH}.service'): return
-    pkg=package(path,LAUNCH,'forgerie-launch')
+    pkg=launch_package(path)
     def exe():
         try: return os.readlink('/proc/'+(user('show',LAUNCH,'-p','MainPID','--value').stdout.strip() or '0')+'/exe')
         except OSError: return 'none'
@@ -134,10 +216,12 @@ def answers(pkg,pid,began):
     if p.returncode: return False
     l=journal(f'_PID={pid}',f'--since=@{int(began)}','-g','the runner (is ready|ended)')
     return 'the runner is ready' in l and l.count('the runner ended')<3
-def healthy(path,stopped,base=0):
-    """None when the server of that system runs, answers and stays; else (why, whether the build is to blame). `stopped`: the monotonic time at
+def healthy(pair,stopped,base=0):
+    """None when that server runs, answers and stays; else (why, whether the build is to blame). `stopped`: the monotonic time at
     which the one before was off; `base`: its restarts that do not count. An old process that nobody restarted answers every question well, so who runs is asked first."""
-    pkg=package(path); first=clock=since=time.time(); slow=False; calm=None; told=set()
+    pkg=pair['server']
+    if linked()['server']!=pkg: return f'the link names another build: {linked()["server"]}, not {pkg}',True
+    first=clock=since=time.time(); slow=False; calm=None; told=set()
     while True:
         u=show(); now=time.time(); pid=int(u.get('MainPID') or 0); start=int(u.get('ExecMainStartTimestampMonotonic') or 0)/1e6; began=now-(time.monotonic()-start); slow=slow or pressed(); why=None
         if pid:
@@ -172,24 +256,41 @@ def writers():
             if t.startswith(DATA+'/') and re.search(r'/(server|state)\.sqlite$',t) and int(re.search(r'flags:\s*(\d+)',open(f.replace('/fd/','/fdinfo/')).read())[1],8)&3: out.add(f.split('/')[2]+' '+open(f'/proc/{f.split("/")[2]}/comm').read().strip())
         except (OSError,TypeError): pass
     return sorted(out)
+def inside(group):
+    """The processes that are still in that cgroup or below it."""
+    out=[]
+    for d,_,files in os.walk('/sys/fs/cgroup'+group) if group else ():
+        if 'cgroup.procs' in files:
+            try: out+=open(d+'/cgroup.procs').read().split()
+            except OSError: pass   # it went
+    return out
 def off():
     """Stops the server. (the monotonic time, None) when it is off and nobody can write to the databases any more; else (None, why)."""
-    p=user('stop',UNIT); u=show()
+    group=user('show',UNIT,'-p','ControlGroup','--value').stdout.strip(); p=user('stop',UNIT); u=show()
     if p.returncode: return None,'the stop failed: '+p.stderr.strip()[-200:]
     if u.get('MainPID')!='0' or u.get('ActiveState') not in('inactive','failed'): return None,'the server did not stop'
+    for _ in range(4):
+        if not (left:=inside(group)): break
+        time.sleep(1)
+    else: return None,'processes of the server are left: '+', '.join(left[:4])
     w=writers()
     if w: time.sleep(3); w=writers()
     return (None,'this can still write to the databases: '+', '.join(w[:4])) if w else (time.monotonic(),None)
+def formats(path):
+    """What the server and the launcher of that system write: each asked itself, for they have pins of their own."""
+    out={'server':json.load(open(package(path)+'/share/forgerie/formats.json'))['server'],'launcher':{}}
+    if os.path.exists(f'{path}/etc/systemd/user/{LAUNCH}.service'): out['launcher']=json.loads(run(launch_package(path)+'/bin/forgerie-launch','--formats',timeout=20).stdout)['launcher']
+    return out
 def no_way_back(new,old):
     """Why the build before could not read what the new one writes; None when it can."""
     try:
-        n,o=(json.load(open(f'{package(x)}/share/forgerie/formats.json')) for x in(new,old))
+        n,o=(formats(x) for x in(new,old)); may=(declared(new) or {}).get('mayGoBack',{})
         for w in 'server','launcher':
             for k in n.get(w,{}):
                 if k not in o.get(w,{}):
                     if n[w][k]['readBy']>1: return f'the build of now does not know its {k} ({w})'   # a first format of something new: the build before leaves it alone
-                elif n[w][k]['readBy']>o[w][k]['writes']: return f'the build of now cannot read its {k} ({w})'
-    except (OSError,ValueError,KeyError,TypeError): return 'the builds do not say what they can read'
+                elif n[w][k]['readBy']>o[w][k]['writes'] and may.get(w,{}).get(k)!=[o[w][k]['writes'],n[w][k]['writes']]: return f'the build of now cannot read its {k} ({w})'
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError): return 'the builds do not say what they can read'
 NET=['tailscale*.service','sshd.service','sshd@.service','sshd.socket','systemd-networkd.service','systemd-resolved.service','NetworkManager.service','dhcpcd.service','firewall.service','nftables.service','network-setup.service','network-addresses-*.service']
 def of_the_network(old,new):
     """What of the way into this machine is another one in the new system."""
@@ -271,8 +372,10 @@ def go(new):
     """The exit code."""
     if os.getuid(): sys.exit('as root')
     signal.signal(signal.SIGTERM,lambda *_: sys.exit('stopped; nothing was changed'))
-    old=there(); prof=os.path.realpath(PROFILE); pkg=package(old); package(new); say('from',old,'to',new)
+    old=there(); prof=os.path.realpath(PROFILE); pair=linked(); pkg=pair['server']; to=declared(new) or pair; say('from',old,'to',new); say('the server that runs:',pkg,'| after it:',to['server'])
     if kept(): say('STOP: an update from before is not finished: `forgerie-update finish`. Nothing was changed'); return 1
+    if not declared(new) and not dropin(): say('STOP: that system starts a server of its own, which may be too old for the chats, and the drop-in that prevents it is not in the home. Nothing was changed'); return 1
+    if w:=too_old(to): say(f'STOP: {w}. Nothing was changed'); return 1
     if w:=no_way_back(new,old): say(f'STOP: there would be no way back: {w}. Nothing was changed'); return 1
     net=None
     if parts:=of_the_network(old,new):
@@ -285,10 +388,10 @@ def go(new):
         if not mine(time.time()+LIMIT,pkg): say('stopped; nothing was changed' if os.path.exists(STOP) else 'STOP: another one holds the claim `server` for longer than I wait; nothing was changed'); return 1
         gentle()
         if os.path.exists(STOP): say('stopped; nothing was changed'); return 1
-        if there()!=old or os.path.realpath(PROFILE)!=prof: say(f'STOP: somebody installed another system meanwhile, {there()}; nothing was changed'); return 1
+        if there()!=old or os.path.realpath(PROFILE)!=prof or linked()!=pair: say(f'STOP: somebody installed another system or server meanwhile, {there()}, {linked()["server"]}; nothing was changed'); return 1
         on_the_way=True
     finally: on_the_way or release(pkg)
-    return to_the_end(lambda: change(old,new,net))
+    return to_the_end(lambda: change(old,new,net,pair))
 def to_the_end(what):
     """From here on only the machine's own shutdown stops it, and then what `finish` needs stays on the disk."""
     for x in(signal.SIGINT,signal.SIGHUP): signal.signal(x,signal.SIG_IGN)
@@ -312,40 +415,51 @@ def finish():
             time.sleep(1)
         if now not in(old,new): return again(f'ALARM: somebody installed another system meanwhile, {now}; I leave it. {hands}')
         if s['tries']>=3: return again(f'ALARM: it was cut {s["tries"]+1} times; I stop here. {hands}')
-        note(**{**s,'tries':s['tries']+1}); claim(package(now))
+        pair=s.get('pair') or linked(); note(**{**s,'tries':s['tries']+1}); claim(package(now))
         if now==new and s['back']: return back(old,new,snap,'it was on its way back when it was cut')
-        if now==new: return judge(old,new,snap,on(new,0) or lost(s.get('net')),'after it was cut')
-        if bad:=on(old,0): return again(f'ALARM: the version before is not good either: {bad[0]}. I stop here. {hands}',False)
+        if now==new: return judge(old,new,snap,on(new,0,declared(new) or pair) or lost(s.get('net')),'after it was cut')
+        if not same(linked(),pair): return back(old,new,snap,'it was cut when the new server could have run already')
+        if bad:=on(old,0,pair): return again(f'ALARM: the version before is not good either: {bad[0]}. I stop here. {hands}',False)
         say('BACK: the update was cut; the version before runs, answers and stays, with all chats as they are'+also()); return 1
     code=to_the_end(rest)
     if LEFT and (k:=kept()): note(**{**k,'tries':s['tries']})   # a shutdown does not count as a try
     return code
 def again(words,look=True):
     """An early end: the server runs again, with the system that is in, and it is looked at, unless that was just done."""
-    user('daemon-reload'); user('reset-failed',UNIT); p=user('start',UNIT)
-    if not look: say(words); return 1
-    bad=(p.stderr.strip()[-200:],) if p.returncode else healthy(there(),0); say(words,'| the server runs again' if not bad else f'| ALARM: and the server is not good: {bad[0]}'); return 1
-def on(x,stopped):
-    """That system in, and its server on: None when it is good, else as `healthy`. `stopped`: 0 when nobody stopped the server before."""
+    w=start_server(linked())
+    if not look: say(words+(f' | ALARM: {w}' if w else '')); return 1
+    bad=(w,) if w else healthy(linked(),0); say(words,'| the server runs again' if not bad else f'| ALARM: and the server is not good: {bad[0]}'); return 1
+def on(x,stopped,pair):
+    """That system in, and that pair on: None when it is good, else as `healthy`. `stopped`: 0 when nobody stopped the server before."""
     ALSO.clear()
+    if w:=too_old(pair): return w,True
+    if not same(linked(),pair):
+        if not stopped:
+            stopped,w=off()
+            if w: return w,True
+        if w:=name(pair): return w,True
+    if not declared(x) and not dropin():
+        held(True); user('stop',UNIT); return 'that system starts a server of its own, and the drop-in that prevents it is not in the home, so FORGERIE STAYS OFF',True
+    # Also when it runs: the switch may restart it, and one that runs does not mind.
+    if not held(True): return 'the server could not be held off for the switch',True
     if not system(x): return 'the system is not in',True
-    user('daemon-reload'); user('reset-failed',UNIT); p=user('start',UNIT)
-    if p.returncode: say('the start:',p.stderr.strip()[-200:])
+    if w:=start_server(pair): return w,True
     base=0 if stopped else int(show().get('NRestarts') or 0); l=launcher(x)
     if l and l!=MUTE: return l,True
-    if bad:=healthy(x,stopped,base): return bad
+    if bad:=healthy(pair,stopped,base): return bad
     if l and (l:=launcher(x,1)): ALSO.append(l)   # no reason to take a good server back, and the version before may have the same trouble
 ALSO=[]
 def also(): return f'. BUT {ALSO[0]}, so no build can start: a person has to look' if ALSO else ''
-def change(old,new,net=None):
+def change(old,new,net=None,pair=None):
+    pair=pair or linked()
     snap=f'{SNAP}/before-update.{time.strftime("%Y%m%dT%H%M%S",time.gmtime())}'; t0=time.time()
-    try: keep(old=old,new=new,snap=snap,back=False,tries=0,net=net)
+    try: keep(old=old,new=new,snap=snap,back=False,tries=0,net=net,pair=pair)
     except OSError as e: say(f'STOP: I cannot write down what a restart of the machine would need: {e}; nothing was changed'); return 1
     say('the server stops'); stopped,why=off()
     if why: return again(f'STOP: {why}; nothing was changed')
     p=run('btrfs','subvolume','snapshot','-r',DATA,snap)
     if p.returncode: return again(f'STOP: no snapshot, so nothing was changed: {p.stderr.strip()[-200:]}')
-    bad=on(new,stopped) or lost(net); return judge(old,new,snap,bad,f'{time.time()-t0:.0f} s after the stop')
+    bad=on(new,stopped,declared(new) or pair) or lost(net); return judge(old,new,snap,bad,f'{time.time()-t0:.0f} s after the stop')
 def lost(net): return (w,True) if (w:=cut_off(net)) else None
 def told(word,path):
     """forgerie-install has to know what is to run, and what went back."""
@@ -363,18 +477,23 @@ def judge(old,new,snap,bad,when):
     return back(old,new,snap,why)
 def back(old,new,snap,why):
     hands=f'A person has to look; a copy of the chats from before is {snap}'
-    say('NOT GOOD:',why,'- the version before comes back, the chats stay as they are')
-    net=(kept() or {}).get('net'); note(old=old,new=new,snap=snap,back=True,tries=(kept() or {}).get('tries',0),net=net)
+    s=kept() or {}; pair=s.get('pair') or linked(); net=s.get('net'); say('NOT GOOD:',why)
+    # Before anything is noted or stopped: an older server must never open today's data, and an older system starts its own without the drop-in.
+    w=may_come_back(pair,(declared(new) or declared(old) or {}).get('back'))
+    if not w and not declared(old) and not dropin(): w='the system before starts a server of its own, and the drop-in that prevents it is not in the home'
+    if w: say(f'ALARM: no way back: {w}. The new system stays in, as it is. {hands}'); return 1
+    say('the version before comes back, the chats stay as they are')
+    note(old=old,new=new,snap=snap,back=True,tries=s.get('tries',0),net=net,pair=pair)
     stopped,w=off()
     if w: return again(f'ALARM: no way back: {w}. {hands}')
-    bad=on(old,stopped); told('fell',new)
+    bad=on(old,stopped,pair); told('fell',new)
     if bad: return again(f'ALARM: the version before is not good either: {bad[0]}. I stop here. {hands}',there()!=old)
     if w:=cut_off(net): say(f'ALARM: the version before is in and its server is good, but {w}. A person has to look, from outside'); return 1
     say('BACK: the version before runs, answers and stays, with all chats as they are'+also()); return 1
 def after():
     """The unit's last step, however the script ended. While the machine shuts down: nothing."""
     if stopping(): return
-    user('start',UNIT)
+    if w:=start_server(linked()): say('ALARM:',w)
     if os.path.exists(STATE): run('systemctl','start','--no-block','forgerie-update-finish')
 def prepare(commit):
     c=must('git','-C',RS,'rev-parse','--verify',commit+'^{commit}'); b=f'forgerie-{c[:8]}'; d=tempfile.mkdtemp(prefix='forgerie-update-'); w=d+'/m'

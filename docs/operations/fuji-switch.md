@@ -4,6 +4,23 @@ Since 2026-12-30 a timer puts new versions of Forgerie in by itself: every five 
 (`forgerie-install --help`). So a switch by hand says `off` first. The claims alone are not enough: the timer looks at them only right before
 its restart, and may build meanwhile.
 
+## Which server starts
+
+One link names it: `~forgerie/.local/state/forgerie-rs/server`. The unit starts a guard, and the guard starts what the link names, when it is a
+pinned pair and knows the step of the database (`modules/forgerie/_lib/guard.nix`). A start of the machine, an older generation and a switch by hand
+leave the link alone. Only `forgerie-update` moves it, to what the new system was made for (`/etc/forgerie-server.json`), with the server off.
+
+- The pin is one value: the commit after `rev=` of `forgerie-rs.url` in `flake.nix`, then `nix flake lock`. It has to be what runs, or newer: a
+  system for an older server than the data is refused. The launcher and forgerie-back have a pin of their own, `forgerie-tools`.
+- **Never delete the drop-in `90-scoped-release.conf`** in `~forgerie/.config/systemd/user/forgerie-rs-server.service.d` and its twin under
+  `user.control`. A generation from before the guard starts a server of its own without them.
+- `forgerie-update` goes back to another server only after `forgerie-back check-rollback` said yes to a fresh copy of the database. Otherwise it
+  leaves the new system in, says ALARM, and a person looks.
+- `FORGERIE STAYS OFF` in `forgerie-update status`: systemd would not have started the guard, or the guard refused. Find out why first. To start it
+  after that: `forgerie-update finish` when an update was cut, else `forgerie-update go SYSTEM` with the system that is in.
+
+## The switch
+
 1. `forgerie-install off "why"`, then `forgerie-install status`: it has to say off.
 2. `systemctl is-active forgerie-install forgerie-update`: neither may be active. `off` does not break off a restart that has begun, so wait for
    its end.

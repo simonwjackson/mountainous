@@ -79,6 +79,7 @@ def wanted():
     """(what runs, its commits, the commit to put in, why a short trial is enough), or Stop."""
     now=U.there(); base=read('base',{})
     if base.get('system')!=now: raise Trouble('by-hand:'+now,f'Another system runs than the one written down last ({base.get("system","none")}): {now}. Nothing goes in by itself until somebody says which commits it is built from: `forgerie-install base SYSTEM MOUNTAINOUS FORGERIE`.')
+    if (d:=U.declared(now)) and d['server']!=U.linked()['server']: raise Trouble('by-hand:'+U.linked()['server'],f'Another Forgerie runs than the system was made for: {U.linked()["server"]}. Nothing goes in by itself until a system that names it is in.')
     p=server('checked',RS)
     if p.returncode==3: raise Stop('no commit has passed its landing check since that is written down')
     if p.returncode: raise Trouble('checked',f'`forgerie-server checked` ended with {p.returncode}: {p.stderr.strip()[-300:]}')
