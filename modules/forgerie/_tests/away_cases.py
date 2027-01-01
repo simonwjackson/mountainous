@@ -1,6 +1,6 @@
 # The cases in which work could get lost, found by 8d35 on 2026-12-28 and by 601a on 2027-01-01, each as a check: away_cases.py AWAY.PY.
 # No network: ssh is a stand-in, each host a folder. To see them red on an older tool: CASES_GO_ON=1 CASES_YES="Simon said yes".
-import json,mmap,signal
+import json,mmap,re,signal
 import os,sys,sqlite3,subprocess,shutil,time,importlib.util,io,contextlib,socket
 import tempfile,atexit
 B=os.path.realpath(tempfile.mkdtemp()); atexit.register(lambda: subprocess.run(['rm','-rf',B])); SRC=os.path.abspath(sys.argv[1]); os.makedirs(B+'/bin')
@@ -25,6 +25,7 @@ open(B+'/ids/here','w').write(open('/etc/machine-id').read()); open(B+'/ids/mute
 os.environ.update(PATH=B+'/bin:'+os.environ['PATH'],IDS=B+'/ids',AWAY_HOST='a@one',AWAY_YES=os.environ.get('CASES_YES','automation a7'),FORGERIE_CHAT='s7',GIT_CONFIG_GLOBAL='/dev/null',GIT_AUTHOR_NAME='t',GIT_AUTHOR_EMAIL='t@t',GIT_COMMITTER_NAME='t',GIT_COMMITTER_EMAIL='t@t',XDG_STATE_HOME=B+'/state')
 C='s1111111111111'; N=C+'/old-work-1234'
 def sh(c,**k): return subprocess.run(c,shell=True,capture_output=True,text=True,**k)
+RUN=[]; atexit.register(lambda: [x.kill() for x in RUN])
 class T:
     def __init__(s,n):
         s.r=f'{B}/run/{n}'; shutil.rmtree(s.r,ignore_errors=True); os.makedirs(s.r); s.w=f'{s.r}/data/workspaces/{C}'; s.f=s.w+'/old-work-1234'; os.makedirs(s.w); os.makedirs(s.r+'/there'); os.makedirs(s.r+'/there2')
@@ -32,16 +33,22 @@ class T:
         c=sqlite3.connect(s.r+'/data/server.sqlite'); c.execute('create table sessions(id,last_activity)'); c.execute("create table subagents(session_id,id,state,land,workspace,since,closed_at,held default 0,thread default '')"); c.execute('create table threads(session_id,data)'); c.execute('create table waits(session_id,owner,state)'); c.execute('create table session_flows(session_id,stopped_at)')
         c.execute('create table automations(id,spec)'); c.execute('create table automation_runs(session_id,automation)'); c.execute("insert into automation_runs values('s7','a7')"); c.execute('insert into automations values(?,?)',('a7',json.dumps({'enabled':True,'run':{'playbook':'room-on-fuji'}}))); c.execute('insert into sessions values(?,1.0)',(C,)); c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,?,'done','',?,0,0)",(C,'old-work-1234',s.f)); c.commit(); s.c=c; s.ran(5)
         assert sh(f'git init -q -b main {s.r}/proj; cd {s.r}/proj; echo a>a; git add .; git commit -qm 1; git worktree add -q -b w {s.f}; echo new>{s.f}/new; echo ig>{s.f}/.gitignore; echo keep>{s.f}/ig').returncode==0
-    def ran(s,days,name=None,chat=C,open_=False):
+    def ran(s,days,name=None,chat=C,open_=False,who='',rec=None,status=None):
         """The chat's journal, as the runner keeps it: when this folder's worker last ran."""
         os.makedirs(f'{s.r}/data/sessions/{chat}',exist_ok=True); f=f'{s.r}/data/sessions/{chat}/state.sqlite'; n=name or s.f; j=sqlite3.connect(f)
         j.executescript('create table if not exists documents(id integer primary key,kind,owner_id); create table if not exists document_revisions(document_id,content); create table if not exists tasks(id integer primary key,conversation_id,status,record)')
-        i=abs(hash(n))%10**6; j.execute('delete from documents where id=?',(i,)); j.execute('delete from document_revisions where document_id=?',(i,)); j.execute('delete from tasks where conversation_id=?',(i,))
+        i=abs(hash(n+who))%10**6; j.execute('delete from documents where id=?',(i,)); j.execute('delete from document_revisions where document_id=?',(i,)); j.execute('delete from tasks where conversation_id=?',(i,))
         j.execute('insert into documents values(?,?,?)',(i,'"pi.agent"',i)); j.execute('insert into document_revisions values(?,?)',(i,json.dumps({'cwd':n,'instructions':'Your workspace is '+n+': x'},separators=(',',':'))))
-        t=int((time.time()-days*86400)*1000); j.execute('insert into tasks(conversation_id,status,record) values(?,?,?)',(i,'running' if open_ else 'terminal',json.dumps({'startedAt':t,**({} if open_ else {'endedAt':t+1000})}))); j.commit(); j.close()
+        t=int((time.time()-days*86400)*1000); j.execute('insert into tasks(conversation_id,status,record) values(?,?,?)',(i,status or ('running' if open_ else 'terminal'),json.dumps(rec if rec is not None else {'startedAt':t,**({} if open_ else {'endedAt':t+1000})}))); j.commit(); j.close()
     def old(s,days=5):
         sh(f'rm -f {s.r}/data/.away-locks/*.back'); sh(f"find {s.r}/data/workspaces {s.r}/proj -exec touch -h -d '-{days} days' {{}} +")
-    def state(s,st,land=''): s.c.execute('update subagents set state=?,land=?',(st,land)); s.c.commit()
+    def state(s,st,land=''):
+        s.c.execute('update subagents set state=?,land=?',(st,land)); s.c.commit(); st in('failed','stopped') and s.guard()
+    def guard(s,file=True,wired=True,data=None):
+        """A stand-in for Forgerie's runner that runs on this store, with the stop for moved folders or without."""
+        d=tempfile.mkdtemp(dir=s.r)+'/lib/node_modules/forgerie-runner/dist'; os.makedirs(d); open(d+'/main.js','w').write('import time; time.sleep(900)'); file and open(d+'/folder-away.js','w').close(); open(d+'/session.js','w').write("import { folderAway } from './folder-away.js';" if wired else '')
+        for x in RUN: x.kill(); x.wait()
+        RUN[:]=[subprocess.Popen([sys.executable,d+'/main.js'],env={**os.environ,'FORGERIE_DATA_DIR':data or s.r+'/data'},stdin=subprocess.DEVNULL)]; time.sleep(.05)
     def m(s,src=None):
         sp=importlib.util.spec_from_file_location('away',src or SRC); m=importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
 def do(f,*a):
@@ -49,7 +56,7 @@ def do(f,*a):
     try:
         with contextlib.redirect_stdout(o): f(*a)
         return 'ok'
-    except SystemExit as e: return 'STOP: '+str(e)[:150].replace(B,'')
+    except SystemExit as e: return 'STOP: '+str(e)[:1500].replace(B,'')
     except Exception as e: return 'CRASH: '+repr(e)[:150].replace(B,'')
 def ex(p): return os.path.lexists(p)
 def say(n,ok,*x):
@@ -131,7 +138,10 @@ for st,l in(('waiting',''),('working',''),('held',''),('paused',''),('parked',''
 for l in('','landed','discarded'): s=T('state'); s.state('done',l); s.old(); m=s.m(); r=do(m.go,m.send,N); say(f'done, landing {l!r}, goes',r=='ok',r)
 # --- Simon, 2027-01-01: failed and stopped workers' folders go too, after 7 days; done ones after 3
 def rest(name,goes,st,days,ran=None,land='',act=None):
-    s=T('rest'); s.state(st,land); s.ran(days if ran is None else ran); act and act(s); s.c.commit(); s.old(days); m=s.m(); v=[x[2] for x in m.rule()]; r=do(m.go,m.send,N)
+    s=T('rest'); s.state(st,land); s.ran(days if ran is None else ran); act and act(s); s.c.commit(); s.old(days); m=s.m()
+    try: v=[x[2] for x in m.rule()]
+    except BaseException as x: v=['CRASH '+repr(x)[:80]]
+    r=do(m.go,m.send,N)
     say(name+(': it goes' if goes else ': it stays'),(r=='ok' and os.listdir(s.f)==['AGENTS.md']) if goes else (r[:4]=='STOP' and whole(s) and v!=['goes'] and os.listdir(s.r+'/there')==[]),v,r); return s
 for st in('failed','stopped'):
     rest(f'{st} 6 days ago',False,st,6); rest(f'{st} 8 days ago',True,st,8)
@@ -140,7 +150,7 @@ for st in('failed','stopped'):
     rest(f'{st} 8 days ago, and Simon stopped it until his Resume',False,st,8,act=lambda s: s.c.execute('update subagents set held=1'))
     rest(f'{st} 8 days ago, in a thread that he stopped',False,st,8,act=lambda s: s.c.execute('insert into threads values(?,?)',(C,json.dumps({'held':True,'workers':['old-work-1234']}))))
     rest(f'{st} 8 days ago, in a chat that he stopped',False,st,8,act=lambda s: s.c.execute('insert into session_flows values(?,5)',(C,)))
-    rest(f'{st} 8 days ago, and a wait of its own is open',False,st,8,act=lambda s: s.c.execute("insert into waits values(?,'old-work-1234','waiting')",(C,)))
+    rest(f'{st} 8 days ago, and a wait of its chat is open',False,st,8,act=lambda s: s.c.execute("insert into waits values(?,'','waiting')",(C,)))
 rest('done 2 days ago',False,'done',2); rest('done 4 days ago',True,'done',4); rest('done, files of 4 days ago, but a message 2 days ago',False,'done',4,ran=2)
 rest('done 8 days ago, and Simon stopped it until his Resume',False,'done',8,act=lambda s: s.c.execute('update subagents set held=1'))
 rest('done 8 days ago, in a chat that was used yesterday',False,'done',8,act=lambda s: s.c.execute('update sessions set last_activity=?',(time.time()-86400,)))
@@ -149,8 +159,60 @@ rest('nobody can say when it last ran: a journal without this folder',False,'fai
 rest('nobody can say when it last ran: a broken journal',False,'done',9,act=lambda s: open(f'{s.r}/data/sessions/{C}/state.sqlite','w').write('garbage'*900))
 rest('a run that is still open, begun 6 days ago',False,'failed',9,act=lambda s: s.ran(6,open_=True))
 for a_,b_,days,goes in(('done','failed',5,False),('done','stopped',6,False),('failed','stopped',8,True),('done','failed',8,True)):
-    rest(f'two workers had it, {a_} and {b_}, {days} days ago',goes,a_,days,act=lambda s: s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second',?,'',?,0,0)",(C,b_,s.f)))
-s=T('shared2'); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second','done','landed',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); r=do(m.go,m.send,N); say('two workers had it, both are done: it goes',r=='ok' and len(m.rule())==1,r)
+    rest(f'two workers had it, {a_} and {b_}, {days} days ago',goes,a_,days,act=lambda s: s.guard() or s.ran(days,who='second') or s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second',?,'',?,0,0)",(C,b_,s.f)))
+# --- 601a's look at the 7 days, 2027-01-01
+COLS='subagents(session_id,id,state,land,workspace,since,closed_at)'; ago=lambda d: int((time.time()-d*86400)*1000)
+rest('done 8 days ago, in a thread that he stopped',False,'done',8,act=lambda s: s.c.execute('insert into threads values(?,?)',(C,json.dumps({'id':'t9','held':True,'workers':['old-work-1234']}))))
+rest('done 8 days ago, in a chat that he stopped',False,'done',8,act=lambda s: s.c.execute('insert into session_flows values(?,5)',(C,)))
+rest('done 8 days ago, and a wait of its chat is open',False,'done',8,act=lambda s: s.c.execute("insert into waits values(?,'','waiting')",(C,)))
+rest('done 8 days ago, a wait of its chat has fired',True,'done',8,act=lambda s: s.c.execute("insert into waits values(?,'','fired')",(C,)))
+rest('done 8 days ago, a wait of another chat is open',True,'done',8,act=lambda s: s.c.execute("insert into waits values('s5','','waiting')"))
+rest('a thread in a form that nobody knows',False,'done',8,act=lambda s: s.c.execute("insert into threads values(?,'not json')",(C,)))
+for n_,rec_,status_ in(('a run still open, begun 9 days ago',{'startedAt':ago(9)},'running'),('a run that waits, begun 9 days ago',{'startedAt':ago(9)},'waiting'),('a run without times',{'state':{}},'pending'),('an ended run without times',{'state':{}},'terminal'),('times under other names',{'started':ago(1),'ended':ago(1)},'terminal'),('times in seconds',{'startedAt':ago(1)//1000,'endedAt':ago(1)//1000},'terminal'),('times as text',{'startedAt':'2026-12-31T10:00:00Z','endedAt':'2026-12-31T10:01:00Z'},'terminal'),('a record that is a list',[1],'terminal')):
+    rest('journal: '+n_,False,'failed',9,act=lambda s: s.ran(9,rec=rec_,status=status_))
+def journal(s,chat=C): return sqlite3.connect(f'{s.r}/data/sessions/{chat}/state.sqlite',isolation_level=None)
+def wal(s,cut):
+    f=f'{s.r}/data/sessions/{C}/state.sqlite'; j=journal(s); j.execute('pragma journal_mode=wal'); j.execute('pragma wal_autocheckpoint=0'); j.execute("insert into tasks(conversation_id,status,record) select conversation_id,'terminal',? from tasks limit 1",(json.dumps({'startedAt':ago(2),'endedAt':ago(2)}),)); s.keep=j
+    if cut: shutil.copy(f,f+'.c'); j.close(); [os.path.exists(f+x) and os.unlink(f+x) for x in('-wal','-shm')]; os.rename(f+'.c',f)
+rest('journal: a message of 2 days ago is only in its newest part',False,'failed',9,act=lambda s: wal(s,False))
+rest('journal: that newest part is missing',False,'failed',9,act=lambda s: wal(s,True))
+def second(s,chat=C): s.c.execute(f"insert into {COLS} values(?,'second','failed','',?,0,0)",(chat,s.f))
+rest('two workers had it, and the journal knows one',False,'failed',9,act=second)
+rest('two chats had it, and the journal of one is missing',False,'failed',9,act=lambda s: (s.c.execute("insert into sessions values('s2222222222222',1)"),second(s,'s2222222222222')))
+# The stop for moved folders in the Forgerie that runs: without it a worker that is resumed works in the empty folder.
+def guard(**k): return lambda s: s.guard(**k)
+for st in('failed','stopped'):
+    rest(f'{st} 8 days ago, and the Forgerie that runs has no stop for moved folders',False,st,8,act=guard(file=False,wired=False))
+    rest(f'{st} 8 days ago, that stop is there and nothing uses it',False,st,8,act=guard(wired=False))
+    rest(f'{st} 8 days ago, only the Forgerie of another store has it',False,st,8,act=guard(data='/elsewhere'))
+    rest(f'{st} 8 days ago, no Forgerie runs',False,st,8,act=lambda s: [x.kill() or x.wait() for x in RUN])
+rest('done 8 days ago, without that stop, as before',True,'done',8,act=guard(file=False,wired=False))
+# The form of the note's command lines is read by another program: runner/src/folder-away.ts in forgerie-rs (COMMAND there, the same as here).
+# It stops a worker whose folder is away by exactly these lines. With another form it finds none, and stops nobody, without a word.
+# So change them only together.
+COMMAND=re.compile(r'^ {4}((?:env AWAY_HOST=[\w@.-]+ AWAY_THERE=[\w./-]+ )?/[\w./-]*/forgerie-away back ([a-z0-9]+/[a-z0-9-]+))$',re.M)
+s=T('form'); s.old(); m=s.m(); do(m.go,m.send,N); t=open(s.f+'/AGENTS.md').read(); l=COMMAND.findall(t); say('the note has both its commands in the form that Forgerie reads, for this folder, and it is alone there',[x[1] for x in l]==[N,N] and [x[0].split()[1] for x in l]==['AWAY_HOST=a@one','AWAY_HOST=b@two'] and t.count('forgerie-away back')==2 and os.listdir(s.f)==['AGENTS.md'],t)
+s=T('odd'); g=s.w+'/good-1'; os.makedirs(g); open(g+'/x','w').write('x'); O='s3333333333333'; o=f'{s.r}/data/workspaces/{O}/odd-1'; os.makedirs(o); open(o+'/x','w').write('x'); s.c.execute("insert into sessions values(?,1.0)",(O,)); s.c.execute(f"insert into {COLS} values(?,'good-1','done','',?,0,0)",(C,g)); s.c.execute(f"insert into {COLS} values(?,'odd-1','done','',?,0,0)",(O,o)); s.c.commit(); s.ran(5,name=g); os.makedirs(f'{s.r}/data/sessions/{O}'); open(f'{s.r}/data/sessions/{O}/state.sqlite','w').write('garbage'*999); s.old(); m=s.m()
+try: v={r_[0].split('/')[1]:r_[2] for r_ in m.rule()}
+except BaseException as x: v={'crash':repr(x)[:80]}
+say('one odd journal keeps its own folder, and the others go',v.get('good-1')=='goes' and v.get('old-work-1234')=='goes' and v.get('odd-1','').startswith('nobody can say'),v)
+s=T('clock'); s.old(); x=open(SRC).read(); f=f'{B}/patched.py'; open(f,'w').write(re.sub(r'(def synchronised\(\):)',r'\1 return False\ndef _synchronised():',x)); m=s.m(f); r=do(m.go,m.send,N); say("the clock here is not synchronised: nothing goes",'def synchronised' in x and r[:4]=='STOP' and 'clock' in r and whole(s),r)
+# back, after somebody removed things in the project meanwhile
+for harm in('branch','branch+gc','entry','entry+branch+gc'):
+    s=T('undone'); sh(f"cd {s.f}; git add -A; git commit -qm one; echo two>two; git add two; git commit -qm two; echo staged>st; git add st; echo mod>>a; echo un>un"); h=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip(); s.state('stopped'); s.ran(9); s.old(9); m=s.m(); a=do(m.go,m.send,N); P=s.r+'/proj'
+    was=sh(f'ls {P}/.git/worktrees').stdout.strip()
+    if 'entry' in harm: shutil.rmtree(f'{P}/.git/worktrees/{was}')
+    if 'branch' in harm: sh(f'git -C {P} update-ref -d refs/heads/w')
+    if 'gc' in harm: sh(f'for x in $(git -C {P} for-each-ref --format="%(refname)" refs/kept-worktrees); do git -C {P} update-ref -d $x; done; git -C {P} worktree unlock {s.f}; rm -f {P}/.git/worktrees/{was}/logs/HEAD; git -C {P} reflog expire --expire=now --expire-unreachable=now --all; git -C {P} gc -q --prune=now')
+    o=io.StringIO()
+    with contextlib.redirect_stdout(o): b=do(m.go,m.back,N)
+    files=all(ex(f'{s.f}/{y}') for y in('two','un','st','new')) and open(s.f+'/a').read()=='a\nmod\n'; now=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip()
+    if harm=='branch': say('back: its branch was deleted meanwhile, and it is at its commit again',a==b=='ok' and now==h and files and sh(f'git -C {s.f} show :st').stdout=='staged\n',a,b,now)
+    else:
+        say(f'back: {harm} gone meanwhile: the files are there, and it does not end as if all were well',a=='ok' and b[:4]=='STOP' and files and h in b,a,b,o.getvalue())
+        out=[(l,sh(l.replace('/run/undone',B+'/run/undone'))) for l in re.findall(r'^ {4}(\S.*)$|(?:Then: )(git .*)$',b,re.M) for l in l if l]; now=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip(); left=sh(f'git -C {s.f} status --porcelain').stdout.split('\n')[:-1]
+        say(f'back: {harm} gone meanwhile: the commands that it names bring git back too',now==h and out and sorted(x[3:] for x in left)==['a','st','un'] and open(s.f+'/a').read()=='a\nmod\n',now,left,[(l,x.returncode,x.stderr[-200:]) for l,x in out])
+s=T('shared2'); s.ran(5,who='second'); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second','done','landed',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); r=do(m.go,m.send,N); say('two workers had it, both are done: it goes',r=='ok' and len(m.rule())==1,r)
 for n,second in(('one machine under two names','b@one.lan'),('the second place is this machine','b@here'),('a place does not say which machine it is','b@mute')):
     s=T('machine'); os.environ['AWAY_SECOND']=f'{second}:{s.r}/there2'; s.old(); m=s.m(); r=do(m.go,m.send,N); say(n+': nothing goes, nothing is copied',r[:4]=='STOP' and whole(s) and os.listdir(s.r+'/there')==[],r)
 s=T('onlyone'); os.environ['AWAY_SECOND']=''; s.old(); m=s.m(); r=do(m.go,m.send,N); say('without a second place nothing goes',r[:4]=='STOP' and whole(s),r)

@@ -11,8 +11,9 @@ locked, so that no `git worktree prune` throws them away, and a commit that only
 A folder goes when its worker is done and nobody used it for 3 days, or when it failed or was stopped and nobody used it for 7. Use is a
 file that changed, a fetch with `back`, and each run of the worker: also a message to it, an answer and a resume. When several workers had
 the folder, the strictest counts. It stays while something waits to land, while the chat is busy or was used in the last 3 days, and while
-the work is only paused: Simon stopped the worker, its thread or its chat until his Resume, or a wait of its own is open. A state that
-this program does not know stays, and so does a worker of whom nobody can say when it last ran.
+the work is only paused: Simon stopped the worker, its thread or its chat until his Resume, or a wait of its chat is open. A state that
+this program does not know stays, and so does a worker of whom nobody can say when it last ran. Failed and stopped ones go only while the
+Forgerie that runs here stops a worker whose folder is away (its runner/src/folder-away.ts), and nothing goes while the clock is not set.
 Two at once never work on the same folder.
 
 WHAT A COPY DOES NOT KEEP. These are gone for good once the folder is away:
@@ -22,7 +23,7 @@ WHAT A COPY DOES NOT KEEP. These are gone for good once the folder is away:
 Everything else goes along, with its contents, names, links, modes and times. Nothing is left out because it could be made again: that
 hung on what git said it tracks, and a broken index says nothing and calls it an answer (2027-01-01).
 """
-import contextlib,csv,fcntl,hashlib,io,json,os,re,shlex,shutil,signal,sqlite3,stat,subprocess,sys,tarfile,time
+import contextlib,csv,ctypes,fcntl,hashlib,io,json,os,re,shlex,shutil,signal,sqlite3,stat,subprocess,sys,tarfile,time
 DATA=os.environ.get('AWAY_DATA','/var/lib/forgerie'); W=DATA+'/workspaces'; HOST=os.environ.get('AWAY_HOST','root@unzen'); THERE=os.environ.get('AWAY_THERE','/srv/lakes/towada/forgerie-away')
 SECOND=os.environ.get('AWAY_SECOND','')   # HOST:FOLDER of a second copy, on another machine: written and compared too, before anything is taken away here
 SSH='ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none'.split(); DAYS=3; ME='/run/current-system/sw/bin/forgerie-away'; PLAYBOOK='room-on-fuji'
@@ -106,7 +107,7 @@ def last_fetch(name):
 def rule(only=None):
     now=time.time(); sec=lambda v:(v or 0)/(1000 if (v or 0)>1e11 else 1); D=DAYS*86400
     c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); act={i:sec(a) for i,a in c.execute('select id,last_activity from sessions')}; rows=[]
-    busy={s for s,in c.execute("select session_id from subagents where state in('working','waiting')")}; held,waits=paused(c)
+    busy={s for s,in c.execute("select session_id from subagents where state in('working','waiting')")}; held,waits=paused(c); guard=None
     had={}   # folder: all the workers that had it
     for chat,i,st,land,ws,since,closed in c.execute("select session_id,id,state,land,workspace,since,closed_at from subagents where workspace!=''"):
         m=re.search(r'/workspaces/([^/]+)/([^/]+)/?$',ws); m and had.setdefault(f'{m[1]}/{m[2]}',[]).append((chat,st or '',land or '',max(sec(since),sec(closed)),i))
@@ -121,40 +122,66 @@ def rule(only=None):
             n=sum(not stat.S_ISDIR(s.st_mode) for _,s in e); b=sum(s.st_size for _,s in e if stat.S_ISREG(s.st_mode)); last=max(used(top,e,now),min(last_fetch(name),now),*(w[3] for w in who)); idle=(now-last)/86400
             t=lent(top); h=homeless(e); states={w[1] for w in who}; lands={w[2] for w in who}-set(LANDS)
             need=max([RESTS.get(x,0) for x in states]); mine={(w[0],w[4]) for w in who}; slow=' and '.join(sorted(x for x in states if RESTS.get(x)==need))
-            v=('not finished' if states-set(RESTS) else 'waits to land' if lands=={'ready'} else 'not landed: '+' '.join(sorted(lands)) if lands else 'waits for his Resume' if mine&held else 'a wait of its own is open' if mine&waits
+            v=('not finished' if states-set(RESTS) else 'waits to land' if lands=={'ready'} else 'not landed: '+' '.join(sorted(lands)) if lands else 'waits for his Resume' if mine&held else 'a wait of its chat is open' if chats&waits
                else 'a worker of the chat works' if chats&busy else 'the chat worked lately' if now-max(act.get(x,0) for x in chats)<D else f'the folder was used lately ({slow}: {need} days)' if idle<need
                else 'its repository is not here: '+os.path.relpath(h,top) if h else 'shares git objects with another folder' if t else 'goes')
             if v=='goes':   # last, since it reads the journals
-                ran=last_run(name,chats); v='nobody can say when its worker last ran' if ran is None else f'its worker ran lately ({slow}: {need} days)' if now-ran<need*86400 else v; idle=min(idle,(now-(ran or 0))/86400)
+                ran=last_run(name,chats,len(who)); v='nobody can say when its worker last ran' if ran is None else f'its worker ran lately ({slow}: {need} days)' if now-ran<need*86400 else v; idle=min(idle,(now-(ran or 0))/86400)
+            if v=='goes' and states!={'done'}:
+                if guard is None: guard=guarded()
+                if not guard: v='the Forgerie that runs has no stop for moved folders'
         rows.append([name,st,v,round(b/1e6,2),n,round(idle,1),round((now-act.get(own,0))/86400,1)])
     return sorted(rows,key=lambda r:(r[2]!='goes',-r[3]))
 def paused(c):
-    """What looks ended and is not: (folders' workers that wait for Simon's Resume, those with a wait of their own)."""
+    """What looks ended and is not: (folders' workers that wait for Simon's Resume, chats with an open wait). A wait names no worker."""
     if not {'held','thread'}<={x[1] for x in c.execute('pragma table_info(subagents)')}: die('the store does not say which workers are paused')
     off={s for s,in c.execute('select session_id from session_flows where stopped_at>0')}; runs=[]
     for s,d in c.execute('select session_id,data from threads'):
-        d=json.loads(d); d.get('held') and runs.append((s,str(d.get('id','')),set(d.get('workers') or [])))
-    held={(s,i) for s,i,st,h,t in c.execute('select session_id,id,state,held,thread from subagents') if h or st!='done' and (s in off or any(s==x and (i in w or t and t==n) for x,n,w in runs))}
-    return held,{(s,o) for s,o in c.execute("select session_id,owner from waits where state='waiting' and owner!=''")}
-def last_run(name,chats):
+        try: d=json.loads(d); d.get('held') and runs.append((s,str(d.get('id','')),set(d.get('workers') or [])))
+        except (ValueError,TypeError,AttributeError): off.add(s)   # nobody can say: then the chat counts as stopped, and the others go on
+    held={(s,i) for s,i,h,t in c.execute('select session_id,id,held,thread from subagents') if h or s in off or any(s==x and (i in w or t and t==n) for x,n,w in runs)}
+    return held,{s for s,in c.execute("select session_id from waits where state='waiting'")}
+def last_run(name,chats,workers):
     """When a worker of this folder last ran, from the journals of its chats: a message, an answer or a resume begins a run. The server keeps
-    no such time: `since` is 0 as soon as a run ends. None: nobody can say."""
-    last=None
+    no such time: `since` is 0 as soon as a run ends. None: nobody can say. So it is when a journal is missing or odd, when a run has not
+    ended or has no proper times, and when the journals know fewer workers of the folder than had it."""
+    last=seen=0; ok=lambda v: type(v) is int and v>1.7e12
     for chat in chats:
-        f=f'{DATA}/sessions/{chat}/state.sqlite'
-        if not os.path.isfile(f): continue
+        f=f'{DATA}/sessions/{chat}/state.sqlite'; j=None
         try:
+            with open(f,'rb') as h: head=h.read(20)
+            if head[18]==2 and not os.path.exists(f+'-wal'): return None   # its newest part lies in that file, which the runner keeps
             j=sqlite3.connect(f'file:{f}?mode=ro',uri=True,timeout=10)
             for w,in j.execute("""select distinct d.owner_id from documents d join document_revisions r on r.document_id=d.id where d.kind='"pi.agent"' and instr(r.content,?)""",(f'/workspaces/{name}"',)).fetchall():
-                for x,in j.execute('select record from tasks where conversation_id=? order by id desc limit 50',(w,)):
-                    x=json.loads(x); last=max(last or 0,(x.get('startedAt') or 0)/1000,(x.get('endedAt') or 0)/1000)
-        except (sqlite3.Error,ValueError): return None
-        finally: 'j' in locals() and j.close()
-    return last or None
+                seen+=1
+                for st,x in j.execute('select status,record from tasks where conversation_id=? order by id desc limit 50',(w,)):
+                    x=json.loads(x)
+                    if st!='terminal' or not ok(x.get('startedAt')) or not ok(x.get('endedAt')): return None
+                    last=max(last,x['startedAt']/1000,x['endedAt']/1000)
+        except Exception: return None   # whatever is odd in one journal keeps its own folders, and no others
+        finally: j and j.close()
+    return last if last and seen>=workers else None
+def guarded():
+    """Whether the Forgerie that runs on this store stops a worker whose folder is away. Seen on its runner's process: the command names the
+    package it came from, which nobody changes. One without it is enough for a no, and so is none at all."""
+    found=[]
+    for p in os.listdir('/proc'):
+        if not p.isdigit(): continue
+        try: a=open(f'/proc/{p}/cmdline','rb').read().split(b'\0'); e=open(f'/proc/{p}/environ','rb').read().split(b'\0')
+        except OSError: continue
+        for x in a[:6]:
+            if x.endswith(b'/forgerie-runner/dist/main.js') and b'FORGERIE_DATA_DIR='+os.fsencode(DATA) in e:
+                d=os.path.dirname(os.fsdecode(x))
+                try: found.append(os.path.isfile(d+'/folder-away.js') and 'folder-away.js' in open(d+'/session.js').read())
+                except OSError: found.append(False)
+    return bool(found) and all(found)
+def synchronised():
+    """Whether the kernel's clock is set by a time server: all the days of the rule hang on it."""
+    b=ctypes.create_string_buffer(512); return ctypes.CDLL(None,use_errno=True).adjtimex(b) not in(-1,5)
 def awake(name):
     c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); chat,i=name.split('/')
     held,waits=paused(c)
-    return any(w.rstrip('/').endswith('/workspaces/'+name) and (st not in RESTS or (land or '') not in LANDS or (k,i) in held|waits) or k==chat and st in('working','waiting') for k,i,st,land,w in c.execute('select session_id,id,state,land,workspace from subagents'))
+    return any(w.rstrip('/').endswith('/workspaces/'+name) and (st not in RESTS or (land or '') not in LANDS or (k,i) in held or k in waits) or k==chat and st in('working','waiting') for k,i,st,land,w in c.execute('select session_id,id,state,land,workspace from subagents'))
 @contextlib.contextmanager
 def alone(name):
     d=DATA+'/.away-locks'; os.makedirs(d,exist_ok=True)
@@ -299,6 +326,7 @@ def settle(name):
 def send(name):
     global LENT
     yes()
+    synchronised() or die('the clock of this machine is not synchronised: nobody can count days')
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
     top=f'{W}/{name}'; r=rule(name)
     if not r or r[0][2]!='goes': die(f'{name} does not fall under the rule: {r[0][2] if r else "no worker has it"}')
@@ -367,6 +395,14 @@ def send(name):
         # The note is there and both copies are good: from here it goes to its end, also when somebody interrupts.
         wipe(gone); print('AWAY',name,said,f'{len(extra)} bundles, {len(locks)} worktrees locked, on','and'.join(' '+h+' ' for h,_ in places()).strip(),flush=True)
     finally: shutil.rmtree(tmp,ignore_errors=True)
+def missing(f,a,h,now,name,i):
+    """What git lacks for a worktree that came back, and how to get it."""
+    P=a.split('/worktrees/')[0]; there=not git(P,'cat-file','-e',h+'^{commit}').returncode; B=f'{THERE}/{name}/bundles/{i}.bundle'; t=f'- {f} was at commit {h}.'
+    if not there: t+=f"\n  The project {P} no longer has that commit. If it was on no remote, it lies beside the copy. Fetch it first:\n    ssh {HOST} 'cat {B}' > /tmp/{h[:12]}.bundle && git -C {P} fetch /tmp/{h[:12]}.bundle refs/away/now:refs/heads/back-{h[:12]}\n  If that file is not there, a remote had the commit: git -C {P} fetch --all"
+    if now: return t+f'\n  Now it is at {now}: somebody moved its branch. Its files are those of the old commit. Look with: git -C {f} diff {h}'
+    if not os.path.isdir(a): t+=f'\n  Its entry in the project is gone, and with it what was staged. Make a new one:\n    git -C {P} worktree add --detach --no-checkout {f}.entry {h} && mv {f}.entry/.git {f}/.git && rmdir {f}.entry && git -C {f} worktree repair && git -C {f} reset -q'
+    else: t+=f'\n  Then: git -C {f} update-ref HEAD {h}'
+    return t
 def back(name):
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
     top=f'{W}/{name}'; new=f"{W}/{name.split('/')[0]}/.coming-{name.split('/')[1]}"
@@ -391,13 +427,18 @@ def back(name):
     with open(fetched(name),'w') as f: f.write(time.strftime('%Y-%m-%d %H:%M:%S\n'))   # before it is in its place: then no run takes it at once
     try: os.rename(new+'/files',top)
     except OSError: die(f'{top}: somebody made files there at the last moment; what was fetched is in {new}/files')
+    wrong=[]
     for d,a,h in about['worktrees']:
         f=os.path.normpath(f'{top}/{d}'); c=git(f,'rev-parse','--path-format=absolute','--git-common-dir').stdout.strip()
         lock=a+'/locked'
         if os.path.exists(lock) and 'forgerie-away back' in open(lock).read(): git(c,'worktree','unlock',f)
-        if git(f,'rev-parse','HEAD').stdout.strip()!=h: print('LOOK AT IT: git says another commit in',f)
+        if not h: continue   # its branch had no commit
+        now=git(f,'rev-parse','-q','--verify','HEAD').stdout.strip()
+        if not now and not git(f,'cat-file','-e',h+'^{commit}').returncode: git(f,'update-ref','HEAD',h); now=git(f,'rev-parse','-q','--verify','HEAD').stdout.strip()   # its branch was deleted meanwhile
+        if now!=h: wrong.append(missing(f,a,h,now,name,about['worktrees'].index([d,a,h])))
     wipe(new)
     print('BACK',name,sum(x[0]!='d' for x in m),'files: contents, modes and times as they were. The copy there stays.'+(' An older version left out, to be made again: '+', '.join(about['left_out']) if about.get('left_out') else ''))
+    wrong and die('ALL FILES ARE BACK, BUT NOT ALL OF GIT:\n'+'\n'.join(wrong))
 def go(what,name):
     if not re.fullmatch(r's\d+/[a-z0-9-]+',name): die('not CHAT/FOLDER: '+name)
     def stop(*_): raise KeyboardInterrupt
