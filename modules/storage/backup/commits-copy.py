@@ -2,7 +2,7 @@
 It began as a stopgap on 2026-12-29: 89 commits of one day had no second copy until the night.
 
 Each run looks at every repository, by file times only. Git runs where something moved since the last good push. `git push` sends what is new.
-Detached worktrees go as refs/worktree-heads/, stashes as refs/stashes/.
+Detached worktrees go as refs/worktree-heads/, stashes as refs/stashes/. A repository's own refs in a name of OURS go as refs/own-NAME/.
 A partial or shallow clone cannot be pushed: git lacks what only its remote has. Of those goes one file: the refs, an empty line, and a pack of what lies here. The other side keeps the old tip of what is rewritten or gone (commits-store.sh).
 A whole good run says "good" there, one with failures says which; the other side raises the alarm (commits-fresh.sh).
 A remote on this machine is no second copy, and neither is one on a host that HOSTS does not name: it can be away, wiped, or gone tomorrow.
@@ -10,11 +10,12 @@ Not held: what only a reflog names, and the index. The nightly copy has them.
 Wants ROOTS, SKIP (folders that hold only what came from elsewhere), HOSTS, STATE_DIRECTORY, TO (the start of the address, as in ssh://x@y) and SSH."""
 import fnmatch,hashlib,json,os,re,subprocess,sys,tempfile,time
 E={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_NO_LAZY_FETCH':'1','GIT_TERMINAL_PROMPT':'0','GIT_SSH_COMMAND':os.environ['SSH'],'LC_ALL':'C'}
+OURS={'kept','worktree-heads','stashes','top'}   # below refs/ there: the store refuses the first from here, the others are made here
 TO=os.environ['TO']; HOSTS=os.environ['HOSTS'].lower().split()
 class Bad(Exception): pass
 def git(store,*a,given=None,ok=(0,)):
     p=subprocess.run(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-c','pack.window=0','-c','pack.threads=2','--git-dir='+store,*a],input=given,capture_output=True,text=True,errors='surrogateescape',env=E,cwd='/')
-    if p.returncode not in ok: raise Bad(f'git {a[0]}: '+' '.join([l for l in p.stderr.splitlines() if l.startswith(('fatal','error'))] or p.stderr.split())[:300])
+    if p.returncode not in ok: raise Bad(f'git {a[0]}: '+' '.join([l for l in p.stderr.splitlines() if l.startswith(('fatal','error',' ! '))] or p.stderr.split())[:300])
     return p.stdout
 def text(p):
     try: return open(p,errors='surrogateescape').read()
@@ -96,7 +97,7 @@ def send_file(store,refs,more,want,missing='allow-promisor'):
         if there(f"file '{place(store)}' {name}",file=f) is None: raise Bad('its file did not arrive, or its files there are over the limit')
 def send(store,refs,more):
     tops={r.split('/')[1] for _,r in refs if r.count('/')>1}|{'heads','tags','remotes'}
-    git(store,'push','--quiet','--no-verify','--force','--prune',TO+place(store),*(f'+refs/{t}/*:refs/{t}/*' for t in sorted(tops)))
+    git(store,'push','--quiet','--no-verify','--force','--prune',TO+place(store),*(f'+refs/{t}/*:refs/{"own-"*(t in OURS)+t}/*' for t in sorted(tops)))
     if more: git(store,'push','--quiet','--no-verify','--force',TO+place(store),*(f'+{s}:{n}' for n,s in more.items()))
 def main():
     f=os.environ['STATE_DIRECTORY']+'/seen.json'; S=json.loads(text(f) or '{}'); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=[]; moved=sent=0; gone=False   # gone: it waited for the store once and in vain, so not again for each repository
@@ -122,6 +123,7 @@ def main():
                         if gone: raise
                         if not answers(): gone=True; raise
                         go()
+                    lost.discard(s)   # whole again: the next time is told again
                 except Bad as e:   # an old object is lost here, or the push is refused: all that is there goes as a file
                     send_file(s,refs,more,want,'allow-any')
                     if s not in lost:   # told once

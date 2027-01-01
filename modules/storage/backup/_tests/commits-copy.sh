@@ -36,6 +36,18 @@ git clone -q "$work/elsewhere/far" "$R/one/h"; git -C "$R/one/h" remote set-url 
 echo "ok: only a named host counts, also for where a push goes"
 git -C "$A" switch -qc t; c "$A" only; o=$(git -C "$A" rev-parse HEAD); git -C "$A" update-ref refs/keepme "$o"; git -C "$A" switch -q main; git -C "$A" branch -qD t; good; has "$A" "$o"; [ "$(git -C "$B" rev-parse refs/top/keepme)" = "$o" ]
 echo "ok: a ref directly below refs/ goes over"
+# A repository with refs of its own in the names that the store and this copy use (forgerie-rs had 27 in refs/kept, 2026-12-30): the store refused them,
+# each run sent the whole as a file instead, until those were over the limit, and the stashes never went over.
+K=$R/one/names; git init -q -b main "$K"; c "$K" base; for n in kept worktree-heads stashes top; do git -C "$K" update-ref "refs/$n/mine" "$(git -C "$K" commit-tree -p main -m "$n" 'main^{tree}')"; done
+echo x >"$K/base"; git -C "$K" stash -q; git -C "$K" update-ref refs/alone main; good; says "1 sent, 0 bad"; if grep -q "COULD NOT" "$work/out"; then cat "$work/out"; exit 1; fi; [ ! -e "$TOP$K.git.files" ]
+for n in kept worktree-heads stashes top; do [ "$(git -C "$TOP$K.git" rev-parse "refs/own-$n/mine")" = "$(git -C "$K" rev-parse "refs/$n/mine")" ]; done
+s=$(git -C "$K" rev-parse stash); [ "$(git -C "$TOP$K.git" rev-parse "refs/stashes/${s:0:16}")" = "$s" ]; git -C "$TOP$K.git" rev-parse -q --verify refs/top/alone >/dev/null
+echo "ok: a repository's own refs in the store's names go over under another name"
+# A refused push names the ref, and after a good one the next failure is told again.
+mkdir "$work/no"; printf '#!%s\nexit 1\n' "$BASH" >"$work/no/update"; chmod +x "$work/no/update"; mv "$SSH" "$SSH.real"
+printf '#!%s\ncase "${@: -1}" in git-receive-pack*) exec git -c core.hooksPath=%s/no receive-pack %s;; esac; exec %s.real "$@"\n' "$BASH" "$work" "$TOP$K.git" "$SSH" >"$SSH.no"; chmod +x "$SSH.no"
+for i in 1 2; do c "$K" "refused$i"; cp "$SSH.no" "$SSH"; good; says "COULD NOT BE PUSHED.*one/names.*rejected.*main -> main"; cp "$SSH.real" "$SSH"; c "$K" "fine$i"; good; has "$K" "$(git -C "$K" rev-parse HEAD)"; done; mv "$SSH.real" "$SSH"
+rm -rf "$K" "$TOP$K.git" "$TOP$K.git.files"; : >"$TOP/.lost"; good; echo "ok: a refused push names the ref, and is told again after a good one"
 good; says " 0 had news"; mv "$TOP" "$work/oldtop"; mkdir "$TOP"; good; says " 0 bad"; has "$A" "$o"; has "$R/two/x" "$w"; rm -rf "$TOP"; mv "$work/oldtop" "$TOP"; good; good; says " 0 had news"
 echo "ok: a store that was lost gets everything again"
 # One repository was lost there, and the store is the same: within a week it goes over again.
