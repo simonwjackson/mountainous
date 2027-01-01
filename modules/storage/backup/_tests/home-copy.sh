@@ -175,9 +175,9 @@ echo "ok: a cut look goes on where the last one stopped ($n runs), and only a wh
   touch -d '3 hours ago' "$W/a"; touch -d '2 hours ago' "$W/b"; touch -d '1 hour ago' "$W/c"
   rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]; grep -qzxF "$W/c/edit" "$stamp/last"
   grep -qzxF "$W/b" "$stamp/queue"
-  echo recent >>"$W/c/edit"; git -C "$W/c" add edit
+  echo recent >"$W/c/fresh"; git -C "$W/c" add fresh
   rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]
-  restic -r "$WR" dump latest "$W/c/edit" | grep -qx recent
+  restic -r "$WR" dump latest "$W/c/fresh" | grep -qx recent
   rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]; grep -qzxF "$W/b/edit" "$stamp/last"
   rc=0; run_queue 2 || rc=$?; [ "$rc" = 1 ]; grep -qzxF "$W/a/edit" "$stamp/last"
   # Kill the scanner during sending, then do not look at any path on retry.

@@ -222,6 +222,13 @@ for one in "${todo[@]}"; do
   reached[$one]=1
   checked[$one]=${observed[$one]:-}
 done
+# Save discovered names before upload. The last accepted list remains separate.
+if [ -e "$STAMP/pending" ]; then
+  sort -zu "$list" "$STAMP/pending" >"$STAMP/pending.new"
+else
+  cp "$list" "$STAMP/pending.new"
+fi
+mv "$STAMP/pending.new" "$STAMP/pending"
 {
   for one in "${todo[@]}"; do
     if [ -z "${reached[$one]:-}" ]; then printf '%s\0' "$one"; fi
@@ -238,13 +245,6 @@ rm -f "$list.one" "$STAMP/from" "$STAMP/during" "$STAMP/stuck"
 if [ -n "$late" ]; then echo "CUT: looking took too long, so new files of the last folders are missing in this version" >&2; bad=1; fi
 files=$(LC_ALL=C tr -cd '\000' <"$list" | wc -c)
 files=$((files - 1)) # the stamp is not a work file
-# Save discovered names before upload. The last accepted list remains separate.
-if [ -e "$STAMP/pending" ]; then
-  sort -zu "$list" "$STAMP/pending" >"$STAMP/pending.new"
-else
-  cp "$list" "$STAMP/pending.new"
-fi
-mv "$STAMP/pending.new" "$STAMP/pending"
 cp "$STAMP/pending" "$list"
 if [ -n "$late$skipped$named" ] || [ "$bad" != 0 ]; then
   if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
