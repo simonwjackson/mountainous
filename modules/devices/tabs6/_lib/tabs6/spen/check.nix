@@ -1,4 +1,4 @@
-# The driver's pen charging against a simulated digitizer.
+# The driver's pen charging and power against a simulated digitizer.
 { pkgs, source }:
 pkgs.runCommandCC "tabs6-spen" { nativeBuildInputs = [ pkgs.gitMinimal ]; } ''
   mkdir -p drivers/input/touchscreen

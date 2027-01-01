@@ -44,6 +44,11 @@
 	};
 };
 
+&mdss_dsi0 {
+	pen_panel: panel@0 {
+	};
+};
+
 &i2c14 {
 	status = "okay";
 	clock-frequency = <400000>;
@@ -56,6 +61,7 @@
 		interrupts-extended = <&tlmm 5 8>; /* level low */
 		pinctrl-names = "default";
 		pinctrl-0 = <&pen_int_default>, <&pen_pdct_default>;
+		panel = <&pen_panel>; /* no power while it is off */
 		pdct-gpios = <&tlmm 53 0>; /* active high: pen in its holder */
 		vdd-supply = <&vreg_wacom_3p3>;
 	};
