@@ -1,0 +1,31 @@
+From 41128ee5ff368462c05cd2695fc2e57c91cd1d5b Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Thu, 31 Dec 2026 18:30:19 -0700
+Subject: [PATCH] fix(tabs6): connect the microphones to the codec's
+ transmitter
+
+The CS48L33 powers up with ASP1TX1 and ASP1TX2 on "None", and the UCM
+profile never set them: recordings were all zeros. The reference port
+recorded with these two on IN1L and IN1R. Not tested on the tablet.
+---
+ .../tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf        | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf b/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf
+index 89c0785db..cd0d6359b 100644
+--- a/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf
++++ b/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf
+@@ -21,6 +21,10 @@ SectionVerb {
+ 		# source for it is declared in /etc/pipewire/pipewire.conf.d, not here,
+ 		# because a UCM capture device takes the whole card down.
+ 		cset "name='MultiMedia2 Mixer QUIN_MI2S_TX' 1"
++		# The CS48L33 starts with nothing connected to its ASP1 transmitter, so
++		# a recording runs and every sample is 0. Connect the two microphones.
++		cset "name='ASP1TX1 Input 1' IN1L"
++		cset "name='ASP1TX2 Input 1' IN1R"
+ 	]
+ 
+ 	DisableSequence [
+-- 
+2.55.0
+
