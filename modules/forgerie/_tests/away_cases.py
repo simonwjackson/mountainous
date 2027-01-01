@@ -46,7 +46,7 @@ class T:
         s.c.execute('update subagents set state=?,land=?',(st,land)); s.c.commit(); st in('failed','stopped') and s.guard()
     def guard(s,file=True,wired=True,data=None):
         """A stand-in for Forgerie's runner that runs on this store, with the stop for moved folders or without."""
-        d=tempfile.mkdtemp(dir=s.r)+'/lib/node_modules/forgerie-runner/dist'; os.makedirs(d); open(d+'/main.js','w').write('import time; time.sleep(900)'); file and open(d+'/folder-away.js','w').close(); open(d+'/session.js','w').write("import { folderAway } from './folder-away.js';" if wired else '')
+        d=tempfile.mkdtemp(dir=s.r)+'/lib/node_modules/forgerie-runner/dist'; os.makedirs(d); open(d+'/main.js','w').write('import time; time.sleep(900)'); file and open(d+'/folder-away.js','w').close(); open(d+'/session.js','w').write("import { folderAway } from './folder-away.js';" + ("\nregistry.install(folderAway);" if wired else ''))
         for x in RUN: x.kill(); x.wait()
         RUN[:]=[subprocess.Popen([sys.executable,d+'/main.js'],env={**os.environ,'FORGERIE_DATA_DIR':data or s.r+'/data'},stdin=subprocess.DEVNULL)]; time.sleep(.05)
     def m(s,src=None):
@@ -199,18 +199,20 @@ say('one odd journal keeps its own folder, and the others go',v.get('good-1')=='
 s=T('clock'); s.old(); x=open(SRC).read(); f=f'{B}/patched.py'; open(f,'w').write(re.sub(r'(def synchronised\(\):)',r'\1 return False\ndef _synchronised():',x)); m=s.m(f); r=do(m.go,m.send,N); say("the clock here is not synchronised: nothing goes",'def synchronised' in x and r[:4]=='STOP' and 'clock' in r and whole(s),r)
 # back, after somebody removed things in the project meanwhile
 for harm in('branch','branch+gc','entry','entry+branch+gc'):
-    s=T('undone'); sh(f"cd {s.f}; git add -A; git commit -qm one; echo two>two; git add two; git commit -qm two; echo staged>st; git add st; echo mod>>a; echo un>un"); h=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip(); s.state('stopped'); s.ran(9); s.old(9); m=s.m(); a=do(m.go,m.send,N); P=s.r+'/proj'
+    label='undone-'+harm.replace('+','-'); s=T(label); sh(f"cd {s.f}; git add -A; git commit -qm one; echo two>two; git add two; git commit -qm two; echo staged>st; git add st; echo mod>>a; echo un>un"); h=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip(); s.state('stopped'); s.ran(9); s.old(9); m=s.m(); a=do(m.go,m.send,N); P=s.r+'/proj'
     was=sh(f'ls {P}/.git/worktrees').stdout.strip()
     if 'entry' in harm: shutil.rmtree(f'{P}/.git/worktrees/{was}')
     if 'branch' in harm: sh(f'git -C {P} update-ref -d refs/heads/w')
     if 'gc' in harm: sh(f'for x in $(git -C {P} for-each-ref --format="%(refname)" refs/kept-worktrees); do git -C {P} update-ref -d $x; done; git -C {P} worktree unlock {s.f}; rm -f {P}/.git/worktrees/{was}/logs/HEAD; git -C {P} reflog expire --expire=now --expire-unreachable=now --all; git -C {P} gc -q --prune=now')
     o=io.StringIO()
-    with contextlib.redirect_stdout(o): b=do(m.go,m.back,N)
+    with contextlib.redirect_stdout(o):
+        try: m.go(m.back,N); b='ok'
+        except SystemExit as e: b=str(e).replace(B,'')  # run all recovery instructions, without do()'s diagnostic truncation
     files=all(ex(f'{s.f}/{y}') for y in('two','un','st','new')) and open(s.f+'/a').read()=='a\nmod\n'; now=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip()
     if harm=='branch': say('back: its branch was deleted meanwhile, and it is at its commit again',a==b=='ok' and now==h and files and sh(f'git -C {s.f} show :st').stdout=='staged\n',a,b,now)
     else:
         say(f'back: {harm} gone meanwhile: the files are there, and it does not end as if all were well',a=='ok' and b[:4]=='STOP' and files and h in b,a,b,o.getvalue())
-        out=[(l,sh(l.replace('/run/undone',B+'/run/undone'))) for l in re.findall(r'^ {4}(\S.*)$|(?:Then: )(git .*)$',b,re.M) for l in l if l]; now=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip(); left=sh(f'git -C {s.f} status --porcelain').stdout.split('\n')[:-1]
+        out=[(l,sh(l.replace('/run/'+label,s.r))) for l in re.findall(r'^ {4}(\S.*)$|(?:Then: )(git .*)$',b,re.M) for l in l if l]; now=sh(f'git -C {s.f} rev-parse HEAD').stdout.strip(); left=sh(f'git -C {s.f} status --porcelain').stdout.split('\n')[:-1]
         say(f'back: {harm} gone meanwhile: the commands that it names bring git back too',now==h and out and sorted(x[3:] for x in left)==['a','st','un'] and open(s.f+'/a').read()=='a\nmod\n',now,left,[(l,x.returncode,x.stderr[-200:]) for l,x in out])
 s=T('shared2'); s.ran(5,who='second'); s.c.execute("insert into subagents(session_id,id,state,land,workspace,since,closed_at) values(?,'second','done','landed',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); r=do(m.go,m.send,N); say('two workers had it, both are done: it goes',r=='ok' and len(m.rule())==1,r)
 for n,second in(('one machine under two names','b@one.lan'),('the second place is this machine','b@here'),('a place does not say which machine it is','b@mute')):

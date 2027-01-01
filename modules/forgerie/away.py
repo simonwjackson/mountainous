@@ -24,6 +24,8 @@ Everything else goes along, with its contents, names, links, modes and times. No
 hung on what git said it tracks, and a broken index says nothing and calls it an answer (2027-01-01).
 """
 import contextlib,csv,ctypes,fcntl,hashlib,io,json,os,re,shlex,shutil,signal,sqlite3,stat,subprocess,sys,tarfile,time
+from collections import Counter
+
 DATA=os.environ.get('AWAY_DATA','/var/lib/forgerie'); W=DATA+'/workspaces'; HOST=os.environ.get('AWAY_HOST','root@unzen'); THERE=os.environ.get('AWAY_THERE','/srv/lakes/towada/forgerie-away')
 SECOND=os.environ.get('AWAY_SECOND','')   # HOST:FOLDER of a second copy, on another machine: written and compared too, before anything is taken away here
 SSH='ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none'.split(); DAYS=3; ME='/run/current-system/sw/bin/forgerie-away'; PLAYBOOK='room-on-fuji'
@@ -126,7 +128,7 @@ def rule(only=None):
                else 'a worker of the chat works' if chats&busy else 'the chat worked lately' if now-max(act.get(x,0) for x in chats)<D else f'the folder was used lately ({slow}: {need} days)' if idle<need
                else 'its repository is not here: '+os.path.relpath(h,top) if h else 'shares git objects with another folder' if t else 'goes')
             if v=='goes':   # last, since it reads the journals
-                ran=last_run(name,chats,len(who)); v='nobody can say when its worker last ran' if ran is None else f'its worker ran lately ({slow}: {need} days)' if now-ran<need*86400 else v; idle=min(idle,(now-(ran or 0))/86400)
+                ran=last_run(name,own,Counter(w[0] for w in who)); v='nobody can say when its worker last ran' if ran is None else f'its worker ran lately ({slow}: {need} days)' if now-ran<need*86400 else v; idle=min(idle,(now-(ran or 0))/86400)
             if v=='goes' and states!={'done'}:
                 if guard is None: guard=guarded()
                 if not guard: v='the Forgerie that runs has no stop for moved folders'
@@ -141,26 +143,31 @@ def paused(c):
         except (ValueError,TypeError,AttributeError): off.add(s)   # nobody can say: then the chat counts as stopped, and the others go on
     held={(s,i) for s,i,h,t in c.execute('select session_id,id,held,thread from subagents') if h or s in off or any(s==x and (i in w or t and t==n) for x,n,w in runs)}
     return held,{s for s,in c.execute("select session_id from waits where state='waiting'")}
-def last_run(name,chats,workers):
+def last_run(name,own,workers):
     """When a worker of this folder last ran, from the journals of its chats: a message, an answer or a resume begins a run. The server keeps
     no such time: `since` is 0 as soon as a run ends. None: nobody can say. So it is when a journal is missing or odd, when a run has not
     ended or has no proper times, and when the journals know fewer workers of the folder than had it."""
-    last=seen=0; ok=lambda v: type(v) is int and v>1.7e12
-    for chat in chats:
+    last=0; now=time.time()*1000
+    ok=lambda v: type(v) is int and 1.7e12<v<=now
+    for chat in {own,*workers}:
         f=f'{DATA}/sessions/{chat}/state.sqlite'; j=None
         try:
             with open(f,'rb') as h: head=h.read(20)
             if head[18]==2 and not os.path.exists(f+'-wal'): return None   # its newest part lies in that file, which the runner keeps
             j=sqlite3.connect(f'file:{f}?mode=ro',uri=True,timeout=10)
+            seen=0
             for w,in j.execute("""select distinct d.owner_id from documents d join document_revisions r on r.document_id=d.id where d.kind='"pi.agent"' and instr(r.content,?)""",(f'/workspaces/{name}"',)).fetchall():
-                seen+=1
-                for st,x in j.execute('select status,record from tasks where conversation_id=? order by id desc limit 50',(w,)):
+                ran=False
+                for st,x in j.execute('select status,record from tasks where conversation_id=?',(w,)):
                     x=json.loads(x)
-                    if st!='terminal' or not ok(x.get('startedAt')) or not ok(x.get('endedAt')): return None
-                    last=max(last,x['startedAt']/1000,x['endedAt']/1000)
+                    if st!='terminal' or not ok(x.get('startedAt')) or not ok(x.get('endedAt')) or x['endedAt']<x['startedAt']: return None
+                    ran=True; last=max(last,x['endedAt']/1000)
+                if not ran: return None
+                seen+=1
+            if seen<workers[chat]: return None
         except Exception: return None   # whatever is odd in one journal keeps its own folders, and no others
         finally: j and j.close()
-    return last if last and seen>=workers else None
+    return last or None
 def guarded():
     """Whether the Forgerie that runs on this store stops a worker whose folder is away. Seen on its runner's process: the command names the
     package it came from, which nobody changes. One without it is enough for a no, and so is none at all."""
@@ -172,16 +179,26 @@ def guarded():
         for x in a[:6]:
             if x.endswith(b'/forgerie-runner/dist/main.js') and b'FORGERIE_DATA_DIR='+os.fsencode(DATA) in e:
                 d=os.path.dirname(os.fsdecode(x))
-                try: found.append(os.path.isfile(d+'/folder-away.js') and 'folder-away.js' in open(d+'/session.js').read())
+                try: found.append(os.path.isfile(d+'/folder-away.js') and 'registry.install(folderAway)' in open(d+'/session.js').read())
                 except OSError: found.append(False)
     return bool(found) and all(found)
 def synchronised():
     """Whether the kernel's clock is set by a time server: all the days of the rule hang on it."""
     b=ctypes.create_string_buffer(512); return ctypes.CDLL(None,use_errno=True).adjtimex(b) not in(-1,5)
 def awake(name):
-    c=sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True); chat,i=name.split('/')
-    held,waits=paused(c)
-    return any(w.rstrip('/').endswith('/workspaces/'+name) and (st not in RESTS or (land or '') not in LANDS or (k,i) in held or k in waits) or k==chat and st in('working','waiting') for k,i,st,land,w in c.execute('select session_id,id,state,land,workspace from subagents'))
+    """After rename, check for a resume, including one that already ended."""
+    own=name.split('/')[0]
+    with contextlib.closing(sqlite3.connect(f'file:{DATA}/server.sqlite?mode=ro',uri=True)) as c:
+        held,waits=paused(c)
+        all_workers=c.execute('select session_id,id,state,land,workspace from subagents').fetchall()
+    who=[(k,i,st,land) for k,i,st,land,w in all_workers if w.rstrip('/').endswith('/workspaces/'+name)]
+    counts=Counter(k for k,_,_,_ in who); chats={own,*counts}
+    if not who or chats&waits: return True
+    if any(st not in RESTS or (land or '') not in LANDS or (k,i) in held for k,i,st,land in who): return True
+    if any(k in chats and st in ('working','waiting') for k,_,st,_,_ in all_workers): return True
+    ran=last_run(name,own,counts)
+    return ran is None or time.time()-ran<max(RESTS[st] for _,_,st,_ in who)*86400
+
 @contextlib.contextmanager
 def alone(name):
     d=DATA+'/.away-locks'; os.makedirs(d,exist_ok=True)
@@ -376,10 +393,11 @@ def send(name):
                 if not os.path.exists(a+'/locked'): git(c,'worktree','lock','--reason',f'away on {HOST}: {ME} back {name}',d,check=True)
             os.rename(top,gone)
             rel=lambda M,t:[(os.path.relpath(x[0],t),*x[1:]) for x in M]
-            if sorted(rel(mark(walk(gone)),gone))!=sorted(rel(before,top)) or open_in(gone) or awake(name): die(f'{name}: somebody used it at the last moment; it stays here')
+            if sorted(rel(mark(walk(gone)),gone))!=sorted(rel(before,top)) or open_in(gone): die(f'{name}: somebody used it at the last moment; it stays here')
             try: os.mkdir(top,0o755)
             except FileExistsError: die(f'{name}: somebody made it anew at the last moment. All of the old one is in {gone}, and there')
             with open(top+'/AGENTS.md','x') as f: f.write(text)
+            if awake(name): die(f'{name}: somebody used it at the last moment; it stays here')
             os.sync(); deaf(); noted=True
         except BaseException:   # also an interrupt: the folder goes back to its place, whole, before anything else
             deaf()
