@@ -1,6 +1,6 @@
 # What rokko must keep through an update: Perpetua with the sound fix, and a
 # boot that accepts itself or goes back to LAST KNOWN GOOD.
-{ config, lib, ... }:
+{ config, lib, inputs, ... }:
 let
   rokko = config.flake.nixosConfigurations.rokko;
   c = rokko.config;
@@ -36,6 +36,8 @@ in
       }
       touch $out
     '';
+
+    checks.tabs6-sensors = import ./_lib/tabs6/sensors/test.nix { inherit pkgs; inherit inputs; };
 
     checks.tabs6-charger = import ./_lib/tabs6/charger/check.nix { inherit pkgs; };
 
