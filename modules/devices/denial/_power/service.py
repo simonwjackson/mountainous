@@ -5,9 +5,9 @@ from pathlib import Path
 
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
-from limits import Limits, Range
+from limits import Limits, Range, discover
 
 NAME = 'org.mountainous.Power1'
 PATH = '/org/mountainous/Power1'
@@ -17,9 +17,47 @@ class Power(dbus.service.Object):
     def __init__(self, bus, limits):
         self.limits = limits
         self.retry = None
+        self.check = None
+        self.said = None
         super().__init__(dbus.service.BusName(NAME, bus, do_not_queue=True), PATH)
 
         self.schedule_recovery()
+        self.monitors = [self.watch(d.maximum) for d in discover(limits.root)]
+
+    def watch(self, maximum):
+        # Another root program can write the same file: korri-limitsd rewrites
+        # its CPU defaults every 30 s. inotify reports writes to sysfs from
+        # programs, never changes the kernel makes itself, such as cooling.
+        file = Gio.File.new_for_path(str(maximum.resolve()))
+        monitor = file.monitor_file(Gio.FileMonitorFlags.NONE, None)
+        monitor.connect('changed', self.written)
+        return monitor
+
+    def written(self, *_):
+        # cpufreq publishes a write a little later, and a writer touches every
+        # policy in turn. One short wait covers both, and bounds the rate if
+        # another program answers each of our writes.
+        if self.check is None:
+            self.check = GLib.timeout_add(100, self.reclaim)
+
+    def reclaim(self):
+        self.check = None
+        try:
+            names = self.limits.reclaim()
+            if names:
+                self.say(f'another program raised {", ".join(names)}; lowered again')
+        except (OSError, ValueError) as error:
+            self.say(f'could not hold the level: {error}')
+            self.schedule_recovery()
+            if not self.limits.recovering:
+                self.check = GLib.timeout_add_seconds(2, self.reclaim)
+        return False
+
+    def say(self, message):
+        # The same writer returns every 30 s. Log a change, not each repeat.
+        if message != self.said:
+            self.said = message
+            print(message, file=sys.stderr, flush=True)
 
     def schedule_recovery(self):
         if self.limits.recovering and self.retry is None:

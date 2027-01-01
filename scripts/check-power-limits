@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # After deployment, with the device idle and no one moving the slider:
-# timeout 60 ssh -F /dev/null root@asama bash -s <scripts/check-power-limits
+# timeout 120 ssh -F /dev/null root@asama bash -s <scripts/check-power-limits
 # Repeat on daisen. This briefly lowers ceilings and toggles asama's fan mode.
 set -eu
 systemctl is-active power-limits.service
@@ -11,6 +11,7 @@ read -r -d '' python <"/proc/$pid/cmdline"
 import json
 import socket
 import subprocess
+import time
 from pathlib import Path
 
 host = socket.gethostname()
@@ -69,6 +70,15 @@ try:
     assert applied['active'] and applied['level'] == 60
     assert capped == {d['id']: d['current'] for d in applied['domains']}
     assert all(capped[k] < v for k, v in base.items())
+    # korri-limitsd rewrites the CPU maxima every 30 s. Power1 lowers them
+    # again within about 0.1 s, so one differing sample is fine, two are not.
+    misses = 0
+    end = time.monotonic() + 35
+    while time.monotonic() < end:
+        misses = misses + 1 if clocks() != capped else 0
+        assert misses < 2, clocks()
+        time.sleep(0.5)
+    print(host, 'level held for 35 s')
     if initial:
         assert mode() == initial
         try:

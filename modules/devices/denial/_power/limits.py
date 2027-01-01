@@ -131,11 +131,29 @@ class Limits:
         for domain in self.domains(self.root):
             current = domain.current()
             baseline = self.owned.get(domain.id, [current])[0]
+            if self.displaced(domain, current):
+                baseline = current
             info = dict(id=domain.id, baseline=baseline, current=current,
                         steps=domain.steps(baseline))
             if domain.id != 'gpu':
                 info['cpus'] = domain.cpus()
             yield domain, info
+
+    def displaced(self, domain, current):
+        # sysfs holds one maximum request per domain, and the lowest request
+        # wins. A ceiling above ours therefore proves that another program
+        # replaced our request. At or above every normal clock it caps nothing,
+        # so lowering it again overrides nobody. Any other value may be a cap.
+        entry = self.owned.get(domain.id, ())
+        return (len(entry) == 2 and current > entry[1]
+                and current >= max(domain.normal()))
+
+    def foreign(self, plan):
+        if self.owned and set(self.owned) != {d.id for d, _ in plan}:
+            return True
+        return any(self.owned[d.id][1:] != [info['current']]
+                   and not self.displaced(d, info['current'])
+                   for d, info in plan if self.owned)
 
     def state(self):
         return dict(**vars(self.settings), active=bool(self.owned),
@@ -163,17 +181,20 @@ class Limits:
     def apply(self, settings):
         if self.recovering:
             raise ValueError('Reset pending')
-        before = self.owned
         plan = list(self.snapshot())
-        if before and set(before) != {d.id for d, _ in plan}:
-            raise ValueError('Device policies changed; reset first')
+        for d, _ in plan:
+            guard(self.root, d)
+        if self.foreign(plan):
+            # Do what Reset does, so no other domain stays low behind a slider
+            # that cannot move. Then acquire afresh, or refuse the foreign cap.
+            self.restore()
+            plan = list(self.snapshot())
+        before = self.owned
         targets = {}
         for d, info in plan:
             guard(self.root, d)
             if info['baseline'] < max(d.normal()):
                 raise ValueError(f'{d.id} already capped; refusing ownership')
-            if before and before[d.id][1:] != [info['current']]:
-                raise ValueError(f'{d.id} changed; reset first')
             targets[d.id] = settings.target(d.id, info['steps'])
         deadline = time.monotonic() + self.settle_seconds
         try:
@@ -192,6 +213,36 @@ class Limits:
         self.settings = settings
         return self.state()
 
+    def reclaim(self):
+        """Lower again what another program raised to full speed.
+
+        Return the reclaimed ids. Raise when a domain must be tried again.
+        """
+        if self.recovering or not self.owned:
+            return []
+        deadline = time.monotonic() + self.settle_seconds
+        reclaimed, failure = [], None
+        for d in self.domains(self.root):
+            entry = self.owned.get(d.id)
+            try:
+                current = d.current()
+                if entry is None or entry[1:] == [current]:
+                    continue
+                # Cooling hides whether our request still holds. Ask again later.
+                guard(self.root, d)
+                if self.displaced(d, current):
+                    self.write(d, current, current, entry[1], deadline)
+                    reclaimed.append(d.id)
+            except (OSError, ValueError) as error:
+                failure = failure or error
+                if d.id in self.owned and len(self.owned[d.id]) != 2:
+                    # The write may still land. Only recovery may decide.
+                    self.recovering = True
+                    break
+        if failure:
+            raise failure
+        return reclaimed
+
     def rollback(self, plan, before):
         deadline = time.monotonic() + self.settle_seconds
         failed = []
@@ -205,6 +256,9 @@ class Limits:
                     raise ValueError('Ambiguous write')
                 if len(entry) == 3:
                     d.settle(*entry[1:], deadline)
+                if self.displaced(d, d.current()):
+                    # Our write is already gone. reclaim restores the old level.
+                    continue
                 self.write(d, entry[0], entry[-1], info['current'], deadline)
             except (OSError, ValueError):
                 failed.append(d.id)

@@ -597,6 +597,10 @@ on an unreviewed revision. Do not just change the revision in the assertion.
   verify the five levels, long press, clock ceilings and Reset. Check that Silent
   remains independent on ASAMA. Never remove the service while
   `/run/power-limits/restore.json` exists. Let recovery finish first.
+- `korri-limitsd` also writes `scaling_max_freq`: full speed on every CPU policy,
+  every 30 s. Power1 watches those files and lowers them again. A ceiling below
+  full speed from another program is never overridden: Apply then releases
+  Power1's other ceilings and reports `already capped`.
 
 Tasks (2026-12-17): the task manager proposed upstream in
 denialwm/denial-apps#11, `modules/devices/denial/_session/denial/tasks.nix`. It lists

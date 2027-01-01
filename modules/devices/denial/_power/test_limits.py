@@ -11,6 +11,7 @@ from gi.repository import GLib
 from limits import Limits, Range
 from delayed_tests import DelayedTests
 from cooling_tests import CoolingTests
+from outside_tests import OutsideTests
 from service import NAME, PATH, Power
 
 
@@ -25,7 +26,7 @@ def serve(limits, ready):
     GLib.MainLoop().run()
 
 
-class PowerTests(CoolingTests, DelayedTests, unittest.TestCase):
+class PowerTests(CoolingTests, DelayedTests, OutsideTests, unittest.TestCase):
     def device(self, host='asama'):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
