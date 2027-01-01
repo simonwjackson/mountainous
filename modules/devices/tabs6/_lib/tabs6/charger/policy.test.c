@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "sm5705-charger-policy.h"
+#include "usb-source.h"
 
 #define CHECK(c) do { if (!(c)) { \
 	fprintf(stderr, "%s:%d: %s: %s\n", __func__, __LINE__, #c, \
@@ -71,6 +72,8 @@ static void limits(void)
 	CHECK(sm5705_float_code(4240) == 25 && sm5705_float_code(4150) == 16);
 	CHECK(sm5705_float_code(4250) == 25 && sm5705_float_code(99999) == 25);
 	CHECK(sm5705_topoff_code(350) == 10);
+	CHECK(sm5705_input_code(3000) == 116 && sm5705_input_code(99999) == 116);
+	CHECK(sm5705_charge_code(3000) == 58 && sm5705_charge_code(99999) == 58);
 }
 
 static void warm(void)
@@ -431,15 +434,208 @@ static void source(void)
 	CHECK(o.input_ma == 300);
 	start();
 	tick();
-	/* Later than stock looks: the chip alone handles it. */
-	in.now_ms += SM5705_AICL_WINDOW_MS;
+	/* Later than stock looks: down too, and it stays down. */
+	ticks(10);
 	in.aicl = true;
 	tick();
-	CHECK(o.input_ma == 2000);
+	CHECK(o.input_ma == 1900 && o.charge_ma == 2000);
+	in.aicl = false;
+	ticks(50);
+	CHECK(o.input_ma == 1900);
 	in.overvoltage = true;
 	in.supply = false;
 	tick();
 	CHECK(!o.enable && o.reason == SM5705_STOP_OVERVOLTAGE);
+}
+
+/* To 3 A, with the source, the battery and the charger all good. */
+static void fast(void)
+{
+	start();
+	in.offers_3a = true;
+	in.ibat_ma = 2000;
+	ticks(20);
+	CHECK(o.enable && o.input_ma == 3000 && o.charge_ma == 3000 && o.float_mv == 4240);
+}
+
+static bool base(void)
+{
+	return o.input_ma <= 2000 && o.charge_ma <= 2000;
+}
+
+static void three_amps(void)
+{
+	int i, last;
+
+	/* Never without the offer. */
+	start();
+	ticks(50);
+	CHECK(normal());
+	/* 2 A first, then up by 200 mA for each 10 s. */
+	start();
+	in.offers_3a = true;
+	in.ibat_ma = 1500;
+	ticks(3);
+	CHECK(normal() && o.float_mv == 4240);
+	for (last = 2000; last < 3000; last += 200) {
+		tick();
+		CHECK(o.input_ma == last + 200 && o.charge_ma == last + 200);
+		/* A round that comes early does not raise it. */
+		in.now_ms += 1000;
+		o = sm5705_decide(&p, &in);
+		CHECK(o.input_ma == last + 200);
+		in.now_ms -= 1000;
+		p.last_ms = in.now_ms;
+	}
+	ticks(5);
+	CHECK(o.input_ma == 3000 && o.charge_ma == 3000);
+	/* The offer goes: 2 A in the same round. Back: slowly again. */
+	in.offers_3a = false;
+	tick();
+	CHECK(normal());
+	in.offers_3a = true;
+	tick();
+	CHECK(o.input_ma == 2200);
+	ticks(3);
+	CHECK(o.input_ma == 2800);
+	/* Not while more flows than allowed. */
+	in.ibat_ma = 2900;
+	ticks(3);
+	CHECK(o.input_ma == 2800);
+
+	/* Each of these ends it in the same round. */
+	for (i = 0; i < 8; i++) {
+		fast();
+		switch (i) {
+		case 0: in.battery_temp_ok = false; break;
+		case 1: in.gauge_ok = false; break;
+		case 2: in.write_failed = true; break;
+		case 3: in.charger_temp_ok = false; break;
+		case 4: in.charger_temp = 800; break;
+		case 5: in.overvoltage = true; break;
+		case 6: in.supply = false; break;
+		case 7: in.battery_temp = 900; break;
+		}
+		tick();
+		CHECK(base());
+	}
+	/* Samsung's steps by battery temperature. */
+	fast();
+	temp_to(409);
+	CHECK(o.input_ma == 3000 && o.charge_ma == 3000);
+	temp_to(410);
+	CHECK(o.input_ma == 2000 && o.charge_ma == 1800 && o.float_mv == 4150);
+	fast();
+	temp_to(151);
+	CHECK(o.charge_ma == 3000);
+	temp_to(150);
+	CHECK(o.input_ma == 2000 && o.charge_ma == 1200);
+	/* After a hot charger it starts from 2 A. */
+	fast();
+	in.charger_temp = 800;
+	tick();
+	CHECK(o.input_ma == 1000 && o.charge_ma == 1500);
+	in.charger_temp = 771;
+	ticks(5);
+	CHECK(o.input_ma == 1000 && o.charge_ma == 1500);
+	in.charger_temp = 770;
+	tick();
+	/* The gauge still shows more than the 1500 mA of before. */
+	CHECK(o.input_ma == 2000 && o.charge_ma == 2000);
+	tick();
+	CHECK(o.input_ma == 2200);
+	/* The input sags: down from where it was, and never up again. */
+	fast();
+	in.aicl = true;
+	for (i = 1; i <= 3; i++) {
+		tick();
+		CHECK(o.input_ma == 3000 - 100 * i && o.next_ms == 1000);
+	}
+	in.aicl = false;
+	ticks(100);
+	CHECK(o.input_ma == 2700);
+	in.offers_3a = false;
+	tick();
+	in.offers_3a = true;
+	ticks(20);
+	CHECK(o.input_ma == 2700);
+	in.supply = false;
+	tick();
+	in.supply = true;
+	ticks(20);
+	CHECK(o.input_ma == 3000);
+}
+
+/* Battery and charger both warm: little input until the battery is at 38. */
+static void mix(void)
+{
+	start();
+	in.charger_temp = 594;
+	temp_to(415);
+	CHECK(o.input_ma == 2000 && o.charge_ma == 1800);
+	in.charger_temp = 595;
+	tick();
+	CHECK(o.input_ma == 730);
+	in.charger_temp = 400;
+	temp_to(385);
+	CHECK(o.reason == SM5705_CHARGING && o.input_ma == 730);
+	temp_to(380);
+	CHECK(o.input_ma == 2000);
+}
+
+static void offers(void)
+{
+	/* 5 V 3 A, as source capabilities with 5 objects; then a request for 1. */
+	static const struct usb_source pd = {
+		.ok = true, .state = { 21, 0, 0, 0x99 }, .devt = { 0x40 },
+		.caps = { 0x61, 0x51, 0, 0, 0x2c, 0x91, 0x01, 0x08 },
+		.request = { 0x42, 0x10, 0, 0, 0x2c, 0xb1, 0x04, 0x10 },
+	};
+	struct usb_source s = pd;
+	const char *why;
+	int i;
+
+	start();
+	CHECK(usb_source_pdo_ma(pd.caps) == 3000 && usb_source_position(pd.request) == 1);
+	CHECK(usb_source_offers_3a(&s, &why));
+	s.ok = false;
+	CHECK(!usb_source_offers_3a(&s, &why));
+	/* 5 V 2 A: the pull-up still says 10k. */
+	s = pd;
+	s.caps[4] = 0xc8;
+	s.caps[5] = 0x90;
+	CHECK(usb_source_pdo_ma(s.caps) == 2000 && !usb_source_offers_3a(&s, &why));
+	/* 9 V in the first place, no list, a contract for the second object. */
+	s = pd;
+	s.caps[5] = 0xd1;
+	s.caps[6] = 0x02;
+	CHECK(!usb_source_offers_3a(&s, &why));
+	s = pd;
+	memset(s.caps, 0, sizeof(s.caps));
+	CHECK(!usb_source_offers_3a(&s, &why));
+	s = pd;
+	s.request[7] = 0x20;
+	CHECK(!usb_source_offers_3a(&s, &why));
+	/* No Power Delivery: the pull-up alone, and only 10k. */
+	for (i = 0; i < 256; i++) {
+		s = pd;
+		memset(s.caps, 0, sizeof(s.caps));
+		s.state[0] = 17;
+		s.state[3] = i;
+		CHECK(usb_source_offers_3a(&s, &why) == ((i & 0x7b) == 0x19));
+	}
+	/* Every other state, and every other kind of port. */
+	for (i = 0; i < 256; i++) {
+		s = pd;
+		s.state[0] = i;
+		CHECK(usb_source_offers_3a(&s, &why) == (i == 17 || i == 21));
+		s = pd;
+		s.devt[0] = i;
+		CHECK(usb_source_offers_3a(&s, &why) == (i == 0x40));
+		s = pd;
+		s.devt[2] = i;
+		CHECK(usb_source_offers_3a(&s, &why) == (i == 0));
+	}
 }
 
 static void stop_that_fails(void)
@@ -491,13 +687,14 @@ static void any_input(void)
 {
 	static const int temps[] = { -200, -10, 0, 30, 50, 120, 250, 405, 410, 460, 500, 900 };
 	long i, good = 0;
+	int most = 0;
 
 	start();
 	for (i = 0; i < 3000000; i++) {
 		in.now_ms += o.next_ms ? o.next_ms : 1;
 		in.supply = roll(50) != 0;
 		in.overvoltage = roll(200) == 0;
-		in.aicl = roll(5) == 0;
+		in.aicl = roll(500) == 0;
 		in.done = roll(9) == 0;
 		in.battery_temp_ok = roll(30) != 0;
 		if (roll(4) == 0)
@@ -509,9 +706,15 @@ static void any_input(void)
 		in.ibat_ma = roll(4000) - 1500;
 		in.cycles = roll(1200) - 1;
 		in.write_failed = roll(40) == 0;
+		in.offers_3a = roll(40) != 0;
 		o = sm5705_decide(&p, &in);
-		CHECK(o.input_ma >= 100 && o.input_ma <= 2000);
-		CHECK(o.charge_ma >= 200 && o.charge_ma <= 2000);
+		CHECK(o.input_ma >= 100 && o.input_ma <= 3000);
+		CHECK(o.charge_ma >= 200 && o.charge_ma <= 3000);
+		most = o.input_ma > most ? o.input_ma : most;
+		if (!in.offers_3a || in.write_failed || !in.charger_temp_ok ||
+		    in.charger_temp >= 800 || !in.battery_temp_ok || !in.gauge_ok ||
+		    in.battery_temp >= 410 || in.battery_temp <= 150 || !in.supply)
+			CHECK(base());
 		CHECK(o.float_mv == 4150 || o.float_mv == 4240);
 		good = in.supply && !in.overvoltage && in.battery_temp_ok && in.gauge_ok &&
 		       !in.write_failed && in.battery_temp > 50 && in.battery_temp < 410 ?
@@ -534,6 +737,8 @@ static void any_input(void)
 		if (!o.enable)
 			CHECK(o.charge_ma == 200);
 	}
+	/* Or the rules above were never tried. */
+	CHECK(most > 2400);
 }
 
 int main(void)
@@ -550,6 +755,9 @@ int main(void)
 	ages();
 	budget();
 	source();
+	three_amps();
+	mix();
+	offers();
 	stop_that_fails();
 	tables();
 	any_input();

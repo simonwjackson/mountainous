@@ -21,13 +21,15 @@ in
     environment = lib.mkForce { };
     serviceConfig = {
       # At most 4.24 V, as for an old battery: nobody knows its age.
+      # At most 2 A, and 3 A only from a source that offers them at 5 V.
       ExecStart = lib.mkForce "${charged}/bin/tabs6-charged";
       # Nobody watches the battery until it runs again.
       ExecStopPost = "${charged}/bin/tabs6-charged --safe";
       # It reports after each whole round, every 10 s. A program that hangs is
-      # killed, and then ExecStopPost runs. A round makes at most about 25
-      # transfers, the I2C controller gives up on one after 1 s, and the
-      # program gives up on the round at the first one that fails.
+      # killed, and then ExecStopPost runs. A round makes at most about 30
+      # transfers, and above 2 A a look each second makes 8 more. The I2C
+      # controller gives up on one after 1 s, and the first one that fails ends
+      # the look or the round.
       WatchdogSec = 60;
       WatchdogSignal = "SIGKILL";
       NotifyAccess = "main";

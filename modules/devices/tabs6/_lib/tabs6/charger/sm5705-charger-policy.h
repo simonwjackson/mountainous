@@ -12,9 +12,19 @@
  * is stricter, and the comment says so. Temperatures are tenths of a degree.
  */
 
-/* What the port ran before. Stock takes 1800 and 2100 from a 5 V charger. */
-#define SM5705_MAX_INPUT_MA		2000
-#define SM5705_MAX_CHARGE_MA		2000
+/* From any source. Stock takes 1800 and 2100 from a 5 V charger. */
+#define SM5705_BASE_MA			2000
+/* From a source that offers 3 A at 5 V (Simon, 2027-01-01). Overlay line 8051,
+ * battery,max_input_current, and 8048, battery,max_charging_current: both 3000,
+ * as rp_current_rp3 (8044). The SM5705 takes up to 3275 in and 3250 into the
+ * battery (sm5705_charger.c:323 and 296). The register codes below stop at
+ * these two as well.
+ */
+#define SM5705_MAX_INPUT_MA		3000
+#define SM5705_MAX_CHARGE_MA		3000
+/* Not stock, which goes up at once. */
+#define SM5705_STEP_UP_MA		200
+#define SM5705_STEP_UP_MS		10000
 /* Stock's limit for an unknown source; ours also while a sensor is missing. */
 #define SM5705_SAFE_MA			475
 /* No limit, input or setting passes this while nobody knows how old the
@@ -49,6 +59,15 @@
 #define SM5705_CHARGER_HOT_INPUT_MA	1000
 #define SM5705_CHARGER_HOT_CHARGE_MA	1500
 
+/* Stock's mix_high_temp, mix_high_chg_temp and mix_high_temp_recovery: battery
+ * and charger both warm. The input is then full_check_current_1st + 50. Stock
+ * does this with the screen off only, and measures the first one at the back.
+ */
+#define SM5705_MIX_BATTERY		410
+#define SM5705_MIX_CHARGER		595
+#define SM5705_MIX_END			380
+#define SM5705_MIX_INPUT_MA		730
+
 #define SM5705_FULL_MA			350
 #define SM5705_FULL_POLLS		3
 /* Full counts only this far above the recharge voltage. Stock's own full
@@ -61,10 +80,10 @@
 #define SM5705_BUDGET_MAH		12500
 #define SM5705_RECHARGE_BUDGET_MAH	4500
 
-/* Stock looks at AICL once, 3 s after the cable, and lowers the input while
- * the chip reports a source that gives way.
+/* The chip reports AICL while the input sags to 4.5 V. Stock looks once, 3 s
+ * after the cable, and lowers the input until that ends. This looks all the
+ * time, and what it took away stays away until the next cable.
  */
-#define SM5705_AICL_WINDOW_MS		30000
 #define SM5705_AICL_STEP_MA		100
 #define SM5705_AICL_MIN_MA		300
 
@@ -165,6 +184,7 @@ struct sm5705_chg_input {
 	int ibat_ma;		/* positive into the battery */
 	int cycles;		/* below 0: unknown */
 	bool write_failed;	/* a limit of the last poll did not stick */
+	bool offers_3a;		/* usb-source.h, and AICL is armed */
 };
 
 enum sm5705_chg_reason {
@@ -193,8 +213,12 @@ struct sm5705_chg_output {
 
 struct sm5705_chg_policy {
 	bool attached;
-	unsigned long attached_ms, last_ms;
+	unsigned long last_ms;
 	int input_cap;
+	int input_ma;		/* the last answer */
+	int extra_ma;		/* above SM5705_BASE_MA */
+	unsigned long extra_ms;
+	bool mix;
 	/* Temperature steps with their hysteresis. */
 	bool has_steps, stop_hot, stop_cold, warm, cold, cool, charger_hot;
 	bool swell_charging;
@@ -367,11 +391,52 @@ static inline int sm5705_float(struct sm5705_chg_policy *p,
 	}
 	/* One register step of 50 mA for the gauge. */
 	if (p->good >= SM5705_GOOD_POLLS &&
-	    (!p->enabled || in->ibat_ma <= p->charge_ma + 50))
+	    (!p->enabled || in->ibat_ma <= p->charge_ma + 50)) {
+		/* One thing at a time: the current waits for the next round. */
+		if (!p->raised)
+			p->extra_ms = in->now_ms;
 		p->raised = true;
+	}
 	if (!p->raised && out->float_mv > SM5705_SWELL_FLOAT_MV)
 		return SM5705_SWELL_FLOAT_MV;
 	return out->float_mv > SM5705_CEILING_MV ? SM5705_CEILING_MV : out->float_mv;
+}
+
+/* Above 2 A in steps, while everything is as it should be; else down at once. */
+static inline void sm5705_extra(struct sm5705_chg_policy *p,
+				const struct sm5705_chg_input *in,
+				struct sm5705_chg_output *out)
+{
+	if (!in->offers_3a || in->write_failed || out->reason != SM5705_CHARGING ||
+	    !p->raised || p->cool || p->charger_hot || p->mix) {
+		p->extra_ma = 0;
+		p->extra_ms = in->now_ms;
+		return;
+	}
+	if (!in->aicl && in->ibat_ma <= p->charge_ma + 50 &&
+	    p->extra_ma < SM5705_MAX_INPUT_MA - SM5705_BASE_MA &&
+	    in->now_ms - p->extra_ms >= SM5705_STEP_UP_MS) {
+		p->extra_ma += SM5705_STEP_UP_MA;
+		p->extra_ms = in->now_ms;
+	}
+	out->input_ma += p->extra_ma;
+	out->charge_ma += p->extra_ma;
+}
+
+/* The charger chip's own temperature, alone and with the battery's. */
+static inline void sm5705_charger_heat(struct sm5705_chg_policy *p,
+				       const struct sm5705_chg_input *in)
+{
+	bool ok = in->charger_temp_ok && sm5705_therm_plausible(in->charger_temp);
+
+	/* A missing charger sensor counts as a hot charger. */
+	p->charger_hot = !ok ||
+		sm5705_latch(p->charger_hot, in->charger_temp >= SM5705_CHARGER_HOT,
+			     in->charger_temp <= SM5705_CHARGER_HOT_END);
+	if (in->battery_temp_ok)
+		p->mix = sm5705_latch(p->mix, in->battery_temp >= SM5705_MIX_BATTERY &&
+				      ok && in->charger_temp >= SM5705_MIX_CHARGER,
+				      in->battery_temp <= SM5705_MIX_END);
 }
 
 /* One poll. The caller applies the answer and reads it back. */
@@ -379,8 +444,8 @@ static inline struct sm5705_chg_output
 sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 {
 	struct sm5705_chg_output out = {
-		.input_ma = SM5705_MAX_INPUT_MA,
-		.charge_ma = SM5705_MAX_CHARGE_MA,
+		.input_ma = SM5705_BASE_MA,
+		.charge_ma = SM5705_BASE_MA,
 		.float_mv = SM5705_SWELL_FLOAT_MV,
 		.next_ms = SM5705_POLL_MS,
 	};
@@ -397,9 +462,9 @@ sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 	}
 	if (!p->attached) {
 		p->attached = true;
-		p->attached_ms = in->now_ms;
 		p->last_ms = in->now_ms;
 		p->input_cap = SM5705_MAX_INPUT_MA;
+		p->input_ma = SM5705_BASE_MA;
 	}
 	passed = in->now_ms - p->last_ms;
 	p->last_ms = in->now_ms;
@@ -410,11 +475,8 @@ sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 	out.float_mv = sm5705_float(p, in, &out);
 	out.enable = out.reason < SM5705_RESTART;
 
-	/* A missing charger sensor counts as a hot charger. */
-	p->charger_hot = !in->charger_temp_ok ||
-		!sm5705_therm_plausible(in->charger_temp) ||
-		sm5705_latch(p->charger_hot, in->charger_temp >= SM5705_CHARGER_HOT,
-			     in->charger_temp <= SM5705_CHARGER_HOT_END);
+	sm5705_charger_heat(p, in);
+	sm5705_extra(p, in, &out);
 	if (p->charger_hot) {
 		if (out.input_ma > SM5705_CHARGER_HOT_INPUT_MA)
 			out.input_ma = SM5705_CHARGER_HOT_INPUT_MA;
@@ -422,7 +484,12 @@ sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 			out.charge_ma = SM5705_CHARGER_HOT_CHARGE_MA;
 	}
 
-	if (in->aicl && in->now_ms - p->attached_ms < SM5705_AICL_WINDOW_MS) {
+	if (p->mix && out.input_ma > SM5705_MIX_INPUT_MA)
+		out.input_ma = SM5705_MIX_INPUT_MA;
+
+	if (in->aicl) {
+		if (p->input_cap > p->input_ma)
+			p->input_cap = p->input_ma;
 		p->input_cap -= SM5705_AICL_STEP_MA;
 		if (p->input_cap < SM5705_AICL_MIN_MA)
 			p->input_cap = SM5705_AICL_MIN_MA;
@@ -446,6 +513,7 @@ sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
 	}
 	p->enabled = out.enable;
 	p->charge_ma = out.charge_ma;
+	p->input_ma = out.input_ma;
 	return out;
 }
 
@@ -472,11 +540,15 @@ static inline const char *sm5705_reason(enum sm5705_chg_reason reason)
 /* Registers, as in Samsung's sm5705_charger.c. */
 static inline unsigned char sm5705_input_code(int ma)
 {
+	if (ma > SM5705_MAX_INPUT_MA)
+		ma = SM5705_MAX_INPUT_MA;
 	return (ma - 100) / 25;
 }
 
 static inline unsigned char sm5705_charge_code(int ma)
 {
+	if (ma > SM5705_MAX_CHARGE_MA)
+		ma = SM5705_MAX_CHARGE_MA;
 	return (ma - 100) / 50;
 }
 

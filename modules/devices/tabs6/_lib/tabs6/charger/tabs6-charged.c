@@ -11,6 +11,9 @@
  * It leaves top-off, auto-stop and AICL as it finds them. On 2027-01-01 the chip
  * had Samsung's values there: 350 mA, on, 4.5 V. The chip keeps its registers
  * when the cable moves, so every limit is set up as well as down.
+ *
+ * More than 2 A only from a source that offers 3 A at 5 V (usb-source.h). That
+ * comes from the s2mm005, by reads alone; its kernel driver goes on beside it.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -32,8 +35,10 @@
 #include <unistd.h>
 
 #include "sm5705-charger-policy.h"
+#include "usb-source.h"
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+#define HOLD "/run/tabs6-charge-2a"	/* while it exists, never above 2 A */
 #define ENABLE_PIN 143	/* low charges: stock's battery,chg_gpio_en */
 
 static const char *sys = "/sys";
@@ -110,6 +115,24 @@ static int reg_write(int reg, int value)
 	return chip_file(name, value);
 }
 
+/* The other two chips: a file with the bytes in hex for each register. */
+static bool source_read(bool muic, int reg, unsigned char *buf, int n)
+{
+	char path[PATH_MAX];
+	bool ok = true;
+	int i;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/chip/%s-%04x", sys, muic ? "muic" : "s2mm005", reg);
+	f = fopen(path, "r");
+	if (!f)
+		return false;
+	for (i = 0; i < n && ok; i++)
+		ok = fscanf(f, "%2hhx", &buf[i]) == 1;
+	fclose(f);
+	return ok;
+}
+
 static int set_enable(bool on)
 {
 	return chip_file("pin", !on);
@@ -120,7 +143,7 @@ static int open_chip(void)
 	return 0;
 }
 #else
-static int bus = -1, pin = -1;
+static int bus = -1, source_bus = -1, pin = -1;
 
 static int smbus(int direction, int reg, union i2c_smbus_data *data)
 {
@@ -192,29 +215,53 @@ static int set_enable(bool on)
 }
 
 /* The adapter by its controller in the device tree, never by number. */
-static int open_chip(void)
+static int open_bus(const char *controller)
 {
 	char node[PATH_MAX], path[PATH_MAX];
 	glob_t buses;
+	int fd = -1;
 	size_t i;
 
 	if (glob("/sys/bus/i2c/devices/i2c-*", 0, NULL, &buses))
 		return -1;
-	for (i = 0; i < buses.gl_pathc && bus < 0; i++) {
+	for (i = 0; i < buses.gl_pathc && fd < 0; i++) {
 		snprintf(path, sizeof(path), "%s/of_node", buses.gl_pathv[i]);
-		if (!realpath(path, node) || strcmp(basename(node), "i2c@890000"))
+		if (!realpath(path, node) || strcmp(basename(node), controller))
 			continue;
 		snprintf(path, sizeof(path), "/dev/%s", basename(buses.gl_pathv[i]));
-		bus = open(path, O_RDWR | O_CLOEXEC);
-		/* Without force: a kernel driver at this address owns it. */
-		if (bus >= 0 && ioctl(bus, I2C_SLAVE, 0x49)) {
-			perror("SM5705 at 0x49");
-			close(bus);
-			bus = -1;
-		}
+		fd = open(path, O_RDWR | O_CLOEXEC);
 	}
 	globfree(&buses);
+	return fd;
+}
+
+static int open_chip(void)
+{
+	bus = open_bus("i2c@890000");
+	/* Without force: a kernel driver at this address owns it. */
+	if (bus >= 0 && ioctl(bus, I2C_SLAVE, 0x49)) {
+		perror("SM5705 at 0x49");
+		close(bus);
+		bus = -1;
+	}
 	return bus < 0 ? -1 : 0;
+}
+
+/* One combined read, as the s2mm005 driver does it: the only bytes that go out
+ * are the register's address. Without a bus there is no 3 A, nothing worse.
+ */
+static bool source_read(bool muic, int reg, unsigned char *buf, int n)
+{
+	unsigned char wide[] = { reg >> 8, reg }, narrow[] = { reg };
+	struct i2c_msg msgs[] = {
+		{ .addr = muic ? 0x25 : 0x33, .len = muic ? 1 : 2, .buf = muic ? narrow : wide },
+		{ .addr = muic ? 0x25 : 0x33, .flags = I2C_M_RD, .len = n, .buf = buf },
+	};
+	struct i2c_rdwr_ioctl_data data = { .msgs = msgs, .nmsgs = 2 };
+
+	if (!muic && source_bus < 0)
+		source_bus = open_bus("i2c@c94000");
+	return ioctl(muic ? bus : source_bus, I2C_RDWR, &data) == 2;
 }
 #endif
 
@@ -327,10 +374,62 @@ static bool therm(const char *file, const struct sm5705_therm_point *table, int 
 	return true;
 }
 
+static bool offers_3a(const char **why)
+{
+	struct usb_source s = { 0 };
+	int cntl7 = reg_read(0x15);
+	char hold[PATH_MAX];
+
+	snprintf(hold, sizeof(hold), "%s" HOLD, strcmp(sys, "/sys") ? sys : "");
+	*why = "held at 2 A by " HOLD;
+	if (!access(hold, F_OK))
+		return false;
+	s.ok = source_read(true, SM5705_MUIC_DEVT1, s.devt, sizeof(s.devt)) &&
+	       source_read(false, S2MM005_FUNC_STATE, s.state, sizeof(s.state));
+	if (s.ok && s.state[0] == S2MM005_SNK_READY)
+		s.ok = source_read(false, S2MM005_RX_SRC_CAPA, s.caps, sizeof(s.caps)) &&
+		       source_read(false, S2MM005_TX_REQUEST, s.request, sizeof(s.request));
+	if (!usb_source_offers_3a(&s, why))
+		return false;
+	/* On, at 4.5 V. Without it a sagging input goes unseen. */
+	*why = "3 A, but AICL is off";
+	if (cntl7 < 0 || (cntl7 & 0xe0) != 0x20)
+		return false;
+	usb_source_offers_3a(&s, why);
+	return true;
+}
+
+/* Between two rounds above 2 A: is everything still as the last one found it? */
+static bool steady(void)
+{
+	int status1 = reg_read(0x08), status2 = reg_read(0x09), cntl = reg_read(0x0c);
+	const char *why;
+
+	return status1 >= 0 && status2 >= 0 && cntl >= 0 && (status1 & 0x05) == 0x01 &&
+	       !(status2 & 0x01) && (cntl & 7) == 5 && offers_3a(&why);
+}
+
+static void wait_round(const struct sm5705_chg_output *out)
+{
+	unsigned int ms;
+
+	if (out->input_ma <= SM5705_BASE_MA) {
+		wait_ms(out->next_ms);
+		return;
+	}
+	for (ms = 0; ms < out->next_ms; ms += SM5705_FAST_POLL_MS) {
+		wait_ms(SM5705_FAST_POLL_MS);
+		if (!steady())
+			return;
+	}
+}
+
 /* False when the chip does not answer. */
 static bool sample(struct sm5705_chg_input *in, bool *charge_mode)
 {
 	int status1 = reg_read(0x08), status2 = reg_read(0x09), cntl = reg_read(0x0c);
+	const char *why = "no cable";
+	static const char *said;
 	int uv, ua;
 
 	memset(in, 0, sizeof(*in));
@@ -355,6 +454,10 @@ static bool sample(struct sm5705_chg_input *in, bool *charge_mode)
 		in->vbat_mv = uv / 1000;
 		in->ibat_ma = ua / 1000;
 	}
+	in->offers_3a = in->supply && offers_3a(&why);
+	if (!said || strcmp(said, why))
+		printf("source: %s\n", why);
+	said = why;
 	return true;
 }
 
@@ -419,6 +522,7 @@ int main(int argc, char **argv)
 		in.write_failed = failed;
 		next = sm5705_decide(&policy, &in);
 		if (!have_out || next.reason != out.reason || next.float_mv != out.float_mv ||
+		    next.input_ma != out.input_ma ||
 		    abs(in.battery_temp - last_temp) >= 20) {
 			report(&in, &next);
 			last_temp = in.battery_temp;
@@ -442,6 +546,6 @@ int main(int argc, char **argv)
 		}
 		out = next;
 		have_out = true;
-		wait_ms(next.next_ms);
+		wait_round(&next);
 	}
 }
