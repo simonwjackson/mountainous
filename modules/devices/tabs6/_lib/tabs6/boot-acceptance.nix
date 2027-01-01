@@ -6,8 +6,15 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.tabs6.bootGood;
+  rokko-try = pkgs.writeShellApplication {
+    name = "rokko-try";
+    runtimeInputs = [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.util-linux ];
+    text = builtins.readFile ./rokko-try.sh;
+  };
 in
 {
+  environment.systemPackages = [ rokko-try ];
+
   # The Qualcomm watchdog cannot represent systemd’s 10-minute reboot default.
   systemd.settings.Manager.RebootWatchdogSec = "30s";
 
@@ -27,7 +34,7 @@ in
     description = lib.mkForce "Accept this Tab S6 system, or return to LAST KNOWN GOOD";
     requires = lib.mkForce [ ];
     after = lib.mkForce [ "local-fs.target" ];
-    path = [ pkgs.util-linux pkgs.diffutils pkgs.gnugrep pkgs.gnused pkgs.procps ];
+    path = [ rokko-try pkgs.util-linux pkgs.diffutils pkgs.gnugrep pkgs.gnused pkgs.procps ];
     restartIfChanged = false;
     script = lib.mkForce (''
       timeout=${toString cfg.timeout}

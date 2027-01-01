@@ -49,6 +49,7 @@ ready() {
   touch sys/firmware/efi/efivars/LoaderInfo-x state/session
   ln -s /dev/watchdog0 proc/1/fd/30
   ln -s /proc/uptime proc/uptime
+  echo 'root=x rw' > proc/cmdline
   echo 'N: Name="STMicroelectronics FTS1BA90A"' > proc/bus/input/devices
 }
 systemctl() {
@@ -130,6 +131,41 @@ ready
 with_esp rm -r tabs6/trial loader/entries/tabs6-current.conf.saved
 assess 60
 says 'trial files gone: still verified' 'Verified non-trial boot'
+
+# rokko-try: one start with another parameter, then the current entry again.
+ready
+conf=$(with_esp cat loader/loader.conf)
+rokko-try once qnoc_sm8150.drop_boot_votes=1 > log
+is 'one start: entries' "$(with_esp entries)" "rokko-once+1-0.conf tabs6-current.conf $L"
+is 'one start: preferred once, then the current entry' "$(with_esp head -2 loader/loader.conf)" "$(printf 'preferred rokko-once.conf\ndefault tabs6-current.conf')"
+is 'one start: the parameter is added' "$(with_esp grep options loader/entries/rokko-once+1-0.conf)" \
+  "options init=$new/init $(cat "$new/kernel-params") rokko.try=1 qnoc_sm8150.drop_boot_votes=1"
+with_esp mv loader/entries/rokko-once+1-0.conf loader/entries/rokko-once+0-1.conf
+echo 'root=x rw rokko.try=1' > proc/cmdline
+assess 60
+says 'one start: nothing accepted' 'nothing is accepted'
+is 'one start: no restart' "$(rebooted)" no
+is 'one start: gone' "$(with_esp entries)" "tabs6-current.conf $L"
+is 'one start: loader.conf as before' "$(with_esp cat loader/loader.conf)" "$conf"
+
+# The menu entry, right after an install: the new kernel with the old device tree.
+with_esp rename '' +3-0
+echo old-tree > old.dtb
+if rokko-try once x=1 > log 2>&1; then echo 'FAIL one start before acceptance'; exit 1; fi
+says 'one start: refused before the system is accepted' 'not accepted yet'
+rokko-try menu --dtb old.dtb > log
+is 'menu: entries' "$(with_esp entries)" "rokko-menu.conf tabs6-current+3-0.conf $L"
+is 'menu: old device tree' "$(with_esp cat tabs6/rokko-menu.dtb)" old-tree
+is 'menu: same kernel' "$(with_esp sed -n 's/^linux //p' loader/entries/rokko-menu.conf)" /tabs6/current/Image
+assess 60
+is 'menu: a start by it accepts nothing' "$(with_esp entries)" "rokko-menu.conf tabs6-current+3-0.conf $L"
+ready
+with_esp rename +3-0 +2-1
+assess 60
+says 'menu: a normal start still accepts' 'Accepted'
+rokko-try undo > log
+is 'undo: nothing left' "$(with_esp entries)" "tabs6-current.conf $L"
+is 'undo: no device tree left' "$(with_esp ls tabs6)" "$(printf 'current\nlastgood')"
 
 # Without a verified fallback nothing is accepted, spent or restarted.
 ready

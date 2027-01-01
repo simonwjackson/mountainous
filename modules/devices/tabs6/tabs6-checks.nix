@@ -4,6 +4,9 @@
 let
   rokko = config.flake.nixosConfigurations.rokko;
   c = rokko.config;
+  # The same system with the kernel's charger.
+  k = (rokko.extendModules { modules = [ { tabs6.kernelCharger = lib.mkForce true; } ]; }).config;
+  blocked = config: lib.hasInfix "install sm5705_charger" config.boot.extraModprobeConfig;
 in
 {
   perSystem = { pkgs, system, ... }: lib.optionalAttrs (system == "x86_64-linux") {
@@ -15,6 +18,14 @@ in
       # Nothing raises the charge current without looking at the battery.
       assert lib.hasInfix "/bin/tabs6-charged" c.systemd.services.tabs6-charge.serviceConfig.ExecStart;
       assert c.systemd.services.tabs6-charge.serviceConfig.WatchdogSec == 60;
+      # The program or the driver, never both, and no kernel build between them.
+      assert !c.tabs6.kernelCharger && blocked c && !(blocked k);
+      assert lib.all (x: lib.elem "sm5705_charger" x.boot.blacklistedKernelModules) [ c k ];
+      assert !(lib.hasInfix "tabs6-charged" (toString k.systemd.services.tabs6-charge.serviceConfig.ExecStart));
+      assert !(k.systemd.services.tabs6-charge.serviceConfig ? ExecStopPost);
+      assert k.boot.kernelPackages.kernel.outPath == c.boot.kernelPackages.kernel.outPath;
+      # Another start ends the boot votes, not every start (rokko-try).
+      assert !(lib.any (lib.hasInfix "drop_boot_votes") c.boot.kernelParams);
       assert lib.hasInfix "options qcom_iris allow_fw_boot=1" c.boot.extraModprobeConfig;
       assert c.system.boot.loader.kernelFile == "Image";
       assert !c.boot.initrd.enable && !c.tabs6.placeholderKernel;
@@ -43,6 +54,7 @@ in
     checks.tabs6-boot-acceptance = import ./_lib/tabs6/tests/boot-acceptance.nix {
       inherit pkgs;
       tabs6-esp = pkgs.callPackage "${config.nixos.hosts.rokko.korriGuest}/nix/devices/tabs6/esp/package.nix" { };
+      rokko-try = pkgs.writeShellScriptBin "rokko-try" (builtins.readFile ./_lib/tabs6/rokko-try.sh);
       assessment = pkgs.writeText "tabs6-boot-good" c.systemd.services.tabs6-boot-good.script;
     };
   };
