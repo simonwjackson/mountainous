@@ -5,15 +5,16 @@ for m in .good .whole; do [ -e "$TOP/$m" ] || touch "$TOP/$m"; done # a new stor
 old() { [ -z "$(find "$TOP/$1" -mmin "-$2" 2>/dev/null)" ]; }
 tell() { # NAME SUMMARY BODY
   fail=1; [ -z "$(find "$STATE_DIRECTORY/$1" -mmin -240 2>/dev/null)" ] || return 0
-  notify send --name "commits-store-$1" --summary "$2" --body "$3"; touch "$STATE_DIRECTORY/$1"
+  notify send --name "commits-store-$1" --summary "$2" --body "$3" && touch "$STATE_DIRECTORY/$1"
+  return 0
 }
 some() { # FILE: the first names in it, and how many more
   local n; n=$(grep -cvx '(cut)' "$TOP/$1" || true); echo "$(grep -vx '(cut)' "$TOP/$1" | head -n 3 | paste -sd ' ')$([ "$n" -le 3 ] || echo " and $((n - 3)) more")"
 }
-if ! old .good 30; then rm -f "$STATE_DIRECTORY/commits"
-elif old .bad 30; then tell commits "Commits on fuji have no second copy" "No run came to its end for 30 minutes. On fuji: journalctl -u commits-copy."
-else
+if ! old .bad 30; then
   tell commits "Commits of $(wc -l <"$TOP/.bad") repositories on fuji have no second copy" "These fail, all others are copied: $(some .bad). On fuji: journalctl -u commits-copy."
+elif ! old .good 30; then rm -f "$STATE_DIRECTORY/commits"
+else tell commits "Commits on fuji have no second copy" "No run came to its end for 30 minutes. On fuji: journalctl -u commits-copy."
 fi
 if ! old .whole 180; then rm -f "$STATE_DIRECTORY/work"
 elif ! old .part 180 && grep -qx '(cut)' "$TOP/.part"; then

@@ -67,20 +67,15 @@ printf '#!%s\nfor arg; do [ "$arg" != pack-objects ] || echo pack >>"$PACK_LOG";
 export PATH="$work/pack-bin:$PATH"; : >"$PACK_LOG"
 P=$R/one/part; c "$P" more; export LIMIT=10; run
 [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; grep -q 'over the limit' "$work/err"; [ "$(cat "$TOP/.bad")" = "$P/.git" ]
-backoff() {
-  python3 - "$STATE_DIRECTORY/seen.json" "$P/.git" "$1" <<'TEST'
-import json, sys, time
-p, repo, delay = sys.argv[1:]
-with open(p) as f: state = json.load(f)
-entry = state['full'][repo]
-assert 0 <= int(delay) - (entry[1] - time.time()) < 30, entry
-entry[1] = 0
-with open(p, 'w') as f: json.dump(state, f)
-TEST
-}
-c "$P" newer; c "$A" afterfull; run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; grep -q 'NOT COPIED.*retry after' "$work/err"; says '1 sent, 1 bad'; [ "$(cat "$TOP/.bad")" = "$P/.git" ]
-for delay in 3600 21600; do backoff "$delay"; run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; done
-backoff 86400; unset LIMIT; good; [ ! -e "$TOP/.bad" ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]; echo 'ok: quota preflight, 1/6/24-hour retry, and recovery'
+run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; unset LIMIT; good; [ "$(wc -l <"$PACK_LOG")" = 1 ]
+# Positive room, but not enough for the pack. The next run must not pack again.
+: >"$PACK_LOG"; c "$P" oversize; used=$(du -sb "$TOP$P.git.files"); export LIMIT=$(( ${used%%$'\t'*} + 1 ))
+run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]; run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 1 ]
+mv "$P" "$work/replaced"; git clone -q --depth 1 "file://$far" "$P"; c "$P" replacement
+run; [ "$rc" = 1 ]; [ "$(wc -l <"$PACK_LOG")" = 2 ]; unset LIMIT; good; [ ! -e "$TOP/.bad" ]; echo 'ok: quota preflight, size memory, replacement and recovery'
+odd=$R/one/$'line\nbreak'; git init -q -b main "$odd"; c "$odd" content
+: >"$PACK_LOG"; run; [ "$rc" = 1 ]; [ ! -s "$PACK_LOG" ]; grep -q 'path contains a control character' "$work/err"; ! grep -q 'over the limit' "$work/err"
+rm -rf "$odd"; good; echo 'ok: a control character is reported as a path refusal, not quota'
 # One that cannot be read, or a store that does not answer: no word "good", and every run tries again.
 git init -q -b main "$R/one/bad"; c "$R/one/bad" x; mv "$R/one/bad/.git/objects" "$work/objects"; mkdir "$R/one/bad/.git/objects"; c "$A" next
 run; [ "$rc" = 1 ]; [ ! -e "$TOP/.good" ]; says "1 sent, 1 bad"; grep -q "ITS COMMITS ARE NOT COPIED: $R/one/bad/.git" "$work/err"; rm -r "$R/one/bad/.git/objects"; mv "$work/objects" "$R/one/bad/.git/objects"; good; says "1 had news, 1 sent"
@@ -89,9 +84,12 @@ export WAITS="0 0"; touch "$work/off"; run; [ "$rc" != 0 ]; c "$A" unsent; run; 
 for n in 1 2; do c "$A" "busy$n"; mv "$SSH" "$SSH.real"; printf '#!%s\necho x >>%s/calls; [ "$(wc -l <%s/calls)" != %s ] || exit 255; exec %s.real "$@"\n' "$BASH" "$work" "$work" "$n" "$SSH" >"$SSH"; chmod +x "$SSH"; : >"$work/calls"; good; says "1 sent, 0 bad"; mv "$SSH.real" "$SSH"; has "$A" "$(git -C "$A" rev-parse HEAD)"; done
 echo "ok: a store that is busy for a moment fails nothing"
 # What the alarm says.
-mkdir "$work/said" "$work/bin"; printf '#!%s\necho "$@" >>%s/told\n' "$BASH" "$work" >"$work/bin/notify"; chmod +x "$work/bin/notify"
+mkdir "$work/said" "$work/bin"; printf '#!%s\n[ ! -e %s/no-notify ] || exit 1\necho "$@" >>%s/told\n' "$BASH" "$work" "$work" >"$work/bin/notify"; chmod +x "$work/bin/notify"
 fresh() { rc=0; : >"$work/told"; STATE_DIRECTORY=$work/said PATH=$work/bin:$PATH bash -e "$FRESH" || rc=$?; }
 touch "$TOP/.whole"; : >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; [ ! -s "$work/told" ]
+printf '/r/current/.git\n' >"$TOP/.bad"
+touch "$work/no-notify"; fresh; [ "$rc" = 1 ]; [ ! -e "$work/said/commits" ]; rm "$work/no-notify"
+fresh; [ "$rc" = 1 ]; grep -q '/r/current/.git' "$work/told"; fresh; [ "$rc" = 1 ]; [ ! -s "$work/told" ]; rm "$TOP/.bad"; fresh; [ "$rc" = 0 ]; [ ! -s "$work/told" ]
 touch -d '-40 min' "$TOP/.good"; fresh; [ "$rc" = 1 ]; grep -q "No run came to its end" "$work/told"; fresh; [ "$rc" = 1 ]; [ ! -s "$work/told" ]; rm "$work/said/commits"
 printf '/r/%s/.git\n' 1 2 3 4 >"$TOP/.bad"; fresh; grep -q "Commits of 4 repositories.*/r/1/.git /r/2/.git /r/3/.git and 1 more" "$work/told"; touch "$TOP/.good"; rm "$TOP/.bad"
 touch -d '-4 hours' "$TOP/.whole"; fresh; [ "$rc" = 1 ]; grep -q "Not all uncommitted work" "$work/told"; SSH_ORIGINAL_COMMAND=whole "$STORE"; echo /r/hole >"$TOP/.lost"; fresh; [ "$rc" = 0 ]; grep -q "/r/hole" "$work/told"; fresh; [ ! -s "$work/told" ]

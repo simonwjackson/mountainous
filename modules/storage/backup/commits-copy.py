@@ -14,8 +14,7 @@ OURS={'kept','worktree-heads','stashes','top'}   # below refs/ there: the store 
 TO=os.environ['TO']; HOSTS=os.environ['HOSTS'].lower().split()
 class Bad(Exception): pass
 class Full(Bad): pass
-FULL = 'the files of this repository are over the limit: look, and delete old ones by hand'
-DELAYS = (3600, 21600, 86400)
+class Oversize(Full): pass
 
 def git(store,*a,given=None,ok=(0,)):
     p=subprocess.run(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-c','pack.window=0','-c','pack.threads=2','--git-dir='+store,*a],input=given,capture_output=True,text=True,errors='surrogateescape',env=E,cwd='/')
@@ -92,48 +91,76 @@ def answers():
         at=there('id')
         if at or wait is None: return at
         print(f'the store does not answer; again in {wait} s',flush=True); time.sleep(wait)
-def file_command(word, file=subprocess.DEVNULL, preflight=False):
-    p=subprocess.run([*os.environ['SSH'].split(),TO.removeprefix('ssh://'),word],stdin=file,capture_output=True)
-    if not p.returncode: return
-    message=p.stderr.decode(errors='replace').strip()
-    if FULL in message.splitlines(): raise Full(FULL)
-    # The old store rejects the new command, but its upload reports the same quota refusal.
-    if preflight and message == 'only a push of commits is answered here': return
-    raise Bad('store '+('preflight' if preflight else 'file upload')+' failed: '+message[:300])
+def file_command(word, file=subprocess.DEVNULL):
+    return subprocess.run([*os.environ['SSH'].split(),TO.removeprefix('ssh://'),word],stdin=file,capture_output=True)
 
-def send_file(store,refs,more,want,missing='allow-promisor'):
-    file_command(f"room '{place(store)}'",preflight=True)
+def room(store):
+    p=file_command(f"room '{place(store)}'")
+    if p.stderr: return None
+    if p.returncode==3 and p.stdout==b'room 0\n': return 0
+    if p.returncode==0 and re.fullmatch(rb'room [1-9][0-9]{0,18}\n',p.stdout): return int(p.stdout[5:])
+    return None
+
+def send_file(store,refs,more,want,free,previous,missing='allow-promisor'):
+    if free==0: raise Full('store files over the limit')
+    if free is not None and previous is not None and free<=previous:
+        raise Oversize(previous)
     with tempfile.TemporaryFile(dir=os.environ['STATE_DIRECTORY']) as f:
         f.write(''.join(f'{s} {r}\n' for s,r in [*refs,*((s,n) for n,s in more.items()),*((s,'shallow') for s in text(store+'/shallow').split())]).encode(errors='surrogateescape')+b'\n'); f.flush()
         p=subprocess.run(['git','-c','core.fsmonitor=false','-c','pack.threads=1','--git-dir='+store,'pack-objects','--revs','--stdout','--quiet','--window=0','--missing='+missing],input=want.encode(),stdout=f,stderr=subprocess.PIPE,env=E,cwd='/')
         if p.returncode: raise Bad('git pack-objects: '+p.stderr.decode(errors='replace')[:300])
+        size=f.tell()
+        if free is not None and size>free: raise Oversize(size)
         f.seek(0); name=hashlib.file_digest(f,'sha256').hexdigest(); f.seek(0)
-        file_command(f"file '{place(store)}' {name}",file=f)
+        suffix='' if free is None else f' {size}'
+        p=file_command(f"file '{place(store)}' {name}{suffix}",file=f)
+        if free is not None and p.returncode==3 and p.stdout==b'file too large\n' and not p.stderr: raise Oversize(size)
+        if p.returncode: raise Bad('store file upload failed: '+p.stderr.decode(errors='replace').strip()[:300])
 def send(store,refs,more):
     tops={r.split('/')[1] for _,r in refs if r.count('/')>1}|{'heads','tags','remotes'}
     git(store,'push','--quiet','--no-verify','--force','--prune',TO+place(store),*(f'+refs/{t}/*:refs/{"own-"*(t in OURS)+t}/*' for t in sorted(tops)))
     if more: git(store,'push','--quiet','--no-verify','--force',TO+place(store),*(f'+{s}:{n}' for n,s in more.items()))
+def load(path):
+    try:
+        state=json.loads(text(path) or '{}')
+        if not isinstance(state,dict): return {}
+        seen,lost,sizes=(state.get(k,v) for k,v in [('seen',{}),('lost',[]),('sizes',{})])
+        if not isinstance(seen,dict) or not all(isinstance(v,str) for v in seen.values()): return {}
+        if not isinstance(lost,list) or not all(isinstance(v,str) for v in lost): return {}
+        if not isinstance(sizes,dict) or not all(isinstance(v,list) and len(v)==3 and all(type(n) is int and n>=0 for n in v) for v in sizes.values()): return {}
+        return state
+    except (OSError,ValueError): return {}
+
 def main():
-    f=os.environ['STATE_DIRECTORY']+'/seen.json'; S=json.loads(text(f) or '{}'); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=[]; moved=sent=0; gone=False   # gone: it waited for the store once and in vain, so not again for each repository
+    f=os.environ['STATE_DIRECTORY']+'/seen.json'; S=load(f); t=time.time(); all_=stores(os.environ['ROOTS'].split()); known=set(all_); bad=[]; moved=sent=0; gone=False   # gone: it waited for the store once and in vain, so not again for each repository
     # What was sent counts only for the store it went to: another one, or an empty one, has another id and gets everything.
     at=answers() or sys.exit('NOTHING WAS COPIED: the store does not answer'); seen=S.get('seen',{}) if S.get('id')==at else {}; lost=set(S.get('lost',[])) if S.get('id')==at else set()
-    full=S.get('full',{}) if S.get('id')==at else {}
+    sizes=S.get('sizes',{}) if S.get('id')==at else {}
     def keep():
-        with open(f+'.new','w') as o: json.dump({'id':at,'seen':{s:v for s,v in seen.items() if s in known},'lost':sorted(lost&known),'full':{s:v for s,v in full.items() if s in known}},o)
+        with open(f+'.new','w') as o: json.dump({'id':at,'seen':{s:v for s,v in seen.items() if s in known},'lost':sorted(lost&known),'sizes':{s:v for s,v in sizes.items() if s in known}},o)
         os.replace(f+'.new',f)
     # Once a week each is sent again, not all on one day: the store could have lost one of them and still be the same store. Then a push finds nothing to do.
     week=lambda s: str(int((t+int(hashlib.sha256(s.encode(errors='surrogateescape')).hexdigest()[:8],16)%604800)//604800))
-    news=[(s,n) for s in all_ for n in[look(s)+' '+week(s)] if s in full or seen.get(s)!=n]
+    news=[(s,n) for s in all_ for n in[look(s)+' '+week(s)] if seen.get(s)!=n]
     for s,now in sorted(news,key=lambda x:x[0] not in seen):   # those that were sent before go first: a big new one holds up none of them
         moved+=1
         try:
-            if s in full and t < full[s][1]:
-                raise Bad('store files over the limit; retry after '+time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime(full[s][1])))
+            saved=sizes.pop(s,None)
+            st=os.stat(s); identity=[st.st_dev,st.st_ino]
+            previous=saved[2] if saved and saved[:2]==identity else None
             refs=[l.split(' ',1) for l in git(s,'for-each-ref','--format=%(objectname) %(refname)').splitlines()]; more=heads(s)|{'refs/top/'+r[5:]:c for c,r in refs if r.count('/')==1}   # refs/keepme: git takes no such name in a push
             refs=held(s,refs); want=alone(s,refs,more)
             if want:
+                if re.search(r"[\x00-\x1f\x7f]",s): raise Bad('repository path contains a control character; the store cannot accept it')
+                if "'" in s: raise Bad('repository path contains a single quote; the store cannot accept it')
                 part=os.path.exists(s+'/shallow') or git(s,'config','--get-regexp',r'^(remote\..*\.promisor|extensions\.partialclone)$',ok=(0,1))
-                go=lambda: send_file(s,refs,more,want) if part else send(s,refs,more)
+                asked=False
+                def file_copy(missing='allow-promisor'):
+                    nonlocal asked,free
+                    if not asked: free=room(s); asked=True
+                    return send_file(s,refs,more,want,free,previous,missing)
+                free=None
+                go=file_copy if part else lambda: send(s,refs,more)
                 try:
                     try: go()
                     except Full: raise
@@ -144,18 +171,18 @@ def main():
                     lost.discard(s)   # whole again: the next time is told again
                 except Full: raise
                 except Bad as e:   # an old object is lost here, or the push is refused: all that is there goes as a file
-                    send_file(s,refs,more,want,'allow-any')
+                    file_copy('allow-any')
                     if s not in lost:   # told once
                         print(f'COULD NOT BE PUSHED, sent as a file with what is there: {s}: {e}')
                         if there('lost',s.replace('\n','?')+'\n') is not None: lost.add(s)
                 sent+=1
-            full.pop(s,None); seen[s]=now; keep()   # a run that is cut keeps what it had
+            seen[s]=now; keep()   # a run that is cut keeps what it had
         except (Bad,OSError) as e:
             if not os.path.exists(s+'/HEAD'): print('gone meanwhile:',s); continue
-            if isinstance(e,Full):
-                step=min(full.get(s,(-1,0))[0]+1,len(DELAYS)-1)
-                full[s]=[step,time.time()+DELAYS[step]]
-            bad.append(s); seen.pop(s,None); keep(); print(f'ITS COMMITS ARE NOT COPIED: {s}: {e}',file=sys.stderr)
+            if isinstance(e,Oversize): sizes[s]=[*identity,e.args[0]]
+            elif isinstance(e,Full) and previous is not None: sizes[s]=[*identity,previous]
+            if isinstance(e,Oversize): e=f'last pack needs {e.args[0]} bytes; store reports {free} free'
+            bad.append(s); seen.pop(s,None); keep(); print(f'ITS COMMITS ARE NOT COPIED: {s.replace(chr(10), chr(92)+'n')}: {e}',file=sys.stderr)
     keep(); print(f'{len(all_)} repositories, {moved} had news, {sent} sent, {len(bad)} bad, {time.time()-t:.0f} s')
     if bad: there('bad',''.join(s.replace('\n','?')+'\n' for s in bad)); return 1
     return not answers() or there('good') is None

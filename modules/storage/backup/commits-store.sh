@@ -27,25 +27,35 @@ if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^git-receive-pack\ \'(/[^\'[:cntrl:]]+\.git
   exec git -c core.hooksPath="$HOOKS" -c receive.shallowUpdate=true -c receive.denyDeletes=false -c receive.denyNonFastForwards=false -c receive.denyCurrentBranch=ignore \
     -c transfer.hideRefs=refs/kept -c core.logAllRefUpdates=always -c gc.reflogExpire=never -c gc.reflogExpireUnreachable=never -c gc.pruneExpire=never receive-pack "$at"
 fi
-# The same quota check serves preflight and upload; neither reads pack contents.
+# Apparent bytes; neither preflight nor quota enforcement reads pack contents.
 room() {
-  local used=0
+  local used=0 left
   if [ -e "$1" ]; then used=$(du -sb "$1") || return 1; used=${used%%$'\t'*}; fi
-  if [ "$used" -ge "${LIMIT:-4294967296}" ]; then
-    echo "the files of this repository are over the limit: look, and delete old ones by hand" >&2
-    return 1
-  fi
+  left=$((${LIMIT:-4294967296}-used))
+  if [ "$left" -le 0 ]; then echo 0; else echo "$left"; fi
 }
 if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^room\ \'(/[^\'[:cntrl:]]+\.git)\'$ ]] && [[ "${BASH_REMATCH[1]}/" != *"/../"* ]]; then
-  room "$TOP${BASH_REMATCH[1]}.files"
-  exit
+  free=$(room "$TOP${BASH_REMATCH[1]}.files") || exit 1
+  printf 'room %s\n' "$free"
+  [ "$free" != 0 ] || exit 3
+  exit 0
 fi
 # What cannot be pushed: one file, named by what is in it, so that none is ever written over.
-if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^file\ \'(/[^\'[:cntrl:]]+\.git)\'\ ([0-9a-f]{64})$ ]] && [[ "${BASH_REMATCH[1]}/" != *"/../"* ]]; then
+if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^file\ \'(/[^\'[:cntrl:]]+\.git)\'\ ([0-9a-f]{64})(\ ([1-9][0-9]{0,17}))?$ ]] && [[ "${BASH_REMATCH[1]}/" != *"/../"* ]]; then
   at=$TOP${BASH_REMATCH[1]}.files name=${BASH_REMATCH[2]}
-  room "$at"
+  size=${BASH_REMATCH[4]}
+  free=$(room "$at") || exit 1
+  if [ -n "$size" ]; then
+    if [ "$free" -eq 0 ] || [ "$size" -gt "$free" ]; then printf 'file too large\n'; exit 3; fi
+  elif [ "$free" -eq 0 ]; then
+    echo "the files of this repository are over the limit: look, and delete old ones by hand" >&2; exit 1
+  fi
   mkdir -p "$at"; new=$(mktemp "$at/.new.XXXXXX"); trap 'rm -f "$new"' EXIT
-  cat >"$new"; [ "$(sha256sum <"$new")" = "$name  -" ] || { echo "it did not arrive whole" >&2; exit 1; }
+  if [ -n "$size" ]; then
+    head -c "$size" >"$new"
+    [ "$(wc -c <"$new")" -eq "$size" ] && [ "$(head -c 1 | wc -c)" -eq 0 ] || exit 1
+  else cat >"$new"; fi
+  [ "$(sha256sum <"$new")" = "$name  -" ] || { echo "it did not arrive whole" >&2; exit 1; }
   [ -e "$at/$name" ] || mv "$new" "$at/$name"
   exit 0
 fi
