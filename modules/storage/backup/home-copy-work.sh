@@ -8,7 +8,7 @@
 # to the store, whose alarm names it when that lasts 3 hours; the run ends well then, for the rest is copied. It ends with 1 when the store
 # could not be told, when a look was cut, or when nobody knows what is missing.
 set -o pipefail
-list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level,bad}' EXIT
+list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,deadline,git,all,lost,one,rest,level,bad}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
@@ -19,7 +19,16 @@ bad=0 named='' deleted=0
 # stops at 14 minutes has sent nothing. It ends with 1, because new files of the rest are not in it.
 # The next one begins where this one stopped, so that not always the same are left.
 # LATEST seconds after the start is the end in any case: after a slow search the rest of the 14 minutes has to be enough for the sending.
-late=; late() { { [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] || [ "$SECONDS" -ge "${LATEST:-540}" ]; } && late=1; }
+late=; late() { { [ -e "$list.deadline" ] || [ "$((SECONDS - begin))" -ge "${LOOK:-420}" ] || [ "$SECONDS" -ge "${LATEST:-420}" ]; } && late=1; }
+# GNU timeout stops the command and its children. Keep the marker across pipelines
+# and command substitutions so every timeout turns the scan into a partial one.
+look_within_budget() {
+  local left=$(( ${LATEST:-420} - SECONDS )) status=0
+  if [ "$left" -le 0 ]; then : >"$list.deadline"; return 124; fi
+  timeout --kill-after=1s "${left}s" "$@" || status=$?
+  case $status in 124|137) : >"$list.deadline" ;; esac
+  return "$status"
+}
 # What a run that was killed has left locked. Only stale locks, never all: the store allows it, though it is append-only.
 # When that fails the copy is still tried: a lock of another run does not keep a backup from working.
 restic-work unlock || { echo "STALE LOCKS could not be looked for, see above; the copy goes on" >&2; bad=1; }
@@ -33,7 +42,7 @@ add() { # FOLDER: names from standard input, NUL between them, as files of FOLDE
   # Escape the folder for find's format, not the shell. Emit selected names in
   # batches rather than interpreting hundreds of thousands of records in Bash.
   prefix=${prefix//\\/\\\\}; prefix=${prefix//%/%%}
-  (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 \
+  (cd "$1" || exit 2; LC_ALL=C look_within_budget find -files0-from - -maxdepth 0 \
     \( -type l -o -type f ! -size "+${LIMIT}c" \) -printf "$prefix/%p\0" -o \
     ! -type d -fprintf "$list.seen" '%y %s %p\0' 2>"$list.lost") >>"$list" || code=$?
   [ "$code" -le 1 ] || away "$1" || whole "$code" "$1"
@@ -63,13 +72,27 @@ G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.trustctime=fa
 # target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
 repos=0 code=0
 lost=()
-find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune >"$list.git" || code=$?
-whole "$code" "$WORK"
+discover() {
+  local root=$1 status=0 line path
+  shift
+  LC_ALL=C look_within_budget find "$root" "$@" -name .git -print0 -prune >>"$list.git" 2>"$list.lost" || status=$?
+  while IFS= read -r line; do
+    case $line in
+      "find: '"*"': No such file or directory")
+        path=${line#"find: '"}; path=${path%"': No such file or directory"}
+        if [[ $path == "$root" || $path == "$root/"* ]] && away "$path"; then continue; fi ;;
+    esac
+    echo "NOT COPIED, repository discovery in $root: $line" >&2; flag "$root"
+  done <"$list.lost"
+  if [ "$status" = 1 ] && [ ! -s "$list.lost" ]; then flag "$root"; fi
+  whole "$status" "$root"
+}
+: >"$list.git"
+discover "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o
 while IFS= read -r one; do
   [ -n "$one" ] || continue
   if [ ! -d "$one" ]; then echo "NOT COPIED, is not there: $one" >&2; flag "$one"; continue; fi
-  code=0; find "$(realpath -- "$one")" -name .git -print0 -prune >>"$list.git" || code=$?
-  whole "$code" "$one"
+  discover "$(realpath -- "$one")"
 done <<<"${ALSO:-}"
 declare -A repo=()
 todo=()
@@ -88,12 +111,12 @@ look() { # REPOSITORY
   repos=$((repos + 1))
   # With a damaged .git git goes up and answers for the repository around it, which may ignore this folder: then all here was skipped
   # without a word. So first: does git take this folder for the top of a repository?
-  top=$($AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
+  top=$(look_within_budget $AS "${G[@]}" -C "$one" rev-parse --show-toplevel 2>"$err") || top=
   if [ "$top" != "$one" ] && { [ -z "$top" ] || [ "$(realpath -- "$top")" != "$(realpath -- "$one")" ]; }; then
     if away "$one"; then return 0; fi
     # Whole, and by its own word without files of its own (a clone made to read in): that is no damage. What lies beside it all the same is
     # somebody's (391b's clone made each run red, 2026-12-30).
-    if [ "$($AS "${G[@]}" --git-dir="$one/.git" rev-parse --is-bare-repository 2>/dev/null)" = true ]; then
+    if [ "$(look_within_budget $AS "${G[@]}" --git-dir="$one/.git" rev-parse --is-bare-repository 2>/dev/null)" = true ]; then
       echo "A BARE CLONE, what lies beside its .git is copied like a folder without git: $one"
       # With an index it was checked out once, and git only calls it bare: then a target or node_modules of it may be in git, and is left out here.
       [ ! -e "$one/.git/index" ] || { echo "NOT ALL COPIED, git calls it bare and it has files checked out (core.bare): $one" >&2; flag "$one"; }
@@ -102,7 +125,7 @@ look() { # REPOSITORY
     echo "NOT COPIED, its .git is damaged: $one: ${top:+git answers for $top}$([ -n "$top" ] || head -n 1 "$err")" >&2; flag "$one"; return 0
   fi
   # Changed or new and not ignored; and what is only staged: ls-files does not name a file that is the same as in the index.
-  if { LC_ALL=C $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && LC_ALL=C $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
+  if { LC_ALL=C look_within_budget $AS "${G[@]}" -C "$one" ls-files -z --modified --others --exclude-standard && LC_ALL=C look_within_budget $AS "${G[@]}" -C "$one" diff --cached --name-only -z --no-renames --no-ext-diff; } 2>"$err" | sort -zu >"$list.one"; then
     # A folder that git may not open is only a warning to it, and it ends with 0 (391b, 2026-12-30). One that is gone by now is no loss.
     while IFS= read -r line; do
       case $line in
@@ -117,13 +140,13 @@ look() { # REPOSITORY
   else echo "NOT COPIED, git cannot read it: $one: $(head -n 1 "$err")" >&2; flag "$one"; fi
   # An unborn branch may be a directory of child branches. Check HEAD's immediate target:
   # following a broken symbolic branch to its missing destination would hide the damage.
-  if ! $AS "${G[@]}" -C "$one" cat-file -e 'HEAD^{commit}' 2>/dev/null; then
+  if ! look_within_budget $AS "${G[@]}" -C "$one" cat-file -e 'HEAD^{commit}' 2>/dev/null; then
     local loose status=0
-    ref=$($AS "${G[@]}" -C "$one" symbolic-ref --no-recurse -q HEAD) || ref=
-    loose=$(cd "$one" && $AS "${G[@]}" rev-parse --git-path "$ref") || loose=
+    ref=$(look_within_budget $AS "${G[@]}" -C "$one" symbolic-ref --no-recurse -q HEAD) || ref=
+    loose=$(cd "$one" && look_within_budget $AS "${G[@]}" rev-parse --git-path "$ref") || loose=
     case $loose in "" | /*) ;; *) loose=$one/$loose ;; esac
     # Only status 2 means absent. Git checks packed refs too. Never excuse a loose file or a symlink.
-    $AS "${G[@]}" -C "$one" show-ref --exists "$ref" 2>/dev/null || status=$?
+    look_within_budget $AS "${G[@]}" -C "$one" show-ref --exists "$ref" 2>/dev/null || status=$?
     if [ -z "$ref" ] || [ -z "$loose" ] || [ "$status" != 2 ] || [ -L "$loose" ] || { [ -e "$loose" ] && [ ! -d "$loose" ]; }; then
       away "$one" || { echo "ITS LAST COMMIT CANNOT BE READ, look at it (git fsck): $one" >&2; flag "$one"; }
     fi
@@ -138,7 +161,7 @@ plain() { # FOLDER
   while [ "${#level[@]}" -gt 0 ]; do
     if late; then cut=1; break; fi
     code=0; printf '%s\0' "${level[@]}" >"$list.level"
-    LC_ALL=C find -files0-from "$list.level" -mindepth 1 -maxdepth 1 -printf '%y%p\0' >"$list.all" 2>"$err" || code=$?
+    LC_ALL=C look_within_budget find -files0-from "$list.level" -mindepth 1 -maxdepth 1 -printf '%y%p\0' >"$list.all" 2>"$err" || code=$?
     # A folder that is deleted between two levels is work going on. Any other refusal is not.
     while IFS= read -r f; do case $f in *': No such file or directory') ;; *) echo "NOT COPIED, cannot be looked at: $f" >&2; flag "$1" ;; esac; done <"$err"
     whole "$code" "$1"
@@ -185,14 +208,28 @@ for one in "${todo[@]:from}" "${todo[@]:0:from}"; do
   if [ -n "${skip[$one]:-}" ]; then echo "LEFT OUT FOR A DAY, two looks in a row were cut here: ${one#plain }" >&2; flag "${one#plain }"; skipped=1; continue; fi
   printf %s "$one" >"$STAMP/during"
   case $one in "plain "*) plain "${one#plain }" ;; *) look "$one" ;; esac
+  if [ -e "$list.deadline" ]; then late=1; break; fi
   [ -z "$cut" ] || break
 done
+[ ! -e "$list.deadline" ] || late=1
 rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from" "$STAMP/during" "$STAMP/stuck"
 if [ -n "$late" ]; then echo "CUT: looking took too long, so new files of the last folders are missing in this version" >&2; bad=1; fi
 files=$(LC_ALL=C tr -cd '\000' <"$list" | wc -c)
 files=$((files - 1)) # the stamp is not a work file
-if [ -n "$late$skipped" ]; then
-  if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
+if [ -n "$late$skipped$named" ] && [ -e "$STAMP/last" ]; then
+  # Recheck the old names without walking directories. A name may now refer
+  # to a directory, a larger file, or nothing at all.
+  code=0
+  LC_ALL=C find -files0-from "$STAMP/last" -maxdepth 0 \
+    \( -type l -o -type f ! -size "+${LIMIT}c" \) -print0 >"$list.seen" 2>"$list.lost" || code=$?
+  while IFS= read -r line; do
+    case $line in
+      *': No such file or directory' | *': Not a directory') ;;
+      *) echo "NOT COPIED, cannot recheck old name: $line" >&2; flag "$WORK" ;;
+    esac
+  done <"$list.lost"
+  whole "$code" "$WORK"
+  sort -zu "$list" "$list.seen" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"
 fi
 # After a cut one too: what it found new must not fall out of the next one that is cut elsewhere.
 cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last"
@@ -201,6 +238,8 @@ echo "$files files in no commit, $repos repositories; $deleted names that git or
 # of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no
 # version yet, so the copy is made once more. Any other complaint, or none at all, is an alarm.
 # The version names only the folders. With a name for each file, listing the versions took more memory than fuji has (_lib/restic-record-path.nix).
+send_start=$SECONDS
+echo "Look: ${send_start}s; starting restic"
 record=(--record-path "$WORK")
 while IFS= read -r one; do [ -z "$one" ] || record+=(--record-path "$one"); done <<<"${ALSO:-}"
 for try in 1 2; do
@@ -226,6 +265,7 @@ for try in 1 2; do
   [ "$other" = 0 ] && [ "$((gone + back))" != 0 ] || break
   [ "$back" != 0 ] || { rc=0; break; }
 done
+echo "Send: $((SECONDS - send_start))s (restic status $rc)"
 case $rc in
 0) ;;
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;

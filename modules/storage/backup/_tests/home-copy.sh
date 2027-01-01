@@ -135,6 +135,33 @@ echo "ok: a folder that vanished with its files is no alarm, any other one is"
 # Looking takes too long: the version comes all the same, with the names of the last whole look, and the run ends with 1.
 wrap :; wrun; [ "$rc" = 0 ]; got | sort >"$work/whole"; LOOK=0 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; got | sort | diff "$work/whole" - ; wrun; [ "$rc" = 0 ]
 echo "ok: a look that is cut keeps what it had"
+# A failed discovery can still yield useful paths, but cannot report whole.
+(
+  W=$work/discovery; mkdir -p "$W/target/unseen" "$W/visible"
+  for d in target/unseen visible; do git init -q "$W/$d"; echo edit >"$W/$d/note"; done
+  real=$(command -v find); export REAL_FIND=$real
+  printf '#!%s\nif [[ $1 == "$WORK" ]]; then printf "%%s\\0" "$WORK/visible/.git"; echo "find: $WORK/target/unseen: Permission denied" >&2; exit 1; fi\nexec "$REAL_FIND" "$@"\n' "$BASH" >"$work/bin/find"
+  chmod +x "$work/bin/find"; hash -r
+  printf '#!%s\ncat >%s/tell.$1\n' "$BASH" "$work" >"$work/tell"; chmod +x "$work/tell"
+  TELL=$work/tell wrun; [ "$rc" = 0 ]; grep -qxF "$W" "$work/tell.part"; [ ! -e "$work/tell.whole" ]
+  got | grep -qxF "$W/visible/note"
+  # A blocked discovery must stop within the run's absolute budget.
+  printf '#!%s\nif [[ $1 == "$WORK" ]]; then sleep 6; fi\nexec "$REAL_FIND" "$@"\n' "$BASH" >"$work/bin/find"
+  LATEST=2 TELL=$work/tell wrun; [ "$rc" = 1 ]; grep -qxF '(cut)' "$work/tell.part"
+  grep -Eq '^Look: [0-4]s; starting restic$' "$work/out"; grep -q '^Send: ' "$work/out"
+  rm "$work/bin/find" "$work/tell.part" "$work/tell"; rm -f "$work/stamp/from" "$work/stamp/during"
+)
+# A carried file that is now a directory must not let restic walk it.
+for name in dir big gone; do echo old >"$W/chat/plain/carry-$name"; done
+wrun; [ "$rc" = 0 ]
+rm "$W/chat/plain/carry-dir" "$W/chat/plain/carry-gone"
+mkdir "$W/chat/plain/carry-dir"; echo secret >"$W/chat/plain/carry-dir/unlisted"
+truncate -s 2001 "$W/chat/plain/carry-big"
+LOOK=0 wrun; [ "$rc" = 1 ]; got >"$work/got"
+! grep -F 'carry-' "$work/got"
+! grep -zF 'carry-' "$work/stamp/last" >/dev/null
+rm -r "$W/chat/plain/carry-dir" "$W/chat/plain/carry-big"; wrun; [ "$rc" = 0 ]
+echo "ok: failed discovery is partial, the look has a deadline, and carried names are rechecked"
 # Cut again and again: each goes on where the one before stopped, so something new at the end of the list comes too. Only a whole one says so.
 printf '#!%s\ncat >%s/tell.$1\n' "$BASH" "$work" >"$work/tell"; chmod +x "$work/tell"; export TELL=$work/tell; told() { rm -f "$work"/tell.*; "$@"; }
 told wrun; [ -e "$work/tell.whole" ]; printf '#!%s\nsleep 0.2; exec env "$@"\n' "$BASH" >"$work/slow"; chmod +x "$work/slow"; echo new >"$W/chat/plain/after-all"; echo new >"$W/chat/clean/after-all"; n=0

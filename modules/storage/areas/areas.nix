@@ -368,6 +368,8 @@ let
               MemoryHigh = "2G";
               MemoryMax = "4G";
               MemorySwapMax = "1G";
+              CPUWeight = 400;
+              IOWeight = 400;
               TimeoutStartSec = "14min";
             };
           }
