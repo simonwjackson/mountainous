@@ -14,7 +14,15 @@ D=/dev/disk/by-id/nvme-WD_BLACK_SN770_1TB_22135C800672
 ## Before
 
 - `unzen-switch-recovery`, `app-update-pyxis` and `valhalla-tiles` have ended by themselves, and no scrub runs.
-- The commit that removes `fast` from `modules/hosts/unzen.nix` is on `main-candidate`, and its system is ready: `python3 modules/fleet/switch/fleet.py switch unzen COMMIT --prepare`, from a checkout. Do not switch yet.
+- The commit that removes `fast` from `modules/hosts/unzen.nix` is on `main-candidate`, and its system is built and copied to unzen, held by a garbage collector root. Do not switch yet. Build in the queue, from a checkout on fuji, then copy from the machine that built it:
+
+  ```sh
+  forgerie-launch place --kind job -- nix build --no-link --print-out-paths .#nixosConfigurations.unzen.config.system.build.toplevel
+  nix copy --no-check-sigs --to ssh-ng://root@unzen $S     # $S: the path it printed
+  nix-store --realise $S --add-root /nix/var/nix/gcroots/towada-fast-leave   # on unzen
+  ```
+
+  `fleet.py switch` does not fit unzen yet: its test covers only systemd-boot, it reads GRUB's first entry without looking for the files behind it, and unzen names no units or answers.
 - `lsblk -no SERIAL $D` prints `22135C800672`.
 - `cat /sys/fs/bcachefs/5b6c01f6-*/dev-*/state` shows `[rw]` six times, and `bcachefs reconcile status $P` shows `Scan pending: 0`.
 
@@ -26,7 +34,7 @@ A restart after any step mounts the pool. Until step 6 the SSD stays plugged in 
 | --- | --- | --- |
 | 1 to 3 | old rule, six members: all there | set the targets to `nvme`; after step 2 first `bcachefs device set-state rw $D` |
 | 4, 5 | old rule still asks for the SSD. The removal leaves its old superblock, so admission passes; the mount skips the SSD | `wipefs --all $D`, `bcachefs device add --label=nvme.sn770 $P $D`, then the targets |
-| 6 | new rule, five disks; the SSD may be in or out | `fleet.py back unzen` while not confirmed, or the generation before; the SSD must be plugged in |
+| 6 | new rule, five disks; the SSD may be in or out | the generation before, with the same commands as step 6; the SSD must be plugged in |
 | SSD pulled | new rule passes. **An older generation refuses the pool**; unzen itself still starts | plug the SSD in again |
 
 1. Point the pool at the disks. New writes and the btree go to them, and nothing new is cached.
@@ -67,7 +75,17 @@ A restart after any step mounts the pool. Until step 6 the SSD stays plugged in 
 
    The alert now reports `expected towada member nvme.sn770 missing`, until step 6.
 
-6. Switch: `python3 modules/fleet/switch/fleet.py switch unzen COMMIT`. The pool stays mounted. `/etc/towada/members` has five lines, and the next storage check is good.
+6. Switch, in a unit of its own, so that a broken connection does not end it. First read what it would start: a `app-update-*` unit in that list builds for hours, and the switch waits for it.
+
+   ```sh
+   $S/bin/switch-to-configuration dry-activate
+   nix-env -p /nix/var/nix/profiles/system --set $S
+   systemd-run --unit=unzen-switch-towada $S/bin/switch-to-configuration switch
+   systemctl status unzen-switch-towada; journalctl -u unzen-switch-towada
+   grep -m1 -o 'init=[^ ]*' /boot/grub/grub.cfg      # names $S
+   ```
+
+   The pool stays mounted. `/etc/towada/members` has five lines, and the next storage check is good.
 
 ## The power-off
 
