@@ -43,7 +43,8 @@ NEAR=E('UPDATE_NEAR','aka yari').split(); REACH=float(E('UPDATE_REACH','240')); 
 LINKS=E('UPDATE_LINKS',HOME+'/.local/state/forgerie-rs')   # the link `server`, its pins and the guard: _lib/guard.nix
 STATE=E('UPDATE_STATE',os.path.dirname(SNAP)+'/state/forgerie-update.json')   # / is in memory on fuji; this is on the disk
 RS=E('FORGERIE_RS','/var/lib/agents/code/sandbox/forgerie-rs'); MTN=E('MOUNTAINOUS','/var/lib/agents/code/github/simonwjackson/mountainous'); HUB='git@github.com:simonwjackson/mountainous.git'
-ROOT=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','root@fuji']; AKA=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','simon@aka']
+ROOT=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','root@fuji'] if os.getuid() else ['/bin/sh','-c']   # root has no key of its own for this machine
+AKA=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=10','simon@aka']
 def say(*a): print(time.strftime('%-I:%M:%S %p',time.localtime()),*a,flush=True)
 def run(*a,**k): return subprocess.run(a,capture_output=True,text=True,**k)
 def must(*a,**k):
@@ -167,9 +168,10 @@ def running():
         return {'server':s,'runner':r.removesuffix('/bin/forgerie-runner')}
     except OSError: return None
 def may_come_back(pair,program):
-    """None when that pair may open today's data: the very pair that runs now, or one that forgerie-back tried on a fresh private copy."""
+    """None when that pair may open today's data: the very pair that the link names, which runs now or is down, or one that forgerie-back tried
+    on a fresh private copy."""
     r=running()
-    if r and same(r,pair) and same(linked(),pair): return
+    if same(linked(),pair) and (r is None or same(r,pair)): return
     d=run('mktemp','-d','/run/forgerie-recovery-proof.XXXXXX').stdout.strip()
     if not d: return 'no place for a copy of the database'
     try:
@@ -532,7 +534,7 @@ def start(new):
     print(must(*ROOT,'systemctl is-active -q forgerie-update && { echo "one waits already" >&2; exit 1; }; '+unit(new)) or 'It is at it now. Your turn is cut and goes on by itself; then `forgerie-update status` says how it went.')
 def start_finish():
     """By the machine itself as root, or by an agent. While an update runs there is nothing to finish; one that just ended is waited for."""
-    print(must(*(ROOT if os.getuid() else ['/bin/sh','-c']),'for i in $(seq 90); do case $(systemctl show forgerie-update -p ActiveState --value) in active|activating) echo "one is at it"; exit 0;; deactivating) sleep 1;; *) break;; esac; done; '+unit('finish')))
+    print(must(*ROOT,'for i in $(seq 90); do case $(systemctl show forgerie-update -p ActiveState --value) in active|activating) echo "one is at it"; exit 0;; deactivating) sleep 1;; *) break;; esac; done; '+unit('finish')))
 if __name__=='__main__':
     a=sys.argv[1:]
     if a==['run','finish']: sys.exit(finish())

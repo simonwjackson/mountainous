@@ -13,6 +13,7 @@
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   serve = pkgs.writeText "serve" ''
+    [ ! -e "$2/refuses" ] || exit 78
     echo "one more start of $0 $2" >>/var/lib/forgerie/words
     echo "the runner is ready"; echo $$ >/run/user/1001/up
     [ -z "$1" ] || { sleep "$1"; exit 1; }
@@ -104,9 +105,10 @@ pkgs.testers.runNixOSTest {
         for x in active rescue; do ln -s /var/t/old/pkg $l/post-read-v1/$x/server; ln -s /var/t/old/run $l/post-read-v1/$x/runner; done
         chown -hR 1001:100 /var/lib/agents
         # The same Forgerie as `old`, another tailscaled: one that cuts the machine off, one that lets nobody in, one after which nobody can be asked, and one that is well; and one with another Forgerie.
-        for s in cut fine both shut mute; do
+        # And `dead`: under it the same server is down, and stays down.
+        for s in cut fine both shut mute dead; do
           mkdir -p /var/t/$s; cp -r /var/t/old/etc /var/t/$s/etc; 
-          mkdir -p /var/t/$s/etc/systemd/system; echo "# $s" >/var/t/$s/etc/systemd/system/tailscaled.service
+          [ $s = dead ] || { mkdir -p /var/t/$s/etc/systemd/system; echo "# $s" >/var/t/$s/etc/systemd/system/tailscaled.service; }
         done
         cp /var/t/good/etc/forgerie-server.json /var/t/both/etc/
         echo 25 >/var/t/falls/falls; ln -s /var/t/old /var/t/now
@@ -116,7 +118,7 @@ pkgs.testers.runNixOSTest {
       "UPDATE_NOW=/var/t/now"
       "UPDATE_SWITCH=${pkgs.writeShellScript "switch" ''
         ln -sfn $1 /var/t/now; sync; export PATH=/run/current-system/sw/bin
-        u=/run/systemd/user/forgerie-rs-server.service.d; rm -rf $u
+        u=/run/systemd/user/forgerie-rs-server.service.d; rm -rf $u /var/t/old/refuses; [ "''${1##*/}" != dead ] || touch /var/t/old/refuses
         case $1 in
           */bare | */stripped) mkdir -p $u; printf '[Service]\nExecStart=\nExecStart=/var/t/ancient/pkg/bin/forgerie-server\n' >$u/10-generation.conf ;;
         esac
@@ -204,6 +206,7 @@ pkgs.testers.runNixOSTest {
 
     def reset(system):
         """That system is in, with the server of `old` and the drop-ins of the guard."""
+        chat.wait_until_succeeds("systemctl show -P ActiveState forgerie-update | grep -E 'inactive|failed'", 60)   # its last step too
         chat.succeed("systemctl --user -M forgerie@ stop forgerie-rs-server; rm -rf /run/user/1001/systemd/user.control/forgerie-rs-server.service.d; systemctl restart forgerie-guard")
         link("old"); chat.succeed(f"$(systemctl show-environment | sed -n 's/^UPDATE_SWITCH=//p') /var/t/{system}")
         chat.succeed("systemctl --user -M forgerie@ reset-failed forgerie-rs-server; systemctl --user -M forgerie@ start forgerie-rs-server; sleep 3; systemctl --user -M forgerie@ is-active forgerie-rs-server")
@@ -277,6 +280,11 @@ pkgs.testers.runNixOSTest {
         chat.fail(f"{lines()} | grep 'comes back'"); chat.succeed("[ $(readlink /var/t/now) = /var/t/falls ]")
         assert chat.succeed("cat /tmp/asked").split() == ["check-rollback", "2" * 40, "/var/t/good/pkg", "700:forgerie", "54"], chat.succeed("cat /tmp/asked")
         chat.succeed("[ -z \"$(ls -d /run/forgerie-recovery-proof.* 2>/dev/null)\" ]", "rm /var/t/back-says-no")
+
+    with subtest("the same server is down under the new system: it comes back, also when its package cannot say its commit"):
+        reset("old"); chat.succeed("rm /var/t/old/pkg/share/forgerie/source-revision; touch /var/t/back-says-no; rm -f /tmp/asked")
+        since = chat.succeed("date +%s").strip(); chat.succeed("begin dead"); says("NOT GOOD: it did not get ready in time")
+        says("BACK:"); ends("old"); chat.succeed("[ ! -e /tmp/asked ]", "rm /var/t/back-says-no")
 
     with subtest("from an older generation and back to it: its own server never starts, the drop-in puts the guard before it"):
         reset("bare"); never_ancient(); begin("cut"); says("BACK:"); ends("bare"); never_ancient()

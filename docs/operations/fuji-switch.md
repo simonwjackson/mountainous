@@ -15,9 +15,11 @@ leave the link alone. Only `forgerie-update` moves it, to what the new system wa
 - **Never delete the drop-in `90-scoped-release.conf`** in `~forgerie/.config/systemd/user/forgerie-rs-server.service.d` and its twin under
   `user.control`. A generation from before the guard starts a server of its own without them.
 - `forgerie-update` goes back to another server only after `forgerie-back check-rollback` said yes to a fresh copy of the database. Otherwise it
-  leaves the new system in, says ALARM, and a person looks.
+  leaves the new system in, says ALARM, and a person looks. The very same server may always come back, also when it is down.
 - `FORGERIE STAYS OFF` in `forgerie-update status`: systemd would not have started the guard, or the guard refused. Find out why first. To start it
   after that: `forgerie-update finish` when an update was cut, else `forgerie-update go SYSTEM` with the system that is in.
+- As root give it as the account: `runuser -u forgerie -- env HOME=/var/lib/agents SYSTEM/sw/bin/forgerie-update go SYSTEM`. Root has no key for aka,
+  where both systems are kept.
 
 ## The switch
 
