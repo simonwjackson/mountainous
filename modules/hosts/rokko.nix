@@ -53,6 +53,9 @@
         boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
 
         nix.settings.max-jobs = lib.mkForce 0;
+
+        # Rotation alone; the light sensor is not proven (docs/operations/rokko-sensors.md).
+        mountainous.tabs6.sensors.enable = true;
       };
   };
 }
