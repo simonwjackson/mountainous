@@ -34,11 +34,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "battery-cycles.h"
 #include "sm5705-charger-policy.h"
 #include "usb-source.h"
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define HOLD "/run/tabs6-charge-2a"	/* while it exists, never above 2 A */
+#define COUNT_FILE "/var/lib/tabs6-charge/charged-mah"
 #define ENABLE_PIN 143	/* low charges: stock's battery,chg_gpio_en */
 
 static const char *sys = "/sys";
@@ -374,15 +376,80 @@ static bool therm(const char *file, const struct sm5705_therm_point *table, int 
 	return true;
 }
 
+/* A file of ours; the test and a false /sys get their own. */
+static const char *own(char *path, const char *name)
+{
+	snprintf(path, PATH_MAX, "%s%s", strcmp(sys, "/sys") ? sys : "", name);
+	return path;
+}
+
+/* Whole mAh that went into the battery since 2027-01-01; below 0 is unknown. */
+static long charged_mah;
+static long long part_mams;	/* below one mAh, in mA x ms */
+static long saved_mah;
+
+static void count_load(void)
+{
+	char path[PATH_MAX], text[32] = "", *end;
+	FILE *f = fopen(own(path, COUNT_FILE), "r");
+
+	if (f) {
+		charged_mah = fgets(text, sizeof(text), f) ? strtol(text, &end, 10) : -1;
+		if (charged_mah < 0 || end == text || *end != '\n' || charged_mah > 1000000000)
+			charged_mah = -1;
+		fclose(f);
+	} else if (errno != ENOENT) {
+		charged_mah = -1;
+	}
+	saved_mah = charged_mah;
+	if (charged_mah < 0)
+		fprintf(stderr, "no count in %s: charging as an old battery\n", path);
+	printf("battery: %d cycles, full at %d mV\n", battery_cycles(charged_mah),
+	       sm5705_age(battery_cycles(charged_mah))->float_mv);
+}
+
+/* Replaces the file. Without fsync: a slow disk must not hold up the charger. */
+static void count_save(void)
+{
+	char path[PATH_MAX], fresh[PATH_MAX];
+	bool ok;
+	FILE *f;
+
+	saved_mah = charged_mah;
+	f = fopen(own(fresh, COUNT_FILE ".new"), "w");
+	ok = f && fprintf(f, "%ld\n", charged_mah) > 0;
+	if (f && fclose(f))
+		ok = false;
+	if (!ok || rename(fresh, own(path, COUNT_FILE)))
+		perror(COUNT_FILE);
+}
+
+static void count(const struct sm5705_chg_input *in)
+{
+	static unsigned long last_ms;
+	unsigned long passed = in->now_ms - last_ms;
+
+	last_ms = in->now_ms;
+	if (charged_mah < 0)
+		return;
+	/* The first round, and one after a long stop, have no time to count. */
+	if (in->supply && in->gauge_ok && in->ibat_ma > 0 && passed <= 60000)
+		part_mams += (long long)in->ibat_ma * passed;
+	charged_mah += part_mams / 3600000;
+	part_mams %= 3600000;
+	if (charged_mah - saved_mah >= BATTERY_SAVE_MAH ||
+	    (!in->supply && charged_mah > saved_mah))
+		count_save();
+}
+
 static bool offers_3a(const char **why)
 {
 	struct usb_source s = { 0 };
 	int cntl7 = reg_read(0x15);
 	char hold[PATH_MAX];
 
-	snprintf(hold, sizeof(hold), "%s" HOLD, strcmp(sys, "/sys") ? sys : "");
 	*why = "held at 2 A by " HOLD;
-	if (!access(hold, F_OK))
+	if (!access(own(hold, HOLD), F_OK))
 		return false;
 	s.ok = source_read(true, SM5705_MUIC_DEVT1, s.devt, sizeof(s.devt)) &&
 	       source_read(false, S2MM005_FUNC_STATE, s.state, sizeof(s.state));
@@ -437,7 +504,7 @@ static bool sample(struct sm5705_chg_input *in, bool *charge_mode)
 		return false;
 	*charge_mode = (cntl & 7) == 5;
 	in->now_ms = clock_ms();
-	in->cycles = -1;
+	in->cycles = battery_cycles(charged_mah);
 	in->supply = (status1 & 0x01) && *charge_mode;
 	in->overvoltage = status1 & 0x04;
 	in->aicl = status2 & 0x01;
@@ -503,6 +570,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "usage: tabs6-charged [--safe]\n");
 		return 2;
 	}
+	count_load();
 	for (;;) {
 		struct sm5705_chg_input in;
 		struct sm5705_chg_output next;
@@ -519,6 +587,7 @@ int main(int argc, char **argv)
 			wait_ms(SM5705_FAST_POLL_MS);
 			continue;
 		}
+		count(&in);
 		in.write_failed = failed;
 		next = sm5705_decide(&policy, &in);
 		if (!have_out || next.reason != out.reason || next.float_mv != out.float_mv ||
