@@ -5,11 +5,16 @@
 #   the tablet on 2026-12-31: clean in all paths.
 # - ufs-phy-g4: Samsung's receive values for the flash link. Compile tested;
 #   that they cure the link errors is inferred, not proven.
-# - touch-events: no finger is lost with two fingers down. Checked against
-#   4178 recorded scans; pinch and taps work on the tablet (2027-01-01).
-# Waiting for the next kernel build, not in `patches` yet:
-# - iris-start.patch: a decoder firmware that crashed as it started counts as
-#   failed, and the block is off before the next start. Not compiled.
+# - touch-events: no finger is lost with two fingers down. Works on the tablet.
+# - touch-palm: a resting hand is no finger. Checked against recordings.
+# - charger: the thermistors, a temperature on the gauge, and the driver
+#   sm5705_charger, which stays unloaded (charger/swap.nix).
+# - interconnect-sync: bandwidth votes for what had none, and the boot parameter
+#   qnoc_sm8150.drop_boot_votes=1, which ends the votes of the boot firmware.
+#   Without it they stay, as before.
+# - iris-start: a decoder firmware that crashed as it started counts as failed,
+#   and the block is off before the next start.
+# The last four are compile tested only.
 #
 # gts6lwifi.patch is the net diff of the local port, including devices/check:
 # 75caa529bfc2369362f183344b711a365db77f79..f3c237814d47fed06172d152f579ef8fef66042f
@@ -23,6 +28,10 @@ let
     ./speaker-clock.patch
     ./ufs-phy-g4.patch
     ./touch-events.patch
+    ./touch-palm.patch
+    ./charger.patch
+    ./interconnect-sync.patch
+    ./iris-start.patch
   ];
   # By content: a Korri pin that moves must not compile the kernel again.
   product = builtins.toFile "korri.config" (
@@ -84,6 +93,10 @@ in
     done
     # An empty patch applies without a word.
     grep -q FTS_READ_ONE_SIZE drivers/input/touchscreen/fts1ba90a.c
+    grep -q MT_TOOL_PALM drivers/input/touchscreen/fts1ba90a.c
+    grep -q CONFIG_CHARGER_SM5705=m devices/gts6lwifi/kernel.config
+    grep -q drop_boot_votes drivers/interconnect/qcom/sm8150.c
+    grep -q iris_core_teardown drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
     patchShebangs scripts devices
     # The port already folds the product fragment into the board config.
     # Verify the pinned Korri fragment too, including disabled symbols.
