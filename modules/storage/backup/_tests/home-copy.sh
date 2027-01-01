@@ -175,6 +175,30 @@ printf '#!%s\ncase "$PWD $*" in "%s "*"-files0-from - "*) kill -9 $$ ;; esac\nex
 told wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 137: $W" "$work/err"; [ ! -e "$work/tell.whole" ]; grep -qx "$W" "$work/tell.part"
 printf '#!%s\ncase "$*" in *"-name .git -print0"*) exit 127 ;; esac\nexec %s "$@"\n' "$BASH" "$real" >"$work/bin/find"; wrun; [ "$rc" = 1 ]; grep -q "NOT WHOLE, find ended with 127: $W" "$work/err"; rm "$work/bin/find"; hash -r
 echo "ok: a find that was killed or did not start is an alarm, never a good run with less in it"
+# A failed find can leave a complete name and a fragment in the same batch.
+git init -q "$W/chat/race"; echo saved >"$W/chat/race/recreated"
+echo next >"$W/chat/plain/after-fragment"
+cat >"$work/bin/find" <<STUB
+#!$BASH
+if [[ \$1 == -files0-from && \$2 == - && \$PWD == "$W/chat/race" ]]; then
+  printf '%s/recreated\0%s/vanish' "\$PWD" "\$PWD"
+  if [[ \$FAULT == kill ]]; then kill -KILL \$\$; fi
+  echo 'find: memory exhausted' >&2; exit 1
+fi
+exec "$real" "\$@"
+STUB
+chmod +x "$work/bin/find"; hash -r
+for mode in kill oom; do
+  FAULT=$mode told wrun
+  if [ "$mode" = kill ]; then [ "$rc" = 1 ]; else [ "$rc" = 0 ]; fi
+  grep -qxF "$W/chat/race" "$work/tell.part"
+  got >"$work/got"
+  grep -qxF "$W/chat/race/recreated" "$work/got"
+  grep -qxF "$W/chat/plain/after-fragment" "$work/got"
+  ! grep -F '/vanish' "$work/got"
+done
+rm -rf "$W/chat/race"; rm "$work/bin/find" "$W/chat/plain/after-fragment"; hash -r
+echo "ok: a killed or exhausted find cannot join two batch records"
 echo "ok: what a move put aside is no work copy"
 echo "ok: a file that is gone before the copy is no alarm, one that cannot be looked at is"
 # A repository that is made after the search is none of the folders without git (2027-01-01: all 93 722 files of a clone were taken for new).

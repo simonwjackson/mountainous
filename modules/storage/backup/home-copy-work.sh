@@ -8,7 +8,7 @@
 # to the store, whose alarm names it when that lasts 3 hours; the run ends well then, for the rest is copied. It ends with 1 when the store
 # could not be told, when a look was cut, or when nobody knows what is missing.
 set -o pipefail
-list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level,bad}' EXIT
+list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,times,rejected,git,all,lost,one,rest,level,bad}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
@@ -37,23 +37,38 @@ away() { [ ! -e "$1" ] && [ ! -L "$1" ] && echo "gone before the copy: $1"; }
 whole() { [ "$1" -le 1 ] || { echo "NOT WHOLE, find ended with $1: $2" >&2; flag "$2"; bad=1; }; }
 add() { # FOLDER: names from standard input, NUL between them, as files of FOLDER
   # One find looks at all of them. A process for each file took most of 14 minutes on fuji (2026-12-28).
-  local f kind size line when code=0
-  (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 -printf '%y %s %Ts %p\0' 2>"$list.lost") >"$list.seen" || code=$?
+  local f kind size line when prefix=$1 code=0 bytes fragment
+  prefix=${prefix//\\/\\\\}; prefix=${prefix//%/%%}
+  (cd "$1" || exit 2; LC_ALL=C find -files0-from - -maxdepth 0 \
+    \( -type l -o -type f ! -size "+${LIMIT}c" \) -printf "$prefix/%p\0" -fprintf "$list.times" '%Ts\n' -o \
+    ! -type d -fprintf "$list.rejected" '%y %s %p\0' 2>"$list.lost") >"$list.seen" || code=$?
   [ "$code" -le 1 ] || away "$1" || whole "$code" "$1"
-  # Cut by hand: read would take the spaces at the ends of a name away, and restic would then call it gone.
-  exec 3>>"$list" # opened once: for each name it took a tenth of the look
-  while IFS= read -r -d '' line; do
-    kind=${line%% *}; line=${line#* }; size=${line%% *}; line=${line#* }; when=${line%% *}; f=${line#* }
-    case $kind in
-    f) [ "$size" -le "$LIMIT" ] || { echo "ONLY AT NIGHT, $size bytes: $1/$f"; continue; } ;;
-    l) ;;
-    d) continue ;; # a repository inside this one, which has its own turn
-    *) echo "SKIPPED, no file: $1/$f"; continue ;;
-    esac
-    printf '%s\0' "$1/$f" >&3; files=$((files + 1))
-    [ "$when" -le "$newest" ] || [ "$when" -gt "$EPOCHSECONDS" ] || newest=$when
-  done <"$list.seen"
-  exec 3>&-
+  # A killed find can leave a final fragment. Do not let it join the next folder.
+  if [ -s "$list.seen" ] && [ "$(tail -c 1 "$list.seen" | od -An -tu1 | tr -d ' ')" != 0 ]; then
+    bytes=$(wc -c <"$list.seen"); fragment=$(tail -z -n 1 "$list.seen" | wc -c)
+    truncate -s "$((bytes - fragment))" "$list.seen"
+  fi
+  files=$((files + $(tr -cd '\000' <"$list.seen" | wc -c)))
+  cat "$list.seen" >>"$list"
+  # Sort only the eligible timestamps; future timestamps are not activity.
+  if [ -f "$list.times" ]; then
+    while IFS= read -r when; do
+      [[ $when =~ ^-?[0-9]+$ ]] || continue
+      [ "$when" -le "$EPOCHSECONDS" ] || continue
+      [ "$when" -le "$newest" ] || newest=$when; break
+    done < <(LC_ALL=C sort -nr "$list.times")
+    rm -f "$list.times"
+  fi
+  if [ -f "$list.rejected" ]; then
+    while IFS= read -r -d '' line; do
+      kind=${line%% *}; line=${line#* }; size=${line%% *}; f=${line#* }
+      case $kind in
+      f) echo "ONLY AT NIGHT, $size bytes: $1/$f" ;;
+      *) echo "SKIPPED, no file: $1/$f" ;;
+      esac
+    done <"$list.rejected"
+    rm -f "$list.rejected"
+  fi
   # Somebody works here: what is gone since the look a moment ago, or was deleted, is no loss. Any other refusal is.
   while IFS= read -r line; do
     case $line in *': No such file or directory' | *': Not a directory') deleted=$((deleted + 1)); [ "$deleted" -gt 5 ] || echo "gone before the copy, in $1: $line" ;; *) echo "NOT COPIED, cannot be looked at, in $1: $line" >&2; flag "$1" ;; esac
@@ -68,15 +83,35 @@ G=(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.trustctime=fa
 # A hidden folder beside the chats' (.aside, what a move put aside) is nobody's work copy: only at night.
 # Every repository, however deep: worktrees and clones inside a work copy too, also where the outer one ignores them, and also below
 # target/ or node_modules/ (8d35: five worktrees lay there). A full search took 3 s for 600 repositories on fuji.
-repos=0 code=0
+repos=0
 lost=()
-find "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o -name .git -print0 -prune >"$list.git" || code=$?
-whole "$code" "$WORK"
+discover() {
+  local root=$1 code=0 line path
+  shift
+  LC_ALL=C find "$root" "$@" -name .git -print0 -prune >>"$list.git" 2>"$list.lost" || code=$?
+  while IFS= read -r line; do
+    path=
+    case $line in
+      "find: '"*"': "*)
+        path=${line#"find: '"}; path=${path%"': "*}
+        if [[ $path != "$root" && $path != "$root/"* ]]; then path=; fi
+        if [[ -n $path && $line == *"': No such file or directory" ]] && away "$path"; then continue; fi ;;
+    esac
+    echo "NOT COPIED, repository discovery in $root: $line" >&2
+    if [ -n "$path" ]; then flag "$path"; else flag "$root"; bad=1; fi
+  done <"$list.lost"
+  if [ "$code" = 1 ] && [ ! -s "$list.lost" ]; then
+    echo "NOT WHOLE, find exited with 1 without a diagnostic: $root" >&2
+    flag "$root"; bad=1
+  fi
+  whole "$code" "$root"
+}
+: >"$list.git"
+discover "$WORK" -mindepth 1 -path "$WORK/.*" -prune -o
 while IFS= read -r one; do
   [ -n "$one" ] || continue
   if [ ! -d "$one" ]; then echo "NOT COPIED, is not there: $one" >&2; flag "$one"; continue; fi
-  code=0; find "$(realpath -- "$one")" -name .git -print0 -prune >>"$list.git" || code=$?
-  whole "$code" "$one"
+  discover "$(realpath -- "$one")"
 done <<<"${ALSO:-}"
 declare -A repo=()
 todo=()
@@ -285,6 +320,7 @@ tags=(--tag work); [ -z "$late$skipped" ] || tags+=(--tag cut)
 record=(--record-path "$WORK")
 while IFS= read -r one; do [ -z "$one" ] || record+=(--record-path "$one"); done <<<"${ALSO:-}"
 # The parent is the newest version of this host, cut or not: by tags a cut one would find none, and read every file again.
+send_start=$SECONDS
 for try in 1 2; do
   rc=0 began=$SECONDS; printf '%s\n' "$began" >"$STAMP/sending"
   restic-work backup --files-from-raw "$list" "${record[@]}" --host "$NAME" --group-by host --ignore-inode "${tags[@]}" --quiet 2>"$err" || rc=$?
@@ -323,6 +359,7 @@ for try in 1 2; do
     for f in "${returned[@]}"; do flag "$f"; done; rc=0; break
   fi
 done
+echo "Look: ${send_start}s; send: $((SECONDS - send_start))s"
 case $rc in
 0) ;;
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;
