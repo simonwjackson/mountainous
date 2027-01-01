@@ -37,6 +37,16 @@ let
           default = 0;
           description = "What others on this disk count on, when that is more than a tenth of it.";
         };
+        oldStartBytes = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          description = "Free-space threshold and target for old garbage, in bytes.";
+        };
+        youngStartBytes = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          description = "Do not take young garbage at or above this many free bytes.";
+        };
         oldGenerations = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
@@ -70,6 +80,14 @@ let
                 "${pkgs.systemd}/bin/systemctl start btrfs-room.service"
                 "--urgent"
                 (weights 100 100)
+              ]
+              ++ lib.optionals (cfg.oldStartBytes != null) [
+                "--old-start-bytes"
+                (toString cfg.oldStartBytes)
+              ]
+              ++ lib.optionals (cfg.youngStartBytes != null) [
+                "--young-start-bytes"
+                (toString cfg.youngStartBytes)
               ]
               ++ lib.optionals (cfg.oldGenerations != null) [
                 "--generations"

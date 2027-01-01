@@ -110,6 +110,10 @@ in
         "d /var/lib/forgerie/landing-checkouts 0755 forgerie users -"
         "f /var/lib/forgerie/landing-checkouts/CACHEDIR.TAG 0644 forgerie users - Signature: 8a477f597d28d172789f06886806bc55"
       ];
+      mountainous.storeRoom = {
+        oldStartBytes = 45 * 1000 * 1000 * 1000;
+        youngStartBytes = 20 * 1024 * 1024 * 1024;
+      };
       # store-room's marks and what it knows of the lock files, for 14 days. / is in memory.
       environment.persistence."/permafrost".directories = [
         "/var/lib/store-room"

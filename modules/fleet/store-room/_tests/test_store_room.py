@@ -204,4 +204,18 @@ with case("a dry run writes nothing") as folder:
     d.add("old", 30, 5)
     d.run("--dry-run")
     assert d.there() == ["old"] and sorted(os.listdir(folder)) == ["disk", "old"], os.listdir(folder)
+with case("Fuji starts at 45 GB and leaves today's garbage at or above 20 GiB") as folder:
+    thresholds = ("--old-start-bytes", "45000000000", "--young-start-bytes", str(20 * GIB))
+    d = Disk(folder, 154)
+    d.add("old", 48, 2)
+    d.add("today", 2, 2)
+    assert d.free() == 42 and d.run(*thresholds)[0] == 0
+    assert d.there() == ["old", "today"]
+    d.used += 1  # 41 GiB is below 45 GB; 42 GiB was above it.
+    assert d.run(*thresholds)[0] == 0 and d.there() == ["today"]
+    d.used = 178
+    assert d.free() == 20 and d.run(*thresholds)[0] == 0 and d.there() == ["today"]
+    d.used += 1
+    assert d.free() == 19 and d.run(*thresholds)[0] == 0 and d.there() == []
+
 print("all good")

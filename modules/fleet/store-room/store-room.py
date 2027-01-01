@@ -445,6 +445,8 @@ def only_copies(locks, dry_run):
 def arguments():
     args = argparse.ArgumentParser()
     args.add_argument("--floor-gib", type=int, default=0)
+    args.add_argument("--old-start-bytes", type=int, help="start old garbage collection below this much free space")
+    args.add_argument("--young-start-bytes", type=int, help="never collect young garbage at or above this much free space")
     args.add_argument("--generations", help="system generations older than this go too, when room is short")
     args.add_argument("--state", type=Path, default=Path("/var/lib/store-room/record.json"))
     args.add_argument("--dry-run", action="store_true")
@@ -526,6 +528,10 @@ def main():
     attempt(lambda: note(now, free))
     added = steps(record)
     floor, young_low, low, high = marks(size, args.floor_gib * GIB, added)
+    if args.old_start_bytes is not None:
+        low = high = args.old_start_bytes
+    if args.young_start_bytes is not None:
+        young_low = args.young_start_bytes
     say(f"{free / GIB:.1f} GiB free; floor {floor / GIB:.1f}, young {young_low / GIB:.1f}, low {low / GIB:.1f}, high {high / GIB:.1f}")
     attempt(tell)
     meta_young = meta_low = meta_high = 0
@@ -538,6 +544,11 @@ def main():
 
     def has(goal, meta_goal):
         return free >= goal and (not metadata or metadata().left >= meta_goal)
+
+    def keep_young():
+        if args.young_start_bytes is not None:
+            return free >= young_low
+        return has(young_low, meta_young)
 
     # Each has a goal of its own: only what was short at the start is brought to `high`.
     scarce = free < low
@@ -573,7 +584,7 @@ def main():
         nonlocal free, pause
         missing = lambda: goal - free if goal > free else None
         for batch in batches(paths, age, sizes, missing, FEW_PATHS if meta_scarce else BATCH_PATHS):
-            if late() or has(goal, meta_goal):
+            if late() or has(goal, meta_goal) or (is_young and args.young_start_bytes is not None and keep_young()):
                 break
             time.sleep(pause)
             started = time.monotonic()
@@ -597,7 +608,7 @@ def main():
         apart = lambda paths: ([p for p in paths if p in copies], [p for p in paths if p not in copies])
         for paths in apart(old):
             take(paths, age, sizes, high if scarce else low, meta_high if meta_scarce else meta_low)
-        if has(young_low, meta_young):
+        if keep_young():
             return
         # Room for a second such hour, or the next one is back at once.
         goal = min(high, 2 * young_low - floor) if free < young_low else young_low
@@ -613,7 +624,7 @@ def main():
 
     clean()
     for at, env, roots in rooted_shells():
-        if late() or has(young_low, meta_young):
+        if late() or keep_young():
             break
         used = in_use(env)
         say(
