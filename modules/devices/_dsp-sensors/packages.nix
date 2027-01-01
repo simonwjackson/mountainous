@@ -1,6 +1,9 @@
-# The three programs between the audio DSP and Denial, in the versions and with
-# the patches that the port runs on this tablet (packaging/sensors).
-{ pkgs, port }:
+# The three programs between the DSP with the sensors and Denial, in the versions
+# and with the patches of the Tab S9 Ultra's port (packaging/sensors). Both Galaxy
+# tablets use them: the Tab S9 Ultra (audio DSP) and the Tab S6 (sensor DSP).
+# lightBoard: a board, by its compatible, that has Samsung's light stream
+# "auto_brightness" in place of Qualcomm's. Without it: the Tab S9 Ultra.
+{ pkgs, port, lightBoard ? null }:
 let
   inherit (pkgs) lib;
   inherit (import ./cross.nix { inherit pkgs; }) stdenv cross;
@@ -37,6 +40,16 @@ rec {
       "fix-ssc-sync-wait-busy-loop"
       "use-samsung-auto-brightness"
     ];
+  } // lib.optionalAttrs (lightBoard != null) {
+    # SSC_LIGHT_TYPE asks for another stream by hand, to find the right one.
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/libssc-sensor-light.c \
+        --replace-fail '"samsung,gts9uwifi"' '"${lightBoard}"' \
+        --replace-fail '	gsize offset;' '	gsize offset;
+
+      	if (g_getenv ("SSC_LIGHT_TYPE"))
+      		return g_getenv ("SSC_LIGHT_TYPE");'
+    '';
   });
   iio-sensor-proxy = (cross.callPackage (recipe "iio-sensor-proxy") {
     inherit stdenv libssc;

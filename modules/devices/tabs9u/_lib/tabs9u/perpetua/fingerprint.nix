@@ -14,7 +14,7 @@ let
   # the bus is another one with each kernel, so tabs9u-fingerprint looks for the
   # controller by its driver and makes this link. Everything else uses the link.
   touch = "/run/tabs9u-touch";
-  inherit (import ./cross.nix { inherit pkgs; }) buildPkgs;
+  inherit (import ../../../../_dsp-sensors/cross.nix { inherit pkgs; }) buildPkgs;
   inherit (import ./fingerprint-packages.nix {
     inherit pkgs port touch;
     kernelHeaders = "${inputs.gts9u}/kernel/include";

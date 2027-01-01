@@ -1,10 +1,10 @@
 # The programs for the fingerprint reader EL721, from the port (packaging/libfprint,
-# packaging/fingerprint-shim). Built like ./sensor-packages.nix. touch: the folder of
+# packaging/fingerprint-shim). Built like ../../../../_dsp-sensors/packages.nix. touch: the folder of
 # the touch controller in /sys, for the driver.
 { pkgs, port, kernelHeaders, touch }:
 let
   inherit (pkgs) lib;
-  inherit (import ./cross.nix { inherit pkgs; }) stdenv cross;
+  inherit (import ../../../../_dsp-sensors/cross.nix { inherit pkgs; }) stdenv cross;
   driver = "${port}/libfprint";
   qcbor = stdenv.mkDerivation {
     pname = "qcbor";
