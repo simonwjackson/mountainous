@@ -108,7 +108,7 @@ let
     else
       endsWithConnection (
         themeApps settingsSource (
-          callPackage ./settings.nix {
+          cross.call ./settings.nix {
             inherit
               denialSource
               denialAppsSource

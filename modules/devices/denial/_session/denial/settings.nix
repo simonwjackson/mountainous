@@ -1,6 +1,6 @@
 # Denial's Settings app (GPUI, Rust) from denial-apps and gpui, for
-# aarch64. Modeled on upstream's nix/settings.nix, which builds x86_64 only;
-# this builds the settings package alone, as the Arch package's
+# aarch64, cross-compiled (package.nix). Modeled on upstream's nix/settings.nix,
+# which builds x86_64 only; this builds the settings package alone, as the Arch package's
 # lib/denial-apps/settings, which package.nix replaces with it.
 {
   lib,
@@ -97,11 +97,10 @@ rustPlatform.buildRustPackage {
   '';
   postFixup = ''
     patchelf --add-rpath ${runtimeLibraryPath} $out/lib/denial-apps/settings
-  '';
-  # Every library the program names for dlopen is on its RUNPATH.
-  doInstallCheck = true;
-  installCheckPhase = ''
-    runHook preInstallCheck
+
+    # Checks that only read the program. Not in installCheckPhase: a cross build
+    # cannot run what it made, and skips that phase.
+    # Every library the program names for dlopen is on its RUNPATH.
     program=$out/lib/denial-apps/settings
     ${lib.optionalString (keyringApps != null) ''
       # The page title also appears in the feature-off fallback.
@@ -126,7 +125,6 @@ rustPlatform.buildRustPackage {
       done
       [ -n "$found" ] || { echo "$program opens $library, not on its RUNPATH" >&2; exit 1; }
     done
-    runHook postInstallCheck
   '';
   meta = {
     description = "Denial's Settings app";
