@@ -246,7 +246,7 @@ in
         environment.systemPackages = lib.optional (cfg.launch != null) cfg.launch ++ [
           # A new version of Forgerie, with one restart and a way back for the program, never for the chats (update.py).
           update
-          # A finished worker's folder that rests goes to unzen, and comes back by one command. Never by itself: `send` asks for Simon's yes.
+          # A finished worker's folder that rests goes to two other machines, and comes back by one command. `send` wants an automation that Simon turned on.
           (pkgs.writeShellApplication {
             name = "forgerie-away";
             runtimeInputs = [

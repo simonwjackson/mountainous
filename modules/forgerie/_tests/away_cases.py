@@ -1,21 +1,40 @@
-# The cases in which work could get lost, found by 8d35 on 2026-12-28, each as a check: away_cases.py AWAY.PY. No network: ssh is a stand-in.
+# The cases in which work could get lost, found by 8d35 on 2026-12-28 and by 601a on 2027-01-01, each as a check: away_cases.py AWAY.PY.
+# No network: ssh is a stand-in, each host a folder. To see them red on an older tool: CASES_GO_ON=1 CASES_YES="Simon said yes".
+import json,mmap,signal
 import os,sys,sqlite3,subprocess,shutil,time,importlib.util,io,contextlib,socket
 import tempfile,atexit
 B=os.path.realpath(tempfile.mkdtemp()); atexit.register(lambda: subprocess.run(['rm','-rf',B])); SRC=os.path.abspath(sys.argv[1]); os.makedirs(B+'/bin')
-open(B+'/bin/ssh','w').write('#!/usr/bin/env bash\n[ -z "${SSH_BEFORE:-}" ] || eval "$SSH_BEFORE"\nfor last; do :; done\nexec bash -c "$last"\n'); os.chmod(B+'/bin/ssh',0o755)
-os.environ.update(PATH=B+'/bin:'+os.environ['PATH'],AWAY_YES='Simon said yes',GIT_CONFIG_GLOBAL='/dev/null',GIT_AUTHOR_NAME='t',GIT_AUTHOR_EMAIL='t@t',GIT_COMMITTER_NAME='t',GIT_COMMITTER_EMAIL='t@t',XDG_STATE_HOME=B+'/state')
+open(B+'/bin/ssh','w').write(r'''#!/usr/bin/env bash
+# DOWN: these hosts do not answer. DIES, SPOILS, LAG, FULL: what happens to a copy. ids/HOST: the machine-id there.
+for a; do case $a in *@*) [ -n "${host:-}" ] || host=${a#*@} ;; esac; last=$a; done
+case " ${DOWN:-} " in *" $host "*) echo "ssh: connect to host $host port 22: No route to host" >&2; exit 255 ;; esac
+last=${last//\/etc\/machine-id/$IDS/$host}
+case $last in
+  *os.listdir*/proc*) exec bash -c "$last" ;;
+  *tarfile*) sleep "${LAG:-0}"; [ -z "${SSH_BEFORE:-}" ] || eval "$SSH_BEFORE"
+    [ "${DIES:-}" != "$host" ] || { head -c 3000 >/dev/null; echo "Connection to $host closed" >&2; exit 255; }
+    [ "${FULL:-}" != "$host" ] || ulimit -f 1
+    [ "${SPOILS:-}" != "$host" ] || exec bash -c "$last" < <(sed 's/GOODWORK/BADDWORK/') ;;
+  *"tar -cf"*) [ -z "${SSH_BEFORE:-}" ] || eval "$SSH_BEFORE" ;;
+esac
+exec bash -c "$last"
+'''); os.chmod(B+'/bin/ssh',0o755); os.makedirs(B+'/ids')
+for i,h in enumerate(('one','two','one.lan')): open(f'{B}/ids/{h}','w').write(f'{i%2+1}'*32+'\n')
+open(B+'/ids/here','w').write(open('/etc/machine-id').read()); open(B+'/ids/mute','w').write('')
+os.environ.update(PATH=B+'/bin:'+os.environ['PATH'],IDS=B+'/ids',AWAY_HOST='a@one',AWAY_YES=os.environ.get('CASES_YES','automation a7'),FORGERIE_CHAT='s7',GIT_CONFIG_GLOBAL='/dev/null',GIT_AUTHOR_NAME='t',GIT_AUTHOR_EMAIL='t@t',GIT_COMMITTER_NAME='t',GIT_COMMITTER_EMAIL='t@t',XDG_STATE_HOME=B+'/state')
 C='s1111111111111'; N=C+'/old-work-1234'
 def sh(c,**k): return subprocess.run(c,shell=True,capture_output=True,text=True,**k)
 class T:
     def __init__(s,n):
-        s.r=f'{B}/run/{n}'; shutil.rmtree(s.r,ignore_errors=True); os.makedirs(s.r); s.w=f'{s.r}/data/workspaces/{C}'; s.f=s.w+'/old-work-1234'; os.makedirs(s.w); os.makedirs(s.r+'/there')
-        os.environ['AWAY_DATA']=s.r+'/data'; os.environ['AWAY_THERE']=s.r+'/there'; os.environ['AWAY_CODE']=s.r+'/proj'; os.environ.pop('SSH_BEFORE',None)
+        s.r=f'{B}/run/{n}'; shutil.rmtree(s.r,ignore_errors=True); os.makedirs(s.r); s.w=f'{s.r}/data/workspaces/{C}'; s.f=s.w+'/old-work-1234'; os.makedirs(s.w); os.makedirs(s.r+'/there'); os.makedirs(s.r+'/there2')
+        os.environ['AWAY_DATA']=s.r+'/data'; os.environ['AWAY_THERE']=s.r+'/there'; os.environ['AWAY_SECOND']=f'b@two:{s.r}/there2'; os.environ['AWAY_CODE']=s.r+'/proj'; os.environ.pop('SSH_BEFORE',None)
         c=sqlite3.connect(s.r+'/data/server.sqlite'); c.execute('create table sessions(id,last_activity)'); c.execute('create table subagents(session_id,id,state,land,workspace,since,closed_at)')
-        c.execute('insert into sessions values(?,1.0)',(C,)); c.execute("insert into subagents values(?,?,'done','',?,0,0)",(C,'old-work-1234',s.f)); c.commit(); s.c=c
+        c.execute('create table automations(id,spec)'); c.execute('create table automation_runs(session_id,automation)'); c.execute("insert into automation_runs values('s7','a7')"); c.execute('insert into automations values(?,?)',('a7',json.dumps({'enabled':True,'run':{'playbook':'room-on-fuji'}}))); c.execute('insert into sessions values(?,1.0)',(C,)); c.execute("insert into subagents values(?,?,'done','',?,0,0)",(C,'old-work-1234',s.f)); c.commit(); s.c=c
         assert sh(f'git init -q -b main {s.r}/proj; cd {s.r}/proj; echo a>a; git add .; git commit -qm 1; git worktree add -q -b w {s.f}; echo new>{s.f}/new; echo ig>{s.f}/.gitignore; echo keep>{s.f}/ig').returncode==0
     def old(s): sh(f"find {s.r}/data/workspaces {s.r}/proj -exec touch -h -d '-5 days' {{}} +")
-    def m(s):
-        sp=importlib.util.spec_from_file_location('away',SRC); m=importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
+    def state(s,st,land=''): s.c.execute('update subagents set state=?,land=?',(st,land)); s.c.commit()
+    def m(s,src=None):
+        sp=importlib.util.spec_from_file_location('away',src or SRC); m=importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
 def do(f,*a):
     o=io.StringIO()
     try:
@@ -26,7 +45,14 @@ def do(f,*a):
 def ex(p): return os.path.lexists(p)
 def say(n,ok,*x):
     print('ok: '+n if ok else f'FAILED: {n}: '+' '.join(map(str,x)),flush=True)
-    if not ok: sys.exit(1)
+    if not ok and not os.environ.get('CASES_GO_ON'): sys.exit(1)
+    bad.append(n) if not ok else None
+bad=[]
+def patched(a,b):
+    """The tool with one line more, where something happens to it."""
+    t=open(SRC).read(); assert t.count(a)==1,(a,t.count(a)); f=f'{B}/patched.py'; open(f,'w').write(t.replace(a,b)); return f
+def whole(s): return ex(s.f+'/new') and ex(s.f+'/a') and sh(f'git -C {s.f} status --short').returncode==0 and not ex(s.w+'/.leaving-old-work-1234')
+def locks(s): return sh(f'git -C {s.r}/proj worktree list --porcelain').stdout.count('locked')
 def last(m,act):   # act runs in the last check, after its look at this folder
     r=m.rule; k=[0]
     def rule(*a):
@@ -60,4 +86,31 @@ s=T('sub'); sh(f'git init -q {s.r}/sm; cd {s.r}/sm; echo q>q; git add .; git com
 s=T('two'); s.old(); m=s.m(); do(m.go,m.send,N); os.environ['SSH_BEFORE']='sleep 1'; ps=[subprocess.Popen([sys.executable,SRC,'back',N],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) for _ in(1,2)]; o=[p.communicate()[0] for p in ps]; os.environ.pop('SSH_BEFORE'); say('two backs at once: one works, one is told',sum('BACK' in x for x in o)==1 and sum('another one works on it' in x for x in o)==1 and ex(s.f+'/new'),o)
 s=T('stash'); sh(f'cd {s.f}; echo STASHED>a; git stash -q; echo STAGEDONLY>st; git add st; echo x>st'); s.old(); m=s.m(); do(m.go,m.send,N); do(m.go,m.back,N); o=sh(f'git -C {s.f} stash list; git -C {s.f} show :st').stdout; say('stash and staged things are there after it','stash@{0}' in o and 'STAGEDONLY' in o,o)
 say('odd names are refused',all(do(m.go,f,nm)[:4]=='STOP' for f in(m.go,m.send,m.back) for nm in('../x','s1/../../x','s1/a/b',C+'/',C+'/.leaving-x',N+'\n')))
-print('ALL GOOD')
+# --- 601a, 2027-01-01: git that fails, workers and landings, two machines, what cuts a send off, who uses the folder, his yes
+s=T('index'); sh(f'cd {s.f}; mkdir -p node_modules/p; echo a>node_modules/p/i.js; git add -f node_modules; git commit -qm x; echo OWNPATCH>node_modules/p/i.js'); i=sh(f'git -C {s.f} rev-parse --path-format=absolute --git-path index').stdout.strip(); open(i,'wb').write(b'garbage'); s.old(); m=s.m(); v=m.rule()[0][2]; r=do(m.go,m.send,N)
+say('git cannot say what it tracks: node_modules with an own change stays',r[:4]=='STOP' and v.startswith('cannot go') and open(s.f+'/node_modules/p/i.js').read()=='OWNPATCH\n',v,r)
+s=T('nogit'); shutil.rmtree(s.f); sh(f'git -C {s.r}/proj worktree prune'); os.makedirs(s.f+'/node_modules/q'); open(s.f+'/new','w').write('x'); s.old(); m=s.m(); r=do(m.go,m.send,N); say('a folder that belongs to no repository still goes',r=='ok',r)
+s=T('head'); h=sh(f'git -C {s.f} rev-parse --path-format=absolute --git-path HEAD').stdout.strip(); sh(f'cd {s.f}; git add .; git commit -qm lone; git checkout -q --detach; git branch -qD w'); open(h,'w').write('0'*39+'\n'); s.old(); m=s.m(); r=do(m.go,m.send,N); say('git cannot say at which commit a worktree is: it stays',r[:4]=='STOP' and ex(s.f+'/new'),r)
+for st,l in(('failed',''),('stopped',''),('waiting',''),('parked',''),('done','ready'),('done','landing'),('done','conflict'),('done','queued')):
+    s=T('state'); s.state(st,l); s.old(); m=s.m(); v=m.rule()[0][2]; r=do(m.go,m.send,N); say(f'a worker that is {st!r}, landing {l!r}, stays',r[:4]=='STOP' and whole(s) and v!='goes' and os.listdir(s.r+'/there')==[],v,r)
+for l in('','landed','discarded'): s=T('state'); s.state('done',l); s.old(); m=s.m(); r=do(m.go,m.send,N); say(f'done, landing {l!r}, goes',r=='ok',r)
+s=T('shared'); s.c.execute("insert into subagents values(?,'second','failed','',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); v=[x[2] for x in m.rule()]; r=do(m.go,m.send,N); say('two workers had the folder, one failed: one verdict, and nothing is copied',v==['failed worker'] and r[:4]=='STOP' and os.listdir(s.r+'/there')==[],v,r)
+s=T('shared2'); s.c.execute("insert into subagents values(?,'second','done','landed',?,0,0)",(C,s.f)); s.c.commit(); s.old(); m=s.m(); r=do(m.go,m.send,N); say('two workers had it, both are done: it goes',r=='ok' and len(m.rule())==1,r)
+for n,second in(('one machine under two names','b@one.lan'),('the second place is this machine','b@here'),('a place does not say which machine it is','b@mute')):
+    s=T('machine'); os.environ['AWAY_SECOND']=f'{second}:{s.r}/there2'; s.old(); m=s.m(); r=do(m.go,m.send,N); say(n+': nothing goes, nothing is copied',r[:4]=='STOP' and whole(s) and os.listdir(s.r+'/there')==[],r)
+s=T('onlyone'); os.environ['AWAY_SECOND']=''; s.old(); m=s.m(); r=do(m.go,m.send,N); say('without a second place nothing goes',r[:4]=='STOP' and whole(s),r)
+for n,act in(('an interrupt','os.kill(os.getpid(),2)'),('a TERM','os.kill(os.getpid(),15)'),('a full disk',"raise OSError(28,'No space left on device')")):
+    s=T('cutlast'); s.old(); f=patched('rel=lambda M,t:',act+'; rel=lambda M,t:'); p=subprocess.run([sys.executable,f,'send',N],capture_output=True,text=True); say(f'{n} after the rename: the folder is back in its place, whole and not locked',p.returncode!=0 and whole(s) and locks(s)==0,p.returncode,sorted(os.listdir(s.w)),locks(s))
+    s.old(); m=s.m(); r=do(m.go,m.send,N); say('  and it goes the next time',r=='ok',r)
+s=T('cutnote'); s.old(); f=patched("os.sync(); deaf(); noted=True" if 'noted=True' in open(SRC).read() else "open(top+'/AGENTS.md','w').write(text); os.sync()","open(top+'/AGENTS.md','w').write(text[:40]); raise OSError(28,'No space left on device')"); p=subprocess.run([sys.executable,f,'send',N],capture_output=True,text=True); say('half a note: the folder is back',p.returncode!=0 and whole(s),sorted(os.listdir(s.w)))
+for sig in(2,15): s=T('cutwipe'); s.old(); f=patched("wipe(gone); print('AWAY'",f"os.unlink(gone+'/new'); os.kill(os.getpid(),{sig}); wipe(gone); print('AWAY'"); p=subprocess.run([sys.executable,f,'send',N],capture_output=True,text=True); say(f'signal {sig} while it is taken away, with both copies good: it goes to its end',p.returncode==0 and os.listdir(s.w)==['old-work-1234'] and os.listdir(s.f)==['AGENTS.md'],p.returncode,sorted(os.listdir(s.w)))
+s=T('killwipe'); s.old(); f=patched("wipe(gone); print('AWAY'","os.unlink(gone+'/new'); os.kill(os.getpid(),9); wipe(gone); print('AWAY'"); subprocess.run([sys.executable,f,'send',N],capture_output=True); clean={k:v for k,v in os.environ.items() if k not in('AWAY_HOST','AWAY_THERE','AWAY_SECOND')}
+l=subprocess.run([sys.executable,SRC,'list'],capture_output=True,text=True,env=clean).stdout.splitlines()[0]; cmd=l.split('`')[1].replace('/run/current-system/sw/bin/forgerie-away',f'{sys.executable} {SRC}').replace('`',''); cmd=cmd if SRC in cmd else cmd.replace('forgerie-away',f'{sys.executable} {SRC}',1); p=subprocess.run(cmd,shell=True,capture_output=True,text=True,env=clean); say('killed while it is taken away: the command that list prints brings all of it back, without any setting',p.returncode==0 and ex(s.f+'/new') and not ex(s.w+'/.leaving-old-work-1234'),l.replace(B,''),p.stderr[-200:])
+s=T('exe'); shutil.copy(os.path.realpath(shutil.which('bash')),s.f+'/prog'); s.old(); x=subprocess.Popen([s.f+'/prog','-c','while :; do read -t 1 </dev/zero; done'],cwd='/',stdin=subprocess.DEVNULL); time.sleep(.4); m=s.m(); r=do(m.go,m.send,N); x.kill(); x.wait(); say('a program from the folder runs, and its folder is another one: it stays',r[:4]=='STOP' and 'process' in r and whole(s),r)
+s=T('map'); open(s.f+'/lib','w').write('x'*9000); s.old(); x=subprocess.Popen([sys.executable,'-c',f"import ctypes,os,time\nl=ctypes.CDLL(None); l.mmap.restype=ctypes.c_void_p; l.mmap.argtypes=[ctypes.c_void_p,ctypes.c_size_t]+[ctypes.c_int]*3+[ctypes.c_long]\nf=os.open({s.f+'/lib'!r},os.O_RDONLY); l.mmap(None,8192,1,2,f,0); os.close(f); print(1,flush=True); time.sleep(60)"],cwd='/',stdout=subprocess.PIPE); x.stdout.readline(); m=s.m(); r=do(m.go,m.send,N); x.kill(); x.wait(); say('a file of the folder is mapped and no longer open: it stays',r[:4]=='STOP' and 'process' in r and whole(s),r)
+s=T('noroot'); s.old(); os.environ['DOWN']=os.uname().nodename; m=s.m(); r=do(m.go,m.send,N); os.environ.pop('DOWN'); say('nobody can look at the processes of other accounts: it stays',r[:4]=='STOP' and whole(s),r)
+good=os.environ['AWAY_YES']
+for n,y,spec,chat in(('a fixed text','Simon said yes' if good.startswith('auto') else 'x',None,'s7'),('an automation that is not there','automation a8',None,'s7'),('one that is off','automation a7',{'enabled':False,'run':{'playbook':'room-on-fuji'}},'s7'),('one with another playbook','automation a7',{'enabled':True,'run':{'playbook':'other'}},'s7'),('one that did not start this chat','automation a7',None,'s8'),('no chat','automation a7',None,'')):
+    s=T('yes'); spec and (s.c.execute('update automations set spec=?',(json.dumps(spec),)),s.c.commit()); s.old(); os.environ.update(AWAY_YES=y,FORGERIE_CHAT=chat); m=s.m(); r=do(m.go,m.send,N); os.environ.update(AWAY_YES=good,FORGERIE_CHAT='s7'); say(f'his yes: {n} is none',r[:4]=='STOP' and whole(s),r)
+s=T('kept'); t=sh(f'{sys.executable} {SRC} help').stderr; s.old(); m=s.m(); do(m.go,m.send,N); n=open(s.f+'/AGENTS.md').read(); say('the help and the note say what a copy does not keep',all(w in x for x in(t,n) for w in('ownership','xtended attributes','ard links','node_modules','Cargo')),t[-300:])
+print(f'{len(bad)} FAILED: '+'; '.join(bad) if bad else 'ALL GOOD'); sys.exit(bool(bad))

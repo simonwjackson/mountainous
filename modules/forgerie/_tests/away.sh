@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -eEuo pipefail; trap 'echo "FAILED line $LINENO: $BASH_COMMAND"' ERR
-# forgerie-away with a made-up store and project, against a folder on AWAY_HOST that is removed again. By hand: it needs ssh as root there.
-A=${AWAY:-forgerie-away}; T=$(mktemp -d); trap 'chmod -R u+w $T 2>/dev/null; rm -rf $T' EXIT; export XDG_STATE_HOME=$T/state AWAY_DATA=$T/data AWAY_HOST=${AWAY_HOST:-root@aka} AWAY_THERE=/home/cf1f-away-trial; S=${AWAY_SECOND-}; export AWAY_SECOND=$S; W=$T/data/workspaces; C=s1111111111111; F=$W/$C/old-work-1234
+# forgerie-away with a made-up store and project, against a folder on AWAY_HOST that is removed again. By hand: it needs ssh as root there, and
+# AWAY_SECOND=ACCOUNT@HOST:/FOLDER on a third machine, a folder that is not there yet and is removed again.
+A=${AWAY:-forgerie-away}; T=$(mktemp -d); trap 'chmod -R u+w $T 2>/dev/null; rm -rf $T' EXIT; export XDG_STATE_HOME=$T/state AWAY_DATA=$T/data AWAY_HOST=${AWAY_HOST:-root@aka} AWAY_THERE=/home/cf1f-away-trial; S=${AWAY_SECOND:?}; export AWAY_SECOND=$S; W=$T/data/workspaces; C=s1111111111111; F=$W/$C/old-work-1234
 export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$W/$C"; python3 - <<P
 import sqlite3; c=sqlite3.connect('$T/data/server.sqlite'); c.execute('create table sessions(id,last_activity)'); c.execute('create table subagents(session_id,id,state,land,workspace,since,closed_at)')
-c.execute("insert into sessions values('$C',1.0)"); [c.execute('insert into subagents values(?,?,?,?,?,0,0)',('$C',i,s,l,'$W/$C/'+i)) for i,s,l in(('old-work-1234','done',''),('stopped-1','stopped',''),('ready-1','done','ready'))]; c.commit()
+c.execute("insert into sessions values('$C',1.0)"); [c.execute('insert into subagents values(?,?,?,?,?,0,0)',('$C',i,s,l,'$W/$C/'+i)) for i,s,l in(('old-work-1234','done',''),('stopped-1','stopped',''),('ready-1','done','ready'))];
+c.execute('create table automations(id,spec)'); c.execute('create table automation_runs(session_id,automation)'); c.execute("insert into automations values('a7','{\"enabled\":true,\"run\":{\"playbook\":\"room-on-fuji\"}}')"); c.execute("insert into automation_runs values('s7','a7')"); c.commit()
 P
 git init -q -b main $T/proj; echo a >$T/proj/a; git -C $T/proj add .; git -C $T/proj commit -qm one
 git -C $T/proj worktree add -q -b forgerie/old-work-1234 $F; echo b >$F/b; git -C $F add .; git -C $F commit -qm two; echo changed >$F/a; echo new >"$F/ odd name "; printf x >$F/$'line\nbreak'; ln -s a $F/link; mkdir -p $F/empty $F/ro $F/node_modules/x $F/target/debug $F/sub; echo no >$F/node_modules/x/y; echo '{}' >$F/target/.rustc_info.json; echo o >$F/target/debug/o; echo r >$F/ro/f; chmod 0555 $F/ro; ln $F/a $F/hard; echo '#!/bin/sh' >$F/run; chmod 755 $F/run; printf '\xff\xfe' >$F/$'bad\xff'
@@ -14,7 +16,7 @@ git clone -q $T/proj $F/clone; echo c >$F/clone/c; git -C $F/clone add .; git -C
 find $W -exec touch -h -d '-5 days' {} + ; find $T/proj/.git -name logs -prune -o -type f -exec touch -d '-5 days' {} +
 look() { (cd $F; find . -path ./node_modules -prune -o -path ./target -prune -o -printf '%y %m %s %T@ %l %p\0' | sed -z 's/^d \([0-9]*\) [0-9]* [0-9.]*/d \1/; s/\n/NL/g' | sort -z | tr '\0' '\n'; find . -path ./node_modules -prune -o -path ./target -prune -o -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum; git --no-optional-locks status --porcelain | grep -vE '(node_modules|target)/$'; git -C sub/lone rev-parse HEAD); }
 look >$T/before; "$A" list; cat $T/state/forgerie-away/list.tsv | cut -f1-3
-! "$A" send $C/old-work-1234 2>$T/e; grep -q "without his yes" $T/e; [ -e $F/b ]; export AWAY_YES="Simon said yes"
+! "$A" send $C/old-work-1234 2>$T/e; grep -q "without his yes" $T/e; [ -e $F/b ]; export AWAY_YES="automation a7" FORGERIE_CHAT=s7
 for n in stopped-1 ready-1; do ! "$A" send $C/$n 2>$T/e; grep -q "does not fall under" $T/e; done; echo "ok: refused without his yes, a stopped one, and one that waits to land"
 (cd $F; exec sleep 60) & p=$!; sleep 0.3; ! "$A" send $C/old-work-1234 2>$T/e; grep -q "process $p works" $T/e; kill $p; echo "ok: refused while a process is in it"
 ! "$A" send $C/old-work-1234 2>$T/e; grep -q "No such file" $T/e; [ -e $F/b ]; ssh -F /dev/null -o BatchMode=yes $AWAY_HOST "test ! -e $AWAY_THERE && mkdir -m 700 $AWAY_THERE" </dev/null; echo "ok: nothing is written while the folder for the copies is not there"
