@@ -24,3 +24,7 @@ want venus_mem.reg "$(fdtget -t x "$dtb" "$(fdtget "$dtb" /__symbols__ venus_mem
 [ -e "$mods/kernel/drivers/media/platform/qcom/iris/qcom-iris.ko" ] \
   || { echo "qcom-iris.ko not built"; exit 1; }
 want sdhc_2.status "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ sdhc_2)" status)" "okay"
+[ -e "$mods/kernel/drivers/power/supply/sm5705_charger.ko" ] \
+  || { echo "sm5705_charger.ko not built"; exit 1; }
+want charger "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ i2c4)/charger@49" compatible)" "siliconmitus,sm5705-charger"
+want battery_therm "$(fdtget "$dtb" "$(fdtget "$dtb" /__symbols__ pm8150l_adc)/channel@4d" label)" "battery_therm"

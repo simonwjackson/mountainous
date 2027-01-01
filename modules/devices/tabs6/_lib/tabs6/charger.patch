@@ -1,0 +1,1212 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+index bea45b3..32a2c6d 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+@@ -1422,7 +1422,8 @@
+ 	gts6l_battery: battery {
+ 		compatible = "simple-battery";
+ 		voltage-min-design-microvolt = <3400000>;
+-		voltage-max-design-microvolt = <4400000>;
++		/* battery,chg_float_voltage of the stock device tree. */
++		voltage-max-design-microvolt = <4350000>;
+ 		charge-full-design-microamp-hours = <7040000>;
+ 		ocv-capacity-celsius = <25>;
+ 		ocv-capacity-table-0 = <4400000 100>, <4330000 95>, <4270000 90>,
+@@ -1510,6 +1511,56 @@
+ 		compatible = "siliconmitus,sm5705-fuelgauge";
+ 		reg = <0x71>;
+ 		monitored-battery = <&gts6l_battery>;
++		io-channels = <&pm8150l_adc ADC5_AMUX_THM1_100K_PU>;
++		io-channel-names = "battery";
++	};
++};
++
++/* The thermistors that stock charges by ("adc-temp", "adc-chg-temp"), with
++ * the settings of its vadc nodes wpc_thm and chg_thm. They hang off pm8150l,
++ * which answers; pm8150b does not. */
++&pm8150l_adc {
++	channel@4d {
++		reg = <ADC5_AMUX_THM1_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		qcom,pre-scaling = <1 1>;
++		label = "battery_therm";
++	};
++
++	channel@4f {
++		reg = <ADC5_AMUX_THM3_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		qcom,pre-scaling = <1 1>;
++		label = "charger_therm";
++	};
++};
++
++/* The charger half of the SM5705. Its enable pin is stock's
++ * battery,chg_gpio_en: low charges. */
++&i2c4 {
++	charger@49 {
++		compatible = "siliconmitus,sm5705-charger";
++		reg = <0x49>;
++		enable-gpios = <&tlmm 143 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&charge_enable_default>;
++		io-channels = <&pm8150l_adc ADC5_AMUX_THM1_100K_PU>,
++			      <&pm8150l_adc ADC5_AMUX_THM3_100K_PU>;
++		io-channel-names = "battery", "charger";
++		power-supplies = <&sm5705_fg>;
++	};
++};
++
++&tlmm {
++	charge_enable_default: charge-enable-state {
++		pins = "gpio143";
++		function = "gpio";
++		drive-strength = <2>;
++		/* As the boot firmware leaves it: an input pulled down, so the
++		 * chip charges until the driver makes it an output. */
++		bias-pull-down;
+ 	};
+ };
+ 
+diff --git a/devices/gts6lwifi/kernel.config b/devices/gts6lwifi/kernel.config
+index 9cc7328..be64c74 100644
+--- a/devices/gts6lwifi/kernel.config
++++ b/devices/gts6lwifi/kernel.config
+@@ -229,6 +229,7 @@ CONFIG_DRM_PANEL_SAMSUNG_ANA38401=m
+ # the upstream CS48L32 driver (patches/cs48l32-accept-cs48l33.patch).
+ CONFIG_TOUCHSCREEN_FTS1BA90A=y
+ CONFIG_BATTERY_SM5705=y
++CONFIG_CHARGER_SM5705=m
+ CONFIG_SND_SOC_CS48L32=m
+ # The four CS35L41 speaker amps on Secondary TDM (AUDIO.md section 5). Without
+ # the codec driver the sm8250 card defers forever ("codec dai not found").
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index eba87d5..9b86c3a 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1081,6 +1081,7 @@ config BATTERY_GOLDFISH
+ config BATTERY_SM5705
+ 	tristate "Silicon Mitus SM5705 fuel gauge"
+ 	depends on I2C
++	depends on IIO
+ 	help
+ 	  Say Y here to enable support for the fuel gauge in the Silicon
+ 	  Mitus SM5705, as fitted to the Samsung Galaxy Tab S6.
+@@ -1088,6 +1089,19 @@ config BATTERY_SM5705
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called sm5705_fuelgauge.
+ 
++config CHARGER_SM5705
++	tristate "Silicon Mitus SM5705 charger"
++	depends on I2C
++	depends on IIO
++	depends on GPIOLIB || COMPILE_TEST
++	help
++	  Say Y here to let the kernel own the charge limits of the Silicon
++	  Mitus SM5705 in the Samsung Galaxy Tab S6: current, full voltage
++	  and the stops by battery temperature.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called sm5705_charger.
++
+ config BATTERY_RT5033
+ 	tristate "RT5033 fuel gauge support"
+ 	depends on I2C
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 6f8bf79..1a828b7 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -64,6 +64,7 @@ obj-$(CONFIG_BATTERY_MAX1720X)	+= max1720x_battery.o
+ obj-$(CONFIG_BATTERY_MAX1721X)	+= max1721x_battery.o
+ obj-$(CONFIG_BATTERY_RT5033)	+= rt5033_battery.o
+ obj-$(CONFIG_BATTERY_SM5705)	+= sm5705_fuelgauge.o
++obj-$(CONFIG_CHARGER_SM5705)	+= sm5705_charger.o
+ obj-$(CONFIG_CHARGER_RT5033)	+= rt5033_charger.o
+ obj-$(CONFIG_CHARGER_RT9455)	+= rt9455_charger.o
+ obj-$(CONFIG_CHARGER_RT9467)	+= rt9467-charger.o
+diff --git a/drivers/power/supply/sm5705-charger-policy.h b/drivers/power/supply/sm5705-charger-policy.h
+new file mode 100644
+index 0000000..a330061
+--- /dev/null
++++ b/drivers/power/supply/sm5705-charger-policy.h
+@@ -0,0 +1,494 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef SM5705_CHARGER_POLICY_H
++#define SM5705_CHARGER_POLICY_H
++
++/* When and how fast the Galaxy Tab S6 (SM-T860) charges: pure code, shared by
++ * the kernel driver, the user-space stopgap and the host test. The caller
++ * supplies bool.
++ *
++ * Every temperature, voltage and current is Samsung's, from commit 37cf30da of
++ * kernel_samsung_sm8150_gts6lwifi: sm8150-sec-gts6lwifi-overlay-r06.dts, and
++ * the behaviour from drivers/battery_v2/sec_battery.c. Where this differs, it
++ * is stricter, and the comment says so. Temperatures are tenths of a degree.
++ */
++
++/* What the port ran before. Stock takes 1800 and 2100 from a 5 V charger. */
++#define SM5705_MAX_INPUT_MA		2000
++#define SM5705_MAX_CHARGE_MA		2000
++/* Stock's limit for an unknown source; ours also while a sensor is missing. */
++#define SM5705_SAFE_MA			475
++/* No limit, input or setting passes this while nobody knows how old the
++ * battery is. It is stock's full voltage from 1000 cycles on. The register
++ * code below stops at it too, whatever the caller asks for.
++ */
++#define SM5705_CEILING_MV		4240
++/* Good readings in a row before the full voltage rises above 4.15 V. */
++#define SM5705_GOOD_POLLS		3
++/* The least that each register takes. */
++#define SM5705_MIN_INPUT_MA		100
++#define SM5705_MIN_CHARGE_MA		200
++
++#define SM5705_HOT_STOP			500
++#define SM5705_HOT_STOP_END		450
++#define SM5705_COLD_STOP		0
++#define SM5705_COLD_STOP_END		50
++/* "Swelling": full voltage is not allowed above and below these. */
++#define SM5705_WARM			410
++#define SM5705_WARM_END			390
++#define SM5705_COLD			50
++#define SM5705_COLD_END			100
++#define SM5705_COOL			150
++#define SM5705_COOL_END			200
++#define SM5705_WARM_MA			1800
++#define SM5705_COOL_MA			1200
++#define SM5705_SWELL_FLOAT_MV		4150
++#define SM5705_SWELL_START_MV		4000
++
++#define SM5705_CHARGER_HOT		800
++#define SM5705_CHARGER_HOT_END		770
++#define SM5705_CHARGER_HOT_INPUT_MA	1000
++#define SM5705_CHARGER_HOT_CHARGE_MA	1500
++
++#define SM5705_FULL_MA			350
++#define SM5705_FULL_POLLS		3
++/* Full counts only this far above the recharge voltage. Stock's own full
++ * voltage is below it: a weak source then went off and on again all the time.
++ */
++#define SM5705_FULL_ABOVE_RECHARGE_MV	30
++/* Stock's safety timer runs 15000 s at 3000 mA and slower at less current,
++ * and 5400 s for a charge after full. That is a charge, so count it.
++ */
++#define SM5705_BUDGET_MAH		12500
++#define SM5705_RECHARGE_BUDGET_MAH	4500
++
++/* Stock looks at AICL once, 3 s after the cable, and lowers the input while
++ * the chip reports a source that gives way.
++ */
++#define SM5705_AICL_WINDOW_MS		30000
++#define SM5705_AICL_STEP_MA		100
++#define SM5705_AICL_MIN_MA		300
++
++#define SM5705_POLL_MS			10000
++#define SM5705_FAST_POLL_MS		1000
++/* Not stock: a battery cannot change this much between two polls. */
++#define SM5705_JUMP			100
++#define SM5705_JUMP_POLLS		3
++
++struct sm5705_therm_point {
++	int adc;	/* millidegrees from qcom-spmi-adc5 */
++	int temp;	/* tenths of a degree from Samsung's table */
++};
++
++/* Stock reads these two channels as microvolts and has a table for each. Our
++ * ADC driver turns the same voltage into a temperature for a common 100k
++ * thermistor first. These are Samsung's points at what our driver says; the
++ * two agree within 1.4 (battery) and 2.1 degrees (charger).
++ */
++static const struct sm5705_therm_point sm5705_battery_therm[] = {
++	{ 88810, 900 }, { 84074, 850 }, { 78944, 800 }, { 74301, 750 },
++	{ 69354, 700 }, { 64648, 650 }, { 60556, 600 }, { 55736, 550 },
++	{ 50766, 500 }, { 45795, 450 }, { 40609, 400 }, { 35683, 350 },
++	{ 30724, 300 }, { 26165, 250 }, { 21333, 200 }, { 15970, 150 },
++	{ 10991, 100 }, { 5994, 50 }, { 990, 0 }, { -4005, -50 },
++	{ -8892, -100 }, { -14137, -150 }, { -19257, -200 },
++};
++
++static const struct sm5705_therm_point sm5705_charger_therm[] = {
++	{ 90112, 900 }, { 85322, 850 }, { 80202, 800 }, { 75305, 750 },
++	{ 70084, 700 }, { 65043, 650 }, { 61236, 600 }, { 56511, 550 },
++	{ 51320, 500 }, { 46556, 450 }, { 41388, 400 }, { 36229, 350 },
++	{ 31389, 300 }, { 26500, 250 }, { 22091, 200 }, { 16677, 150 },
++	{ 11482, 100 }, { 6412, 50 }, { 1405, 0 }, { -3388, -50 },
++	{ -7953, -100 }, { -13234, -150 }, { -18585, -200 },
++};
++
++#define SM5705_THERM_MIN		-200
++#define SM5705_THERM_MAX		900
++
++static inline int sm5705_therm(const struct sm5705_therm_point *p, int n, int adc)
++{
++	int i;
++
++	if (adc >= p[0].adc)
++		return p[0].temp;
++	for (i = 1; i < n; i++)
++		if (adc >= p[i].adc)
++			return p[i].temp + (p[i - 1].temp - p[i].temp) *
++			       (adc - p[i].adc) / (p[i - 1].adc - p[i].adc);
++	return p[n - 1].temp;
++}
++
++/* An open or shorted sensor reads as an end of the table. */
++static inline bool sm5705_therm_plausible(int temp)
++{
++	return temp > SM5705_THERM_MIN && temp < SM5705_THERM_MAX;
++}
++
++struct sm5705_age {
++	int cycles, float_mv, recharge_mv, full_mv;
++};
++
++static const struct sm5705_age sm5705_ages[] = {
++	{ 0, 4350, 4280, 4250 },
++	{ 300, 4330, 4260, 4230 },
++	{ 400, 4310, 4240, 4210 },
++	{ 700, 4290, 4220, 4190 },
++	{ 1000, 4240, 4170, 4140 },
++};
++
++#define SM5705_AGES ((int)(sizeof(sm5705_ages) / sizeof(sm5705_ages[0])))
++
++/* Stricter than stock: an unknown count (below 0) is an old battery. */
++static inline const struct sm5705_age *sm5705_age(int cycles)
++{
++	int i = SM5705_AGES - 1;
++
++	if (cycles < 0)
++		return &sm5705_ages[i];
++	while (i > 0 && cycles < sm5705_ages[i].cycles)
++		i--;
++	return &sm5705_ages[i];
++}
++
++struct sm5705_chg_input {
++	unsigned long now_ms;	/* monotonic */
++	bool supply;		/* STATUS1 VBUSPOK and CNTL mode CHG_ON */
++	bool overvoltage;	/* STATUS1 VBUSOVP */
++	bool aicl;		/* STATUS2 AICL */
++	bool done;		/* STATUS2 DONE: the chip stopped by itself */
++	bool battery_temp_ok;	/* the read worked */
++	int battery_temp;
++	bool charger_temp_ok;
++	int charger_temp;
++	bool gauge_ok;
++	int vbat_mv;
++	int ibat_ma;		/* positive into the battery */
++	int cycles;		/* below 0: unknown */
++	bool write_failed;	/* a limit of the last poll did not stick */
++};
++
++enum sm5705_chg_reason {
++	SM5705_NO_SUPPLY,
++	SM5705_CHARGING,
++	SM5705_WARM_CHARGING,	/* to 4.15 V only */
++	SM5705_COLD_CHARGING,	/* to 4.15 V only */
++	SM5705_SENSOR,		/* safe limits */
++	SM5705_RESTART,		/* off for one poll, as stock toggles the pin */
++	SM5705_FULL,
++	SM5705_STOP_WARM,
++	SM5705_STOP_COLD,
++	SM5705_STOP_SENSOR,
++	SM5705_STOP_BUDGET,
++	SM5705_STOP_OVERVOLTAGE,
++};
++
++struct sm5705_chg_output {
++	enum sm5705_chg_reason reason;
++	bool enable;
++	int input_ma;
++	int charge_ma;
++	int float_mv;
++	unsigned int next_ms;
++};
++
++struct sm5705_chg_policy {
++	bool attached;
++	unsigned long attached_ms, last_ms;
++	int input_cap;
++	/* Temperature steps with their hysteresis. */
++	bool has_steps, stop_hot, stop_cold, warm, cold, cool, charger_hot;
++	bool swell_charging;
++	bool has_temp;
++	int last_temp;
++	int distrust;
++	bool full;
++	int full_polls;
++	bool enabled;		/* the last answer */
++	int charge_ma;
++	int good;
++	bool raised;		/* the full voltage is above 4.15 V */
++	bool stop_failed;
++	long long budget_mams;	/* mA x ms since the cable or the last full */
++};
++
++static inline bool sm5705_latch(bool on, bool enter, bool leave)
++{
++	return on ? !leave : enter;
++}
++
++static inline void sm5705_detach(struct sm5705_chg_policy *p)
++{
++	struct sm5705_chg_policy clean = { 0 };
++
++	*p = clean;
++}
++
++static inline bool sm5705_full_now(struct sm5705_chg_policy *p,
++				   const struct sm5705_chg_input *in, int mv)
++{
++	if (p->enabled && in->vbat_mv >= mv && in->ibat_ma >= 0 &&
++	    in->ibat_ma <= SM5705_FULL_MA)
++		p->full_polls++;
++	else
++		p->full_polls = 0;
++	if (p->full_polls < SM5705_FULL_POLLS)
++		return false;
++	p->full_polls = 0;
++	return true;
++}
++
++static inline void sm5705_steps(struct sm5705_chg_policy *p, int t)
++{
++	/* Nobody knows what came before the first reading. Stricter than stock:
++	 * between the two ends of a step, count as stopped.
++	 */
++	if (!p->has_steps) {
++		p->has_steps = true;
++		p->stop_hot = p->stop_cold = p->warm = p->cold = true;
++	}
++	p->stop_hot = sm5705_latch(p->stop_hot, t >= SM5705_HOT_STOP,
++				   t <= SM5705_HOT_STOP_END);
++	p->stop_cold = sm5705_latch(p->stop_cold, t <= SM5705_COLD_STOP,
++				    t >= SM5705_COLD_STOP_END);
++	p->warm = sm5705_latch(p->warm, t >= SM5705_WARM, t <= SM5705_WARM_END);
++	p->cold = sm5705_latch(p->cold, t <= SM5705_COLD, t >= SM5705_COLD_END);
++	p->cool = sm5705_latch(p->cool, t <= SM5705_COOL, t >= SM5705_COOL_END);
++	if (!p->warm && !p->cold)
++		p->swell_charging = false;
++}
++
++/* Fills out->reason, and the limits that differ from the normal ones. */
++static inline void sm5705_choose(struct sm5705_chg_policy *p,
++				 const struct sm5705_chg_input *in,
++				 struct sm5705_chg_output *out)
++{
++	const struct sm5705_age *age = sm5705_age(in->cycles);
++	bool trusted = in->battery_temp_ok && in->gauge_ok;
++	int full_mv = age->recharge_mv + SM5705_FULL_ABOVE_RECHARGE_MV;
++	int t = in->battery_temp;
++
++	if (in->overvoltage) {
++		out->reason = SM5705_STOP_OVERVOLTAGE;
++		return;
++	}
++	if (in->battery_temp_ok && !sm5705_therm_plausible(t)) {
++		p->has_temp = false;
++		p->distrust = SM5705_JUMP_POLLS;
++		out->reason = SM5705_STOP_SENSOR;
++		return;
++	}
++	if (in->battery_temp_ok) {
++		if (p->has_temp && (t - p->last_temp > SM5705_JUMP ||
++				    p->last_temp - t > SM5705_JUMP))
++			p->distrust = SM5705_JUMP_POLLS;
++		p->has_temp = true;
++		p->last_temp = t;
++		sm5705_steps(p, t);
++	}
++	/* A stop outlives its sensor: only a good reading ends it. */
++	if (p->stop_hot || p->stop_cold) {
++		out->reason = p->stop_hot ? SM5705_STOP_WARM : SM5705_STOP_COLD;
++		return;
++	}
++	if (p->budget_mams >= (long long)SM5705_BUDGET_MAH * 3600 * 1000) {
++		out->reason = SM5705_STOP_BUDGET;
++		return;
++	}
++	if (!trusted || p->distrust) {
++		if (trusted)
++			p->distrust--;
++		p->full_polls = 0;
++		if (p->warm || p->cold) {
++			out->reason = p->warm ? SM5705_STOP_WARM : SM5705_STOP_COLD;
++			return;
++		}
++		out->reason = SM5705_SENSOR;
++		out->input_ma = SM5705_SAFE_MA;
++		out->charge_ma = SM5705_SAFE_MA;
++		out->float_mv = SM5705_SWELL_FLOAT_MV;
++		return;
++	}
++	if (p->warm || p->cold) {
++		if (!p->swell_charging)
++			p->swell_charging = in->vbat_mv < SM5705_SWELL_START_MV;
++		else if (sm5705_full_now(p, in, SM5705_SWELL_FLOAT_MV - 50))
++			p->swell_charging = false;
++		if (!p->swell_charging) {
++			p->full_polls = 0;
++			out->reason = p->warm ? SM5705_STOP_WARM : SM5705_STOP_COLD;
++			return;
++		}
++		out->reason = p->warm ? SM5705_WARM_CHARGING : SM5705_COLD_CHARGING;
++		out->charge_ma = p->warm ? SM5705_WARM_MA : SM5705_COOL_MA;
++		out->float_mv = SM5705_SWELL_FLOAT_MV;
++		return;
++	}
++	out->float_mv = age->float_mv;
++	if (full_mv < age->full_mv)
++		full_mv = age->full_mv;
++	/* At 4.15 V a small current does not mean full. */
++	if (!p->full && p->raised && sm5705_full_now(p, in, full_mv)) {
++		p->full = true;
++		p->budget_mams = 0;
++	} else if (p->full && in->vbat_mv <= age->recharge_mv) {
++		p->full = false;
++		p->budget_mams = (long long)(SM5705_BUDGET_MAH -
++				SM5705_RECHARGE_BUDGET_MAH) * 3600 * 1000;
++	}
++	if (p->full) {
++		out->reason = SM5705_FULL;
++		return;
++	}
++	if (p->enabled && in->done && in->vbat_mv <= age->recharge_mv) {
++		out->reason = SM5705_RESTART;
++		return;
++	}
++	out->reason = SM5705_CHARGING;
++	if (p->cool)
++		out->charge_ma = SM5705_COOL_MA;
++}
++
++/* Above 4.15 V only after several good readings in the normal range, and not
++ * while more current flows than allowed. One bad reading takes it back.
++ */
++static inline int sm5705_float(struct sm5705_chg_policy *p,
++			       const struct sm5705_chg_input *in,
++			       const struct sm5705_chg_output *out)
++{
++	bool good = in->battery_temp_ok && in->gauge_ok && !in->write_failed &&
++		    (out->reason == SM5705_CHARGING ||
++		     out->reason == SM5705_RESTART || out->reason == SM5705_FULL);
++
++	if (!good) {
++		p->good = 0;
++		p->raised = false;
++	} else if (p->good < SM5705_GOOD_POLLS) {
++		p->good++;
++	}
++	/* One register step of 50 mA for the gauge. */
++	if (p->good >= SM5705_GOOD_POLLS &&
++	    (!p->enabled || in->ibat_ma <= p->charge_ma + 50))
++		p->raised = true;
++	if (!p->raised && out->float_mv > SM5705_SWELL_FLOAT_MV)
++		return SM5705_SWELL_FLOAT_MV;
++	return out->float_mv > SM5705_CEILING_MV ? SM5705_CEILING_MV : out->float_mv;
++}
++
++/* One poll. The caller applies the answer and reads it back. */
++static inline struct sm5705_chg_output
++sm5705_decide(struct sm5705_chg_policy *p, const struct sm5705_chg_input *in)
++{
++	struct sm5705_chg_output out = {
++		.input_ma = SM5705_MAX_INPUT_MA,
++		.charge_ma = SM5705_MAX_CHARGE_MA,
++		.float_mv = SM5705_SWELL_FLOAT_MV,
++		.next_ms = SM5705_POLL_MS,
++	};
++	unsigned long passed;
++
++	if (!in->supply && !in->overvoltage) {
++		/* The next cable starts at the safe limits. */
++		sm5705_detach(p);
++		out.reason = SM5705_NO_SUPPLY;
++		out.enable = true;
++		out.input_ma = SM5705_SAFE_MA;
++		out.charge_ma = SM5705_SAFE_MA;
++		return out;
++	}
++	if (!p->attached) {
++		p->attached = true;
++		p->attached_ms = in->now_ms;
++		p->last_ms = in->now_ms;
++		p->input_cap = SM5705_MAX_INPUT_MA;
++	}
++	passed = in->now_ms - p->last_ms;
++	p->last_ms = in->now_ms;
++	if (in->gauge_ok && in->ibat_ma > 0)
++		p->budget_mams += (long long)in->ibat_ma * passed;
++
++	sm5705_choose(p, in, &out);
++	out.float_mv = sm5705_float(p, in, &out);
++	out.enable = out.reason < SM5705_RESTART;
++
++	/* A missing charger sensor counts as a hot charger. */
++	p->charger_hot = !in->charger_temp_ok ||
++		!sm5705_therm_plausible(in->charger_temp) ||
++		sm5705_latch(p->charger_hot, in->charger_temp >= SM5705_CHARGER_HOT,
++			     in->charger_temp <= SM5705_CHARGER_HOT_END);
++	if (p->charger_hot) {
++		if (out.input_ma > SM5705_CHARGER_HOT_INPUT_MA)
++			out.input_ma = SM5705_CHARGER_HOT_INPUT_MA;
++		if (out.charge_ma > SM5705_CHARGER_HOT_CHARGE_MA)
++			out.charge_ma = SM5705_CHARGER_HOT_CHARGE_MA;
++	}
++
++	if (in->aicl && in->now_ms - p->attached_ms < SM5705_AICL_WINDOW_MS) {
++		p->input_cap -= SM5705_AICL_STEP_MA;
++		if (p->input_cap < SM5705_AICL_MIN_MA)
++			p->input_cap = SM5705_AICL_MIN_MA;
++		out.next_ms = SM5705_FAST_POLL_MS;
++	}
++	if (out.input_ma > p->input_cap)
++		out.input_ma = p->input_cap;
++
++	if (!out.enable) {
++		/* Second line: if the pin does not stop it, little flows. */
++		out.charge_ma = SM5705_MIN_CHARGE_MA;
++		if (!p->enabled && in->gauge_ok &&
++		    in->ibat_ma > SM5705_MIN_CHARGE_MA / 2)
++			p->stop_failed = true;
++		if (p->stop_failed)
++			out.input_ma = SM5705_MIN_INPUT_MA;
++		if (out.reason == SM5705_RESTART)
++			out.next_ms = SM5705_FAST_POLL_MS;
++	} else {
++		p->stop_failed = false;
++	}
++	p->enabled = out.enable;
++	p->charge_ma = out.charge_ma;
++	return out;
++}
++
++static inline const char *sm5705_reason(enum sm5705_chg_reason reason)
++{
++	static const char * const names[] = {
++		[SM5705_NO_SUPPLY] = "no supply",
++		[SM5705_CHARGING] = "charging",
++		[SM5705_WARM_CHARGING] = "charging, battery warm",
++		[SM5705_COLD_CHARGING] = "charging, battery cold",
++		[SM5705_SENSOR] = "safe limits, a sensor is missing",
++		[SM5705_RESTART] = "restart",
++		[SM5705_FULL] = "full",
++		[SM5705_STOP_WARM] = "stopped, battery warm",
++		[SM5705_STOP_COLD] = "stopped, battery cold",
++		[SM5705_STOP_SENSOR] = "stopped, temperature not plausible",
++		[SM5705_STOP_BUDGET] = "stopped, took too much charge",
++		[SM5705_STOP_OVERVOLTAGE] = "stopped, input voltage too high",
++	};
++
++	return names[reason];
++}
++
++/* Registers, as in Samsung's sm5705_charger.c. */
++static inline unsigned char sm5705_input_code(int ma)
++{
++	return (ma - 100) / 25;
++}
++
++static inline unsigned char sm5705_charge_code(int ma)
++{
++	return (ma - 100) / 50;
++}
++
++static inline unsigned char sm5705_float_code(int mv)
++{
++	if (mv > SM5705_CEILING_MV)
++		mv = SM5705_CEILING_MV;
++	return (mv - 4010) / 10 + 2;
++}
++
++static inline unsigned char sm5705_topoff_code(int ma)
++{
++	return (ma - 100) / 25;
++}
++#endif
+diff --git a/drivers/power/supply/sm5705_charger.c b/drivers/power/supply/sm5705_charger.c
+new file mode 100644
+index 0000000..8c08d5a
+--- /dev/null
++++ b/drivers/power/supply/sm5705_charger.c
+@@ -0,0 +1,509 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Silicon Mitus SM5705 charger on the Galaxy Tab S6 (SM-T860)
++ *
++ * The only writer of the charge limits: input (VBUSCNTL), battery (CHGCNTL2),
++ * float voltage (CHGCNTL4), top-off (CHGCNTL5, CHGCNTL8) and AICL (CHGCNTL7),
++ * and of the charge enable pin. Each write is read back. What to set is
++ * decided in sm5705-charger-policy.h, which a host test covers.
++ *
++ * The operation mode (CNTL) and the boost (CHGCNTL6, FLEDCNTL6) belong to the
++ * s2mm005 driver, which writes them through the adapter. This driver only
++ * reads the mode, and leaves the chip alone while it sources VBUS.
++ *
++ * There is no public datasheet. Registers and the order of the steps are from
++ * Samsung's drivers/battery_v2/sm5705_charger.c, kernel 37cf30da. The latches
++ * INT1-4 (0x00-0x03) are never read, and no interrupt is used.
++ */
++
++#include <linux/devm-helpers.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/iio/consumer.h>
++#include <linux/jiffies.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/power_supply.h>
++#include <linux/workqueue.h>
++
++#include "sm5705-charger-policy.h"
++
++#define SM5705_STATUS1			0x08
++#define SM5705_STATUS1_VBUSPOK		BIT(0)
++#define SM5705_STATUS1_VBUSOVP		BIT(2)
++#define SM5705_STATUS2			0x09
++#define SM5705_STATUS2_AICL		BIT(0)
++#define SM5705_STATUS2_DONE		BIT(6)
++#define SM5705_CNTL			0x0c
++#define SM5705_CNTL_MODE		GENMASK(2, 0)
++#define SM5705_CNTL_MODE_CHG_ON		5
++#define SM5705_CNTL_MODE_USB_OTG	7
++#define SM5705_VBUSCNTL			0x0d
++#define SM5705_VBUSCNTL_LIMIT		GENMASK(6, 0)
++#define SM5705_CHGCNTL2			0x10
++#define SM5705_CHGCNTL2_FASTCHG		GENMASK(5, 0)
++#define SM5705_CHGCNTL4			0x12
++#define SM5705_CHGCNTL4_BATREG		GENMASK(5, 0)
++#define SM5705_CHGCNTL4_AUTOSTOP	BIT(6)
++#define SM5705_CHGCNTL5			0x13
++#define SM5705_CHGCNTL5_TOPOFF		GENMASK(3, 0)
++#define SM5705_CHGCNTL7			0x15
++#define SM5705_CHGCNTL7_AICL		(GENMASK(7, 6) | BIT(5))
++#define SM5705_CHGCNTL7_AICL_4500MV	BIT(5)
++#define SM5705_CHGCNTL8			0x16
++#define SM5705_CHGCNTL8_TOPOFF_TIMER	GENMASK(4, 3)
++#define SM5705_CHGCNTL8_TOPOFF_45MIN	GENMASK(4, 3)
++
++struct sm5705_chg {
++	struct i2c_client *client;
++	struct gpio_desc *enable;
++	struct iio_channel *battery_therm;
++	struct iio_channel *charger_therm;
++	struct power_supply *gauge;
++	struct power_supply *psy;
++	struct delayed_work work;
++	struct mutex lock;	/* policy, out, in and the chip */
++	struct sm5705_chg_policy policy;
++	struct sm5705_chg_input in;
++	struct sm5705_chg_output out;
++	bool have_out;
++	bool charge_mode;	/* false while the chip sources VBUS */
++	bool write_failed;
++};
++
++static int sm5705_chg_read(struct sm5705_chg *chg, u8 reg)
++{
++	return i2c_smbus_read_byte_data(chg->client, reg);
++}
++
++/* Writes only what differs, and proves it. */
++static int sm5705_chg_set(struct sm5705_chg *chg, u8 reg, u8 mask, u8 val)
++{
++	int old, ret, now;
++
++	old = sm5705_chg_read(chg, reg);
++	if (old < 0)
++		return old;
++	if ((old & mask) == val)
++		return 0;
++	ret = i2c_smbus_write_byte_data(chg->client, reg, (old & ~mask) | val);
++	if (ret)
++		return ret;
++	now = sm5705_chg_read(chg, reg);
++	if (now < 0)
++		return now;
++	if ((now & mask) != val) {
++		dev_err_ratelimited(&chg->client->dev,
++				    "register 0x%02x is 0x%02x, wanted 0x%02x/0x%02x\n",
++				    reg, now, val, mask);
++		return -EIO;
++	}
++	return 0;
++}
++
++static int sm5705_chg_set_limits(struct sm5705_chg *chg, int input_ma,
++				 int charge_ma, int float_mv)
++{
++	const struct { u8 reg, mask, code; } limits[] = {
++		{ SM5705_CHGCNTL4, SM5705_CHGCNTL4_BATREG, sm5705_float_code(float_mv) },
++		{ SM5705_CHGCNTL2, SM5705_CHGCNTL2_FASTCHG, sm5705_charge_code(charge_ma) },
++		{ SM5705_VBUSCNTL, SM5705_VBUSCNTL_LIMIT, sm5705_input_code(input_ma) },
++	};
++	int ret, now, up, i;
++
++	ret = sm5705_chg_set(chg, SM5705_CHGCNTL4, SM5705_CHGCNTL4_AUTOSTOP,
++			     SM5705_CHGCNTL4_AUTOSTOP);
++	if (!ret)
++		ret = sm5705_chg_set(chg, SM5705_CHGCNTL5, SM5705_CHGCNTL5_TOPOFF,
++				     sm5705_topoff_code(SM5705_FULL_MA));
++	if (!ret)
++		ret = sm5705_chg_set(chg, SM5705_CHGCNTL8, SM5705_CHGCNTL8_TOPOFF_TIMER,
++				     SM5705_CHGCNTL8_TOPOFF_45MIN);
++	if (!ret)
++		ret = sm5705_chg_set(chg, SM5705_CHGCNTL7, SM5705_CHGCNTL7_AICL,
++				     SM5705_CHGCNTL7_AICL_4500MV);
++	/* What goes down is written before what goes up. */
++	for (up = 0; up < 2; up++) {
++		for (i = 0; !ret && i < ARRAY_SIZE(limits); i++) {
++			now = sm5705_chg_read(chg, limits[i].reg);
++			if (now < 0)
++				return now;
++			if (((now & limits[i].mask) < limits[i].code) == up)
++				ret = sm5705_chg_set(chg, limits[i].reg, limits[i].mask,
++						     limits[i].code);
++		}
++	}
++	return ret;
++}
++
++/* Logical 1 charges; the pin is active low. Nothing says that the boot
++ * firmware left it an output.
++ */
++static void sm5705_chg_enable(struct sm5705_chg *chg, bool on)
++{
++	if (gpiod_direction_output(chg->enable, on))
++		dev_err_ratelimited(&chg->client->dev, "charge enable pin not set\n");
++}
++
++static void sm5705_chg_apply(struct sm5705_chg *chg, const struct sm5705_chg_output *out)
++{
++	int ret;
++
++	if (!out->enable)
++		sm5705_chg_enable(chg, false);
++	ret = sm5705_chg_set_limits(chg, out->input_ma, out->charge_ma, out->float_mv);
++	if (ret) {
++		/* Limits that are not proven do not charge. */
++		sm5705_chg_enable(chg, false);
++		dev_err_ratelimited(&chg->client->dev, "limits not set, charging off: %d\n", ret);
++	} else if (out->enable) {
++		sm5705_chg_enable(chg, true);
++	}
++	chg->write_failed = ret;
++}
++
++static bool sm5705_chg_therm(struct iio_channel *channel,
++			     const struct sm5705_therm_point *table, int n, int *temp)
++{
++	int adc;
++
++	if (!channel || iio_read_channel_processed(channel, &adc) < 0)
++		return false;
++	*temp = sm5705_therm(table, n, adc);
++	return true;
++}
++
++static bool sm5705_chg_gauge(struct sm5705_chg *chg, int *mv, int *ma)
++{
++	union power_supply_propval v, i;
++
++	if (power_supply_get_property(chg->gauge, POWER_SUPPLY_PROP_VOLTAGE_NOW, &v) ||
++	    power_supply_get_property(chg->gauge, POWER_SUPPLY_PROP_CURRENT_NOW, &i))
++		return false;
++	*mv = v.intval / 1000;
++	*ma = i.intval / 1000;
++	return true;
++}
++
++static int sm5705_chg_sample(struct sm5705_chg *chg, struct sm5705_chg_input *in)
++{
++	int status1, status2, cntl;
++
++	memset(in, 0, sizeof(*in));
++	status1 = sm5705_chg_read(chg, SM5705_STATUS1);
++	status2 = sm5705_chg_read(chg, SM5705_STATUS2);
++	cntl = sm5705_chg_read(chg, SM5705_CNTL);
++	if (status1 < 0 || status2 < 0 || cntl < 0)
++		return -EIO;
++	in->now_ms = jiffies64_to_msecs(get_jiffies_64());
++	in->cycles = -1;	/* nobody knows */
++	in->write_failed = chg->write_failed;
++	chg->charge_mode = (cntl & SM5705_CNTL_MODE) == SM5705_CNTL_MODE_CHG_ON;
++	in->supply = (status1 & SM5705_STATUS1_VBUSPOK) && chg->charge_mode;
++	in->overvoltage = status1 & SM5705_STATUS1_VBUSOVP;
++	in->aicl = status2 & SM5705_STATUS2_AICL;
++	in->done = status2 & SM5705_STATUS2_DONE;
++	if (!in->supply && !in->overvoltage)
++		return 0;
++	in->battery_temp_ok = sm5705_chg_therm(chg->battery_therm, sm5705_battery_therm,
++					       ARRAY_SIZE(sm5705_battery_therm),
++					       &in->battery_temp);
++	in->charger_temp_ok = sm5705_chg_therm(chg->charger_therm, sm5705_charger_therm,
++					       ARRAY_SIZE(sm5705_charger_therm),
++					       &in->charger_temp);
++	in->gauge_ok = sm5705_chg_gauge(chg, &in->vbat_mv, &in->ibat_ma);
++	return 0;
++}
++
++static void sm5705_chg_work(struct work_struct *work)
++{
++	struct sm5705_chg *chg = container_of(to_delayed_work(work), struct sm5705_chg, work);
++	unsigned int next_ms = SM5705_FAST_POLL_MS;
++	struct sm5705_chg_output out;
++	struct sm5705_chg_input in;
++	bool changed = false;
++
++	mutex_lock(&chg->lock);
++	if (sm5705_chg_sample(chg, &in)) {
++		/* Nobody knows what the chip does: stop it with the pin. */
++		sm5705_chg_enable(chg, false);
++		chg->write_failed = true;
++		dev_err_ratelimited(&chg->client->dev, "no answer, charging off\n");
++	} else {
++		out = sm5705_decide(&chg->policy, &in);
++		next_ms = out.next_ms;
++		if (chg->charge_mode &&
++		    (!chg->have_out || in.supply || in.overvoltage ||
++		     out.reason != chg->out.reason || chg->write_failed))
++			sm5705_chg_apply(chg, &out);
++		changed = !chg->have_out || out.reason != chg->out.reason ||
++			  out.float_mv != chg->out.float_mv;
++		if (changed)
++			dev_info(&chg->client->dev,
++				 "%s: input %d mA, battery %d mA, %d mV; battery %d%s, charger %d%s (0.1 C), %d mV, %d mA\n",
++				 sm5705_reason(out.reason), out.input_ma, out.charge_ma,
++				 out.float_mv, in.battery_temp, in.battery_temp_ok ? "" : "?",
++				 in.charger_temp, in.charger_temp_ok ? "" : "?",
++				 in.vbat_mv, in.ibat_ma);
++		chg->in = in;
++		chg->out = out;
++		chg->have_out = true;
++	}
++	mutex_unlock(&chg->lock);
++	if (changed)
++		power_supply_changed(chg->psy);
++	queue_delayed_work(system_freezable_power_efficient_wq, &chg->work,
++			   msecs_to_jiffies(next_ms));
++}
++
++static int sm5705_chg_status(const struct sm5705_chg *chg)
++{
++	if (!chg->in.supply)
++		return POWER_SUPPLY_STATUS_DISCHARGING;
++	if (chg->out.reason == SM5705_FULL)
++		return POWER_SUPPLY_STATUS_FULL;
++	return chg->out.enable && !chg->write_failed ? POWER_SUPPLY_STATUS_CHARGING :
++						       POWER_SUPPLY_STATUS_NOT_CHARGING;
++}
++
++static int sm5705_chg_health(const struct sm5705_chg *chg)
++{
++	if (chg->write_failed)
++		return POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
++	switch (chg->out.reason) {
++	case SM5705_WARM_CHARGING:
++		return POWER_SUPPLY_HEALTH_WARM;
++	case SM5705_COLD_CHARGING:
++		return POWER_SUPPLY_HEALTH_COOL;
++	case SM5705_STOP_WARM:
++		return POWER_SUPPLY_HEALTH_OVERHEAT;
++	case SM5705_STOP_COLD:
++		return POWER_SUPPLY_HEALTH_COLD;
++	case SM5705_STOP_BUDGET:
++		return POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE;
++	case SM5705_STOP_OVERVOLTAGE:
++		return POWER_SUPPLY_HEALTH_OVERVOLTAGE;
++	case SM5705_SENSOR:
++	case SM5705_STOP_SENSOR:
++		return POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
++	default:
++		return POWER_SUPPLY_HEALTH_GOOD;
++	}
++}
++
++static int sm5705_chg_limit_ua(struct sm5705_chg *chg, u8 reg, u8 mask, int step_ma)
++{
++	int raw = sm5705_chg_read(chg, reg);
++
++	return raw < 0 ? raw : ((raw & mask) * step_ma + 100) * 1000;
++}
++
++static int sm5705_chg_get_property(struct power_supply *psy, enum power_supply_property psp,
++				   union power_supply_propval *val)
++{
++	struct sm5705_chg *chg = power_supply_get_drvdata(psy);
++	int ret = 0;
++
++	mutex_lock(&chg->lock);
++	switch (psp) {
++	case POWER_SUPPLY_PROP_ONLINE:
++		val->intval = chg->in.supply;
++		break;
++	case POWER_SUPPLY_PROP_STATUS:
++		val->intval = sm5705_chg_status(chg);
++		break;
++	case POWER_SUPPLY_PROP_HEALTH:
++		val->intval = sm5705_chg_health(chg);
++		break;
++	case POWER_SUPPLY_PROP_TEMP:
++		if (!sm5705_chg_therm(chg->charger_therm, sm5705_charger_therm,
++				      ARRAY_SIZE(sm5705_charger_therm), &val->intval))
++			ret = -ENODATA;
++		break;
++	/* From the chip, not from what was asked for. */
++	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
++		ret = sm5705_chg_limit_ua(chg, SM5705_VBUSCNTL, SM5705_VBUSCNTL_LIMIT, 25);
++		break;
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		ret = sm5705_chg_limit_ua(chg, SM5705_CHGCNTL2, SM5705_CHGCNTL2_FASTCHG, 50);
++		break;
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
++		ret = sm5705_chg_read(chg, SM5705_CHGCNTL4);
++		if (ret >= 0)
++			ret = (((ret & SM5705_CHGCNTL4_BATREG) - 2) * 10 + 4010) * 1000;
++		break;
++	default:
++		ret = -EINVAL;
++	}
++	mutex_unlock(&chg->lock);
++	if (ret > 0) {
++		val->intval = ret;
++		ret = 0;
++	}
++	return ret;
++}
++
++static const enum power_supply_property sm5705_chg_props[] = {
++	POWER_SUPPLY_PROP_ONLINE,
++	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_HEALTH,
++	POWER_SUPPLY_PROP_TEMP,
++	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
++};
++
++static const struct power_supply_desc sm5705_chg_desc = {
++	.name = "sm5705-charger",
++	.type = POWER_SUPPLY_TYPE_USB,
++	.properties = sm5705_chg_props,
++	.num_properties = ARRAY_SIZE(sm5705_chg_props),
++	.get_property = sm5705_chg_get_property,
++};
++
++/* For when nobody watches the battery. Nothing is written while the chip powers
++ * a USB device: nothing says that these limits leave its boost alone.
++ */
++static int sm5705_chg_safe_limits(struct sm5705_chg *chg)
++{
++	int cntl = sm5705_chg_read(chg, SM5705_CNTL);
++
++	if (cntl >= 0 && (cntl & SM5705_CNTL_MODE) == SM5705_CNTL_MODE_USB_OTG)
++		return 0;
++	return sm5705_chg_set_limits(chg, SM5705_SAFE_MA, SM5705_SAFE_MA,
++				     SM5705_SWELL_FLOAT_MV);
++}
++
++static void sm5705_chg_leave_safe(void *data)
++{
++	struct sm5705_chg *chg = data;
++
++	mutex_lock(&chg->lock);
++	if (sm5705_chg_safe_limits(chg))
++		sm5705_chg_enable(chg, false);
++	mutex_unlock(&chg->lock);
++}
++
++static struct iio_channel *sm5705_chg_channel(struct device *dev, const char *name)
++{
++	struct iio_channel *channel = devm_iio_channel_get(dev, name);
++
++	if (!IS_ERR(channel) || PTR_ERR(channel) == -EPROBE_DEFER)
++		return channel;
++	dev_err(dev, "no %s temperature (%ld), only the safe limits\n", name, PTR_ERR(channel));
++	return NULL;
++}
++
++static void sm5705_chg_put_gauge(void *gauge)
++{
++	power_supply_put(gauge);
++}
++
++static int sm5705_chg_probe(struct i2c_client *client)
++{
++	struct power_supply_config cfg = { };
++	struct device *dev = &client->dev;
++	struct sm5705_chg *chg;
++	int ret;
++
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_BYTE_DATA))
++		return -EOPNOTSUPP;
++	chg = devm_kzalloc(dev, sizeof(*chg), GFP_KERNEL);
++	if (!chg)
++		return -ENOMEM;
++	chg->client = client;
++	i2c_set_clientdata(client, chg);
++	ret = devm_mutex_init(dev, &chg->lock);
++	if (ret)
++		return ret;
++	/* As the boot firmware left it, until the limits are set. */
++	chg->enable = devm_gpiod_get(dev, "enable", GPIOD_ASIS);
++	if (IS_ERR(chg->enable))
++		return dev_err_probe(dev, PTR_ERR(chg->enable), "charge enable pin\n");
++	/* The boot firmware leaves 1800 mA. Nothing below may fail before this. */
++	ret = sm5705_chg_safe_limits(chg);
++	if (ret)
++		return dev_err_probe(dev, ret, "no safe limits\n");
++
++	chg->battery_therm = sm5705_chg_channel(dev, "battery");
++	if (IS_ERR(chg->battery_therm))
++		return PTR_ERR(chg->battery_therm);
++	chg->charger_therm = sm5705_chg_channel(dev, "charger");
++	if (IS_ERR(chg->charger_therm))
++		return PTR_ERR(chg->charger_therm);
++	chg->gauge = power_supply_get_by_reference(dev_fwnode(dev), "power-supplies");
++	if (IS_ERR_OR_NULL(chg->gauge))
++		return dev_err_probe(dev, chg->gauge ? PTR_ERR(chg->gauge) : -EPROBE_DEFER,
++				     "gauge\n");
++	ret = devm_add_action_or_reset(dev, sm5705_chg_put_gauge, chg->gauge);
++	if (ret)
++		return ret;
++
++	cfg.drv_data = chg;
++	chg->psy = devm_power_supply_register(dev, &sm5705_chg_desc, &cfg);
++	if (IS_ERR(chg->psy))
++		return dev_err_probe(dev, PTR_ERR(chg->psy), "power supply\n");
++	/* Runs after the work is cancelled, which is registered next. */
++	ret = devm_add_action_or_reset(dev, sm5705_chg_leave_safe, chg);
++	if (ret)
++		return ret;
++	ret = devm_delayed_work_autocancel(dev, &chg->work, sm5705_chg_work);
++	if (ret)
++		return ret;
++	queue_delayed_work(system_freezable_power_efficient_wq, &chg->work, 0);
++	return 0;
++}
++
++static void sm5705_chg_shutdown(struct i2c_client *client)
++{
++	struct sm5705_chg *chg = i2c_get_clientdata(client);
++
++	cancel_delayed_work_sync(&chg->work);
++	sm5705_chg_leave_safe(chg);
++}
++
++/* Nobody looks at the temperature while the system sleeps. */
++static int sm5705_chg_suspend(struct device *dev)
++{
++	struct sm5705_chg *chg = dev_get_drvdata(dev);
++
++	cancel_delayed_work_sync(&chg->work);
++	sm5705_chg_leave_safe(chg);
++	return 0;
++}
++
++static int sm5705_chg_resume(struct device *dev)
++{
++	struct sm5705_chg *chg = dev_get_drvdata(dev);
++
++	/* The sleep may have been long: no jump, and the limits again. */
++	mutex_lock(&chg->lock);
++	chg->policy.has_temp = false;
++	chg->have_out = false;
++	mutex_unlock(&chg->lock);
++	queue_delayed_work(system_freezable_power_efficient_wq, &chg->work, 0);
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(sm5705_chg_pm, sm5705_chg_suspend, sm5705_chg_resume);
++
++static const struct of_device_id sm5705_chg_of_match[] = {
++	{ .compatible = "siliconmitus,sm5705-charger" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, sm5705_chg_of_match);
++
++static struct i2c_driver sm5705_chg_driver = {
++	.driver = {
++		.name = "sm5705-charger",
++		.of_match_table = sm5705_chg_of_match,
++		.pm = pm_sleep_ptr(&sm5705_chg_pm),
++	},
++	.probe = sm5705_chg_probe,
++	.shutdown = sm5705_chg_shutdown,
++};
++module_i2c_driver(sm5705_chg_driver);
++
++MODULE_DESCRIPTION("Silicon Mitus SM5705 charger of the Galaxy Tab S6");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/power/supply/sm5705_fuelgauge.c b/drivers/power/supply/sm5705_fuelgauge.c
+index 19553df..88c9ae1 100644
+--- a/drivers/power/supply/sm5705_fuelgauge.c
++++ b/drivers/power/supply/sm5705_fuelgauge.c
+@@ -30,12 +30,15 @@
+ #include <linux/bits.h>
+ #include <linux/devm-helpers.h>
+ #include <linux/i2c.h>
++#include <linux/iio/consumer.h>
+ #include <linux/module.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/power_supply.h>
+ #include <linux/slab.h>
+ #include <linux/workqueue.h>
+ 
++#include "sm5705-charger-policy.h"
++
+ #define SM5705_FG_DEVICE_ID		0x00
+ #define SM5705_FG_SOC			0x05
+ #define SM5705_FG_OCV			0x06
+@@ -69,6 +72,7 @@ struct sm5705_fg {
+ 	struct i2c_client *client;
+ 	struct power_supply *psy;
+ 	struct power_supply_battery_info *info;
++	struct iio_channel *therm;
+ 	struct delayed_work poll_work;
+ 	int last_status;
+ 	int last_capacity;
+@@ -271,6 +275,17 @@ static int sm5705_fg_get_property(struct power_supply *psy,
+ 		val->intval = fg->info->voltage_max_design_uv;
+ 		return 0;
+ 
++	/* The thermistor in the battery, on the ADC of pm8150l. */
++	case POWER_SUPPLY_PROP_TEMP:
++		if (!fg->therm)
++			return -ENODATA;
++		ret = iio_read_channel_processed(fg->therm, &raw);
++		if (ret < 0)
++			return ret;
++		val->intval = sm5705_therm(sm5705_battery_therm,
++					   ARRAY_SIZE(sm5705_battery_therm), raw);
++		return sm5705_therm_plausible(val->intval) ? 0 : -ENODATA;
++
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -284,6 +299,7 @@ static enum power_supply_property sm5705_fg_props[] = {
+ 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+ 	POWER_SUPPLY_PROP_VOLTAGE_OCV,
+ 	POWER_SUPPLY_PROP_CURRENT_NOW,
++	POWER_SUPPLY_PROP_TEMP,
+ 	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
+ 	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
+ 	POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN,
+@@ -322,6 +338,15 @@ static int sm5705_fg_probe(struct i2c_client *client)
+ 
+ 	dev_info(dev, "SM5705 fuel gauge, device id 0x%04x\n", ret);
+ 
++	/* Optional: a gauge without a temperature still counts the charge. */
++	fg->therm = devm_iio_channel_get(dev, "battery");
++	if (PTR_ERR(fg->therm) == -EPROBE_DEFER)
++		return -EPROBE_DEFER;
++	if (IS_ERR(fg->therm)) {
++		dev_warn(dev, "no battery temperature: %ld\n", PTR_ERR(fg->therm));
++		fg->therm = NULL;
++	}
++
+ 	cfg.drv_data = fg;
+ 	cfg.fwnode = dev_fwnode(dev);
+ 

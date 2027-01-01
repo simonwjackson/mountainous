@@ -1,0 +1,227 @@
+From 6d7f0395133b0a6bdff056753a18e4ce82fd8bcc Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 15:12:29 -0700
+Subject: [PATCH] interconnect: qcom: sm8150: let the boot votes end, by boot
+ parameter
+
+The driver had no sync_state, so the votes of the boot firmware stayed for
+good. qnoc_sm8150.drop_boot_votes=1 ends them; the default keeps them. The
+QUPs, UFS, the SD card and the GPU get votes of their own, and the two
+aggregation NoCs stay up while the CPUs are awake.
+
+uart2 and the crypto engine have no driver here and would hold sync_state
+back for good, as a90000.serial does today for gcc. They get no votes.
+
+345307158 of local/tabs6-interconnect, without the votes of uart2 and with
+those of the crypto engine removed. Compile tested.
+---
+ .../dts/qcom/sm8150-samsung-gts6lwifi.dts     | 145 ++++++++++++++++++
+ drivers/interconnect/qcom/sm8150.c            |  20 ++-
+ 2 files changed, 163 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+index 32a2c6d7d..7b82ed4e6 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+@@ -1897,3 +1897,148 @@
+ 		bias-disable;
+ 	};
+ };
++
++/* Bandwidth votes for what had none. SM8150 then lived on the votes of the boot
++ * firmware, which qnoc_sm8150.drop_boot_votes=1 ends. The QUPs matter most: their
++ * core clock is a vote (QUP0), and this chip has no other switch for it. Paths
++ * as in sdm845.dtsi, with the same QUP0, and sm8250.dtsi.
++ *
++ * Every user of a NoC must probe before its boot votes may end. No driver binds
++ * to uart2 (the debug console is not built) or to the crypto engine, so neither
++ * may be a user: one of them would keep all boot votes for good.
++ */
++
++&crypto {
++	/delete-property/ interconnects;
++	/delete-property/ interconnect-names;
++};
++
++&i2c1 {
++	interconnects = <&aggre1_noc MASTER_QUP_0 0 &config_noc SLAVE_QUP_0 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_0 0>,
++			<&aggre1_noc MASTER_QUP_0 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&spi3 {
++	interconnects = <&aggre1_noc MASTER_QUP_0 0 &config_noc SLAVE_QUP_0 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_0 0>;
++	interconnect-names = "qup-core", "qup-config";
++};
++
++&i2c4 {
++	interconnects = <&aggre1_noc MASTER_QUP_0 0 &config_noc SLAVE_QUP_0 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_0 0>,
++			<&aggre1_noc MASTER_QUP_0 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&i2c10 {
++	interconnects = <&aggre2_noc MASTER_QUP_1 0 &config_noc SLAVE_QUP_1 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_1 0>,
++			<&aggre2_noc MASTER_QUP_1 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&i2c11 {
++	interconnects = <&aggre2_noc MASTER_QUP_1 0 &config_noc SLAVE_QUP_1 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_1 0>,
++			<&aggre2_noc MASTER_QUP_1 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&i2c17 {
++	interconnects = <&aggre2_noc MASTER_QUP_2 0 &config_noc SLAVE_QUP_2 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_2 0>,
++			<&aggre2_noc MASTER_QUP_2 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&i2c19 {
++	interconnects = <&aggre2_noc MASTER_QUP_2 0 &config_noc SLAVE_QUP_2 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_2 0>,
++			<&aggre2_noc MASTER_QUP_2 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&i2c15 {
++	interconnects = <&aggre2_noc MASTER_QUP_2 0 &config_noc SLAVE_QUP_2 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_2 0>,
++			<&aggre2_noc MASTER_QUP_2 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "qup-core", "qup-config", "qup-memory";
++};
++
++&uart13 {
++	interconnects = <&aggre2_noc MASTER_QUP_2 0 &config_noc SLAVE_QUP_2 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_2 0>;
++	interconnect-names = "qup-core", "qup-config";
++};
++
++&ufs_mem_hc {
++	interconnects = <&aggre1_noc MASTER_UFS_MEM 0 &mc_virt SLAVE_EBI_CH0 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_UFS_MEM_CFG 0>;
++	interconnect-names = "ufs-ddr", "cpu-ufs";
++};
++
++/* The amounts are those of sc7180.dtsi; its two lowest steps have none there. */
++&sdhc_2 {
++	interconnects = <&aggre2_noc MASTER_SDCC_2 0 &mc_virt SLAVE_EBI_CH0 0>,
++			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_SDCC_2 0>;
++	interconnect-names = "sdhc-ddr", "cpu-sdhc";
++};
++
++&sdhc2_opp_table {
++	opp-19200000 {
++		opp-peak-kBps = <1800000 600000>;
++		opp-avg-kBps = <100000 0>;
++	};
++
++	opp-50000000 {
++		opp-peak-kBps = <1800000 600000>;
++		opp-avg-kBps = <100000 0>;
++	};
++
++	opp-100000000 {
++		opp-peak-kBps = <1800000 600000>;
++		opp-avg-kBps = <100000 0>;
++	};
++
++	opp-202000000 {
++		opp-peak-kBps = <5400000 1600000>;
++		opp-avg-kBps = <200000 0>;
++	};
++};
++
++/* The GMU's own table asks for no memory bandwidth on this GPU. The amounts are
++ * those of sdm845.dtsi at the nearest clock: nobody measured them here.
++ */
++&gpu {
++	interconnects = <&gem_noc MASTER_GRAPHICS_3D 0 &mc_virt SLAVE_EBI_CH0 0>;
++	interconnect-names = "gfx-mem";
++};
++
++&gpu_opp_table {
++	opp-675000000 {
++		opp-peak-kBps = <7216000>;
++	};
++
++	opp-585000000 {
++		opp-peak-kBps = <6220000>;
++	};
++
++	opp-499200000 {
++		opp-peak-kBps = <6220000>;
++	};
++
++	opp-427000000 {
++		opp-peak-kBps = <4068000>;
++	};
++
++	opp-345000000 {
++		opp-peak-kBps = <2724000>;
++	};
++
++	opp-257000000 {
++		opp-peak-kBps = <1648000>;
++	};
++};
+diff --git a/drivers/interconnect/qcom/sm8150.c b/drivers/interconnect/qcom/sm8150.c
+index eb1e61599..4b6cd12ff 100644
+--- a/drivers/interconnect/qcom/sm8150.c
++++ b/drivers/interconnect/qcom/sm8150.c
+@@ -1487,14 +1487,14 @@ static struct qcom_icc_bcm bcm_sn8 = {
+ 
+ static struct qcom_icc_bcm bcm_sn9 = {
+ 	.name = "SN9",
+-	.keepalive = false,
++	.keepalive = true,
+ 	.num_nodes = 1,
+ 	.nodes = { &qnm_aggre1_noc },
+ };
+ 
+ static struct qcom_icc_bcm bcm_sn11 = {
+ 	.name = "SN11",
+-	.keepalive = false,
++	.keepalive = true,
+ 	.num_nodes = 1,
+ 	.nodes = { &qnm_aggre2_noc },
+ };
+@@ -1845,12 +1845,28 @@ static const struct of_device_id qnoc_of_match[] = {
+ };
+ MODULE_DEVICE_TABLE(of, qnoc_of_match);
+ 
++/* Off: the votes of the boot firmware stay for good, as without sync_state. A
++ * device that has no vote of its own may have lived on them.
++ */
++static bool drop_boot_votes;
++module_param(drop_boot_votes, bool, 0444);
++MODULE_PARM_DESC(drop_boot_votes, "end the boot firmware's bandwidth votes once all users have probed");
++
++static void qnoc_sync_state(struct device *dev)
++{
++	if (!drop_boot_votes)
++		return;
++	dev_info(dev, "sync_state\n");
++	icc_sync_state(dev);
++}
++
+ static struct platform_driver qnoc_driver = {
+ 	.probe = qcom_icc_rpmh_probe,
+ 	.remove = qcom_icc_rpmh_remove,
+ 	.driver = {
+ 		.name = "qnoc-sm8150",
+ 		.of_match_table = qnoc_of_match,
++		.sync_state = qnoc_sync_state,
+ 	},
+ };
+ module_platform_driver(qnoc_driver);
+-- 
+2.55.0
+

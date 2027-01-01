@@ -1,0 +1,211 @@
+From 8c386f89bbdf730da63152c5b9dba33ee0c40a71 Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 08:46:55 -0700
+Subject: [PATCH] Input: fts1ba90a - keep palms from the apps, judge each
+ contact
+
+A resting hand taps and scrolls: the driver reports every contact as a
+finger. The chip's palm type cannot tell them apart. It is a state of the
+whole panel: while a palm is down, the fingers beside it have it too.
+
+Judge each contact by its own size and strength. A contact that lands at
+21 or more waits for two more frames, and is not sent when it is 40 or
+more by then, or strong and large, or a patch that a lifting palm leaves.
+So libinput and the apps see no touch at all; a cancel would end every
+touch of the same Wayland client. A contact that was sent as a finger and
+later reaches 50 is reported as MT_TOOL_PALM, which libinput turns into a
+cancel. A palm stays one until it lifts. Smaller contacts are not delayed.
+
+Set the tool type back to finger when a contact ends. The slot keeps it,
+and libinput would ignore the finger after a palm.
+
+Recorded on an SM-T860 (fw 0x0037) and replayed through this handler and
+libinput 1.31.3's touch code:
+
+  60 s with a resting palm        before     after
+    palm contacts sent          19 of 19   0 of 19
+    finger contacts lost         0 of 44   0 of 44
+    cancels sent                       0         0
+    fingers delayed (25-34 ms)         0         4
+  90 s of pinches and taps without a palm: all 7288 events the same
+
+The limits come from one person's hand. A light palm that lands below 21
+is sent at first, and one that stays below 50 then counts as a finger.
+
+Prepared with an LLM.
+---
+ drivers/input/touchscreen/fts1ba90a.c | 101 ++++++++++++++++++++++++--
+ 1 file changed, 93 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/input/touchscreen/fts1ba90a.c b/drivers/input/touchscreen/fts1ba90a.c
+index 39528f2e3..92b6fd9ad 100644
+--- a/drivers/input/touchscreen/fts1ba90a.c
++++ b/drivers/input/touchscreen/fts1ba90a.c
+@@ -97,12 +97,40 @@
+ #define FTS_ACTION_MOVE			2
+ #define FTS_ACTION_RELEASE		3
+ 
+-/* touch types accepted as finger contacts */
++/* touch types that are reported */
+ #define FTS_TTYPE_NORMAL		0
+ #define FTS_TTYPE_GLOVE			3
+ #define FTS_TTYPE_PALM			5
+ #define FTS_TTYPE_WET			6
+ 
++/*
++ * Palms on the Tab S6 (fw 0x0037). FTS_TTYPE_PALM is a state of the whole
++ * panel: while a palm is down, every contact has it, fingers too. So each
++ * contact is judged by its own size (major axis) and strength (0 to 63).
++ *
++ * Recorded: a palm lands as small as 22 but is 40 or more in its third
++ * frame, after 17 to 27 ms. Fingers land at 20 or less, a thumb beside a
++ * palm at up to 27, and it is never above 36 with strength 52.
++ *
++ * A contact that lands at HOLD_MAJOR or more waits for HOLD_FRAMES more
++ * frames, so that a palm is not sent at all. wl_touch.cancel would end all
++ * touches of the client. Once sent as a finger it must be LATE_MAJOR.
++ */
++#define FTS_PALM_HOLD_MAJOR		21
++#define FTS_PALM_HOLD_FRAMES		2
++#define FTS_PALM_MAJOR			40
++#define FTS_PALM_LATE_MAJOR		50
++#define FTS_PALM_STRONG			60	/* with STRONG_MAJOR or more */
++#define FTS_PALM_STRONG_MAJOR		28
++
++struct fts1ba90a_contact {
++	u8 first_major;
++	u8 frames;		/* since it landed, stops at 255 */
++	bool palm_state;	/* the panel reported a palm meanwhile */
++	bool palm;		/* stays set until the contact lifts */
++	bool reported;
++};
++
+ struct fts1ba90a {
+ 	struct i2c_client *client;
+ 	struct input_dev *input;
+@@ -112,6 +140,7 @@ struct fts1ba90a {
+ 	struct mutex io_lock;		/* serialises i2c transactions */
+ 	u16 max_x;
+ 	u16 max_y;
++	struct fts1ba90a_contact contacts[FTS_FINGER_MAX];
+ };
+ 
+ static int fts1ba90a_write(struct fts1ba90a *ts, const u8 *buf, int len)
+@@ -390,18 +419,68 @@ static void fts1ba90a_power_off(struct fts1ba90a *ts)
+ 	regulator_disable(ts->vdd);
+ }
+ 
++/*
++ * A slot keeps its tool type after the contact ends. libinput reads it when
++ * the next contact starts, and would ignore a finger that follows a palm.
++ */
++static void fts1ba90a_release_slot(struct fts1ba90a *ts, int slot)
++{
++	ts->contacts[slot] = (struct fts1ba90a_contact){ };
++	input_mt_slot(ts->input, slot);
++	input_report_abs(ts->input, ABS_MT_TOOL_TYPE, MT_TOOL_FINGER);
++	input_mt_report_slot_inactive(ts->input);
++}
++
+ static void fts1ba90a_release_all(struct fts1ba90a *ts)
+ {
+ 	int i;
+ 
+-	for (i = 0; i < FTS_FINGER_MAX; i++) {
+-		input_mt_slot(ts->input, i);
+-		input_mt_report_slot_inactive(ts->input);
+-	}
++	for (i = 0; i < FTS_FINGER_MAX; i++)
++		fts1ba90a_release_slot(ts, i);
+ 	input_mt_sync_frame(ts->input);
+ 	input_sync(ts->input);
+ }
+ 
++static bool fts1ba90a_is_palm(const struct fts1ba90a_contact *c, u8 major,
++			      u8 strength)
++{
++	if (c->palm)
++		return true;
++	if (c->reported)
++		return major >= FTS_PALM_LATE_MAJOR;
++	if (major >= FTS_PALM_MAJOR)
++		return true;
++	if (strength >= FTS_PALM_STRONG && major >= FTS_PALM_STRONG_MAJOR)
++		return true;
++
++	/* a lifting palm can leave new contacts that shrink away at once */
++	return c->palm_state && major * 2 < c->first_major;
++}
++
++/* Judge a contact in a new frame. Returns whether to report it yet. */
++static bool fts1ba90a_judge(struct fts1ba90a_contact *c, u8 action, u8 ttype,
++			    u8 major, u8 strength)
++{
++	if (action == FTS_ACTION_PRESS && !c->reported)
++		*c = (struct fts1ba90a_contact){ };
++
++	if (!c->frames)
++		c->first_major = major;
++	if (c->frames < U8_MAX)
++		c->frames++;
++	if (ttype == FTS_TTYPE_PALM)
++		c->palm_state = true;
++	c->palm = fts1ba90a_is_palm(c, major, strength);
++
++	if (!c->reported && (c->palm ||
++			     (c->first_major >= FTS_PALM_HOLD_MAJOR &&
++			      c->frames <= FTS_PALM_HOLD_FRAMES)))
++		return false;
++
++	c->reported = true;
++	return true;
++}
++
+ static void fts1ba90a_handle_coordinate(struct fts1ba90a *ts, const u8 *ev)
+ {
+ 	u8 tid = (ev[0] >> 2) & 0xf;
+@@ -409,6 +488,7 @@ static void fts1ba90a_handle_coordinate(struct fts1ba90a *ts, const u8 *ev)
+ 	u8 ttype = ((ev[6] >> 6) << 2) | (ev[7] >> 6);
+ 	u16 x = (ev[1] << 4) | (ev[3] >> 4);
+ 	u16 y = (ev[2] << 4) | (ev[3] & 0xf);
++	struct fts1ba90a_contact *c;
+ 
+ 	if (tid >= FTS_FINGER_MAX)
+ 		return;
+@@ -418,18 +498,22 @@ static void fts1ba90a_handle_coordinate(struct fts1ba90a *ts, const u8 *ev)
+ 	    ttype != FTS_TTYPE_WET && ttype != FTS_TTYPE_GLOVE)
+ 		return;
+ 
+-	input_mt_slot(ts->input, tid);
++	c = &ts->contacts[tid];
+ 
+ 	switch (action) {
+ 	case FTS_ACTION_PRESS:
+ 	case FTS_ACTION_MOVE:
+-		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
++		if (!fts1ba90a_judge(c, action, ttype, ev[4], ev[6] & 0x3f))
++			break;
++		input_mt_slot(ts->input, tid);
++		input_mt_report_slot_state(ts->input, c->palm ?
++					   MT_TOOL_PALM : MT_TOOL_FINGER, true);
+ 		touchscreen_report_pos(ts->input, &ts->prop, x, y, true);
+ 		input_report_abs(ts->input, ABS_MT_TOUCH_MAJOR, ev[4]);
+ 		input_report_abs(ts->input, ABS_MT_TOUCH_MINOR, ev[5]);
+ 		break;
+ 	case FTS_ACTION_RELEASE:
+-		input_mt_report_slot_inactive(ts->input);
++		fts1ba90a_release_slot(ts, tid);
+ 		break;
+ 	}
+ }
+@@ -552,6 +636,7 @@ static int fts1ba90a_probe(struct i2c_client *client)
+ 	input_set_abs_params(ts->input, ABS_MT_POSITION_Y, 0, ts->max_y, 0, 0);
+ 	input_set_abs_params(ts->input, ABS_MT_TOUCH_MAJOR, 0, 255, 0, 0);
+ 	input_set_abs_params(ts->input, ABS_MT_TOUCH_MINOR, 0, 255, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_TOOL_TYPE, 0, MT_TOOL_PALM, 0, 0);
+ 	touchscreen_parse_properties(ts->input, true, &ts->prop);
+ 
+ 	ret = input_mt_init_slots(ts->input, FTS_FINGER_MAX, INPUT_MT_DIRECT);
+-- 
+2.55.0
+
