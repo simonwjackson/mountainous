@@ -146,6 +146,9 @@ in
         "100.69.49.119:4410"
       ];
 
+      # The system's log: 1 GB at most, else it grows to 4 GB (Simon, 2027-01-01, ask-1205).
+      services.journald.settings.Journal.SystemMaxUse = "1G";
+
       # No balance by itself: only the look, which still fails and so reports when the metadata has little room.
       systemd.services.btrfs-room.serviceConfig.ExecStart =
         lib.mkForce "${pkgs.python3}/bin/python3 ${../storage/health/btrfs-room.py} --state /var/lib/btrfs-room";
