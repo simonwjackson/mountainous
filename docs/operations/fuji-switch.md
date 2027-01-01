@@ -11,7 +11,7 @@ pinned pair and knows the step of the database (`modules/forgerie/_lib/guard.nix
 leave the link alone. Only `forgerie-update` moves it, to what the new system was made for (`/etc/forgerie-server.json`), with the server off.
 
 - The pin is one value: the commit after `rev=` of `forgerie-rs.url` in `flake.nix`, then `nix flake lock`. It has to be what runs, or newer: a
-  system for an older server than the data is refused. The launcher and forgerie-back have a pin of their own, `forgerie-tools`.
+  system for an older server than the data is refused. The launcher and forgerie-back come from the same commit.
 - `forgerie-update go` refuses a system for another server than the one that the link names now: two servers can know the same step. Only
   `go SYSTEM --other-server` takes one, after you saw that it is the newer one.
 - **Never delete the drop-in `90-scoped-release.conf`** in `~forgerie/.config/systemd/user/forgerie-rs-server.service.d` and its twin under

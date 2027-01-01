@@ -30,6 +30,6 @@ in
 
   nixos.modules.forgerie-install = {
     imports = [ ./_lib/install.nix ];
-    mountainous.forgerieInstall.back = inputs.forgerie-tools.cross.aarch64-linux.back;
+    mountainous.forgerieInstall.back = inputs.forgerie-rs.cross.aarch64-linux.back;
   };
 }

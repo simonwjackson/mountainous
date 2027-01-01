@@ -38,7 +38,7 @@
       ];
       files = {
         # Its text alone: a link into the source would bring all of forgerie-rs into the system.
-        "config.toml" = builtins.readFile "${inputs.forgerie-tools}/packaging/launch/config/fuji.toml";
+        "config.toml" = builtins.readFile "${inputs.forgerie-rs}/packaging/launch/config/fuji.toml";
         "machines.toml" = lib.concatStrings (
           lib.mapAttrsToList (name: ssh: "[[machine]]\nname = \"${name}\"\nssh = \"${ssh}\"\n${lib.optionalString (lib.elem name noNix) "nix_builds = false\n"}\n") machines
         );
