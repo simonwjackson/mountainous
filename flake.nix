@@ -263,8 +263,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Forgerie's server, runner and launcher for the chat server. A fixed commit: a new version is a new commit here.
-    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=949162439ea226cf76c464a1a81a9c104e218e34";
+    # Forgerie's server and runner for the chat server: exactly what runs there. To change it, change the commit after `rev=` and run
+    # `nix flake lock`; nothing else names it. The commit has to be on a branch of that repository.
+    forgerie-rs.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=a88c0f8963a2e3b4c496d8a751c6755680553ba9";
+    # The chat server's launcher and forgerie-back (`check-rollback` is in it from d5d3aa73e on), apart from the server.
+    forgerie-tools.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=d5d3aa73e6726c93a00b97dc436904a0f37664c5";
     # A separate pin: updating Denial builders must not upgrade the chat server.
     device-launch.url = "git+ssh://forgerie@fuji.hummingbird-lake.ts.net/var/lib/agents/code/sandbox/forgerie-rs?ref=main&rev=e0e5a43086a406bd66f6215f7dd30fcb7210cac7";
     # Simon's own apps: bare repositories on Unzen, two copies on the pool

@@ -127,7 +127,7 @@ in
       };
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
-      mountainous.forgerie.launch = inputs.forgerie-rs.cross.aarch64-linux.launch;
+      mountainous.forgerie.launch = inputs.forgerie-tools.cross.aarch64-linux.launch;
       # New versions of Forgerie go in by themselves, day and night (Simon, 2026-12-30). `forgerie-install off` stops it at once, without a switch.
       mountainous.forgerieInstall.enable = true;
       mountainous.forgerie.listen = [
