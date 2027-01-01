@@ -135,6 +135,16 @@ echo "ok: a folder that vanished with its files is no alarm, any other one is"
 # Looking takes too long: the version comes all the same, with the names of the last whole look, and the run ends with 1.
 wrap :; wrun; [ "$rc" = 0 ]; got | sort >"$work/whole"; LOOK=0 wrun; [ "$rc" = 1 ]; grep -q "^CUT: " "$work/err"; got | sort | diff "$work/whole" - ; wrun; [ "$rc" = 0 ]
 echo "ok: a look that is cut keeps what it had"
+# A complete enumeration followed by a failed upload cannot replace the fallback list.
+cp "$work/stamp/last" "$work/manifest"; echo private >"$W/chat/plain/never-uploaded"
+wrap 'exit 1'; wrun; [ "$rc" = 1 ]; cmp "$work/manifest" "$work/stamp/last"
+rm "$W/chat/plain/never-uploaded"; wrap :
+# A newly touched checkout is first on a fresh scan, regardless of discovery order.
+printf '#!%s\nprintf "%%s\\0" "$*" >>%s/order\nexec env "$@"\n' "$BASH" "$work" >"$work/log-order"; chmod +x "$work/log-order"
+touch -d 'next hour' "$W/chat/clean"
+WORK=$W LIMIT=2000 AS=$work/log-order STAMP=$work/stamp bash -eu "$WORKRUN" >/dev/null
+IFS= read -r -d '' first <"$work/order"; [[ "$first" == *"-C $W/chat/clean rev-parse"* ]]
+
 # Cut again and again: each goes on where the one before stopped, so something new at the end of the list comes too. Only a whole one says so.
 printf '#!%s\ncat >%s/tell.$1\n' "$BASH" "$work" >"$work/tell"; chmod +x "$work/tell"; export TELL=$work/tell; told() { rm -f "$work"/tell.*; "$@"; }
 told wrun; [ -e "$work/tell.whole" ]; printf '#!%s\nsleep 0.2; exec env "$@"\n' "$BASH" >"$work/slow"; chmod +x "$work/slow"; echo new >"$W/chat/plain/after-all"; echo new >"$W/chat/clean/after-all"; n=0

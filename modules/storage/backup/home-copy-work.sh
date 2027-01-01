@@ -8,7 +8,7 @@
 # to the store, whose alarm names it when that lasts 3 hours; the run ends well then, for the rest is copied. It ends with 1 when the store
 # could not be told, when a look was cut, or when nobody knows what is missing.
 set -o pipefail
-list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,git,all,lost,one,rest,level,bad}' EXIT
+list=$(mktemp); err=$(mktemp); trap 'rm -f "$list" "$err" "$list".{seen,order,git,all,lost,one,rest,level,bad}' EXIT
 cd "$WORK" || exit 1
 WORK=$PWD
 # One file is always in it, so that a version comes even when all is committed: the store alarms when none comes.
@@ -163,6 +163,19 @@ plain() { # FOLDER
   done
   add "$1" <"$list.rest"; rm -f "$list.rest" "$list.level"
 }
+# Directory mtime is a cheap priority hint, not a reason to omit a checkout.
+# It sees new/deleted top-level entries, but not every edit below them.
+if [ "${#todo[@]}" -gt 0 ]; then
+  (stat --printf='%Y %n\0' -- "${todo[@]}" 2>/dev/null || :) | LC_ALL=C sort -z -k1,1nr >"$list.order"
+  declare -A ordered=()
+  recent=()
+  while IFS= read -r -d '' one; do
+    one=${one#* }; recent+=("$one"); ordered[$one]=1
+  done <"$list.order"
+  # A directory that could not be measured still gets its original check.
+  for one in "${todo[@]}"; do [ -n "${ordered[$one]:-}" ] || recent+=("$one"); done
+  todo=("${recent[@]}")
+fi
 for one in "$WORK" "${lost[@]}"; do todo+=("plain $one"); done
 # From here on, not from the start: when the search above is slow, each run still gets on.
 begin=$SECONDS
@@ -191,12 +204,11 @@ rm -f "$list.one"; [ -n "$late" ] || rm -f "$STAMP/from" "$STAMP/during" "$STAMP
 if [ -n "$late" ]; then echo "CUT: looking took too long, so new files of the last folders are missing in this version" >&2; bad=1; fi
 files=$(LC_ALL=C tr -cd '\000' <"$list" | wc -c)
 files=$((files - 1)) # the stamp is not a work file
-if [ -n "$late$skipped" ]; then
+if [ -n "$late$skipped$named" ] || [ "$bad" != 0 ]; then
   if [ -e "$STAMP/last" ]; then sort -zu "$list" "$STAMP/last" >"$list.one"; cat "$list.one" >"$list"; rm -f "$list.one"; fi
 fi
-# After a cut one too: what it found new must not fall out of the next one that is cut elsewhere.
-cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last"
 echo "$files files in no commit, $repos repositories; $deleted names that git or the look has, and that are deleted or gone by now"
+echo "Look finished at ${SECONDS}s; starting restic"
 # 3: the version is there, but not all of it could be read. That is good only when each complaint is about a file of the list, or a folder
 # of one, that is gone by now: somebody works there. A file that was away for a moment and is back (a program wrote it anew) is in no
 # version yet, so the copy is made once more. Any other complaint, or none at all, is an alarm.
@@ -227,7 +239,10 @@ for try in 1 2; do
   [ "$back" != 0 ] || { rc=0; break; }
 done
 case $rc in
-0) ;;
+0)
+  # Publish only after restic accepted this list. A failed whole scan/upload
+  # must not erase the names a following cut needs from the last good copy.
+  cp "$list" "$STAMP/last.new"; mv "$STAMP/last.new" "$STAMP/last" ;;
 3) echo "NOT WHOLE: restic could not read all files, see above" >&2; exit 3 ;;
 *) echo "NOTHING WAS COPIED: restic ended with $rc, see above. A store is made once, by hand: docs/operations/home-copy.md" >&2; exit "$rc" ;;
 esac
