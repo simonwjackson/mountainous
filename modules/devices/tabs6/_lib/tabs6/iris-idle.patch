@@ -1,0 +1,311 @@
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 15:00:00 -0700
+Subject: [PATCH] media: iris: switch the legacy VPU5 off when nobody uses it
+
+On SM8150 the block stayed on for good once a video node had been opened,
+and udev opens both at every boot. iris_vpu_prepare_pc() has no power
+collapse for this chip, and probe forbade runtime suspend instead. Seen on
+an SM-T860 (7.4.0), screen off, no open file, no interrupt since the start:
+both codec GDSCs on, clocks at 533 MHz, 15 GB/s voted to DDR, CX at 256.
+
+Count the open files. Five seconds after the last one, unload the firmware
+and switch everything off, as on removal; the next open starts it again.
+Hold a runtime PM reference only while the block is on, so that its CX and
+MMCX links drop too. Try a failed start once more.
+
+Disable the interrupt before the clocks go: the hard handler reads
+registers.
+
+Goes on top of "reject failed firmware starts and power off before a
+retry". Compiled, not tested on the tablet.
+
+Prepared with an LLM.
+---
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c b/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
+index 5e199a6..0f9c247 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.c
+@@ -11,6 +11,9 @@
+ #include "iris_state.h"
+ #include "iris_vpu_common.h"
+ 
++/* Long enough for a player that probes the nodes and then opens one to stay. */
++#define IRIS_IDLE_OFF_MS	5000
++
+ /* Call with core->lock held and the device resumed. */
+ static void iris_core_teardown(struct iris_core *core)
+ {
+@@ -18,9 +21,12 @@ static void iris_core_teardown(struct iris_core *core)
+ 	iris_vpu_power_off(core);
+ 	iris_hfi_queues_deinit(core);
+ 	core->state = IRIS_CORE_DEINIT;
++	/* The caller has a reference of its own. */
++	if (core->iris_platform_data->legacy_vpu5)
++		pm_runtime_put_noidle(core->dev);
+ }
+ 
+-void iris_core_deinit(struct iris_core *core)
++static void iris_core_switch_off(struct iris_core *core, bool only_idle)
+ {
+ 	/*
+ 	 * The core starts in DEINIT and remains there while allow_fw_boot is
+@@ -34,13 +40,45 @@ void iris_core_deinit(struct iris_core *core)
+ 	pm_runtime_resume_and_get(core->dev);
+ 
+ 	mutex_lock(&core->lock);
+-	if (core->state != IRIS_CORE_DEINIT)
++	if (core->state != IRIS_CORE_DEINIT && !(only_idle && core->users))
+ 		iris_core_teardown(core);
+ 	mutex_unlock(&core->lock);
+ 
+ 	pm_runtime_put_sync(core->dev);
+ }
+ 
++void iris_core_deinit(struct iris_core *core)
++{
++	iris_core_switch_off(core, false);
++}
++
++void iris_core_idle_work(struct work_struct *work)
++{
++	iris_core_switch_off(container_of(work, struct iris_core, idle_work.work),
++			     true);
++}
++
++void iris_core_get(struct iris_core *core)
++{
++	mutex_lock(&core->lock);
++	core->users++;
++	mutex_unlock(&core->lock);
++}
++
++/*
++ * The legacy VPU5 cannot collapse its power with the firmware in place, see
++ * iris_vpu_prepare_pc().  Without a user it is switched off altogether, and the
++ * next one starts the firmware again.
++ */
++void iris_core_put(struct iris_core *core)
++{
++	mutex_lock(&core->lock);
++	if (!--core->users && core->iris_platform_data->legacy_vpu5)
++		mod_delayed_work(system_wq, &core->idle_work,
++				 msecs_to_jiffies(IRIS_IDLE_OFF_MS));
++	mutex_unlock(&core->lock);
++}
++
+ static int iris_wait_for_system_response(struct iris_core *core)
+ {
+ 	u32 hw_response_timeout_val = core->iris_platform_data->hw_response_timeout;
+@@ -88,6 +126,10 @@ int iris_core_init(struct iris_core *core)
+ 		goto exit;
+ 	}
+ 
++	/* On legacy VPU5 the device stays resumed while the block is on. */
++	if (core->iris_platform_data->legacy_vpu5)
++		pm_runtime_get_noresume(core->dev);
++
+ 	reinit_completion(&core->core_init_done);
+ 	core->state = IRIS_CORE_INIT;
+ 
+@@ -151,6 +193,8 @@ error_queue_deinit:
+ 	iris_hfi_queues_deinit(core);
+ error:
+ 	core->state = IRIS_CORE_DEINIT;
++	if (core->iris_platform_data->legacy_vpu5)
++		pm_runtime_put_noidle(core->dev);
+ exit:
+ 	mutex_unlock(&core->lock);
+ 
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.h b/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.h
+index d872ae9..852e1f2 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.h
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_core.h
+@@ -72,6 +72,8 @@ enum domain_type {
+  * @core_init_done: structure of signal completion for system response
+  * @intr_status: interrupt status
+  * @sys_error_handler: a delayed work for handling system fatal error
++ * @idle_work: switches the legacy VPU5 off some time after its last user
++ * @users: open files, counted from before the start of the core
+  * @instances: a list_head of all instances
+  * @inst_fw_caps_dec: an array of supported instance capabilities by decoder
+  * @inst_fw_caps_enc: an array of supported instance capabilities by encoder
+@@ -115,6 +117,8 @@ struct iris_core {
+ 	struct completion			core_init_done;
+ 	u32					intr_status;
+ 	struct delayed_work			sys_error_handler;
++	struct delayed_work			idle_work;
++	unsigned int				users;
+ 	struct list_head			instances;
+ 	struct llcc_slice_desc			*llcc_slices[2];
+ 	bool					llcc_active;
+@@ -126,5 +130,8 @@ struct iris_core {
+ 
+ int iris_core_init(struct iris_core *core);
+ void iris_core_deinit(struct iris_core *core);
++void iris_core_get(struct iris_core *core);
++void iris_core_put(struct iris_core *core);
++void iris_core_idle_work(struct work_struct *work);
+ 
+ #endif
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_probe.c b/drivers/media/platform/qcom/iris/gts6lwifi/iris_probe.c
+index 72a7909..ec2c85b 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_probe.c
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_probe.c
+@@ -196,6 +196,7 @@ static void iris_remove(struct platform_device *pdev)
+ 	if (!core)
+ 		return;
+ 
++	cancel_delayed_work_sync(&core->idle_work);
+ 	iris_core_deinit(core);
+ 
+ 	video_unregister_device(core->vdev_dec);
+@@ -211,8 +212,12 @@ static void iris_sys_error_handler(struct work_struct *work)
+ 	struct iris_core *core =
+ 			container_of(work, struct iris_core, sys_error_handler.work);
+ 
++	/* The start needs the device resumed, as in iris_open(). */
++	pm_runtime_resume_and_get(core->dev);
+ 	iris_core_deinit(core);
+-	iris_core_init(core);
++	if (READ_ONCE(core->users))
++		iris_core_init(core);
++	pm_runtime_put_sync(core->dev);
+ }
+ 
+ static int iris_probe(struct platform_device *pdev)
+@@ -237,6 +242,7 @@ static int iris_probe(struct platform_device *pdev)
+ 
+ 	INIT_LIST_HEAD(&core->instances);
+ 	INIT_DELAYED_WORK(&core->sys_error_handler, iris_sys_error_handler);
++	INIT_DELAYED_WORK(&core->idle_work, iris_core_idle_work);
+ 
+ 	core->reg_base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(core->reg_base))
+@@ -294,16 +300,6 @@ static int iris_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		goto err_vdev_unreg_enc;
+ 
+-	/*
+-	 * The legacy VPU5 power-collapse sequence is not implemented yet:
+-	 * iris_vpu_prepare_pc() deliberately returns -EAGAIN to keep the
+-	 * controller powered.  Do not let runtime PM retry that unsupported
+-	 * transition after every autosuspend delay, since it creates a
+-	 * permanent workqueue/printk loop while the device is otherwise idle.
+-	 */
+-	if (core->iris_platform_data->legacy_vpu5)
+-		pm_runtime_forbid(core->dev);
+-
+ 	return 0;
+ 
+ err_vdev_unreg_enc:
+@@ -360,11 +356,11 @@ static int __maybe_unused iris_system_suspend(struct device *dev)
+ 	struct iris_core *core = dev_get_drvdata(dev);
+ 
+ 	/*
+-	 * Runtime PM is forbidden on legacy VPU5 until its power-collapse
+-	 * handshake is implemented.  pm_runtime_force_suspend() bypasses that
+-	 * prohibition and would still call iris_pm_suspend(), whose prepare-PC
+-	 * path intentionally returns -EAGAIN.  Keep the controller powered
+-	 * across s2idle instead of rejecting every system suspend.
++	 * Legacy VPU5 has no power-collapse handshake, and iris_core_init()
++	 * holds a runtime PM reference while it is on.  pm_runtime_force_suspend()
++	 * bypasses that reference and would still call iris_pm_suspend(), whose
++	 * prepare-PC path intentionally returns -EAGAIN.  Keep the controller as
++	 * it is across s2idle instead of rejecting every system suspend.
+ 	 */
+ 	if (core->iris_platform_data->legacy_vpu5)
+ 		return 0;
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_vidc.c b/drivers/media/platform/qcom/iris/gts6lwifi/iris_vidc.c
+index 5c08f6b..85ac207 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_vidc.c
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_vidc.c
+@@ -279,22 +279,29 @@ int iris_open(struct file *filp)
+ 	else
+ 		return -EINVAL;
+ 
++	iris_core_get(core);
++
+ 	ret = pm_runtime_resume_and_get(core->dev);
+ 	if (ret < 0)
+-		return ret;
++		goto fail_core_put;
+ 
+ 	ret = iris_core_init(core);
++	/* A start that failed left the block off.  Its firmware seldom fails twice. */
++	if (ret && core->iris_platform_data->legacy_vpu5)
++		ret = iris_core_init(core);
+ 	if (ret) {
+ 		dev_err(core->dev, "core init failed\n");
+ 		pm_runtime_put_sync(core->dev);
+-		return ret;
++		goto fail_core_put;
+ 	}
+ 
+ 	pm_runtime_put_sync(core->dev);
+ 
+ 	inst = core->iris_platform_data->get_instance();
+-	if (!inst)
+-		return -ENOMEM;
++	if (!inst) {
++		ret = -ENOMEM;
++		goto fail_core_put;
++	}
+ 
+ 	inst->core = core;
+ 	inst->domain = session_type;
+@@ -357,6 +364,8 @@ fail_v4l2_fh_deinit:
+ 	mutex_destroy(&inst->ctx_q_lock);
+ 	mutex_destroy(&inst->lock);
+ 	kfree(inst);
++fail_core_put:
++	iris_core_put(core);
+ 
+ 	return ret;
+ }
+@@ -404,6 +413,7 @@ static void iris_check_num_queued_internal_buffers(struct iris_inst *inst, u32 p
+ int iris_close(struct file *filp)
+ {
+ 	struct iris_inst *inst = iris_get_inst(filp, NULL);
++	struct iris_core *core = inst->core;
+ 
+ 	mutex_lock(&inst->lock);
+ 	iris_surface_fence_signal_all(inst);
+@@ -429,6 +439,7 @@ int iris_close(struct file *filp)
+ 	mutex_destroy(&inst->lock);
+ 	kfree(inst);
+ 	filp->private_data = NULL;
++	iris_core_put(core);
+ 
+ 	return 0;
+ }
+diff --git a/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c b/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c
+index 4171916..bcdf05a 100644
+--- a/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c
++++ b/drivers/media/platform/qcom/iris/gts6lwifi/iris_vpu_common.c
+@@ -479,6 +479,14 @@ void iris_vpu_power_off(struct iris_core *core)
+ {
+ 	int i;
+ 
++	/*
++	 * The hard interrupt handler reads registers on legacy VPU5: none may
++	 * run once the clocks are off.  Its thread takes core->lock, which the
++	 * caller holds, so do not wait for that one.
++	 */
++	disable_irq_nosync(core->irq);
++	synchronize_hardirq(core->irq);
++
+ 	if (core->llcc_active) {
+ 		for (i = ARRAY_SIZE(core->llcc_slices) - 1; i >= 0; i--) {
+ 			llcc_slice_deactivate(core->llcc_slices[i]);
+@@ -494,8 +502,9 @@ void iris_vpu_power_off(struct iris_core *core)
+ 	core->iris_platform_data->vpu_ops->power_off_controller(core);
+ 	iris_unset_icc_bw(core);
+ 
+-	if (!iris_vpu_watchdog(core, core->intr_status))
+-		disable_irq_nosync(core->irq);
++	/* After a watchdog interrupt the handler has left it disabled already. */
++	if (iris_vpu_watchdog(core, core->intr_status))
++		enable_irq(core->irq);
+ }
+ 
+ static int iris_vpu_power_on_controller(struct iris_core *core)

@@ -13,7 +13,9 @@
 #   qnoc_sm8150.drop_boot_votes=1, which ends the votes of the boot firmware.
 #   Without it they stay, as before.
 # - iris-start: a decoder firmware that crashed as it started counts as failed,
-#   and the block is off before the next start.
+#   and the block is off before the next start. Not in `patches`: iris-idle.patch,
+#   the decoder is off while nobody uses it, in a driver module of its own
+#   (iris-module.nix).
 # - vibration: the coin motor on PM8150L L7, in place of a DA7280 that the
 #   tablet does not have. A module.
 # - s-pen: the Wacom W9021 on I2C SE14. A module.
