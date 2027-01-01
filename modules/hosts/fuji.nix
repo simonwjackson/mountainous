@@ -37,6 +37,7 @@ in
       "commits-copy"
       "user-manager"
       "rsync-guard"
+      "share-files"
       # Who runs the password vault: a vote, a stand-in, and a try-out with made-up logins.
       "vault-voter"
       "vault-stand-in"
@@ -112,7 +113,16 @@ in
       environment.persistence."/permafrost".directories = [
         "/var/lib/store-room"
         "/var/lib/commits-copy"
+        "/var/lib/share-files"
       ];
+      # 4:40 AM in Denver, after the copies of the night. Trial of 2027-01-01 in share.py.
+      mountainous.shareFiles = {
+        folders = [ "/var/lib/forgerie/workspaces" ];
+        user = "forgerie";
+        onCalendar = "11:40 UTC";
+        ask = "127.0.0.1:4410";
+        notWith = [ "home-copy.service" ];
+      };
       # Built on x86_64, never in emulation.
       mountainous.forgerie.package = inputs.forgerie-rs.cross.aarch64-linux.server;
       mountainous.forgerie.launch = inputs.forgerie-rs.cross.aarch64-linux.launch;
