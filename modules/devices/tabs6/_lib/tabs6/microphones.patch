@@ -29,3 +29,41 @@ index 89c0785db..cd0d6359b 100644
 -- 
 2.55.0
 
+From 161f256bbc4a6919813887bc29ea18398e12b92c Mon Sep 17 00:00:00 2001
+From: "Simon W. Jackson" <simon@simonwjackson.io>
+Date: Fri, 1 Jan 2027 07:36:57 -0700
+Subject: [PATCH] fix(tabs6): give the microphones Samsung's gain
+
+Changed here from Korri 161f256bb, after recordings on the tablet
+(2027-01-01): the same 31 dB in total, but all of it analogue, which has 2 to
+3 dB less noise than Samsung's 15 dB analogue and 16 dB digital. High-pass at
+40 Hz as Samsung has it.
+---
+ .../system/device/ucm2/Qualcomm/sm8150/HiFi.conf      | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf b/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf
+index cd0d6359b..9946efe47 100644
+--- a/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf
++++ b/nix/devices/tabs6/system/device/ucm2/Qualcomm/sm8150/HiFi.conf
+@@ -25,6 +25,17 @@ SectionVerb {
+ 		# a recording runs and every sample is 0. Connect the two microphones.
+ 		cset "name='ASP1TX1 Input 1' IN1L"
+ 		cset "name='ASP1TX2 Input 1' IN1R"
++		# Their gain: the 31 dB of Samsung's vr-dual-mic for this tablet, but all
++		# analogue: 2 to 3 dB less noise. 128 is 0 dB digital. At 0 dB speech is in the
++		# noise. Samsung also cuts below 40 Hz; without it every recording starts
++		# with a thump. Write the digital volume last: it makes the codec take both.
++		cset "name='IN HPF Cutoff Frequency' 40Hz"
++		cset "name='IN1L HPF Switch' 1"
++		cset "name='IN1R HPF Switch' 1"
++		cset "name='IN1L Volume' 31"
++		cset "name='IN1R Volume' 31"
++		cset "name='IN1L Digital Volume' 128"
++		cset "name='IN1R Digital Volume' 128"
+ 	]
+ 
+ 	DisableSequence [
+-- 
+2.55.0
+

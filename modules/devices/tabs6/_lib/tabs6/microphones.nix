@@ -1,6 +1,6 @@
 # Korri's audio profile with the microphones connected: microphones.patch is
-# Korri 41128ee5f (fix/tabs6-mic-route), not landed there and not tested on the
-# tablet. To drop it, remove this file's import in ../../tabs6.nix. The recipe
+# Korri 41128ee5f and 161f256bb (fix/tabs6-mic-route: the route, then the
+# gain, here all analogue), not landed there. Measured on the tablet. To drop it, remove this file's import in ../../tabs6.nix. The recipe
 # is the one in korri nix/devices/tabs6/system/device.nix.
 { korriGuest, lib, pkgs, ... }:
 let
