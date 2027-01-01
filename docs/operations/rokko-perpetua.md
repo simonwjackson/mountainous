@@ -90,6 +90,40 @@ have to be connected. Sound counts when the card exists; nobody listens.
 ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-boot-good -o cat; tabs6-esp status; uname -r'
 ```
 
+## After the start: Korri's service bundle
+
+An install does not change which korrid runs. Korri keeps its services
+(korrid, InputPlumber, inputd, the signer) in a bundle of their own, and a new
+system only names one for a device that has none (Korri
+`services/inputd/deploy/README.md`, "Full host maintenance gate" and above).
+The tablet ran the korrid of 2026-12-17 under the system of 2027-01-01 until
+somebody looked. So after `Accepted`, check, and switch when it differs:
+
+```sh
+ssh -F /dev/null root@rokko bash -s -- check <<'END'
+set -eu
+system=$(readlink -e /run/booted-system)
+test "$(readlink -e /run/current-system)" = "$system"
+bundle=$(sed -n 's/^Environment="KORRI_BUNDLE_INITIAL_PACKAGE=\(.*\)"$/\1/p' "$system/etc/systemd/system/korri-bundle-selector.service")
+test -x "$bundle/bin/korrid"
+if [ "$1" = switch ]; then
+  if systemctl list-units --no-legend 'korri-game-*' | grep -q .; then echo 'A game runs: end it first'; exit 1; fi
+  "$system/sw/bin/korri-bundle-select" switch "$bundle" "$system/sw/bin/systemctl"
+fi
+active=$(readlink -e /nix/var/nix/gcroots/korri-bundle/active)
+running=$(readlink -e "/proc/$(systemctl show korrid -p MainPID --value)/exe")
+echo "system:  $bundle"; echo "active:  $active"; echo "running: $running"
+if [ "$active" = "$bundle" ] && [ "$running" = "$(readlink -e "$bundle/bin/korrid")" ]; then echo SAME; else echo 'DIFFERENT: run this again with switch'; exit 1; fi
+END
+```
+
+With `switch` in place of `check`, Korri restarts its services, waits up to
+30 s for them, and takes the old bundle back when they fail.
+
+The choice outlives the system. After a return to LAST KNOWN GOOD, korrid is
+still the newer one: run the block with `switch` there too. It takes the bundle
+of the system that runs.
+
 ## When a start dies before its log
 
 `tabs6-reset-reason` logs why the PMIC last turned off, and which logs of an
