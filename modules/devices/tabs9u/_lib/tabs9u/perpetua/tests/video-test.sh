@@ -1,5 +1,5 @@
 # Does the hardware video decoder work, and is it really the hardware?
-# (docs/tabs9u-perpetua.md, "Video"). First: systemctl start tabs9u-video-decoder
+# (docs/tabs9u-perpetua.md, "Video").
 #
 #   tabs9u-video-test look         reads only: drivers, firmware, votes, DSP
 #   tabs9u-video-test check FILE   every picture, compared with the software decoder
@@ -9,7 +9,7 @@
 #   tabs9u-video-test cpu FILE     at the speed of the film with the processor, to compare
 #   tabs9u-video-test ffmpeg FILE  FFmpeg's V4L2 decoder, 8 bit only
 #
-# FILE is HEVC in an MP4. As root the report also has the clock of the decoder.
+# FILE is HEVC, H.264 or VP9 in an MP4. As root the report also has the clock of the decoder.
 stop() { echo "STOP: $*" >&2; exit 1; }
 codec=/sys/bus/platform/devices/aa00000.video-codec
 node() { grep -lx qcom-iris-decoder /sys/class/video4linux/video*/name 2> /dev/null | cut -d/ -f5; }
@@ -58,17 +58,23 @@ file=$(realpath "$2")
 # A registry of its own: the elements depend on the devices that exist now.
 GST_REGISTRY=$(mktemp); export GST_REGISTRY
 trap 'rm -f "$GST_REGISTRY"' EXIT
-read -r format frames <<< "$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=pix_fmt,nb_read_packets -of csv=p=0 "$file" | tr , ' ')"
+read -r codec_name format frames <<< "$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=codec_name,pix_fmt,nb_read_packets -of csv=p=0 "$file" | tr , ' ')"
 case "$format" in
   yuv420p) hardware=NV12 plain=I420 ;;
   yuv420p10le) hardware=P010_10LE plain=I420_10LE ;;
   *) stop "$format is not 4:2:0 with 8 or 10 bit" ;;
 esac
-echo "$(basename "$file"): $frames pictures, $format"
+case "$codec_name" in
+  hevc) elements=(h265parse ! v4l2h265dec) wrapper=hevc_v4l2m2m ;;
+  h264) elements=(h264parse ! v4l2h264dec) wrapper=h264_v4l2m2m ;;
+  vp9) elements=(vp9parse ! v4l2vp9dec) wrapper=vp9_v4l2m2m ;;
+  *) stop "$codec_name is not HEVC, H.264 or VP9" ;;
+esac
+echo "$(basename "$file"): $frames pictures, $codec_name, $format"
 if [ "$1" != cpu ]; then
-  [ -n "$(node)" ] || stop "there is no decoder. First: systemctl start tabs9u-video-decoder"
+  [ -n "$(node)" ] || stop "there is no decoder. See: systemctl status tabs9u-video-decoder"
 fi
-source=(filesrc "location=$file" ! qtdemux ! h265parse ! v4l2h265dec name=decoder)
+source=(filesrc "location=$file" ! qtdemux ! "${elements[@]}" name=decoder)
 # The last line of fpsdisplaysink has the counts: rendered, dropped, average.
 shown() { grep -oE 'rendered: [0-9]+, dropped: [0-9]+.*' "$1" | tail -1; rm -f "$1"; }
 
@@ -96,10 +102,10 @@ case "$1" in
     measure gst-launch-1.0 -v "${source[@]}" ! fpsdisplaysink text-overlay=false "video-sink=waylandsink fullscreen=true" sync=true > >(tee "$log" | grep -E '^(time|processor|the program|interrupts|clock|hottest|ERROR)')
     sleep 1; grep -oE 'waylandsink.*caps = .*' "$log" | tail -1 || true; shown "$log"
     ;;
-  cpu) measure ffmpeg -v error -stats -re -c:v hevc -i "$file" -f null - ;;
+  cpu) measure ffmpeg -v error -stats -re -i "$file" -f null - ;;
   ffmpeg)
     [ "$format" = yuv420p ] || stop "FFmpeg's V4L2 decoder has no 10 bit format"
-    measure ffmpeg -v error -stats -c:v hevc_v4l2m2m -i "$file" -fps_mode passthrough -f null -
+    measure ffmpeg -v error -stats -c:v "$wrapper" -i "$file" -fps_mode passthrough -f null -
     ;;
   *) stop "unknown: $1" ;;
 esac

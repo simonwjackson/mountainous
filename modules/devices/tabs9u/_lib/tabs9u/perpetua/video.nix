@@ -52,6 +52,11 @@ in
             (with pkgs.gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad ]);
           text = builtins.readFile ./tests/video-test.sh;
         })
+        (pkgs.writeShellApplication {
+          name = "tabs9u-video-day";
+          runtimeInputs = with pkgs; [ coreutils curl findutils gawk gnugrep gnused jq procps systemd util-linux ];
+          text = builtins.readFile ./tests/video-day.sh;
+        })
       ];
     })
   ];
