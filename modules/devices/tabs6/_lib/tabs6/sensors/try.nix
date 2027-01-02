@@ -1,13 +1,13 @@
 # The sensors by hand, without an installed module (docs/operations/rokko-sensors.md).
 # Nothing of it starts by itself, and a restart of the tablet ends it.
-# rail: the module that turns the supply of the light sensor on (./rail).
+# rail: the module that turns the supplies of the light sensor on (./rail).
 # kernel: the kernel that the module is for, by name only.
 { programs, rail, kernel }:
 programs.script "tabs6-sensors-try" programs.tools ''
   set -eu -o pipefail
   run=/run/tabs6-sensors-try unit=tabs6-sensors-try
   case "''${1:-}" in
-    # The supply of the light sensor, until the next restart. Before attach.
+    # The supplies of the light sensor, until the next restart. Before attach.
     rail)
       running=$(readlink -f /run/booted-system/kernel)
       if [ "''${running%/*}" != ${kernel} ]; then
@@ -15,7 +15,8 @@ programs.script "tabs6-sensors-try" programs.tools ''
         exit 1
       fi
       grep -q '^tabs6_sensor_rail ' /proc/modules || insmod ${rail}/tabs6_sensor_rail.ko
-      dmesg | grep tabs6_sensor_rail | tail -n 1
+      dmesg | grep tabs6_sensor_rail:
+      if dmesg | grep -q "tabs6_sensor_rail.*failed"; then exit 1; fi
       ;;
     # files [revision=N|revision=none] [oemconfig] [writable]
     # Without revision: the one that Android's registry shows. writable: the DSP may
