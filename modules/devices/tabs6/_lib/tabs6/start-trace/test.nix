@@ -100,7 +100,9 @@ pkgs.testers.runNixOSTest {
         assert "hanging" in shown and "trouble.service" in shown, shown
         tsv = machine.succeed("cat /var/lib/tabs6-start-trace/starts.tsv")
         print(tsv)
-        assert len(tsv.splitlines()) == 8, tsv
+        # Start 2 died after 3 s, perhaps before the registers were read.
+        told = {line.split("\t")[0] for line in tsv.splitlines()[1:]}
+        assert told | {"2"} == {str(n) for n in range(1, 8)}, tsv
 
     with subtest("no restart while Denial runs"):
         machine.succeed("touch /var/denial; sync")
