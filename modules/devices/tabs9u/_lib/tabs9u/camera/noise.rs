@@ -1,5 +1,6 @@
 //! A stand-in for braun in the virtual machine, which has no camera: the four cameras of
-//! the tablet on the system bus, each with grey noise around a level of its own.
+//! the tablet on the system bus, each with noise around a level of its own, 20 more in red
+//! and 20 less in blue, so that a wrong colour matrix or range shows.
 
 use std::collections::HashMap;
 use std::os::fd::AsFd;
@@ -91,7 +92,7 @@ fn serve(socket: std::os::fd::OwnedFd) {
             noise ^= noise >> 17;
             noise ^= noise << 5;
             let grey = *level - 16 + (noise >> 27) as u8;
-            pixels.extend_from_slice(&[grey, grey, grey, 255]);
+            pixels.extend_from_slice(&[grey - 20, grey, grey + 20, 255]);
         }
         shared.write(slot * pixels.len(), &pixels);
         held[slot] = true;

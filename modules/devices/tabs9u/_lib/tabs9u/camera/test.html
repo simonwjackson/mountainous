@@ -24,15 +24,17 @@ async function measure(device) {
     context.drawImage(video, 0, 0);
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
     let sum = 0, squares = 0, count = 0;
+    const colours = [0, 0, 0];
     for (let i = 0; i < data.length; i += 4) {
       const luma = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
       sum += luma; squares += luma * luma; count++;
+      for (const channel of [0, 1, 2]) colours[channel] += data[i + channel];
     }
     const mean = sum / count;
     return {
       width: canvas.width, height: canvas.height,
       frames: video.getVideoPlaybackQuality().totalVideoFrames,
-      mean: +mean.toFixed(2), variance: +(squares / count - mean * mean).toFixed(2),
+      colours: colours.map((total) => total / count), variance: +(squares / count - mean * mean).toFixed(2),
     };
   } finally {
     track.stop();

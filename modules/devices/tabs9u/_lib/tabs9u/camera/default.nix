@@ -55,6 +55,11 @@ in
       defaultText = "Denial's Camera app";
       description = "The camera app that talks to braun. null for none.";
     };
+    webcamFormat = lib.mkOption {
+      type = lib.types.enum [ "yuyv" "mjpeg" ];
+      default = "yuyv";
+      description = "What the webcams carry. mjpeg costs a JPEG for each picture, here and in the app.";
+    };
     loopbackModule = lib.mkOption {
       type = lib.types.package;
       default = import ./v4l2loopback.nix {
@@ -70,7 +75,9 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ braun test ] ++ lib.optional (cfg.app != null) cfg.app;
     environment.etc = {
-      "braun/loopback.toml".source = ./loopback.toml;
+      "braun/loopback.toml".text = builtins.replaceStrings [ "[[camera]]\n" ] [
+        "[[camera]]\nformat = \"${cfg.webcamFormat}\"\n"
+      ] (builtins.readFile ./loopback.toml);
     } // lib.mapAttrs' (name: _: lib.nameValuePair "braun/${name}" { source = ./calibration + "/${name}"; })
       (builtins.readDir ./calibration);
 

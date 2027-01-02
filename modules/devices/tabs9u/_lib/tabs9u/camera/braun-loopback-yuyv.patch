@@ -1,0 +1,219 @@
+Let a webcam of braun-loopback carry YUYV instead of MJPEG.
+
+Making a JPEG of each picture was nearly all the work of braun-loopback, and every
+reader had to decode it again. `format = "yuyv"` in loopback.toml writes the picture as
+it is, BT.601 in limited range. MJPEG stays what a camera without `format` has.
+
+diff --git a/src/bin/braun-loopback.rs b/src/bin/braun-loopback.rs
+index 5b3f33b..c04f507 100644
+--- a/src/bin/braun-loopback.rs
++++ b/src/bin/braun-loopback.rs
+@@ -2,7 +2,7 @@
+ //! read a webcam, such as Android's external camera HAL.
+ //!
+ //! Each `[[camera]]` in the configuration names a v4l2loopback device. The
+-//! device carries MJPEG at a fixed size, which braun-loopback sets and the
++//! device carries MJPEG, or YUYV where `format` says so, at a fixed size, which braun-loopback sets and the
+ //! kernel keeps, so readers find the format whether or not anyone watches.
+ //! A camera opens through braun only while a reader streams, and closes when
+ //! the last one stops; v4l2loopback tells which with its client usage event.
+@@ -51,6 +51,8 @@ struct Loopback {
+     /// The frame the device carries.
+     width: u32,
+     height: u32,
++    #[serde(default)]
++    format: PixelFormat,
+     /// Degrees (0, 90, 180 or 270) the device's frame needs clockwise to
+     /// stand upright.
+     #[serde(default)]
+@@ -59,6 +61,16 @@ struct Loopback {
+     fps: u32,
+ }
+ 
++/// What a device carries. MJPEG is small, for readers that need it. YUYV
++/// costs neither side a JPEG.
++#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
++#[serde(rename_all = "lowercase")]
++enum PixelFormat {
++    #[default]
++    Mjpeg,
++    Yuyv,
++}
++
+ fn default_fps() -> u32 {
+     30
+ }
+@@ -91,6 +103,13 @@ fn main() -> ExitCode {
+             );
+             return ExitCode::FAILURE;
+         }
++        if loopback.format == PixelFormat::Yuyv && !loopback.width.is_multiple_of(2) {
++            eprintln!(
++                "braun-loopback: {}: yuyv needs an even width",
++                loopback.device.display()
++            );
++            return ExitCode::FAILURE;
++        }
+     }
+     let threads: Vec<_> = config
+         .camera
+@@ -181,8 +200,8 @@ fn stream(device: &mut Device, feed: &mut Feed, loopback: &Loopback) -> io::Resu
+                     .map(|bgra| feed.turn(bgra, width, height));
+                 let _ = open.send(&Request::Release(slot), &[]);
+                 if turned.is_some() {
+-                    let jpeg = feed.encode()?;
+-                    device.write(&jpeg)?;
++                    let frame = feed.encode()?;
++                    device.write(&frame)?;
+                 }
+             }
+             Ok(Some(Reply::Failed(0, why))) => {
+@@ -238,6 +257,7 @@ fn poll(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> io::Result<usize
+ struct Feed {
+     width: u32,
+     height: u32,
++    format: PixelFormat,
+     rotation: u32,
+     mirrored: bool,
+     /// For each pixel of the device's frame, the preview pixel it shows,
+@@ -254,6 +274,7 @@ impl Feed {
+         let mut feed = Self {
+             width: loopback.width,
+             height: loopback.height,
++            format: loopback.format,
+             rotation: loopback.rotation,
+             // braun shows a front camera as a mirror would.
+             mirrored: loopback.facing == "front",
+@@ -284,6 +305,9 @@ impl Feed {
+     }
+ 
+     fn encode(&self) -> io::Result<Vec<u8>> {
++        if self.format == PixelFormat::Yuyv {
++            return Ok(yuyv(&self.frame));
++        }
+         let mut jpeg = Vec::with_capacity(self.frame.len() / 8);
+         let width = u16::try_from(self.width).map_err(io::Error::other)?;
+         let height = u16::try_from(self.height).map_err(io::Error::other)?;
+@@ -294,6 +318,26 @@ impl Feed {
+     }
+ }
+ 
++/// A BGRA frame of even width as YUYV: BT.601 in limited range, as
++/// `Device::open` says to the readers. Two pixels share their chroma.
++fn yuyv(bgra: &[u8]) -> Vec<u8> {
++    let mut out = vec![0; bgra.len() / 2];
++    let pairs = bgra.as_chunks::<8>().0;
++    for (to, pair) in out.as_chunks_mut::<4>().0.iter_mut().zip(pairs) {
++        let [b0, g0, r0, _, b1, g1, r1, _] = pair.map(i32::from);
++        let luma = |r, g, b| (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16) as u8;
++        // The sums of two pixels, so one more bit than for the luma.
++        let (r, g, b) = (r0 + r1, g0 + g1, b0 + b1);
++        *to = [
++            luma(r0, g0, b0),
++            (((-38 * r - 74 * g + 112 * b + 256) >> 9) + 128) as u8,
++            luma(r1, g1, b1),
++            (((112 * r - 94 * g - 18 * b + 256) >> 9) + 128) as u8,
++        ];
++    }
++    out
++}
++
+ /// For each pixel of a `out` frame, row by row, the pixel of an upright
+ /// `upright` preview it shows, once the frame is turned `rotation` degrees
+ /// clockwise; the preview is unmirrored first if `mirrored`. Sizes that
+@@ -393,7 +437,14 @@ const _: () = assert!(size_of::<Event>() == 136 && size_of::<EventSubscription>(
+ 
+ const BUF_TYPE_VIDEO_OUTPUT: u32 = 2;
+ const PIX_FMT_MJPEG: u32 = u32::from_le_bytes(*b"MJPG");
++const PIX_FMT_YUYV: u32 = u32::from_le_bytes(*b"YUYV");
+ const COLORSPACE_JPEG: u32 = 7;
++const COLORSPACE_SRGB: u32 = 8;
++/// Without this in `private` the kernel drops the three fields below it.
++const PRIVATE_MAGIC: u32 = 0xfeed_cafe;
++const YCBCR_ENC_601: u32 = 1;
++const QUANTIZATION_LIM_RANGE: u32 = 2;
++const XFER_FUNC_SRGB: u32 = 2;
+ const CAP_TIMEPERFRAME: u32 = 0x1000;
+ const VIDIOC_S_FMT: libc::c_ulong = iowr(b'V', 5, size_of::<Format>());
+ const VIDIOC_S_PARM: libc::c_ulong = iowr(b'V', 22, size_of::<OutputParm>());
+@@ -414,27 +465,50 @@ struct Device {
+ impl Device {
+     fn open(path: &Path, loopback: &Loopback) -> io::Result<Self> {
+         let file = v4l2::open(path)?;
++        // A run before this one may have kept another format.
++        v4l2::set(&file, CID_KEEP_FORMAT, 0)?;
++        let (pixelformat, colours) = match loopback.format {
++            PixelFormat::Mjpeg => (
++                PIX_FMT_MJPEG,
++                PixFormat {
++                    colorspace: COLORSPACE_JPEG,
++                    ..PixFormat::default()
++                },
++            ),
++            // All of it in words: for YUYV with only a colour space,
++            // Chromium takes the matrix of RGB and the full range.
++            PixelFormat::Yuyv => (
++                PIX_FMT_YUYV,
++                PixFormat {
++                    colorspace: COLORSPACE_SRGB,
++                    private: PRIVATE_MAGIC,
++                    ycbcr_enc: YCBCR_ENC_601,
++                    quantization: QUANTIZATION_LIM_RANGE,
++                    xfer_func: XFER_FUNC_SRGB,
++                    ..PixFormat::default()
++                },
++            ),
++        };
+         let mut format = Format {
+             kind: BUF_TYPE_VIDEO_OUTPUT,
+             pix: PixFormat {
+                 width: loopback.width,
+                 height: loopback.height,
+-                pixelformat: PIX_FMT_MJPEG,
++                pixelformat,
+                 field: v4l2::FIELD_NONE,
+-                // Room for any JPEG of the frame.
++                // A YUYV frame, or room for any JPEG of it.
+                 sizeimage: loopback.width * loopback.height * 2,
+-                colorspace: COLORSPACE_JPEG,
+-                ..PixFormat::default()
++                ..colours
+             },
+             _pad: 0,
+             rest: [0; 200 - size_of::<PixFormat>()],
+         };
+         v4l2::ioctl(&file, VIDIOC_S_FMT, &mut format)?;
+         if (format.pix.width, format.pix.height, format.pix.pixelformat)
+-            != (loopback.width, loopback.height, PIX_FMT_MJPEG)
++            != (loopback.width, loopback.height, pixelformat)
+         {
+             return Err(io::Error::other(
+-                "the device keeps another format; reload v4l2loopback",
++                "the device keeps another format while an app has it open",
+             ));
+         }
+         let mut parm = OutputParm {
+@@ -505,7 +579,22 @@ impl AsFd for Device {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::source_map;
++    use super::{source_map, yuyv};
++
++    #[test]
++    fn yuyv_is_bt601_in_limited_range() {
++        let pair = |b, g, r| yuyv(&[b, g, r, 255, b, g, r, 255]);
++        assert_eq!(pair(0, 0, 0), [16, 128, 16, 128]);
++        assert_eq!(pair(255, 255, 255), [235, 128, 235, 128]);
++        assert_eq!(pair(0, 0, 255), [82, 90, 82, 240]);
++        assert_eq!(pair(0, 255, 0), [144, 54, 144, 34]);
++        assert_eq!(pair(255, 0, 0), [41, 240, 41, 110]);
++        // Each pixel has its own luma; the chroma is between the two.
++        let [y0, u, y1, v] = yuyv(&[0, 0, 0, 255, 255, 255, 255, 255])[..] else {
++            panic!("two pixels are four bytes");
++        };
++        assert_eq!([y0, u, y1, v], [16, 128, 235, 128]);
++    }
+ 
+     /// A 2 x 3 upright preview, its pixels numbered row by row:
+     /// 0 1 / 2 3 / 4 5.

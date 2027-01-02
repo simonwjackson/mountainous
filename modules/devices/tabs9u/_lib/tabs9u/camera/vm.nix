@@ -36,6 +36,22 @@ pkgs.testers.runNixOSTest {
     };
   };
   testScript = ''
+    def look(format):
+        """A picture from each camera everywhere, in the colours of ./noise.rs."""
+        print(machine.succeed("cat /sys/class/video4linux/video4[0-3]/format"))
+        machine.succeed(f"test $(grep -c {format}: /sys/class/video4linux/video4[0-3]/format | grep -c ':1') = 4")
+        status, text = machine.execute("tabs9u-camera-test --only braun,webcams,pipewire,chromium 2>&1", timeout=400)
+        print(text)
+        assert status == 0
+        assert text.count("a picture") == 16, text.count("a picture")
+        levels = {"Front camera": 50, "Back camera": 90, "Front ultrawide camera": 130, "Back ultrawide camera": 170}
+        for name, level in levels.items():
+            colours = [line.split("blue ")[1].split(")")[0].split() for line in text.splitlines() if name in line]
+            assert len(colours) == 3, f"{name}: {colours}"
+            for red, green, blue in colours:
+                wrong = [float(red) - level - 20, float(green) - level, float(blue) - level + 20]
+                assert max(map(abs, wrong)) < 15, f"{name}: {colours}"
+
     machine.wait_for_unit("multi-user.target")
     machine.wait_until_succeeds("systemctl --user -M simon@ is-active braun-loopback wireplumber", timeout=60)
     # A stand-in for a raw node of the tablet: the rule goes by the name.
@@ -59,14 +75,13 @@ pkgs.testers.runNixOSTest {
             " printf '[Service]\\nExecStart=\\nExecStart=${noise}/bin/braun-noise\\n' > /run/systemd/system/braun.service.d/noise.conf;"
             " systemctl daemon-reload; systemctl restart braun; braunctl cameras | grep hi847"
         )
-        status, text = machine.execute("tabs9u-camera-test --only braun,webcams,pipewire,chromium 2>&1", timeout=400)
-        print(text)
-        assert status == 0
-        assert text.count("a picture") == 16, text.count("a picture")
-        levels = {"Front camera": 50, "Back camera": 90, "Front ultrawide camera": 130, "Back ultrawide camera": 170}
-        for name, level in levels.items():
-            means = [float(line.split("mean ")[1].split()[0]) for line in text.splitlines() if name in line]
-            # Chromium stretches the contrast a little (test.py).
-            assert len(means) == 3 and all(abs(mean - level) < 15 for mean in means), f"{name}: {means}"
+        look("YUYV")
+
+    with subtest("the same with JPEG, without a restart of the machine"):
+        machine.succeed(
+            "sed 's/yuyv/mjpeg/' /etc/braun/loopback.toml > /run/loopback.toml; ln -sfn /run/loopback.toml /etc/braun/loopback.toml;"
+            " systemctl --user -M simon@ restart braun-loopback wireplumber"
+        )
+        look("MJPG")
   '';
 }

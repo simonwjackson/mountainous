@@ -43,7 +43,12 @@ class Failure(Exception):
 
 
 def figures(pixels):
-    """Mean and variance of bytes."""
+    """The mean of red, green and blue in RGB bytes, and the largest variance of the three."""
+    channels = [channel_figures(pixels[channel::3]) for channel in range(3)]
+    return [mean for mean, _ in channels], max(variance for _, variance in channels)
+
+
+def channel_figures(pixels):
     counts = [pixels.count(value) for value in range(256)]
     mean = sum(value * count for value, count in enumerate(counts)) / len(pixels)
     return mean, sum(count * (value - mean) ** 2 for value, count in enumerate(counts)) / len(pixels)
@@ -51,7 +56,8 @@ def figures(pixels):
 
 def report(name, size, mean, variance):
     flat = variance < FLAT
-    print(f"  {name}: {size[0]}x{size[1]} mean {mean:.2f} variance {variance:.2f}, {'FLAT: no picture' if flat else 'a picture'}", flush=True)
+    colours = " ".join(f"{value:.1f}" for value in mean)
+    print(f"  {name}: {size[0]}x{size[1]} mean {sum(mean) / 3:.2f} (red green blue {colours}) variance {variance:.2f}, {'FLAT: no picture' if flat else 'a picture'}", flush=True)
     return not flat
 
 
@@ -79,12 +85,12 @@ def need_both(facings, what):
 
 
 def format_of(device):
-    """Width and height of a webcam (VIDIOC_G_FMT for a capture device)."""
+    """Width, height and pixel format of a webcam (VIDIOC_G_FMT for a capture device)."""
     answer = bytearray(208)
     struct.pack_into("I", answer, 0, 1)
     with open(device, "rb", buffering=0) as node:
         fcntl.ioctl(node, 0xC0D05604, answer)
-    return struct.unpack_from("II", answer, 8)
+    return struct.unpack_from("II4s", answer, 8)
 
 
 class Test:
@@ -129,12 +135,13 @@ class Test:
         need_both(seen, "picture")
 
     def grab(self, source, size):
-        """The last of some frames of a GStreamer SOURCE that gives JPEG, in grey."""
+        """The last of some frames of a GStreamer SOURCE, in RGB."""
+        kind = {b"MJPG": ["image/jpeg", "!", "jpegdec"], b"YUYV": ["video/x-raw,format=YUY2"]}[size[2]]
         result = run(self.as_user([
-            shutil.which("gst-launch-1.0"), "-q", *source, f"num-buffers={FRAMES}", "!", "image/jpeg", "!", "jpegdec", "!",
-            "videoconvert", "!", "video/x-raw,format=GRAY8", "!", "fdsink", "fd=1", "sync=false",
+            shutil.which("gst-launch-1.0"), "-q", *source, f"num-buffers={FRAMES}", "!", *kind, "!",
+            "videoconvert", "!", "video/x-raw,format=RGB", "!", "fdsink", "fd=1", "sync=false",
         ]), 40)
-        length = size[0] * size[1]
+        length = size[0] * size[1] * 3
         if result.returncode or len(result.stdout) < length:
             errors = [line for line in result.stderr.splitlines() if b"ERROR" in line or b"WARNING" in line]
             raise Failure(last_line(errors[0] if errors else result.stderr))
@@ -213,7 +220,7 @@ class Test:
             if "error" in camera:
                 print(f"  {camera['name']}: {camera['error']}")
                 continue
-            report(f"{camera['name']} ({camera['frames']} frames)", (camera["width"], camera["height"]), camera["mean"], camera["variance"])
+            report(f"{camera['name']} ({camera['frames']} frames)", (camera["width"], camera["height"]), camera["colours"], camera["variance"])
             # Frames are enough here. Chromium shows everything darker than 16 as black,
             # so a dark room can look flat to it while the other parts see the noise.
             if camera["frames"]:

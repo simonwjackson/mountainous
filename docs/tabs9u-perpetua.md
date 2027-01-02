@@ -384,7 +384,7 @@ Tested on a PC with a stand-in for the encoder and the shell's own arguments, ea
 | Video in Denial's Camera app | The chip, when the encoder is there: the same package as asama's, with `denial-camera-video.patch`. Without the device x264. With a device that GStreamer cannot use the recording fails |
 | Sending video in Chromium | The processor. In Chromium 153 `CreateV4L2VEA()` in `media/gpu/gpu_video_encode_accelerator_factory.cc` returns nothing on Linux, only ChromeOS has the encoder. No switch changes that |
 | Saving an edit in Clip | The processor (`libx264 veryfast`). A trim alone copies and encodes nothing |
-| The cameras as webcams | The processor: `braun-loopback` makes a JPEG of each picture, and `braun` develops the raw picture |
+| The cameras as webcams | The processor: `braun` develops the raw picture, and `braun-loopback` copies it as YUYV ("Cameras") |
 
 ## The panel after a cold boot
 
@@ -572,6 +572,13 @@ pictures are upright. Denial's Camera app and its photos are not tried either.
 | Denial's Camera app | `braun`, Phonewave's camera service. It owns the camera hardware: exposure, white balance, focus, photos. The app talks only to `braun` |
 | Chromium and every other app | `braun-loopback` writes the four cameras to the webcams `/dev/video40` to `43` (`v4l2loopback`): Front camera, Back camera, Front ultrawide camera, Back ultrawide camera. PipeWire offers the same four |
 
+* The webcams carry YUYV, BT.601 in limited range, at the sizes they had with MJPEG: 800x600,
+  640x480, 960x720 and 800x600, 30 per second. `braun-loopback` made a JPEG of each picture
+  before, and each app decoded it again. `mountainous.tabs9u.cameras.webcamFormat = "mjpeg";`
+  brings that back. In the virtual machine Chromium showed JPEG with too much contrast, and
+  YUYV with the right colours.
+* After a switch that changes the format, restart `braun-loopback` and `wireplumber` of the
+  user, with no camera in use. PipeWire looks at the format only once.
 * One camera runs at a time, because the hardware route is shared. The app that opens one
   last gets it, and the other app sees black.
 * Nothing runs while no app reads. `braun` starts at the first call.
