@@ -1,0 +1,4431 @@
+diff --git a/.github/README.md b/.github/README.md
+index f11d2a98f368b1369cad654a46a6c60363029a70..df49b727fed565416dcd601b90890a37e3ab4972 100644
+--- a/.github/README.md
++++ b/.github/README.md
+@@ -19,6 +19,7 @@ Each release has its own branch, `perpetua/v<version>`: the upstream tag
+ | `barbet`        | Google Pixel 5a             | Qualcomm SM7250             |
+ | `dodge`         | OnePlus 13                  | Qualcomm SM8750             |
+ | `erhai`         | OnePlus Pad 3               | Qualcomm SM8750             |
++| `gts6lwifi`     | Samsung Galaxy Tab S6 Wi-Fi | Qualcomm SM8150             |
+ | `gts7xllite`    | Samsung Galaxy Tab S7 FE 5G | Qualcomm SM7225             |
+ | `iceland`       | OnePlus Pad 4               | Qualcomm Kaanapali (SM8850) |
+ | `instantnoodle` | OnePlus 8                   | Qualcomm SM8250             |
+diff --git a/Documentation/devicetree/bindings/arm/qcom.yaml b/Documentation/devicetree/bindings/arm/qcom.yaml
+index 7122e213d7022332d0b674c68ca4426eda0bf15b..b07a286283da103663f9a7f89a71057302fc6bdb 100644
+--- a/Documentation/devicetree/bindings/arm/qcom.yaml
++++ b/Documentation/devicetree/bindings/arm/qcom.yaml
+@@ -1161,6 +1161,12 @@ properties:
+               - sony,griffin-generic
+           - const: qcom,sm8150
+ 
++      - items:
++          - enum:
++              - samsung,gts6lwifi
++          - const: qcom,sm8150p
++          - const: qcom,sm8150
++
+       - items:
+           - enum:
+               - oneplus,instantnoodle
+diff --git a/Documentation/devicetree/bindings/clock/qcom,gcc-sm8150.yaml b/Documentation/devicetree/bindings/clock/qcom,gcc-sm8150.yaml
+index 82d67b0d82d07f738a618d275cd094216cd97a54..ce19362cad38faf3caab6628e2186f45f97be95c 100644
+--- a/Documentation/devicetree/bindings/clock/qcom,gcc-sm8150.yaml
++++ b/Documentation/devicetree/bindings/clock/qcom,gcc-sm8150.yaml
+@@ -34,6 +34,13 @@ properties:
+     items:
+       - description: CX power domain
+ 
++  qcom,halt-status-hidden:
++    type: boolean
++    description:
++      The firmware hides the halt status of the UFS and USB branch clocks from
++      the operating system. They read as halted while they run, so the status
++      cannot tell whether an enable took effect.
++
+ required:
+   - compatible
+   - clocks
+diff --git a/Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml b/Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..afe76a996382cceb73a2a1cf250a43604911c528
+--- /dev/null
++++ b/Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml
+@@ -0,0 +1,98 @@
++# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/display/panel/samsung,ana38401-amsa05rb06.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Samsung AMSA05RB06 AMOLED panel with an Anapass ANA38401 controller
++
++maintainers:
++  - Simon W. Jackson <simon@simonwjackson.io>
++
++description:
++  The 10.5 inch 2560x1600 panel of the Samsung Galaxy Tab S6. It takes its
++  picture over two bonded DSI links and its commands over the first.
++
++allOf:
++  - $ref: panel-common-dual.yaml#
++
++properties:
++  compatible:
++    const: samsung,ana38401-amsa05rb06
++
++  reg:
++    maxItems: 1
++
++  vdd-supply:
++    description: Panel power supply.
++
++  reset-gpios:
++    maxItems: 1
++
++  tcon-rdy-gpios:
++    description: Active-high ready signal from the timing controller.
++    maxItems: 1
++
++  ports:
++    $ref: /schemas/graph.yaml#/properties/ports
++    properties:
++      port@0:
++        $ref: /schemas/graph.yaml#/properties/port
++        description: Primary DSI link.
++
++      port@1:
++        $ref: /schemas/graph.yaml#/properties/port
++        description: Secondary DSI link.
++
++    required:
++      - port@0
++      - port@1
++
++required:
++  - compatible
++  - reg
++  - vdd-supply
++  - reset-gpios
++  - tcon-rdy-gpios
++  - ports
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/gpio/gpio.h>
++
++    dsi {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        panel@0 {
++            compatible = "samsung,ana38401-amsa05rb06";
++            reg = <0>;
++            vdd-supply = <&panel_vdd>;
++            reset-gpios = <&tlmm 59 GPIO_ACTIVE_LOW>;
++            tcon-rdy-gpios = <&tlmm 140 GPIO_ACTIVE_HIGH>;
++
++            ports {
++                #address-cells = <1>;
++                #size-cells = <0>;
++
++                port@0 {
++                    reg = <0>;
++
++                    panel_in_0: endpoint {
++                        remote-endpoint = <&mdss_dsi0_out>;
++                    };
++                };
++
++                port@1 {
++                    reg = <1>;
++
++                    panel_in_1: endpoint {
++                        remote-endpoint = <&mdss_dsi1_out>;
++                    };
++                };
++            };
++        };
++    };
++...
+diff --git a/Documentation/devicetree/bindings/input/touchscreen/st,stmfts.yaml b/Documentation/devicetree/bindings/input/touchscreen/st,stmfts.yaml
+index 05034df9055a57fc8490b96b5475044c79d98cf4..25fcca327282b5823865c604e7fe0f4887bc5df4 100644
+--- a/Documentation/devicetree/bindings/input/touchscreen/st,stmfts.yaml
++++ b/Documentation/devicetree/bindings/input/touchscreen/st,stmfts.yaml
+@@ -17,6 +17,7 @@ description:
+ properties:
+   compatible:
+     enum:
++      - st,fts1ba90a
+       - st,stmfts
+       - st,stmfts5
+ 
+diff --git a/Documentation/devicetree/bindings/power/reset/qcom,pon.yaml b/Documentation/devicetree/bindings/power/reset/qcom,pon.yaml
+index 3d07aa004eb6491dd4a13eac77e3ae531d4f009d..5cdec5b3c105aff66e1dec565c754e17d403cd88 100644
+--- a/Documentation/devicetree/bindings/power/reset/qcom,pon.yaml
++++ b/Documentation/devicetree/bindings/power/reset/qcom,pon.yaml
+@@ -54,6 +54,13 @@ properties:
+     type: object
+     $ref: /schemas/watchdog/qcom,pm8916-wdt.yaml
+ 
++  qcom,select-ps-hold-action:
++    type: boolean
++    description:
++      The firmware leaves the PMIC set to a warm reset when PS_HOLD drops, and
++      to power on again after a short loss of power. The operating system has
++      to select the shutdown or the reset before it releases PS_HOLD.
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/power/reset/qcom,pshold.yaml b/Documentation/devicetree/bindings/power/reset/qcom,pshold.yaml
+index 527962d54a8f81933a0da0ab8d43689d3c90a3a0..6846196acc5bf7eb78d7b6cd6777e3c16557598a 100644
+--- a/Documentation/devicetree/bindings/power/reset/qcom,pshold.yaml
++++ b/Documentation/devicetree/bindings/power/reset/qcom,pshold.yaml
+@@ -21,6 +21,12 @@ properties:
+   reg:
+     maxItems: 1
+ 
++  qcom,firmware-cannot-power-off:
++    type: boolean
++    description:
++      The PSCI or EFI calls of the firmware hang instead of cutting the power.
++      The operating system has to release PS_HOLD before it would call them.
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/power/supply/siliconmitus,sm5705-fuelgauge.yaml b/Documentation/devicetree/bindings/power/supply/siliconmitus,sm5705-fuelgauge.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..cbcd75f6a8b4d1a00317a8d960e5194a7a8ffb22
+--- /dev/null
++++ b/Documentation/devicetree/bindings/power/supply/siliconmitus,sm5705-fuelgauge.yaml
+@@ -0,0 +1,46 @@
++# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/power/supply/siliconmitus,sm5705-fuelgauge.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Silicon Mitus SM5705 battery fuel gauge
++
++maintainers:
++  - Simon W. Jackson <simon@simonwjackson.io>
++
++description:
++  The fuel gauge block of the SM5705, a charger, fuel gauge and USB switch in
++  one package. Each block has an I2C address of its own.
++
++allOf:
++  - $ref: power-supply.yaml#
++
++properties:
++  compatible:
++    const: siliconmitus,sm5705-fuelgauge
++
++  reg:
++    maxItems: 1
++
++  monitored-battery: true
++
++required:
++  - compatible
++  - reg
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        fuel-gauge@71 {
++            compatible = "siliconmitus,sm5705-fuelgauge";
++            reg = <0x71>;
++            monitored-battery = <&battery>;
++        };
++    };
++...
+diff --git a/Documentation/devicetree/bindings/regulator/qcom,rpmh-regulator.yaml b/Documentation/devicetree/bindings/regulator/qcom,rpmh-regulator.yaml
+index 9115885e7985b01fc04977168397888eae1485b1..28d9e6164e295e8e5b5c1c2ac47f16f2cc6a6927 100644
+--- a/Documentation/devicetree/bindings/regulator/qcom,rpmh-regulator.yaml
++++ b/Documentation/devicetree/bindings/regulator/qcom,rpmh-regulator.yaml
+@@ -124,6 +124,13 @@ properties:
+         strictly lower power state.
+     $ref: /schemas/types.yaml#/definitions/flag
+ 
++  qcom,no-rpmh-read:
++    description: |
++        Boolean flag which indicates that the RPMh firmware does not
++        answer read requests. The state that the bootloader left cannot
++        be read back then.
++    $ref: /schemas/types.yaml#/definitions/flag
++
+   vdd-flash-supply:
+     description: Input supply phandle of flash.
+ 
+diff --git a/Documentation/devicetree/bindings/sound/cirrus,cs48l32.yaml b/Documentation/devicetree/bindings/sound/cirrus,cs48l32.yaml
+index bf087b57aaf60175fd1b2694b47269c70778f111..91aba8566ca40f29ac852a5b2deb02e3672182b7 100644
+--- a/Documentation/devicetree/bindings/sound/cirrus,cs48l32.yaml
++++ b/Documentation/devicetree/bindings/sound/cirrus,cs48l32.yaml
+@@ -26,6 +26,7 @@ properties:
+   compatible:
+     enum:
+       - cirrus,cs48l32
++      - cirrus,cs48l33
+ 
+   reg:
+     description: SPI chip-select number.
+diff --git a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+index dd13e137774052368b769094d60aef8a2cad15b1..98153ddd99218b0f1d26f53dc031d5d1d98d523c 100644
+--- a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
++++ b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+@@ -65,6 +65,7 @@ properties:
+           - qcom,sm8250-sndcard
+           - qcom,sm8450-sndcard
+           - qcom,x1e80100-sndcard
++          - samsung,gts6lwifi-sndcard
+           - thundercomm,qcs6490-rubikpi3-sndcard
+ 
+   audio-routing:
+diff --git a/MAINTAINERS b/MAINTAINERS
+index 69593c97359fd244be725bf0b1663627722cf447..8d96221d05ad001bd5202d4d19c7a9d0ed7b6ae6 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -25160,6 +25160,17 @@ S:	Maintained
+ F:	Documentation/admin-guide/laptops/samsung-galaxybook.rst
+ F:	drivers/platform/x86/samsung-galaxybook.c
+ 
++SAMSUNG GALAXY TAB S6 WI-FI (GTS6LWIFI) SUPPORT
++M:	Simon W. Jackson <simon@simonwjackson.io>
++S:	Maintained
++F:	Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml
++F:	Documentation/devicetree/bindings/power/supply/siliconmitus,sm5705-fuelgauge.yaml
++F:	arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
++F:	devices/gts6lwifi/
++F:	drivers/gpu/drm/panel/panel-samsung-ana38401.c
++F:	drivers/input/touchscreen/fts1ba90a.c
++F:	drivers/power/supply/sm5705_fuelgauge.c
++
+ SAMSUNG GALAXY TAB S7 FE (GTS7XLLITE) SUPPORT
+ M:	rafroad <rafan.second@gmail.com>
+ S:	Maintained
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 2af07672f53d327d98b711acc32c4c69deaab54d..4d7e8eb502fce393b810fa958b732d269684e1c1 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -418,6 +418,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm7325-xiaomi-taoyao.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-hdk.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-microsoft-surface-duo.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-mtp.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-samsung-gts6lwifi.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-bahamut.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-griffin.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-hdk.dtb
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..13390d81adb014f38ef9fa2aaefac437689c38b3
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
+@@ -0,0 +1,1202 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Samsung Galaxy Tab S6 Wi-Fi (SM-T860)
++ *
++ * Copyright (C) 2021, Microsoft Corporation
++ *
++ * The regulators started from the Surface Duo. The board's own parts follow
++ * Samsung's device tree for T860XXS5DWH1. Project Aloha's UEFI starts the
++ * kernel, so this tree comes with it and not from Samsung's bootloader.
++ */
++
++/dts-v1/;
++
++#include <dt-bindings/firmware/qcom,scm.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
++#include <dt-bindings/soc/qcom,apr.h>
++#include <dt-bindings/sound/qcom,q6asm.h>
++#include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
++#include "sm8150.dtsi"
++#include "pm8150.dtsi"
++/*
++ * No pm8150b.dtsi: the SPMI arbiter denies the applications processor every
++ * register of that PMIC. An SM5705 charges the battery instead.
++ */
++#include "pm8150l.dtsi"
++
++/ {
++	model = "Samsung Galaxy Tab S6 Wi-Fi";
++	compatible = "samsung,gts6lwifi", "qcom,sm8150p", "qcom,sm8150";
++	chassis-type = "tablet";
++
++	aliases {
++		/* qcom_geni_serial takes the port line from the alias */
++		serial1 = &uart13;
++	};
++
++	memory@80000000 {
++		device_type = "memory";
++		reg = <0x0 0x80000000 0x1 0x80000000>;
++	};
++
++	reserved-memory {
++		fb_mem: framebuffer@9c400000 {
++			reg = <0x0 0x9c400000 0x0 0x02000000>;
++			no-map;
++		};
++	};
++
++	/* The picture of the UEFI, until the display driver takes the panel over */
++	framebuffer0: framebuffer@9c400000 {
++		compatible = "simple-framebuffer";
++		reg = <0x0 0x9c400000 0x0 (2560 * 1600 * 4)>;
++		width = <2560>;
++		height = <1600>;
++		stride = <(2560 * 4)>;
++		format = "a8r8g8b8";
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4400000>;
++		charge-full-design-microamp-hours = <7040000>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&key_vol_up_default>;
++
++		key-vol-up {
++			label = "Volume Up";
++			gpios = <&pm8150l_gpios 12 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++			debounce-interval = <15>;
++		};
++	};
++
++	vph_pwr: vph-pwr-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "vph_pwr";
++		regulator-min-microvolt = <3700000>;
++		regulator-max-microvolt = <3700000>;
++	};
++
++	/*
++	 * Always on: the picture of the UEFI needs it until the panel driver is
++	 * there, and regulator_late_cleanup could come first.
++	 */
++	panel_vddlcd: regulator-panel-vddlcd {
++		compatible = "regulator-fixed";
++		regulator-name = "octa_vdd";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&tlmm 113 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++		regulator-always-on;
++	};
++
++	vreg_cdc_1p8: regulator-cdc-1p8 {
++		compatible = "regulator-fixed";
++		regulator-name = "CDC_VDD_1P8";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	vreg_cdc_dcvdd: regulator-cdc-dcvdd {
++		compatible = "regulator-fixed";
++		regulator-name = "CDC_DCVDD_1P2";
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		gpio = <&tlmm 60 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <10000>;
++	};
++
++	/* RPMh does not offer the PM8150 S4: it is always on */
++	vreg_s4a_1p8: pm8150-s4 {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_s4a_1p8";
++
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++
++		regulator-always-on;
++		regulator-boot-on;
++
++		vin-supply = <&vph_pwr>;
++	};
++
++	sound {
++		compatible = "samsung,gts6lwifi-sndcard";
++		model = "SM-T860";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&sec_tdm_active>, <&quin_mi2s_active>;
++
++		/* Samsung turns on the biases 1A and 1B */
++		audio-routing =
++			"IN1LN_1", "MICBIAS1A",
++			"IN1LP_1", "MICBIAS1A",
++			"IN1RN_1", "MICBIAS1B",
++			"IN1RP_1", "MICBIAS1B";
++
++		mm1-dai-link {
++			link-name = "MultiMedia1";
++
++			cpu {
++				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
++			};
++		};
++
++		mm2-dai-link {
++			link-name = "MultiMedia2";
++
++			cpu {
++				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
++			};
++		};
++
++		mic-dai-link {
++			link-name = "Quinary MI2S Capture";
++
++			cpu {
++				sound-dai = <&q6afedai QUINARY_MI2S_TX>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&cs48l33 0>;
++			};
++		};
++
++		speaker-dai-link {
++			link-name = "Secondary TDM Playback";
++
++			cpu {
++				sound-dai = <&q6afedai SECONDARY_TDM_RX_0>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				/* left, right, left, right: see the card driver */
++				sound-dai = <&cs35l41_l 0>, <&cs35l41_r 0>,
++					    <&cs35l41_bl 0>, <&cs35l41_br 0>;
++			};
++		};
++	};
++};
++
++/*
++ * Samsung's TrustZone takes a region for the audio DSP only when it holds the
++ * whole 39 MB image and overlaps nothing else. The modem starts 26 MB after the
++ * usual address, so the image goes where the unused compute DSP would be.
++ */
++&adsp_mem {
++	reg = <0x0 0x98900000 0x0 0x2700000>;
++};
++
++&apps_rsc {
++	regulators-0 {
++		compatible = "qcom,pm8150-rpmh-regulators";
++		qcom,pmic-id = "a";
++		qcom,no-rpmh-read;
++
++		vdd-s1-supply = <&vph_pwr>;
++		vdd-s2-supply = <&vph_pwr>;
++		vdd-s3-supply = <&vph_pwr>;
++		vdd-s4-supply = <&vph_pwr>;
++		vdd-s5-supply = <&vph_pwr>;
++		vdd-s6-supply = <&vph_pwr>;
++		vdd-s7-supply = <&vph_pwr>;
++		vdd-s8-supply = <&vph_pwr>;
++		vdd-s9-supply = <&vph_pwr>;
++		vdd-s10-supply = <&vph_pwr>;
++
++		vdd-l1-l8-l11-supply = <&vreg_s6a_0p9>;
++		vdd-l2-l10-supply = <&vreg_bob>;
++		vdd-l3-l4-l5-l18-supply = <&vreg_s6a_0p9>;
++		vdd-l6-l9-supply = <&vreg_s8c_1p3>;
++		vdd-l7-l12-l14-l15-supply = <&vreg_s5a_2p0>;
++		vdd-l13-l16-l17-supply = <&vreg_bob>;
++
++		vreg_s5a_2p0: smps5 {
++			regulator-min-microvolt = <1904000>;
++			regulator-max-microvolt = <2000000>;
++		};
++
++		vreg_s6a_0p9: smps6 {
++			regulator-min-microvolt = <920000>;
++			regulator-max-microvolt = <1128000>;
++		};
++
++		vdda_wcss_pll:
++		vreg_l1a_0p75: ldo1 {
++			regulator-min-microvolt = <752000>;
++			regulator-max-microvolt = <752000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vdd_pdphy:
++		vdda_usb_hs_3p1:
++		vreg_l2a_3p1: ldo2 {
++			regulator-min-microvolt = <3072000>;
++			regulator-max-microvolt = <3072000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l3a_0p8: ldo3 {
++			regulator-min-microvolt = <480000>;
++			regulator-max-microvolt = <932000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vdd_usb_hs_core:
++		vdda_csi_0_0p9:
++		vdda_csi_1_0p9:
++		vdda_csi_2_0p9:
++		vdda_csi_3_0p9:
++		vdda_dsi_0_0p9:
++		vdda_dsi_1_0p9:
++		vdda_dsi_0_pll_0p9:
++		vdda_dsi_1_pll_0p9:
++		vdda_pcie_1ln_core:
++		vdda_pcie_2ln_core:
++		vdda_pll_hv_cc_ebi01:
++		vdda_pll_hv_cc_ebi23:
++		vdda_qrefs_0p875_5:
++		vdda_sp_sensor:
++		vdda_ufs_2ln_core_1:
++		vdda_ufs_2ln_core_2:
++		vdda_usb_ss_dp_core_1:
++		vdda_usb_ss_dp_core_2:
++		vdda_qlink_lv:
++		vdda_qlink_lv_ck:
++		vreg_l5a_0p875: ldo5 {
++			regulator-min-microvolt = <880000>;
++			regulator-max-microvolt = <880000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l6a_1p2: ldo6 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l7a_1p8: ldo7 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vddpx_10:
++		vreg_l9a_1p2: ldo9 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l10a_2p5: ldo10 {
++			regulator-min-microvolt = <2504000>;
++			regulator-max-microvolt = <2960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l11a_0p8: ldo11 {
++			regulator-min-microvolt = <800000>;
++			regulator-max-microvolt = <800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vdd_qfprom:
++		vdd_qfprom_sp:
++		vdda_apc_cs_1p8:
++		vdda_gfx_cs_1p8:
++		vdda_usb_hs_1p8:
++		vdda_qrefs_vref_1p8:
++		vddpx_10_a:
++		vreg_l12a_1p8: ldo12 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l13a_2p7: ldo13 {
++			regulator-min-microvolt = <2704000>;
++			regulator-max-microvolt = <2704000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l14a_1p8: ldo14 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1880000>;
++			regulator-always-on;
++			regulator-boot-on;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l15a_1p7: ldo15 {
++			regulator-min-microvolt = <1704000>;
++			regulator-max-microvolt = <1704000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l16a_2p7: ldo16 {
++			regulator-min-microvolt = <2704000>;
++			regulator-max-microvolt = <2960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l17a_3p0: ldo17 {
++			regulator-min-microvolt = <2856000>;
++			regulator-max-microvolt = <3008000>;
++			regulator-always-on;
++			regulator-boot-on;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++	};
++
++	regulators-1 {
++		compatible = "qcom,pm8150l-rpmh-regulators";
++		qcom,pmic-id = "c";
++		qcom,no-rpmh-read;
++
++		vdd-s1-supply = <&vph_pwr>;
++		vdd-s2-supply = <&vph_pwr>;
++		vdd-s3-supply = <&vph_pwr>;
++		vdd-s4-supply = <&vph_pwr>;
++		vdd-s5-supply = <&vph_pwr>;
++		vdd-s6-supply = <&vph_pwr>;
++		vdd-s7-supply = <&vph_pwr>;
++		vdd-s8-supply = <&vph_pwr>;
++
++		vdd-l1-l8-supply = <&vreg_s4a_1p8>;
++		vdd-l2-l3-supply = <&vreg_s8c_1p3>;
++		vdd-l4-l5-l6-supply = <&vreg_bob>;
++		vdd-l7-l11-supply = <&vreg_bob>;
++		vdd-l9-l10-supply = <&vreg_bob>;
++
++		vdd-bob-supply = <&vph_pwr>;
++		vdd-flash-supply = <&vreg_bob>;
++		vdd-rgb-supply = <&vreg_bob>;
++
++		vreg_bob: bob {
++			regulator-min-microvolt = <3008000>;
++			regulator-max-microvolt = <4000000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_AUTO>;
++			regulator-allow-bypass;
++		};
++
++		vreg_s8c_1p3: smps8 {
++			regulator-min-microvolt = <1352000>;
++			regulator-max-microvolt = <1352000>;
++		};
++
++		vreg_l1c_1p8: ldo1 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vdda_wcss_adcdac_1:
++		vdda_wcss_adcdac_22:
++		vreg_l2c_1p3: ldo2 {
++			regulator-min-microvolt = <1304000>;
++			regulator-max-microvolt = <1304000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-always-on;
++			regulator-boot-on;
++		};
++
++		vdda_hv_ebi0:
++		vdda_hv_ebi1:
++		vdda_hv_ebi2:
++		vdda_hv_ebi3:
++		vdda_hv_refgen0:
++		vdda_qlink_hv_ck:
++		vreg_l3c_1p2: ldo3 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vddpx_5:
++		vreg_l4c_1p8: ldo4 {
++			regulator-min-microvolt = <1704000>;
++			regulator-max-microvolt = <2928000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vddpx_6:
++		vreg_l5c_1p8: ldo5 {
++			regulator-min-microvolt = <1704000>;
++			regulator-max-microvolt = <2928000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vddpx_2:
++		vreg_l6c_2p9: ldo6 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <2960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l7c_3p0: ldo7 {
++			regulator-min-microvolt = <2856000>;
++			regulator-max-microvolt = <3104000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l8c_1p8: ldo8 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l9c_2p9: ldo9 {
++			regulator-min-microvolt = <2704000>;
++			regulator-max-microvolt = <2960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l10c_3p3: ldo10 {
++			regulator-min-microvolt = <3000000>;
++			regulator-max-microvolt = <3312000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l11c_3p3: ldo11 {
++			regulator-min-microvolt = <3312000>;
++			regulator-max-microvolt = <3312000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-always-on;
++			regulator-boot-on;
++		};
++	};
++
++	regulators-2 {
++		compatible = "qcom,pm8009-rpmh-regulators";
++		qcom,pmic-id = "f";
++		qcom,no-rpmh-read;
++
++		vdd-s1-supply = <&vph_pwr>;
++		vdd-s2-supply = <&vreg_bob>;
++
++		vdd-l2-supply = <&vreg_s8c_1p3>;
++		vdd-l5-l6-supply = <&vreg_bob>;
++
++		vreg_l2f_1p2: ldo2 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l5f_2p85: ldo5 {
++			regulator-min-microvolt = <2800000>;
++			regulator-max-microvolt = <2800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l6f_2p85: ldo6 {
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-min-microvolt = <2856000>;
++			regulator-max-microvolt = <2856000>;
++		};
++	};
++};
++
++/* Samsung's firmware still takes this region for the audio DSP: keep it free. */
++&cdsp_mem {
++	reg = <0x0 0x8be00000 0x0 0x1a00000>;
++};
++
++&gcc {
++	qcom,halt-status-hidden;
++};
++
++&gmu {
++	status = "okay";
++};
++
++&gpi_dma2 {
++	status = "okay";
++};
++
++/*
++ * The fuse with the speed bin is left alone, as it belongs to the firmware.
++ * Use the clocks that every SM8150 has.
++ */
++&gpu {
++	status = "okay";
++
++	/delete-property/ nvmem-cells;
++	/delete-property/ nvmem-cell-names;
++};
++
++&gpu_opp_table {
++	/delete-node/ opp-675000000;
++
++	opp-585000000 {
++		/delete-property/ opp-supported-hw;
++	};
++
++	opp-499200000 {
++		/delete-property/ opp-supported-hw;
++	};
++
++	opp-427000000 {
++		/delete-property/ opp-supported-hw;
++	};
++
++	opp-345000000 {
++		/delete-property/ opp-supported-hw;
++	};
++
++	opp-257000000 {
++		/delete-property/ opp-supported-hw;
++	};
++};
++
++/* Samsung's TrustZone takes only the shader that Samsung signed. */
++&gpu_zap_shader {
++	firmware-name = "qcom/sm8150/gts6l/a640_zap.mdt";
++};
++
++/*
++ * The peak current is Samsung's. The inductor and the capacitor are not in
++ * Samsung's tree, and 1000 nH is the reference design of the amplifier.
++ */
++&i2c1 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	/* top right */
++	cs35l41_r: speaker-amp@40 {
++		compatible = "cirrus,cs35l41";
++		reg = <0x40>;
++		#sound-dai-cells = <1>;
++		sound-name-prefix = "R";
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <133 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 148 GPIO_ACTIVE_HIGH>;
++
++		VA-supply = <&vreg_s4a_1p8>;
++		VP-supply = <&vph_pwr>;
++
++		cirrus,boost-peak-milliamp = <4100>;
++		cirrus,boost-ind-nanohenry = <1000>;
++		cirrus,boost-cap-microfarad = <15>;
++		cirrus,asp-sdout-hiz = <3>;
++
++		cirrus,gpio2-src-select = <4>;
++		cirrus,gpio2-output-enable;
++	};
++
++	/* top left */
++	cs35l41_l: speaker-amp@41 {
++		compatible = "cirrus,cs35l41";
++		reg = <0x41>;
++		#sound-dai-cells = <1>;
++		sound-name-prefix = "L";
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <133 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 148 GPIO_ACTIVE_HIGH>;
++
++		VA-supply = <&vreg_s4a_1p8>;
++		VP-supply = <&vph_pwr>;
++
++		cirrus,boost-peak-milliamp = <4100>;
++		cirrus,boost-ind-nanohenry = <1000>;
++		cirrus,boost-cap-microfarad = <15>;
++		cirrus,asp-sdout-hiz = <3>;
++
++		cirrus,gpio2-src-select = <4>;
++		cirrus,gpio2-output-enable;
++	};
++
++	/* bottom right */
++	cs35l41_br: speaker-amp@42 {
++		compatible = "cirrus,cs35l41";
++		reg = <0x42>;
++		#sound-dai-cells = <1>;
++		sound-name-prefix = "BR";
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <133 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 148 GPIO_ACTIVE_HIGH>;
++
++		VA-supply = <&vreg_s4a_1p8>;
++		VP-supply = <&vph_pwr>;
++
++		cirrus,boost-peak-milliamp = <4100>;
++		cirrus,boost-ind-nanohenry = <1000>;
++		cirrus,boost-cap-microfarad = <15>;
++		cirrus,asp-sdout-hiz = <3>;
++
++		cirrus,gpio2-src-select = <4>;
++		cirrus,gpio2-output-enable;
++	};
++
++	/* bottom left */
++	cs35l41_bl: speaker-amp@43 {
++		compatible = "cirrus,cs35l41";
++		reg = <0x43>;
++		#sound-dai-cells = <1>;
++		sound-name-prefix = "BL";
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <133 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 148 GPIO_ACTIVE_HIGH>;
++
++		VA-supply = <&vreg_s4a_1p8>;
++		VP-supply = <&vph_pwr>;
++
++		cirrus,boost-peak-milliamp = <4100>;
++		cirrus,boost-ind-nanohenry = <1000>;
++		cirrus,boost-cap-microfarad = <15>;
++		cirrus,asp-sdout-hiz = <3>;
++
++		cirrus,gpio2-src-select = <4>;
++		cirrus,gpio2-output-enable;
++	};
++};
++
++&i2c4 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	/* SM5705 charger at 0x49 and USB switch at 0x25: no driver yet */
++};
++
++&i2c11 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	fuel-gauge@71 {
++		compatible = "siliconmitus,sm5705-fuelgauge";
++		reg = <0x71>;
++		monitored-battery = <&battery>;
++	};
++};
++
++&i2c17 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	touchscreen@49 {
++		compatible = "st,fts1ba90a";
++		reg = <0x49>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <87 IRQ_TYPE_LEVEL_LOW>;
++		avdd-supply = <&vreg_l17a_3p0>;
++		vdd-supply = <&vreg_l14a_1p8>;
++		touchscreen-size-x = <1600>;
++		touchscreen-size-y = <2560>;
++		touchscreen-swapped-x-y;
++		touchscreen-inverted-x;
++	};
++};
++
++&mdss {
++	status = "okay";
++};
++
++/*
++ * The commands go to this link only, so there is no qcom,sync-dual-dsi: with it
++ * msm would send them on both.
++ */
++&mdss_dsi0 {
++	status = "okay";
++	vdda-supply = <&vreg_l3c_1p2>;
++
++	qcom,dual-dsi-mode;
++	qcom,master-dsi;
++
++	pinctrl-names = "default";
++	pinctrl-0 = <&mdss_te_default>;
++
++	panel@0 {
++		compatible = "samsung,ana38401-amsa05rb06";
++		reg = <0>;
++
++		vdd-supply = <&panel_vddlcd>;
++		reset-gpios = <&tlmm 59 GPIO_ACTIVE_LOW>;
++		tcon-rdy-gpios = <&tlmm 140 GPIO_ACTIVE_HIGH>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				panel_in_0: endpoint {
++					remote-endpoint = <&mdss_dsi0_out>;
++				};
++			};
++
++			port@1 {
++				reg = <1>;
++				panel_in_1: endpoint {
++					remote-endpoint = <&mdss_dsi1_out>;
++				};
++			};
++		};
++	};
++};
++
++&mdss_dsi0_out {
++	remote-endpoint = <&panel_in_0>;
++	data-lanes = <0 1 2 3>;
++};
++
++&mdss_dsi0_phy {
++	status = "okay";
++	vdds-supply = <&vreg_l5a_0p875>;
++};
++
++&mdss_dsi1 {
++	status = "okay";
++	vdda-supply = <&vreg_l3c_1p2>;
++
++	qcom,dual-dsi-mode;
++
++	assigned-clock-parents = <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
++				 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>;
++};
++
++&mdss_dsi1_out {
++	remote-endpoint = <&panel_in_1>;
++	data-lanes = <0 1 2 3>;
++};
++
++&mdss_dsi1_phy {
++	status = "okay";
++	vdds-supply = <&vreg_l5a_0p875>;
++};
++
++/* The modem image of 2023 is 160 MB. */
++&mpss_mem {
++	reg = <0x0 0x8d800000 0x0 0xa000000>;
++};
++
++&pm8150l_gpios {
++	key_vol_up_default: key-vol-up-state {
++		pins = "gpio12";
++		function = "normal";
++		input-enable;
++		bias-pull-up;
++		power-source = <0>;
++	};
++};
++
++&pon {
++	qcom,select-ps-hold-action;
++};
++
++&pon_pwrkey {
++	status = "okay";
++};
++
++&pon_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++
++	status = "okay";
++};
++
++&qupv3_id_0 {
++	status = "okay";
++};
++
++&qupv3_id_1 {
++	status = "okay";
++};
++
++&qupv3_id_2 {
++	status = "okay";
++};
++
++/*
++ * Bluetooth. The supplies are those of &wifi: it is one chip, and no GPIO
++ * turns it on.
++ */
++&qupv3_id_2 {
++	uart13: serial@c8c000 {
++		compatible = "qcom,geni-uart";
++		reg = <0 0x00c8c000 0 0x4000>;
++		clock-names = "se";
++		clocks = <&gcc GCC_QUPV3_WRAP2_S3_CLK>;
++		interrupts = <GIC_SPI 585 IRQ_TYPE_LEVEL_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&qup_uart13_cts &qup_uart13_rts_tx &qup_uart13_rx>;
++		status = "okay";
++
++		bluetooth {
++			compatible = "qcom,wcn3990-bt";
++
++			vddio-supply = <&vreg_s4a_1p8>;
++			vddxo-supply = <&vreg_l7a_1p8>;
++			vddrf-supply = <&vreg_l2c_1p3>;
++			vddch0-supply = <&vreg_l11c_3p3>;
++
++			max-speed = <3200000>;
++		};
++	};
++};
++
++&remoteproc_adsp {
++	status = "okay";
++	firmware-name = "qcom/sm8150/gts6l/adsp.mdt";
++
++	glink-edge {
++		apr {
++			compatible = "qcom,apr-v2";
++			qcom,glink-channels = "apr_audio_svc";
++			qcom,domain = <APR_DOMAIN_ADSP>;
++			qcom,intents = <512 20>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			service@3 {
++				compatible = "qcom,q6core";
++				reg = <APR_SVC_ADSP_CORE>;
++			};
++
++			q6afe: service@4 {
++				compatible = "qcom,q6afe";
++				reg = <APR_SVC_AFE>;
++
++				q6afedai: dais {
++					compatible = "qcom,q6afe-dais";
++					#address-cells = <1>;
++					#size-cells = <0>;
++					#sound-dai-cells = <1>;
++				};
++
++				q6afecc: clock-controller {
++					compatible = "qcom,q6afe-clocks";
++					#clock-cells = <2>;
++				};
++			};
++
++			q6asm: service@7 {
++				compatible = "qcom,q6asm";
++				reg = <APR_SVC_ASM>;
++
++				q6asmdai: dais {
++					compatible = "qcom,q6asm-dais";
++					#address-cells = <1>;
++					#size-cells = <0>;
++					#sound-dai-cells = <1>;
++					/* inferred from the stream IDs of its FastRPC */
++					iommus = <&apps_smmu 0x1b21 0x0>;
++				};
++			};
++
++			q6adm: service@8 {
++				compatible = "qcom,q6adm";
++				reg = <APR_SVC_ADM>;
++
++				q6routing: routing {
++					compatible = "qcom,q6adm-routing";
++					#sound-dai-cells = <0>;
++				};
++			};
++		};
++	};
++};
++
++&remoteproc_mpss {
++	status = "okay";
++	firmware-name = "qcom/sm8150/gts6l/modem.mdt";
++};
++
++&remoteproc_slpi {
++	status = "okay";
++	firmware-name = "qcom/sm8150/gts6l/slpi.mdt";
++
++	glink-edge {
++		/*
++		 * The sensor process uses physical addresses, past the SMMU.
++		 * With the context banks of sm8150.dtsi it faults.
++		 */
++		fastrpc {
++			qcom,vmids = <QCOM_SCM_VMID_HLOS QCOM_SCM_VMID_MSS_MSA
++				      QCOM_SCM_VMID_SSC_Q6 QCOM_SCM_VMID_ADSP_Q6>;
++			memory-region = <&fastrpc_mem>;
++
++			/delete-node/ compute-cb@1;
++			/delete-node/ compute-cb@2;
++			/delete-node/ compute-cb@3;
++
++			compute-cb@0 {
++				compatible = "qcom,fastrpc-compute-cb";
++				reg = <0>;
++			};
++		};
++	};
++};
++
++/*
++ * Samsung's TrustZone refuses to assign this region to the modem, and Samsung's
++ * tree does not ask for it.
++ */
++&rmtfs_mem {
++	/delete-property/ reg;
++	size = <0x0 0x400000>;
++	alignment = <0x0 0x200000>;
++	alloc-ranges = <0x0 0xb0000000 0x0 0x40000000>;
++	qcom,use-guard-pages;
++};
++
++/* Inside the range that TrustZone accepts, and out of the modem's way */
++&slpi_mem {
++	reg = <0x0 0x9b000000 0x0 0x1400000>;
++};
++
++&soc {
++	restart@c264000 {
++		compatible = "qcom,pshold";
++		reg = <0x0 0x0c264000 0x0 0x4>;
++		qcom,firmware-cannot-power-off;
++	};
++};
++
++&spi3 {
++	status = "okay";
++
++	cs48l33: audio-codec@0 {
++		compatible = "cirrus,cs48l33";
++		reg = <0>;
++		spi-max-frequency = <25000000>;
++		#sound-dai-cells = <1>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <12 IRQ_TYPE_LEVEL_LOW>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cs48l33_irq_default>;
++
++		reset-gpios = <&pm8150l_gpios 2 GPIO_ACTIVE_HIGH>;
++
++		vdd-a-supply = <&vreg_cdc_1p8>;
++		vdd-io-supply = <&vreg_cdc_1p8>;
++		vdd-cp-supply = <&vreg_cdc_1p8>;
++		vdd-d-supply = <&vreg_cdc_dcvdd>;
++
++		cirrus,in-type = <0 0 0 0>;
++	};
++};
++
++&tlmm {
++	gpio-reserved-ranges = <0 4>;
++
++	cs48l33_irq_default: cs48l33-irq-state {
++		pins = "gpio12";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		output-disable;
++	};
++
++	mdss_te_default: mdss-te-default-state {
++		pins = "gpio8";
++		function = "mdp_vsync";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	qup_uart13_cts: qup-uart13-cts-state {
++		pins = "gpio43";
++		function = "qup13";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	qup_uart13_rts_tx: qup-uart13-rts-tx-state {
++		pins = "gpio44", "gpio45";
++		function = "qup13";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	qup_uart13_rx: qup-uart13-rx-state {
++		pins = "gpio46";
++		function = "qup13";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	quin_mi2s_active: quin-mi2s-active-state {
++		sck-ws-pins {
++			pins = "gpio149", "gpio151";
++			function = "spkr_i2s";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		sd1-pins {
++			pins = "gpio152";
++			function = "spkr_i2s";
++			drive-strength = <8>;
++			bias-disable;
++		};
++	};
++
++	sec_tdm_active: sec-tdm-active-state {
++		sck-ws-pins {
++			pins = "gpio126", "gpio127";
++			function = "sec_mi2s";
++			drive-strength = <12>;
++			bias-disable;
++		};
++
++		din-pins {
++			pins = "gpio128";
++			function = "sec_mi2s";
++			drive-strength = <12>;
++			bias-disable;
++		};
++
++		dout-pins {
++			pins = "gpio129";
++			function = "sec_mi2s";
++			drive-strength = <12>;
++			bias-disable;
++		};
++	};
++};
++
++&ufs_mem_hc {
++	status = "okay";
++
++	reset-gpios = <&tlmm 175 GPIO_ACTIVE_LOW>;
++
++	vcc-supply = <&vreg_l10a_2p5>;
++	vcc-max-microamp = <750000>;
++	vccq-supply = <&vreg_l9a_1p2>;
++	vccq-max-microamp = <700000>;
++	vccq2-supply = <&vreg_s4a_1p8>;
++	vccq2-max-microamp = <750000>;
++};
++
++&ufs_mem_phy {
++	status = "okay";
++
++	vdda-phy-supply = <&vdda_ufs_2ln_core_1>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++};
++
++&usb_1 {
++	status = "okay";
++};
++
++/*
++ * A device by default. Userspace can switch the role, but nothing here turns on
++ * the 5 V for a device on the port.
++ */
++&usb_1_dwc3 {
++	dr_mode = "otg";
++	usb-role-switch;
++};
++
++&usb_1_hsphy {
++	status = "okay";
++	vdda-pll-supply = <&vdd_usb_hs_core>;
++	vdda33-supply = <&vdda_usb_hs_3p1>;
++	vdda18-supply = <&vdda_usb_hs_1p8>;
++};
++
++&usb_1_qmpphy {
++	status = "okay";
++	vdda-phy-supply = <&vreg_l3c_1p2>;
++	vdda-pll-supply = <&vdda_usb_ss_dp_core_1>;
++};
++
++/* Out of the way of the modem image */
++&venus_mem {
++	reg = <0x0 0x97800000 0x0 0x500000>;
++};
++
++&wifi {
++	status = "okay";
++
++	vdd-0.8-cx-mx-supply = <&vreg_l1a_0p75>;
++	vdd-1.8-xo-supply = <&vreg_l7a_1p8>;
++	vdd-1.3-rfa-supply = <&vreg_l2c_1p3>;
++	vdd-3.3-ch0-supply = <&vreg_l11c_3p3>;
++};
++
++/*
++ * The usual region belongs to Samsung's firmware, which does not share it. Take
++ * ordinary memory instead.
++ */
++&wlan_mem {
++	reg = <0x0 0xc0000000 0x0 0x100000>;
++};
++
++&{/reserved-memory} {
++	fastrpc_mem: fastrpc {
++		compatible = "shared-dma-pool";
++		alloc-ranges = <0x0 0xb0000000 0x0 0x40000000>;
++		alignment = <0x0 0x400000>;
++		size = <0x0 0x1000000>;
++		reusable;
++	};
++};
++
++&q6afedai {
++	/* microphones */
++	dai@128 {
++		reg = <QUINARY_MI2S_TX>;
++		qcom,sd-lines = <1>;
++	};
++
++	/* speakers, with the values of Samsung's overlay */
++	dai@40 {
++		reg = <SECONDARY_TDM_RX_0>;
++		qcom,tdm-sync-mode = <0>;
++		qcom,tdm-sync-src = <1>;
++		qcom,tdm-data-out = <0>;
++		qcom,tdm-invert-sync = <0>;
++		qcom,tdm-data-delay = <1>;
++		qcom,tdm-data-align = <0>;
++		/*
++		 * The amplifiers sample on the inverted edge already. With the
++		 * clock inverted as well, all sound is garbled.
++		 */
++		qcom,tdm-clk-no-invert;
++	};
++};
++
++&q6asmdai {
++	dai@0 {
++		reg = <0>;
++	};
++
++	dai@1 {
++		reg = <1>;
++	};
++
++	dai@2 {
++		reg = <2>;
++	};
++};
+diff --git a/arch/arm64/boot/dts/qcom/sm8150.dtsi b/arch/arm64/boot/dts/qcom/sm8150.dtsi
+index 293fcbacff3460cdeddd44825bad022bd5f9367a..0e36acb8acff8881a7f464b5a94f15d75f384d93 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8150.dtsi
+@@ -1009,7 +1009,6 @@
+ 			spi0: spi@880000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00880000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S0_CLK>;
+ 				dmas = <&gpi_dma0 0 0 QCOM_GPI_SPI>,
+@@ -1018,7 +1017,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi0_default>;
+ 				interrupts = <GIC_SPI 601 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1043,7 +1041,6 @@
+ 			spi1: spi@884000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00884000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S1_CLK>;
+ 				dmas = <&gpi_dma0 0 1 QCOM_GPI_SPI>,
+@@ -1052,7 +1049,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi1_default>;
+ 				interrupts = <GIC_SPI 602 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1077,7 +1073,6 @@
+ 			spi2: spi@888000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00888000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S2_CLK>;
+ 				dmas = <&gpi_dma0 0 2 QCOM_GPI_SPI>,
+@@ -1086,7 +1081,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi2_default>;
+ 				interrupts = <GIC_SPI 603 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1111,7 +1105,6 @@
+ 			spi3: spi@88c000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x0088c000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S3_CLK>;
+ 				dmas = <&gpi_dma0 0 3 QCOM_GPI_SPI>,
+@@ -1120,7 +1113,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi3_default>;
+ 				interrupts = <GIC_SPI 604 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1145,7 +1137,6 @@
+ 			spi4: spi@890000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00890000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S4_CLK>;
+ 				dmas = <&gpi_dma0 0 4 QCOM_GPI_SPI>,
+@@ -1154,7 +1145,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi4_default>;
+ 				interrupts = <GIC_SPI 605 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1179,7 +1169,6 @@
+ 			spi5: spi@894000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00894000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S5_CLK>;
+ 				dmas = <&gpi_dma0 0 5 QCOM_GPI_SPI>,
+@@ -1188,7 +1177,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi5_default>;
+ 				interrupts = <GIC_SPI 606 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1213,7 +1201,6 @@
+ 			spi6: spi@898000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00898000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S6_CLK>;
+ 				dmas = <&gpi_dma0 0 6 QCOM_GPI_SPI>,
+@@ -1222,7 +1209,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi6_default>;
+ 				interrupts = <GIC_SPI 607 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1247,7 +1233,6 @@
+ 			spi7: spi@89c000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x0089c000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP0_S7_CLK>;
+ 				dmas = <&gpi_dma0 0 7 QCOM_GPI_SPI>,
+@@ -1256,7 +1241,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi7_default>;
+ 				interrupts = <GIC_SPI 608 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1317,7 +1301,6 @@
+ 			spi8: spi@a80000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00a80000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP1_S0_CLK>;
+ 				dmas = <&gpi_dma1 0 0 QCOM_GPI_SPI>,
+@@ -1326,7 +1309,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi8_default>;
+ 				interrupts = <GIC_SPI 353 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1351,7 +1333,6 @@
+ 			spi9: spi@a84000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00a84000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP1_S1_CLK>;
+ 				dmas = <&gpi_dma1 0 1 QCOM_GPI_SPI>,
+@@ -1360,7 +1341,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi9_default>;
+ 				interrupts = <GIC_SPI 354 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1396,7 +1376,6 @@
+ 			spi10: spi@a88000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00a88000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP1_S2_CLK>;
+ 				dmas = <&gpi_dma1 0 2 QCOM_GPI_SPI>,
+@@ -1405,7 +1384,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi10_default>;
+ 				interrupts = <GIC_SPI 355 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1430,7 +1408,6 @@
+ 			spi11: spi@a8c000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00a8c000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP1_S3_CLK>;
+ 				dmas = <&gpi_dma1 0 3 QCOM_GPI_SPI>,
+@@ -1439,7 +1416,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi11_default>;
+ 				interrupts = <GIC_SPI 356 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1473,7 +1449,6 @@
+ 			spi12: spi@a90000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00a90000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP1_S4_CLK>;
+ 				dmas = <&gpi_dma1 0 4 QCOM_GPI_SPI>,
+@@ -1482,7 +1457,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi12_default>;
+ 				interrupts = <GIC_SPI 357 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1507,7 +1481,6 @@
+ 			spi16: spi@a94000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00a94000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP1_S5_CLK>;
+ 				dmas = <&gpi_dma2 0 5 QCOM_GPI_SPI>,
+@@ -1516,7 +1489,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi16_default>;
+ 				interrupts = <GIC_SPI 358 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1578,7 +1550,6 @@
+ 			spi17: spi@c80000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00c80000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP2_S0_CLK>;
+ 				dmas = <&gpi_dma2 0 0 QCOM_GPI_SPI>,
+@@ -1587,7 +1558,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi17_default>;
+ 				interrupts = <GIC_SPI 373 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1612,7 +1582,6 @@
+ 			spi18: spi@c84000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00c84000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP2_S1_CLK>;
+ 				dmas = <&gpi_dma2 0 1 QCOM_GPI_SPI>,
+@@ -1621,7 +1590,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi18_default>;
+ 				interrupts = <GIC_SPI 583 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1646,7 +1614,6 @@
+ 			spi19: spi@c88000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00c88000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP2_S2_CLK>;
+ 				dmas = <&gpi_dma2 0 2 QCOM_GPI_SPI>,
+@@ -1655,7 +1622,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi19_default>;
+ 				interrupts = <GIC_SPI 584 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1680,7 +1646,6 @@
+ 			spi13: spi@c8c000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00c8c000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP2_S3_CLK>;
+ 				dmas = <&gpi_dma2 0 3 QCOM_GPI_SPI>,
+@@ -1689,7 +1654,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi13_default>;
+ 				interrupts = <GIC_SPI 585 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1723,7 +1687,6 @@
+ 			spi14: spi@c90000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00c90000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP2_S4_CLK>;
+ 				dmas = <&gpi_dma2 0 4 QCOM_GPI_SPI>,
+@@ -1732,7 +1695,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi14_default>;
+ 				interrupts = <GIC_SPI 586 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+@@ -1757,7 +1719,6 @@
+ 			spi15: spi@c94000 {
+ 				compatible = "qcom,geni-spi";
+ 				reg = <0 0x00c94000 0 0x4000>;
+-				reg-names = "se";
+ 				clock-names = "se";
+ 				clocks = <&gcc GCC_QUPV3_WRAP2_S5_CLK>;
+ 				dmas = <&gpi_dma2 0 5 QCOM_GPI_SPI>,
+@@ -1766,7 +1727,6 @@
+ 				pinctrl-names = "default";
+ 				pinctrl-0 = <&qup_spi15_default>;
+ 				interrupts = <GIC_SPI 587 IRQ_TYPE_LEVEL_HIGH>;
+-				spi-max-frequency = <50000000>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 				status = "disabled";
+diff --git a/arch/arm64/configs/sm8150.config b/arch/arm64/configs/sm8150.config
+new file mode 100644
+index 0000000000000000000000000000000000000000..0abc54215a542f457be3d86e843932a61530b9fa
+--- /dev/null
++++ b/arch/arm64/configs/sm8150.config
+@@ -0,0 +1,7 @@
++# SPDX-License-Identifier: GPL-2.0
++CONFIG_PINCTRL_SM8150=y
++CONFIG_INTERCONNECT_QCOM_SM8150=y
++CONFIG_SM_DISPCC_8250=y
++CONFIG_SM_GCC_8150=y
++CONFIG_SM_GPUCC_8150=y
++CONFIG_SM_VIDEOCC_8150=y
+diff --git a/devices/gts6lwifi/device b/devices/gts6lwifi/device
+new file mode 100644
+index 0000000000000000000000000000000000000000..db08f75ea7ded973496e9a767056eb1a30a1d25f
+--- /dev/null
++++ b/devices/gts6lwifi/device
+@@ -0,0 +1,6 @@
++# Samsung Galaxy Tab S6 Wi-Fi
++name='Samsung Galaxy Tab S6 Wi-Fi (SM-T860)'
++vendor=qcom
++soc=sm8150
++boot=uefi
++dtb=qcom/sm8150-samsung-gts6lwifi
+diff --git a/devices/gts6lwifi/kernel.config b/devices/gts6lwifi/kernel.config
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce25d33bff3cf62dbd508fcd58cff0f16bed55bd
+--- /dev/null
++++ b/devices/gts6lwifi/kernel.config
+@@ -0,0 +1,34 @@
++# SPDX-License-Identifier: GPL-2.0
++#
++# Samsung Galaxy Tab S6 Wi-Fi
++
++# Project Aloha's UEFI starts the kernel and gives it the device tree
++# CONFIG_ARM64_FDT_HANDOFF is not set
++
++# The root filesystem comes up without an initrd
++CONFIG_SCSI_UFS_QCOM=y
++CONFIG_PHY_QCOM_QMP_UFS=y
++CONFIG_EXT4_FS=y
++
++# The picture of the UEFI, until the panel driver takes over
++CONFIG_DRM_SIMPLEDRM=y
++# CONFIG_FB_SIMPLE is not set
++CONFIG_DRM_PANEL_SAMSUNG_ANA38401=m
++CONFIG_TOUCHSCREEN_FTS1BA90A=y
++
++# Power-off goes through the PMIC: the one of the firmware hangs
++CONFIG_POWER_RESET_MSM=y
++CONFIG_POWER_RESET_QCOM_PON=y
++CONFIG_QCOM_WDT=y
++
++CONFIG_BATTERY_SM5705=y
++
++# The clock of the UEFI cannot be read and would take the place of the PMIC's
++# CONFIG_RTC_DRV_EFI is not set
++
++CONFIG_ATH10K_SNOC=m
++
++# Four CS35L41 amplifiers, and the microphones on a CS48L33
++CONFIG_SND_SOC_SM8250=m
++CONFIG_SND_SOC_CS35L41_I2C=m
++CONFIG_SND_SOC_CS48L32=m
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+index 4a94b4c5a95d8a369cdfbda798875ead3747aed1..3a0e8e4aec37ef6c564bd3f9f8a7aa67816a07b4 100644
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -227,18 +227,28 @@ static const struct freq_tbl ftbl_disp_cc_mdss_byte0_clk_src[] = {
+ 	{ }
+ };
+ 
++static struct clk_init_data disp_cc_mdss_byte0_clk_src_init = {
++	.name = "disp_cc_mdss_byte0_clk_src",
++	.parent_data = disp_cc_parent_data_2,
++	.num_parents = ARRAY_SIZE(disp_cc_parent_data_2),
++	.flags = CLK_SET_RATE_PARENT,
++	.ops = &clk_byte2_ops,
++};
++
+ static struct clk_rcg2 disp_cc_mdss_byte0_clk_src = {
+ 	.cmd_rcgr = 0x2110,
+ 	.mnd_width = 0,
+ 	.hid_width = 5,
+ 	.parent_map = disp_cc_parent_map_2,
+-	.clkr.hw.init = &(const struct clk_init_data) {
+-		.name = "disp_cc_mdss_byte0_clk_src",
+-		.parent_data = disp_cc_parent_data_2,
+-		.num_parents = ARRAY_SIZE(disp_cc_parent_data_2),
+-		.flags = CLK_SET_RATE_PARENT,
+-		.ops = &clk_byte2_ops,
+-	},
++	.clkr.hw.init = &disp_cc_mdss_byte0_clk_src_init,
++};
++
++static struct clk_init_data disp_cc_mdss_byte1_clk_src_init = {
++	.name = "disp_cc_mdss_byte1_clk_src",
++	.parent_data = disp_cc_parent_data_2,
++	.num_parents = ARRAY_SIZE(disp_cc_parent_data_2),
++	.flags = CLK_SET_RATE_PARENT,
++	.ops = &clk_byte2_ops,
+ };
+ 
+ static struct clk_rcg2 disp_cc_mdss_byte1_clk_src = {
+@@ -246,13 +256,7 @@ static struct clk_rcg2 disp_cc_mdss_byte1_clk_src = {
+ 	.mnd_width = 0,
+ 	.hid_width = 5,
+ 	.parent_map = disp_cc_parent_map_2,
+-	.clkr.hw.init = &(const struct clk_init_data) {
+-		.name = "disp_cc_mdss_byte1_clk_src",
+-		.parent_data = disp_cc_parent_data_2,
+-		.num_parents = ARRAY_SIZE(disp_cc_parent_data_2),
+-		.flags = CLK_SET_RATE_PARENT,
+-		.ops = &clk_byte2_ops,
+-	},
++	.clkr.hw.init = &disp_cc_mdss_byte1_clk_src_init,
+ };
+ 
+ static struct clk_rcg2 disp_cc_mdss_dp_aux1_clk_src = {
+@@ -1377,6 +1381,12 @@ static int disp_cc_sm8250_probe(struct platform_device *pdev)
+ 		clk_lucid_pll_configure(&disp_cc_pll1, regmap, &disp_cc_pll1_config);
+ 	}
+ 
++	/* The byte clock sources only switch parents while the new one runs */
++	if (of_device_is_compatible(pdev->dev.of_node, "qcom,sm8150-dispcc")) {
++		disp_cc_mdss_byte0_clk_src_init.flags |= CLK_OPS_PARENT_ENABLE;
++		disp_cc_mdss_byte1_clk_src_init.flags |= CLK_OPS_PARENT_ENABLE;
++	}
++
+ 	/* Enable clock gating for MDP clocks */
+ 	regmap_update_bits(regmap, 0x8000, 0x10, 0x10);
+ 
+diff --git a/drivers/clk/qcom/gcc-sm8150.c b/drivers/clk/qcom/gcc-sm8150.c
+index b38a4484268666e05d5d79c2cbdaeb7db8e5b22d..18759bb6e7d2dc177100db1c4ed1252cb6bbb603 100644
+--- a/drivers/clk/qcom/gcc-sm8150.c
++++ b/drivers/clk/qcom/gcc-sm8150.c
+@@ -3779,15 +3779,36 @@ static const struct of_device_id gcc_sm8150_match_table[] = {
+ };
+ MODULE_DEVICE_TABLE(of, gcc_sm8150_match_table);
+ 
++/* Clocks whose halt status the firmware can hide, see the binding */
++static struct clk_branch * const gcc_sm8150_hidden_halt_clocks[] = {
++	&gcc_aggre_ufs_phy_axi_clk,
++	&gcc_aggre_usb3_prim_axi_clk,
++	&gcc_cfg_noc_usb3_prim_axi_clk,
++	&gcc_ufs_phy_ahb_clk,
++	&gcc_ufs_phy_axi_clk,
++	&gcc_ufs_phy_ice_core_clk,
++	&gcc_ufs_phy_phy_aux_clk,
++	&gcc_ufs_phy_unipro_core_clk,
++	&gcc_usb30_prim_master_clk,
++	&gcc_usb30_prim_mock_utmi_clk,
++	&gcc_usb3_prim_phy_aux_clk,
++	&gcc_usb3_prim_phy_com_aux_clk,
++};
++
+ static int gcc_sm8150_probe(struct platform_device *pdev)
+ {
+ 	struct regmap *regmap;
++	unsigned int i;
+ 	int ret;
+ 
+ 	regmap = qcom_cc_map(pdev, &gcc_sm8150_desc);
+ 	if (IS_ERR(regmap))
+ 		return PTR_ERR(regmap);
+ 
++	if (of_property_read_bool(pdev->dev.of_node, "qcom,halt-status-hidden"))
++		for (i = 0; i < ARRAY_SIZE(gcc_sm8150_hidden_halt_clocks); i++)
++			gcc_sm8150_hidden_halt_clocks[i]->halt_check = BRANCH_HALT_SKIP;
++
+ 	/* Disable the GPLL0 active input to NPU and GPU via MISC registers */
+ 	regmap_update_bits(regmap, 0x4d110, 0x3, 0x3);
+ 	regmap_update_bits(regmap, 0x71028, 0x3, 0x3);
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index b9ec446ac465a6d3e92e751c13b11806414bc370..dc4396ca8ef1affba173923d379e9b10afcf5f41 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -1131,6 +1131,17 @@ config DRM_PANEL_SAMSUNG_S6E88A0_AMS452EF01
+ 	select DRM_MIPI_DSI
+ 	select VIDEOMODE_HELPERS
+ 
++config DRM_PANEL_SAMSUNG_ANA38401
++	tristate "Samsung AMSA05RB06 / Anapass ANA38401 dual-DSI panel"
++	depends on GPIOLIB
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	help
++	  Say Y or M here to enable the Samsung AMSA05RB06 AMOLED panel with
++	  an Anapass ANA38401 T-CON: 2560x1600 over two bonded DSI links in
++	  command mode, as fitted to the Galaxy Tab S6 (SM-T860).
++
+ config DRM_PANEL_SAMSUNG_ATNA33XC20
+ 	tristate "Samsung ATNA33XC20 eDP panel"
+ 	depends on OF
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 994c10c725fdea75179fdc5f94a8d0ede8234057..fb148de547be78bd84fb169a45d13f64e6270549 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -105,6 +105,7 @@ obj-$(CONFIG_DRM_PANEL_SAMSUNG_AMS592YP01) += panel-samsung-ams592yp01.o
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_AMS639RQ08) += panel-samsung-ams639rq08.o
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_AMS643AG01) += panel-samsung-ams643ag01.o
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_AMS667XX01) += panel-samsung-ams667xx01.o
++obj-$(CONFIG_DRM_PANEL_SAMSUNG_ANA38401) += panel-samsung-ana38401.o
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_ATNA33XC20) += panel-samsung-atna33xc20.o
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_DB7430) += panel-samsung-db7430.o
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_LD9040) += panel-samsung-ld9040.o
+diff --git a/drivers/gpu/drm/panel/panel-samsung-ana38401.c b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf4d2b3f3e
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+@@ -0,0 +1,554 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Samsung AMSA05RB06 AMOLED panel with an Anapass ANA38401 T-CON, as fitted
++ * to the Galaxy Tab S6 (SM-T860, gts6lwifi): 2560x1600, two bonded DSI links
++ * of 1280x1600 each, command mode, no DSC.
++ *
++ * Everything here comes from the stock T860XXS5DWH1 firmware:
++ *  - the panel node ss_dsi_panel_ANA38401_AMSA05RB06_WQXGA in the dtbo
++ *    (on/off command sets, timings, reset sequence, delays), and
++ *  - Samsung's kernel source for that release
++ *    (drivers/gpu/drm/msm/samsung/ANA38401_AMSA05RB06/, dsi-staging/dsi_panel.c)
++ *    for the power sequence and the AOR/ELVSS brightness table.
++ *
++ * Vendor behaviour this driver keeps on purpose:
++ *  - Power sequence "VDD on -> LP11 -> reset -> wait for T-CON ready -> HS"
++ *    (samsung,anapass-power-seq). prepare_prev_first gives LP11 before reset.
++ *  - Every command goes to the first link only (samsung,cmds-unicast) and in
++ *    its own transfer, with the packet type the vendor uses. The T-CON takes
++ *    the 2-byte "b2" parameter writes as DCS long writes, which the generic
++ *    mipi_dsi_dcs_write helpers would send as short ones.
++ *  - Display on is sent no earlier than 220 ms after sleep out
++ *    (samsung,wait_after_sleep_out_delay).
++ *
++ * Not vendor: the vendor on-sequence has no sleep-out command, but without
++ * one the T-CON stays in sleep in (0x0a reads 0x04 after display on) and the
++ * panel stays black. Exit sleep (0x11) after the on-sequence lights it.
++ *
++ * Brightness: the vendor driver sets AOR (0x90), ELVSS and a gamma table it
++ * computes from per-panel MTP data (smart dimming). This driver sends the
++ * vendor AOR/ELVSS table and keeps the neutral gamma the on-sequence writes,
++ * so luminance follows the AOR duty cycle. Colour at low levels can differ
++ * from stock; the brightness range is the same.
++ */
++
++#include <linux/backlight.h>
++#include <linux/delay.h>
++#include <linux/devm-helpers.h>
++#include <linux/gpio/consumer.h>
++#include <linux/iopoll.h>
++#include <linux/ktime.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/of_graph.h>
++#include <linux/regulator/consumer.h>
++#include <linux/slab.h>
++#include <linux/workqueue.h>
++
++#include <video/mipi_display.h>
++
++#include <drm/drm_mipi_dsi.h>
++#include <drm/drm_modes.h>
++#include <drm/drm_panel.h>
++#include <drm/drm_probe_helper.h>
++
++/* qcom,mdss-dsi-reset-sequence = <0 70 1 0>: held in reset for 70 ms. */
++#define ANA38401_RESET_MS		70
++/* qcom,supply-post-on-sleep / qcom,supply-pre-off-sleep for vddlcd. */
++#define ANA38401_VDD_ON_MS		10
++#define ANA38401_VDD_OFF_MS		5
++/*
++ * The vendor polls T-CON ready for 100 ms. A sister Anapass T-CON (Tab S8+)
++ * takes about 330 ms, so allow more before giving up and carrying on, as the
++ * vendor does.
++ */
++#define ANA38401_TCON_RDY_TIMEOUT_US	500000
++/* samsung,wait_after_sleep_out_delay = <220>. */
++#define ANA38401_DISPLAY_ON_DELAY_MS	220
++/* display_off_tx_cmds: wait byte 0x64 after 0x28. */
++#define ANA38401_DISPLAY_OFF_MS		100
++/*
++ * Touch sync (global parameter 127, "TSP_HTE, TSP_VTE Setting" in the vendor
++ * on-command) sent with the on-sequence, before display on, does not take:
++ * the on-cell touch controller (fts1ba90a) then never scans and reports no
++ * touch at all. Sent again this long after display on, it does. The delay is
++ * the one En Ser Labs found on the same tablet.
++ */
++#define ANA38401_TSP_SYNC_DELAY_MS	335
++
++struct ana38401 {
++	struct drm_panel panel;
++	struct mipi_dsi_device *dsi[2];
++	struct regulator *vdd;
++	struct gpio_desc *reset_gpio;
++	struct gpio_desc *tcon_rdy_gpio;
++	struct backlight_device *backlight;
++	/* Serialises command transfers between the panel and backlight paths. */
++	struct mutex lock;
++	bool on;
++	ktime_t sleep_out_time;
++	/* Touch sync again after display on. */
++	struct delayed_work tsp_sync_work;
++};
++
++static inline struct ana38401 *to_ana38401(struct drm_panel *panel)
++{
++	return container_of(panel, struct ana38401, panel);
++}
++
++/*
++ * One vendor command: DSI packet type plus payload, sent on the first link in
++ * high-speed mode (on/off-command-state = dsi_hs_mode).
++ */
++static void ana38401_tx(struct mipi_dsi_multi_context *dsi_ctx, u8 type,
++			const u8 *data, size_t len)
++{
++	struct mipi_dsi_device *dsi = dsi_ctx->dsi;
++	struct mipi_dsi_msg msg = {
++		.channel = dsi->channel,
++		.type = type,
++		.tx_buf = data,
++		.tx_len = len,
++	};
++	ssize_t ret;
++
++	if (dsi_ctx->accum_err)
++		return;
++
++	if (dsi->mode_flags & MIPI_DSI_MODE_LPM)
++		msg.flags |= MIPI_DSI_MSG_USE_LPM;
++
++	ret = dsi->host->ops->transfer(dsi->host, &msg);
++	if (ret < 0) {
++		dsi_ctx->accum_err = ret;
++		dev_err(&dsi->dev, "command %02x (type %02x) failed: %zd\n",
++			data[0], type, ret);
++	}
++}
++
++#define ana38401_short(ctx, seq...) do {				\
++		static const u8 d[] = { seq };				\
++		ana38401_tx(ctx, MIPI_DSI_DCS_SHORT_WRITE_PARAM, d, sizeof(d)); \
++	} while (0)
++
++#define ana38401_long(ctx, seq...) do {					\
++		static const u8 d[] = { seq };				\
++		ana38401_tx(ctx, MIPI_DSI_DCS_LONG_WRITE, d, sizeof(d)); \
++	} while (0)
++
++/* 0x83: gamma offsets, all neutral (0x80; the 0x00 bytes are the high bits). */
++static const u8 ana38401_gamma_neutral[] = {
++	0x83,
++	0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00, 0x80, 0x80, 0x00,
++	0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00, 0x80, 0x80, 0x00,
++	0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00, 0x80, 0x80, 0x00,
++};
++
++/*
++ * AOR and ELVSS per level, dimmest first. These are the rows of the vendor
++ * table_normal_br_info (ss_dsi_interpolation_ANA38401_AMSA05RB06.c) with
++ * duplicate AOR values dropped, since without the vendor gamma a repeated
++ * AOR gives the same luminance. ELVSS is the vendor's high-temperature
++ * column, the one it uses above 0 degrees C.
++ */
++static const struct {
++	u16 aor;
++	u8 elvss;
++} ana38401_levels[] = {
++	{ 0x18d, 0x0f }, { 0x18a, 0x0f }, { 0x187, 0x0f }, { 0x184, 0x10 },
++	{ 0x180, 0x10 }, { 0x17e, 0x10 }, { 0x17a, 0x10 }, { 0x177, 0x10 },
++	{ 0x174, 0x10 }, { 0x16f, 0x11 }, { 0x16d, 0x11 }, { 0x16a, 0x11 },
++	{ 0x166, 0x11 }, { 0x163, 0x11 }, { 0x15f, 0x12 }, { 0x15c, 0x12 },
++	{ 0x155, 0x12 }, { 0x152, 0x12 }, { 0x14e, 0x13 }, { 0x14a, 0x13 },
++	{ 0x144, 0x13 }, { 0x140, 0x13 }, { 0x13a, 0x14 }, { 0x132, 0x14 },
++	{ 0x12f, 0x14 }, { 0x128, 0x15 }, { 0x120, 0x15 }, { 0x116, 0x16 },
++	{ 0x10e, 0x16 }, { 0x107, 0x16 }, { 0x0fc, 0x17 }, { 0x0f2, 0x17 },
++	{ 0x0e6, 0x18 }, { 0x0db, 0x18 }, { 0x0cf, 0x19 }, { 0x0bf, 0x19 },
++	{ 0x0b1, 0x19 }, { 0x0a3, 0x19 }, { 0x09c, 0x16 }, { 0x08e, 0x15 },
++	{ 0x07c, 0x15 }, { 0x068, 0x15 }, { 0x054, 0x15 }, { 0x03e, 0x14 },
++	{ 0x024, 0x14 }, { 0x00e, 0x0f },
++};
++
++#define ANA38401_MAX_LEVEL	(ARRAY_SIZE(ana38401_levels) - 1)
++/*
++ * Boot level, low to spare the AMOLED; systemd-backlight restores the last
++ * level once userspace runs.
++ */
++#define ANA38401_DEFAULT_LEVEL	12
++
++/*
++ * Touch sync: global parameter 127 = 0x15, "TSP_HTE, TSP_VTE Setting"
++ * (vendor dsi_panel_ANA38401_AMSA05RB06_wqxga_octa_cmd.dtsi, first entry of
++ * the on-command).
++ */
++static void ana38401_tsp_sync(struct mipi_dsi_multi_context *ctx)
++{
++	ana38401_short(ctx, 0xb0, 0x7f);
++	ana38401_long(ctx, 0xb2, 0x15);
++}
++
++/* Vendor qcom,mdss-dsi-on-command, in order. */
++static void ana38401_on_sequence(struct mipi_dsi_multi_context *ctx)
++{
++	ana38401_tsp_sync(ctx);
++	ana38401_short(ctx, 0xb0, 0xbc);
++	ana38401_long(ctx, 0xb2, 0x04);
++	ana38401_tx(ctx, MIPI_DSI_DCS_LONG_WRITE, ana38401_gamma_neutral,
++		    sizeof(ana38401_gamma_neutral));
++	ana38401_long(ctx, 0x90, 0x00, 0x00, 0x0e);	/* AOR */
++	ana38401_short(ctx, 0xb0, 0x67);
++	ana38401_long(ctx, 0xb2, 0x0f);			/* ELVSS */
++	ana38401_short(ctx, 0xb0, 0x4d);
++	ana38401_long(ctx, 0xb2, 0x04);			/* ACL off */
++	ana38401_short(ctx, 0xb0, 0x49);
++	ana38401_long(ctx, 0xb2, 0x99);
++	ana38401_short(ctx, 0xb0, 0x36);
++	ana38401_long(ctx, 0xb2, 0x10);
++	ana38401_short(ctx, 0xb0, 0x35);
++	ana38401_long(ctx, 0xb2, 0x01);			/* latch */
++}
++
++/*
++ * Vendor brightness packet order: AOR (pac_aid_subdivision), ELVSS, then the
++ * gamma set, which ends with the 0x35 latch.
++ */
++static void ana38401_set_level(struct mipi_dsi_multi_context *ctx,
++			       unsigned int level)
++{
++	u16 aor = ana38401_levels[level].aor;
++	u8 aid[] = { 0x90, aor >> 8, 0x00, aor & 0xff };
++	u8 elvss[] = { 0xb2, ana38401_levels[level].elvss };
++
++	ana38401_tx(ctx, MIPI_DSI_DCS_LONG_WRITE, aid, sizeof(aid));
++	ana38401_short(ctx, 0xb0, 0x67);
++	ana38401_tx(ctx, MIPI_DSI_DCS_LONG_WRITE, elvss, sizeof(elvss));
++	ana38401_tx(ctx, MIPI_DSI_DCS_LONG_WRITE, ana38401_gamma_neutral,
++		    sizeof(ana38401_gamma_neutral));
++	ana38401_short(ctx, 0xb0, 0x35);
++	ana38401_long(ctx, 0xb2, 0x01);
++}
++
++/*
++ * AMSA05RB06 needs another touch sync on DSI0 after display on. Without
++ * the gamma latch touch stays silent, and omitting the level restore
++ * changes the colours. Repeat this after wake, not just at probe.
++ */
++static void ana38401_tsp_sync_work(struct work_struct *work)
++{
++	struct ana38401 *ctx = container_of(to_delayed_work(work),
++					    struct ana38401, tsp_sync_work);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++
++	mutex_lock(&ctx->lock);
++	if (!ctx->on)
++		goto out;
++
++	ana38401_tsp_sync(&dsi_ctx);
++	ana38401_short(&dsi_ctx, 0xb0, 0x35);
++	ana38401_long(&dsi_ctx, 0xb2, 0x01);
++	if (ctx->backlight)
++		ana38401_set_level(&dsi_ctx, backlight_get_brightness(ctx->backlight));
++out:
++	mutex_unlock(&ctx->lock);
++}
++
++static int ana38401_wait_tcon_ready(struct ana38401 *ctx)
++{
++	struct device *dev = &ctx->dsi[0]->dev;
++	int val, ret;
++
++	ret = read_poll_timeout(gpiod_get_value_cansleep, val, val != 0,
++				1000, ANA38401_TCON_RDY_TIMEOUT_US, false,
++				ctx->tcon_rdy_gpio);
++	if (val < 0)
++		return val;
++	if (ret)
++		dev_warn(dev, "T-CON not ready after %d ms, continuing\n",
++			 ANA38401_TCON_RDY_TIMEOUT_US / 1000);
++	return 0;
++}
++
++static int ana38401_prepare(struct drm_panel *panel)
++{
++	struct ana38401 *ctx = to_ana38401(panel);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++	int ret;
++
++	ret = regulator_enable(ctx->vdd);
++	if (ret)
++		return ret;
++	msleep(ANA38401_VDD_ON_MS);
++
++	/* The DSI links are in LP11 here (prepare_prev_first). */
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	msleep(ANA38401_RESET_MS);
++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++
++	ret = ana38401_wait_tcon_ready(ctx);
++	if (ret)
++		goto err;
++
++	mutex_lock(&ctx->lock);
++	ana38401_on_sequence(&dsi_ctx);
++	mipi_dsi_dcs_set_tear_on_multi(&dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
++	/* The stored level, even if the backlight is still marked blank. */
++	if (ctx->backlight)
++		ana38401_set_level(&dsi_ctx, ctx->backlight->props.brightness);
++	/* Exit sleep, sent like display on: "11 00". */
++	ana38401_tx(&dsi_ctx, MIPI_DSI_DCS_SHORT_WRITE,
++		    (const u8[]){ MIPI_DCS_EXIT_SLEEP_MODE, 0x00 }, 2);
++	ctx->sleep_out_time = ktime_get();
++	ctx->on = !dsi_ctx.accum_err;
++	mutex_unlock(&ctx->lock);
++
++	ret = dsi_ctx.accum_err;
++	if (ret)
++		goto err;
++
++	return 0;
++
++err:
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	regulator_disable(ctx->vdd);
++	return ret;
++}
++
++static int ana38401_enable(struct drm_panel *panel)
++{
++	struct ana38401 *ctx = to_ana38401(panel);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++	s64 since_sleep_out = ktime_ms_delta(ktime_get(), ctx->sleep_out_time);
++
++	if (since_sleep_out < ANA38401_DISPLAY_ON_DELAY_MS)
++		msleep(ANA38401_DISPLAY_ON_DELAY_MS - since_sleep_out);
++
++	/* display_on_tx_cmds: DCS short write without parameter, "29 00". */
++	mutex_lock(&ctx->lock);
++	ana38401_tx(&dsi_ctx, MIPI_DSI_DCS_SHORT_WRITE,
++		    (const u8[]){ MIPI_DCS_SET_DISPLAY_ON, 0x00 }, 2);
++	mutex_unlock(&ctx->lock);
++
++	schedule_delayed_work(&ctx->tsp_sync_work,
++			      msecs_to_jiffies(ANA38401_TSP_SYNC_DELAY_MS));
++
++	return dsi_ctx.accum_err;
++}
++
++static int ana38401_disable(struct drm_panel *panel)
++{
++	struct ana38401 *ctx = to_ana38401(panel);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++
++	cancel_delayed_work_sync(&ctx->tsp_sync_work);
++
++	mutex_lock(&ctx->lock);
++	/* display_off_tx_cmds: "28 00", then 100 ms. */
++	ana38401_tx(&dsi_ctx, MIPI_DSI_DCS_SHORT_WRITE,
++		    (const u8[]){ MIPI_DCS_SET_DISPLAY_OFF, 0x00 }, 2);
++	mutex_unlock(&ctx->lock);
++	msleep(ANA38401_DISPLAY_OFF_MS);
++
++	return dsi_ctx.accum_err;
++}
++
++static int ana38401_unprepare(struct drm_panel *panel)
++{
++	struct ana38401 *ctx = to_ana38401(panel);
++
++	mutex_lock(&ctx->lock);
++	ctx->on = false;
++	mutex_unlock(&ctx->lock);
++
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	msleep(ANA38401_VDD_OFF_MS);
++	regulator_disable(ctx->vdd);
++
++	return 0;
++}
++
++/*
++ * The full mode across both links. Per link the vendor timing is 1280x1600,
++ * h-front 110, h-pulse 42, h-back 110, v-front 10, v-pulse 2, v-back 6, at
++ * 60 Hz and 898 Mbit/s per lane.
++ */
++static const struct drm_display_mode ana38401_mode = {
++	.clock = (2560 + 220 + 84 + 220) * (1600 + 10 + 2 + 6) * 60 / 1000,
++	.hdisplay = 2560,
++	.hsync_start = 2560 + 220,
++	.hsync_end = 2560 + 220 + 84,
++	.htotal = 2560 + 220 + 84 + 220,
++	.vdisplay = 1600,
++	.vsync_start = 1600 + 10,
++	.vsync_end = 1600 + 10 + 2,
++	.vtotal = 1600 + 10 + 2 + 6,
++	.width_mm = 227,
++	.height_mm = 142,
++	.type = DRM_MODE_TYPE_DRIVER,
++};
++
++static int ana38401_get_modes(struct drm_panel *panel,
++			      struct drm_connector *connector)
++{
++	return drm_connector_helper_get_modes_fixed(connector, &ana38401_mode);
++}
++
++static const struct drm_panel_funcs ana38401_panel_funcs = {
++	.prepare = ana38401_prepare,
++	.enable = ana38401_enable,
++	.disable = ana38401_disable,
++	.unprepare = ana38401_unprepare,
++	.get_modes = ana38401_get_modes,
++};
++
++static int ana38401_bl_update_status(struct backlight_device *bl)
++{
++	struct ana38401 *ctx = bl_get_data(bl);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++
++	/* Blanking is the panel's display-off; keep the level for later. */
++	if (backlight_is_blank(bl))
++		return 0;
++
++	mutex_lock(&ctx->lock);
++	/* While the panel is off the level is applied by the next prepare. */
++	if (ctx->on)
++		ana38401_set_level(&dsi_ctx, backlight_get_brightness(bl));
++	mutex_unlock(&ctx->lock);
++
++	return dsi_ctx.accum_err;
++}
++
++static const struct backlight_ops ana38401_bl_ops = {
++	.options = BL_CORE_SUSPENDRESUME,
++	.update_status = ana38401_bl_update_status,
++};
++
++static int ana38401_probe(struct mipi_dsi_device *dsi)
++{
++	struct device *dev = &dsi->dev;
++	const struct backlight_properties props = {
++		.type = BACKLIGHT_RAW,
++		.brightness = ANA38401_DEFAULT_LEVEL,
++		.max_brightness = ANA38401_MAX_LEVEL,
++	};
++	struct mipi_dsi_device_info info = { .type = "ANA38401 DSI1" };
++	struct mipi_dsi_host *dsi1_host;
++	struct device_node *dsi1_node;
++	struct ana38401 *ctx;
++	int ret, i;
++
++	ctx = devm_drm_panel_alloc(dev, struct ana38401, panel,
++				   &ana38401_panel_funcs,
++				   DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(ctx))
++		return PTR_ERR(ctx);
++
++	ret = devm_mutex_init(dev, &ctx->lock);
++	if (ret)
++		return ret;
++
++	ret = devm_delayed_work_autocancel(dev, &ctx->tsp_sync_work,
++					   ana38401_tsp_sync_work);
++	if (ret)
++		return ret;
++
++	ctx->vdd = devm_regulator_get(dev, "vdd");
++	if (IS_ERR(ctx->vdd))
++		return dev_err_probe(dev, PTR_ERR(ctx->vdd),
++				     "failed to get vdd supply\n");
++
++	/*
++	 * The bootloader left the panel running. Leave reset deasserted until
++	 * prepare, so the inherited picture stays until the takeover.
++	 */
++	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_LOW);
++	if (IS_ERR(ctx->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
++				     "failed to get reset gpio\n");
++
++	ctx->tcon_rdy_gpio = devm_gpiod_get(dev, "tcon-rdy", GPIOD_IN);
++	if (IS_ERR(ctx->tcon_rdy_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->tcon_rdy_gpio),
++				     "failed to get tcon-rdy gpio\n");
++
++	/* The second link is the panel's port@1, on the other DSI host. */
++	dsi1_node = of_graph_get_remote_node(dev->of_node, 1, -1);
++	if (!dsi1_node)
++		return dev_err_probe(dev, -ENODEV, "no second DSI link in DT\n");
++
++	dsi1_host = of_find_mipi_dsi_host_by_node(dsi1_node);
++	info.node = dsi1_node;
++	if (!dsi1_host) {
++		of_node_put(dsi1_node);
++		return dev_err_probe(dev, -EPROBE_DEFER,
++				     "second DSI host not registered yet\n");
++	}
++
++	ctx->dsi[1] = devm_mipi_dsi_device_register_full(dev, dsi1_host, &info);
++	of_node_put(dsi1_node);
++	if (IS_ERR(ctx->dsi[1]))
++		return dev_err_probe(dev, PTR_ERR(ctx->dsi[1]),
++				     "failed to register second DSI device\n");
++
++	ctx->dsi[0] = dsi;
++	mipi_dsi_set_drvdata(dsi, ctx);
++	mipi_dsi_set_drvdata(ctx->dsi[1], ctx);
++
++	ctx->panel.prepare_prev_first = true;
++
++	ctx->backlight = devm_backlight_device_register(dev, dev_name(dev), dev,
++							ctx, &ana38401_bl_ops,
++							&props);
++	if (IS_ERR(ctx->backlight))
++		return dev_err_probe(dev, PTR_ERR(ctx->backlight),
++				     "failed to register backlight\n");
++	ctx->panel.backlight = ctx->backlight;
++
++	drm_panel_add(&ctx->panel);
++
++	for (i = 0; i < ARRAY_SIZE(ctx->dsi); i++) {
++		/*
++		 * Command mode (no MIPI_DSI_MODE_VIDEO), continuous HS clock
++		 * (qcom,mdss-dsi-force-clock-lane-hs), EoT appended.
++		 */
++		ctx->dsi[i]->lanes = 4;
++		ctx->dsi[i]->format = MIPI_DSI_FMT_RGB888;
++		ctx->dsi[i]->mode_flags = 0;
++
++		ret = devm_mipi_dsi_attach(dev, ctx->dsi[i]);
++		if (ret < 0) {
++			drm_panel_remove(&ctx->panel);
++			return dev_err_probe(dev, ret,
++					     "failed to attach DSI%d\n", i);
++		}
++	}
++
++	return 0;
++}
++
++static void ana38401_remove(struct mipi_dsi_device *dsi)
++{
++	struct ana38401 *ctx = mipi_dsi_get_drvdata(dsi);
++
++	drm_panel_remove(&ctx->panel);
++}
++
++static const struct of_device_id ana38401_of_match[] = {
++	{ .compatible = "samsung,ana38401-amsa05rb06" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, ana38401_of_match);
++
++static struct mipi_dsi_driver ana38401_driver = {
++	.probe = ana38401_probe,
++	.remove = ana38401_remove,
++	.driver = {
++		.name = "panel-samsung-ana38401",
++		.of_match_table = ana38401_of_match,
++	},
++};
++module_mipi_dsi_driver(ana38401_driver);
++
++MODULE_DESCRIPTION("Samsung AMSA05RB06 / Anapass ANA38401 dual-DSI panel");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 588f94b8669c1352cb48f39d0de6a577d503e731..40ce55e2ec32870ee94d834f4d81a6cf8138e69a 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1291,6 +1291,16 @@ config TOUCHSCREEN_STMFTS
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called stmfts.
+ 
++config TOUCHSCREEN_FTS1BA90A
++	tristate "STMicroelectronics FTS1BA90A touchscreen"
++	depends on I2C
++	help
++	  Say Y here if you want support for the STMicroelectronics
++	  FTS1BA90A touchscreen, as fitted to the Samsung Galaxy Tab S6.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called fts1ba90a.
++
+ config TOUCHSCREEN_STMPE
+ 	tristate "STMicroelectronics STMPE touchscreens"
+ 	depends on MFD_STMPE
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index 5c7824871fa05de4ef58cc10075a45c5a1d77507..0aab8bf0657c5fd07d2e094c57e116cefac39b7c 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -84,6 +84,7 @@ obj-$(CONFIG_TOUCHSCREEN_SILEAD)	+= silead.o
+ obj-$(CONFIG_TOUCHSCREEN_SIS_I2C)	+= sis_i2c.o
+ obj-$(CONFIG_TOUCHSCREEN_ST1232)	+= st1232.o
+ obj-$(CONFIG_TOUCHSCREEN_STMFTS)	+= stmfts.o
++obj-$(CONFIG_TOUCHSCREEN_FTS1BA90A)	+= fts1ba90a.o
+ obj-$(CONFIG_TOUCHSCREEN_STMPE)		+= stmpe-ts.o
+ obj-$(CONFIG_TOUCHSCREEN_SUN4I)		+= sun4i-ts.o
+ obj-$(CONFIG_TOUCHSCREEN_SUR40)		+= sur40.o
+diff --git a/drivers/input/touchscreen/fts1ba90a.c b/drivers/input/touchscreen/fts1ba90a.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbd562041d12aa7ec2b51043d00d7f74add84095
+--- /dev/null
++++ b/drivers/input/touchscreen/fts1ba90a.c
+@@ -0,0 +1,650 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * STMicroelectronics FTS1BA90A touchscreen driver (Samsung "FingerTip S").
++ *
++ * Minimal mainline-style port of Samsung's downstream fts_ts driver
++ * (Samsung_Kernel_sm8450_common_gts8x, drivers/input/touchscreen/stm/
++ * fts1ba90a/, GPL-2.0), with the sec_input factory/command layer removed.
++ *
++ * This part is NOT compatible with mainline stmfts.c: it uses 16-byte
++ * events read with opcodes 0x60 (one) / 0x61 (all remaining), and scan
++ * control via 0xA0, where stmfts speaks an 8-byte-event protocol with a
++ * different opcode map. Binding stmfts to it probes -ETIMEDOUT.
++ *
++ * Only firmware already resident in the IC is used; there is no firmware
++ * download path here. The Samsung bootloader chain leaves the IC flashed
++ * and this driver only resets and configures it.
++ */
++
++#include <linux/delay.h>
++#include <linux/i2c.h>
++#include <linux/input.h>
++#include <linux/input/mt.h>
++#include <linux/input/touchscreen.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/regulator/consumer.h>
++
++/*
++ * READ_ONE_EVENT returns 16 bytes, but an event is 8 (fw 0x0037): the second
++ * half holds the next event of the same scan, and READ_ALL_EVENT continues
++ * after it. Byte 7 counts the events still to come, including the second half.
++ */
++#define FTS_EVENT_SIZE			8
++#define FTS_READ_ONE_SIZE		16
++#define FTS_FIFO_MAX			32
++#define FTS_FINGER_MAX			10
++#define FTS_I2C_RETRY_CNT		3
++#define FTS_RETRY_COUNT			10
++
++/*
++ * How long to wait for a command's echo event.
++ *
++ * Force calibration takes seconds. Other commands answer promptly or, on the
++ * Galaxy Tab S6 (fw 0x0037), not at all: the scan enable 0xA0 is one of those.
++ */
++#define FTS_ECHO_POLL_MS		20
++#define FTS_ECHO_TIMEOUT_MS		300
++#define FTS_ECHO_TIMEOUT_CAL_MS		5000
++
++/* command opcodes (downstream fts_ts.h) */
++#define FTS_CMD_SENSE_OFF		0x11
++#define FTS_CMD_FORCE_CALIBRATION	0x13
++#define FTS_READ_DEVICE_ID		0x22
++#define FTS_READ_PANEL_INFO		0x23
++#define FTS_READ_FW_VERSION		0x24
++#define FTS_CMD_SET_TOUCH_FUNCTION	0x30
++#define FTS_READ_ONE_EVENT		0x60
++#define FTS_READ_ALL_EVENT		0x61
++#define FTS_CMD_CLEAR_ALL_EVENT		0x62
++
++/* chip id bytes returned by FTS_READ_DEVICE_ID */
++#define FTS_ID0				0x39
++#define FTS_ID1				0x36
++
++/* 0x30 touch-function bits: touch | palm | wet */
++#define FTS_TOUCHTYPE_DEFAULT_ENABLE	0x61
++
++/* event id, low 2 bits of byte 0 */
++#define FTS_COORDINATE_EVENT		0
++#define FTS_STATUS_EVENT		1
++#define FTS_GESTURE_EVENT		2
++#define FTS_VENDOR_EVENT		3
++
++/* status events (eid == FTS_STATUS_EVENT), stype in byte0 bits 2-5 */
++#define FTS_EVENT_STATUSTYPE_ERROR	1
++#define FTS_EVENT_STATUSTYPE_INFO	2
++#define FTS_ERR_EVENT_QUEUE_FULL	0x01
++#define FTS_ERR_EVENT_ESD		0x02
++#define FTS_INFO_READY_STATUS		0x00
++
++/* full byte-0 values */
++#define FTS_EVENT_STATUS_REPORT		0x43	/* echo carrier */
++#define FTS_EVENT_ERROR_REPORT		0xF3
++
++/* coordinate actions, byte0 bits 6-7 */
++#define FTS_ACTION_PRESS		1
++#define FTS_ACTION_MOVE			2
++#define FTS_ACTION_RELEASE		3
++
++/* touch types accepted as finger contacts */
++#define FTS_TTYPE_NORMAL		0
++#define FTS_TTYPE_GLOVE			3
++#define FTS_TTYPE_PALM			5
++#define FTS_TTYPE_WET			6
++
++struct fts1ba90a {
++	struct i2c_client *client;
++	struct input_dev *input;
++	struct touchscreen_properties prop;
++	struct regulator *vdd;		/* IO rail, stock tsp_io_ldo (1.848 V) */
++	struct regulator *avdd;		/* analog rail, stock tsp_avdd_ldo (3.3 V) */
++	struct mutex io_lock;		/* serialises i2c transactions */
++	u16 max_x;
++	u16 max_y;
++};
++
++static int fts1ba90a_write(struct fts1ba90a *ts, const u8 *buf, int len)
++{
++	struct i2c_msg msg = {
++		.addr = ts->client->addr,
++		.len = len,
++		.buf = (u8 *)buf,
++	};
++	int retry = FTS_I2C_RETRY_CNT;
++	int ret;
++
++	mutex_lock(&ts->io_lock);
++	do {
++		ret = i2c_transfer(ts->client->adapter, &msg, 1);
++		if (ret == 1)
++			break;
++		usleep_range(10000, 11000);
++	} while (--retry > 0);
++	mutex_unlock(&ts->io_lock);
++
++	if (ret != 1) {
++		dev_err(&ts->client->dev, "write [%02x..] failed: %d\n",
++			buf[0], ret);
++		return ret < 0 ? ret : -EIO;
++	}
++	return 0;
++}
++
++static int fts1ba90a_read(struct fts1ba90a *ts, const u8 *cmd, int cmd_len,
++			  u8 *buf, int len)
++{
++	struct i2c_msg msgs[2] = {
++		{
++			.addr = ts->client->addr,
++			.len = cmd_len,
++			.buf = (u8 *)cmd,
++		}, {
++			.addr = ts->client->addr,
++			.flags = I2C_M_RD,
++			.len = len,
++			.buf = buf,
++		},
++	};
++	int retry = FTS_I2C_RETRY_CNT;
++	int ret;
++
++	mutex_lock(&ts->io_lock);
++	do {
++		ret = i2c_transfer(ts->client->adapter, msgs, 2);
++		if (ret == 2)
++			break;
++		usleep_range(10000, 11000);
++	} while (--retry > 0);
++	mutex_unlock(&ts->io_lock);
++
++	if (ret != 2) {
++		dev_err(&ts->client->dev, "read [%02x..] failed: %d\n",
++			cmd[0], ret);
++		return ret < 0 ? ret : -EIO;
++	}
++	return 0;
++}
++
++/*
++ * Poll the one-event FIFO until the firmware posts its "ready" status
++ * event (stype INFO, id READY). The downstream driver allows 150 poll
++ * iterations at 20 ms; keep the same 3 s ceiling.
++ */
++static int fts1ba90a_wait_for_ready(struct fts1ba90a *ts)
++{
++	u8 cmd = FTS_READ_ONE_EVENT;
++	u8 data[FTS_READ_ONE_SIZE];
++	int err_cnt = 0;
++	int retry = 0;
++	int ret;
++
++	for (;;) {
++		ret = fts1ba90a_read(ts, &cmd, 1, data, FTS_READ_ONE_SIZE);
++		if (ret < 0)
++			return ret;
++
++		if (((data[0] >> 2) & 0xf) == FTS_EVENT_STATUSTYPE_INFO &&
++		    data[1] == FTS_INFO_READY_STATUS)
++			return 0;
++
++		if (data[0] == FTS_EVENT_ERROR_REPORT) {
++			/*
++			 * 0x20-0x21 / 0xA0-0xA8 flag config/cx corruption,
++			 * 0x24 etc. broken OSC trim. Without the factory
++			 * tooling there is no recovery path here, so just
++			 * name the failure.
++			 */
++			dev_err(&ts->client->dev,
++				"boot error event: %*ph\n", 8, data);
++			if (err_cnt++ > 32)
++				return -EIO;
++			continue;
++		}
++
++		if (retry++ > FTS_RETRY_COUNT * 15) {
++			dev_err(&ts->client->dev,
++				"timed out waiting for ready: %*ph\n", 8, data);
++			return -ETIMEDOUT;
++		}
++		msleep(FTS_ECHO_POLL_MS);
++	}
++}
++
++/*
++ * Write a command and wait for the firmware to echo it back as a vendor
++ * event (0x43 0x01 <cmd bytes>). Commands with side effects (calibration,
++ * scan-mode change) complete asynchronously and signal via this echo.
++ */
++static int fts1ba90a_write_wait_echo(struct fts1ba90a *ts, const u8 *cmd,
++				     int cmd_len, int delay_ms,
++				     int echo_timeout_ms)
++{
++	u8 read_cmd = FTS_READ_ONE_EVENT;
++	u8 data[FTS_READ_ONE_SIZE];
++	int cmp = min(cmd_len, 4);
++	int retry = 0;
++	int ret;
++
++	ret = fts1ba90a_write(ts, cmd, cmd_len);
++	if (ret < 0)
++		return ret;
++
++	if (delay_ms)
++		msleep(delay_ms);
++
++	for (;;) {
++		ret = fts1ba90a_read(ts, &read_cmd, 1, data, FTS_READ_ONE_SIZE);
++		if (ret < 0)
++			return ret;
++
++		if (data[0] == FTS_EVENT_STATUS_REPORT && data[1] == 0x01 &&
++		    !memcmp(&data[2], cmd, cmp))
++			return 0;
++
++		if (retry++ > echo_timeout_ms / FTS_ECHO_POLL_MS) {
++			/*
++			 * Tab S6-era firmware (fw 0x0037) does not emit the
++			 * echo event this check expects; the chip ID read has
++			 * already proven the part alive, so treat a missing
++			 * echo as informational and carry on.
++			 */
++			dev_warn(&ts->client->dev,
++				 "no echo for cmd %02x (ignored): %*ph\n",
++				 cmd[0], 8, data);
++			return 0;
++		}
++		msleep(FTS_ECHO_POLL_MS);
++	}
++}
++
++static int fts1ba90a_system_reset(struct fts1ba90a *ts)
++{
++	static const u8 reset_cmd[6] = { 0xFA, 0x20, 0x00, 0x00, 0x24, 0x81 };
++	static const u8 crc_cmd[5] = { 0xFA, 0x20, 0x00, 0x00, 0x78 };
++	u8 crc = 0;
++	int ret;
++
++	ret = fts1ba90a_write(ts, reset_cmd, sizeof(reset_cmd));
++	if (ret < 0)
++		return ret;
++
++	msleep(10);
++
++	/* firmware CRC status; non-fatal, but worth a line if it is bad */
++	ret = fts1ba90a_read(ts, crc_cmd, sizeof(crc_cmd), &crc, 1);
++	if (ret == 0 && (crc & 0x03))
++		dev_warn(&ts->client->dev,
++			 "firmware CRC error reported: %02x\n", crc);
++
++	return fts1ba90a_wait_for_ready(ts);
++}
++
++static int fts1ba90a_read_ids(struct fts1ba90a *ts)
++{
++	u8 cmd = FTS_READ_DEVICE_ID;
++	u8 id[5] = { 0 };
++	u8 ver[9] = { 0 };
++	u8 panel[11] = { 0 };
++	int ret;
++
++	ret = fts1ba90a_read(ts, &cmd, 1, id, sizeof(id));
++	if (ret < 0)
++		return ret;
++
++	if (id[2] != FTS_ID0 && id[3] != FTS_ID1) {
++		dev_err(&ts->client->dev, "unexpected chip id: %*ph\n", 5, id);
++		return -ENODEV;
++	}
++
++	cmd = FTS_READ_FW_VERSION;
++	ret = fts1ba90a_read(ts, &cmd, 1, ver, sizeof(ver));
++	if (ret < 0)
++		return ret;
++
++	cmd = FTS_READ_PANEL_INFO;
++	ret = fts1ba90a_read(ts, &cmd, 1, panel, sizeof(panel));
++	if (ret < 0)
++		return ret;
++
++	ts->max_x = (panel[0] << 8) | panel[1];
++	ts->max_y = (panel[2] << 8) | panel[3];
++
++	dev_info(&ts->client->dev,
++		 "%c%c id %02x%02x fw 0x%04x cfg 0x%04x main 0x%04x, %ux%u, tx/rx %u/%u\n",
++		 id[0], id[1], id[2], id[3],
++		 (ver[0] << 8) | ver[1], (ver[2] << 8) | ver[3],
++		 ver[4] | (ver[5] << 8),
++		 ts->max_x + 1, ts->max_y + 1, panel[8], panel[9]);
++
++	return 0;
++}
++
++/*
++ * Post-reset configuration: enable the default touch types, clear the
++ * event FIFO and start mutual/self scanning (0xA0). Calibration (0x13)
++ * is only run on probe, mirroring downstream fts_init vs fts_reinit.
++ */
++static int fts1ba90a_configure(struct fts1ba90a *ts, bool calibrate)
++{
++	static const u8 touch_fn[3] = { FTS_CMD_SET_TOUCH_FUNCTION,
++					FTS_TOUCHTYPE_DEFAULT_ENABLE, 0x00 };
++	static const u8 cal_cmd[1] = { FTS_CMD_FORCE_CALIBRATION };
++	static const u8 clear_cmd[1] = { FTS_CMD_CLEAR_ALL_EVENT };
++	static const u8 scan_cmd[3] = { 0xA0, 0x00, 0x01 }; /* MS/SS scan */
++	int ret;
++
++	ret = fts1ba90a_write(ts, touch_fn, sizeof(touch_fn));
++	if (ret < 0)
++		return ret;
++
++	msleep(10);
++
++	if (calibrate) {
++		ret = fts1ba90a_write_wait_echo(ts, cal_cmd, sizeof(cal_cmd), 0,
++						FTS_ECHO_TIMEOUT_CAL_MS);
++		if (ret < 0)
++			dev_warn(&ts->client->dev, "calibration not confirmed\n");
++	}
++
++	ret = fts1ba90a_write_wait_echo(ts, clear_cmd, sizeof(clear_cmd), 0,
++					FTS_ECHO_TIMEOUT_MS);
++	if (ret < 0)
++		return ret;
++
++	return fts1ba90a_write_wait_echo(ts, scan_cmd, sizeof(scan_cmd), 0,
++					 FTS_ECHO_TIMEOUT_MS);
++}
++
++static int fts1ba90a_power_on(struct fts1ba90a *ts)
++{
++	int ret;
++
++	ret = regulator_enable(ts->vdd);
++	if (ret)
++		return ret;
++	usleep_range(1000, 1500);
++	ret = regulator_enable(ts->avdd);
++	if (ret) {
++		regulator_disable(ts->vdd);
++		return ret;
++	}
++	msleep(10);
++	return 0;
++}
++
++static void fts1ba90a_power_off(struct fts1ba90a *ts)
++{
++	regulator_disable(ts->avdd);
++	usleep_range(4000, 5000);
++	regulator_disable(ts->vdd);
++}
++
++static void fts1ba90a_release_all(struct fts1ba90a *ts)
++{
++	int i;
++
++	for (i = 0; i < FTS_FINGER_MAX; i++) {
++		input_mt_slot(ts->input, i);
++		input_mt_report_slot_inactive(ts->input);
++	}
++	input_mt_sync_frame(ts->input);
++	input_sync(ts->input);
++}
++
++static void fts1ba90a_handle_coordinate(struct fts1ba90a *ts, const u8 *ev)
++{
++	u8 tid = (ev[0] >> 2) & 0xf;
++	u8 action = ev[0] >> 6;
++	u8 ttype = ((ev[6] >> 6) << 2) | (ev[7] >> 6);
++	u16 x = (ev[1] << 4) | (ev[3] >> 4);
++	u16 y = (ev[2] << 4) | (ev[3] & 0xf);
++
++	if (tid >= FTS_FINGER_MAX)
++		return;
++
++	/* hover/proximity/stylus and friends are not reported */
++	if (ttype != FTS_TTYPE_NORMAL && ttype != FTS_TTYPE_PALM &&
++	    ttype != FTS_TTYPE_WET && ttype != FTS_TTYPE_GLOVE)
++		return;
++
++	input_mt_slot(ts->input, tid);
++
++	switch (action) {
++	case FTS_ACTION_PRESS:
++	case FTS_ACTION_MOVE:
++		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
++		touchscreen_report_pos(ts->input, &ts->prop, x, y, true);
++		input_report_abs(ts->input, ABS_MT_TOUCH_MAJOR, ev[4]);
++		input_report_abs(ts->input, ABS_MT_TOUCH_MINOR, ev[5]);
++		break;
++	case FTS_ACTION_RELEASE:
++		input_mt_report_slot_inactive(ts->input);
++		break;
++	}
++}
++
++static void fts1ba90a_handle_status(struct fts1ba90a *ts, const u8 *ev)
++{
++	u8 stype = (ev[0] >> 2) & 0xf;
++
++	if (stype != FTS_EVENT_STATUSTYPE_ERROR)
++		return;
++
++	if (ev[1] == FTS_ERR_EVENT_QUEUE_FULL) {
++		dev_err(&ts->client->dev, "event queue full, releasing\n");
++		fts1ba90a_release_all(ts);
++	} else if (ev[1] == FTS_ERR_EVENT_ESD) {
++		/*
++		 * Downstream schedules a full reset here. Log it first; if
++		 * it ever fires in practice, wire up a reset worker.
++		 */
++		dev_err(&ts->client->dev, "ESD error reported\n");
++	}
++}
++
++static irqreturn_t fts1ba90a_irq_handler(int irq, void *dev_id)
++{
++	struct fts1ba90a *ts = dev_id;
++	u8 data[FTS_FIFO_MAX * FTS_EVENT_SIZE];
++	u8 cmd = FTS_READ_ONE_EVENT;
++	int left, i;
++
++	if (fts1ba90a_read(ts, &cmd, 1, data, FTS_READ_ONE_SIZE) < 0)
++		return IRQ_HANDLED;
++
++	left = data[7] & 0x3f;
++	if (left >= FTS_FIFO_MAX)
++		left = FTS_FIFO_MAX - 1;
++
++	if (left > 1) {
++		cmd = FTS_READ_ALL_EVENT;
++		if (fts1ba90a_read(ts, &cmd, 1, &data[FTS_READ_ONE_SIZE],
++				   (left - 1) * FTS_EVENT_SIZE) < 0)
++			left = 1;
++	}
++
++	for (i = 0; i <= left; i++) {
++		const u8 *ev = &data[i * FTS_EVENT_SIZE];
++
++		switch (ev[0] & 0x3) {
++		case FTS_COORDINATE_EVENT:
++			fts1ba90a_handle_coordinate(ts, ev);
++			break;
++		case FTS_STATUS_EVENT:
++			fts1ba90a_handle_status(ts, ev);
++			break;
++		default:
++			dev_dbg(&ts->client->dev, "event: %*ph\n", 8, ev);
++			break;
++		}
++	}
++
++	input_mt_sync_frame(ts->input);
++	input_sync(ts->input);
++
++	return IRQ_HANDLED;
++}
++
++static int fts1ba90a_probe(struct i2c_client *client)
++{
++	struct fts1ba90a *ts;
++	int ret;
++
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
++		return -ENXIO;
++
++	ts = devm_kzalloc(&client->dev, sizeof(*ts), GFP_KERNEL);
++	if (!ts)
++		return -ENOMEM;
++
++	ts->client = client;
++	mutex_init(&ts->io_lock);
++	i2c_set_clientdata(client, ts);
++
++	ts->vdd = devm_regulator_get(&client->dev, "vdd");
++	if (IS_ERR(ts->vdd))
++		return dev_err_probe(&client->dev, PTR_ERR(ts->vdd),
++				     "failed to get vdd\n");
++
++	ts->avdd = devm_regulator_get(&client->dev, "avdd");
++	if (IS_ERR(ts->avdd))
++		return dev_err_probe(&client->dev, PTR_ERR(ts->avdd),
++				     "failed to get avdd\n");
++
++	ret = fts1ba90a_power_on(ts);
++	if (ret)
++		return dev_err_probe(&client->dev, ret, "failed to power on\n");
++
++	ret = fts1ba90a_system_reset(ts);
++	if (ret < 0)
++		goto err_power_off;
++
++	ret = fts1ba90a_read_ids(ts);
++	if (ret < 0)
++		goto err_power_off;
++
++	ret = fts1ba90a_configure(ts, true);
++	if (ret < 0)
++		goto err_power_off;
++
++	ts->input = devm_input_allocate_device(&client->dev);
++	if (!ts->input) {
++		ret = -ENOMEM;
++		goto err_power_off;
++	}
++
++	ts->input->name = "STMicroelectronics FTS1BA90A";
++	ts->input->phys = "input/ts";
++	ts->input->id.bustype = BUS_I2C;
++
++	input_set_abs_params(ts->input, ABS_MT_POSITION_X, 0, ts->max_x, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_POSITION_Y, 0, ts->max_y, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_TOUCH_MAJOR, 0, 255, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_TOUCH_MINOR, 0, 255, 0, 0);
++	touchscreen_parse_properties(ts->input, true, &ts->prop);
++
++	ret = input_mt_init_slots(ts->input, FTS_FINGER_MAX, INPUT_MT_DIRECT);
++	if (ret)
++		goto err_power_off;
++
++	ret = input_register_device(ts->input);
++	if (ret)
++		goto err_power_off;
++
++	ret = devm_request_threaded_irq(&client->dev, client->irq, NULL,
++					fts1ba90a_irq_handler, IRQF_ONESHOT,
++					"fts1ba90a", ts);
++	if (ret) {
++		dev_err_probe(&client->dev, ret, "failed to request irq %d\n",
++			      client->irq);
++		goto err_power_off;
++	}
++
++	return 0;
++
++err_power_off:
++	fts1ba90a_power_off(ts);
++	return ret;
++}
++
++static void fts1ba90a_remove(struct i2c_client *client)
++{
++	struct fts1ba90a *ts = i2c_get_clientdata(client);
++
++	disable_irq(client->irq);
++	fts1ba90a_power_off(ts);
++}
++
++static int fts1ba90a_suspend(struct device *dev)
++{
++	struct fts1ba90a *ts = dev_get_drvdata(dev);
++	static const u8 sense_off[1] = { FTS_CMD_SENSE_OFF };
++
++	disable_irq(ts->client->irq);
++	fts1ba90a_write(ts, sense_off, sizeof(sense_off));
++	fts1ba90a_release_all(ts);
++	fts1ba90a_power_off(ts);
++
++	return 0;
++}
++
++static int fts1ba90a_resume(struct device *dev)
++{
++	struct fts1ba90a *ts = dev_get_drvdata(dev);
++	int ret;
++
++	ret = fts1ba90a_power_on(ts);
++	if (ret)
++		return ret;
++
++	/*
++	 * Deliberately no bare wait_for_ready() here. probe() does not do
++	 * one either: the controller does not post a ready event merely
++	 * because the rails came back, it posts one in response to the
++	 * reset below. Waiting first only burned FTS_RETRY_COUNT * 15 *
++	 * 20ms of resume time on an -ETIMEDOUT that was then ignored.
++	 */
++	ret = fts1ba90a_system_reset(ts);
++	if (ret == 0)
++		ret = fts1ba90a_configure(ts, false);
++	if (ret < 0)
++		dev_err(dev, "resume: reconfigure failed: %d\n", ret);
++
++	enable_irq(ts->client->irq);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(fts1ba90a_pm_ops,
++				fts1ba90a_suspend, fts1ba90a_resume);
++
++static const struct of_device_id fts1ba90a_of_match[] = {
++	{ .compatible = "st,fts1ba90a" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, fts1ba90a_of_match);
++
++static const struct i2c_device_id fts1ba90a_id[] = {
++	{ "fts1ba90a" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, fts1ba90a_id);
++
++static struct i2c_driver fts1ba90a_driver = {
++	.driver = {
++		.name = "fts1ba90a",
++		.of_match_table = fts1ba90a_of_match,
++		.pm = pm_sleep_ptr(&fts1ba90a_pm_ops),
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
++	},
++	.probe = fts1ba90a_probe,
++	.remove = fts1ba90a_remove,
++	.id_table = fts1ba90a_id,
++};
++module_i2c_driver(fts1ba90a_driver);
++
++MODULE_DESCRIPTION("STMicroelectronics FTS1BA90A touchscreen driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c b/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
+index 1e57655e44ccb0db49ffdd18fd0ca29dede6a8c7..73b416069fb1da182d4e04151f85a2f930f18af7 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
+@@ -622,11 +622,9 @@ static const struct qmp_phy_init_tbl sm8150_ufsphy_hs_g4_rx[] = {
+ 	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH, 0xff),
+ 	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH2, 0xff),
+ 	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH3, 0x7f),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_00_HIGH4, 0x6c),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_LOW, 0x6d),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_HIGH, 0x6d),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_HIGH2, 0xed),
+-	QMP_PHY_INIT_CFG(QSERDES_V4_RX_RX_MODE_01_HIGH4, 0x3c),
++	QMP_PHY_INIT_CFG_LANE(QSERDES_V4_RX_RX_MODE_00_HIGH4, 0x6c, 1),
++	QMP_PHY_INIT_CFG_LANE(QSERDES_V4_RX_RX_MODE_00_HIGH4, 0x6d, 2),
++	QMP_PHY_INIT_CFG(QSERDES_V4_RX_DCC_CTRL1, 0x0c),
+ };
+ 
+ static const struct qmp_phy_init_tbl sm8150_ufsphy_pcs[] = {
+diff --git a/drivers/power/reset/msm-poweroff.c b/drivers/power/reset/msm-poweroff.c
+index c7eb6dc8e90ae5e7821bb09692dc3855d9793ad8..a1e7d0e8d9ce67db56d4da8b36ee703bf9c92bfa 100644
+--- a/drivers/power/reset/msm-poweroff.c
++++ b/drivers/power/reset/msm-poweroff.c
+@@ -6,12 +6,14 @@
+ #include <linux/err.h>
+ #include <linux/init.h>
+ #include <linux/kernel.h>
++#include <linux/kexec.h>
+ #include <linux/io.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/module.h>
+ #include <linux/reboot.h>
+ #include <linux/pm.h>
++#include <linux/syscore_ops.h>
+ 
+ static void __iomem *msm_ps_hold;
+ 
+@@ -23,6 +25,34 @@ static int do_msm_poweroff(struct sys_off_data *data)
+ 	return NOTIFY_DONE;
+ }
+ 
++/*
++ * Runs after the devices have shut down and before the kernel asks the
++ * firmware, for a power-off, a restart and a halt alike.
++ */
++static void msm_ps_hold_shutdown(void *data)
++{
++	if (kexec_is_in_progress() || system_state < SYSTEM_HALT ||
++	    system_state > SYSTEM_RESTART)
++		return;
++
++	writel(0, msm_ps_hold);
++	mdelay(5000);
++	pr_emerg("PS_HOLD did not cut the power, asking the firmware\n");
++}
++
++static const struct syscore_ops msm_ps_hold_syscore_ops = {
++	.shutdown = msm_ps_hold_shutdown,
++};
++
++static struct syscore msm_ps_hold_syscore = {
++	.ops = &msm_ps_hold_syscore_ops,
++};
++
++static void msm_ps_hold_unregister(void *data)
++{
++	unregister_syscore(&msm_ps_hold_syscore);
++}
++
+ static int msm_restart_probe(struct platform_device *pdev)
+ {
+ 	msm_ps_hold = devm_platform_ioremap_resource(pdev, 0);
+@@ -36,6 +66,12 @@ static int msm_restart_probe(struct platform_device *pdev)
+ 				      SYS_OFF_PRIO_DEFAULT, do_msm_poweroff,
+ 				      NULL);
+ 
++	if (device_property_read_bool(&pdev->dev, "qcom,firmware-cannot-power-off")) {
++		register_syscore(&msm_ps_hold_syscore);
++		return devm_add_action_or_reset(&pdev->dev,
++						msm_ps_hold_unregister, NULL);
++	}
++
+ 	return 0;
+ }
+ 
+diff --git a/drivers/power/reset/qcom-pon.c b/drivers/power/reset/qcom-pon.c
+index 112d1bcefedf52c63275caa5362e9c667804cb39..0ec6062dabe0c6060cdf0e3d2100fbc58c9ccdab 100644
+--- a/drivers/power/reset/qcom-pon.c
++++ b/drivers/power/reset/qcom-pon.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0
+ // Copyright (c) 2017-18 Linaro Limited
+ 
++#include <linux/bits.h>
+ #include <linux/delay.h>
+ #include <linux/errno.h>
+ #include <linux/kernel.h>
+@@ -13,6 +14,18 @@
+ #include <linux/regmap.h>
+ #include <linux/spmi.h>
+ 
++/* What the PMIC does when PS_HOLD drops */
++#define PON_PS_HOLD_RST_CTL		0x5a
++#define PON_PS_HOLD_TYPE_MASK		GENMASK(3, 0)
++#define PON_PS_HOLD_TYPE_WARM_RESET	0x01
++#define PON_PS_HOLD_TYPE_SHUTDOWN	0x04
++#define PON_PS_HOLD_RST_CTL2		0x5b
++#define PON_PS_HOLD_ENABLE		BIT(7)
++
++/* Sudden momentary power loss: power on again after a short loss of power */
++#define PON_SMPL_CTL			0x7f
++#define PON_SMPL_EN			BIT(7)
++
+ #define PON_SOFT_RB_SPARE		0x8f
+ 
+ #define GEN1_REASON_SHIFT		2
+@@ -24,6 +37,7 @@ struct qcom_pon {
+ 	struct device *dev;
+ 	struct regmap *regmap;
+ 	struct reboot_mode_driver reboot_mode;
++	struct notifier_block reboot_nb;
+ 	long reason_shift;
+ };
+ 
+@@ -44,6 +58,54 @@ static int qcom_pon_reboot_mode_write(struct reboot_mode_driver *reboot,
+ 	return ret;
+ }
+ 
++static int qcom_pon_set_ps_hold_type(struct qcom_pon *pon, unsigned int type)
++{
++	int ret;
++
++	/* As the vendor driver does: disable, wait, change, enable. */
++	ret = regmap_clear_bits(pon->regmap, PON_PS_HOLD_RST_CTL2,
++				PON_PS_HOLD_ENABLE);
++	if (ret)
++		return ret;
++
++	udelay(100);
++
++	ret = regmap_update_bits(pon->regmap, PON_PS_HOLD_RST_CTL,
++				 PON_PS_HOLD_TYPE_MASK, type);
++	if (ret)
++		return ret;
++
++	return regmap_set_bits(pon->regmap, PON_PS_HOLD_RST_CTL2,
++			       PON_PS_HOLD_ENABLE);
++}
++
++/*
++ * A reboot notifier, because the SPMI controller is shut down by the time a
++ * sys-off handler runs. The type stays in the PMIC over a reset, so select it
++ * for a restart as well.
++ */
++static int qcom_pon_reboot_notify(struct notifier_block *nb,
++				  unsigned long action, void *data)
++{
++	struct qcom_pon *pon = container_of(nb, struct qcom_pon, reboot_nb);
++	int ret, err;
++
++	if (action == SYS_POWER_OFF) {
++		ret = qcom_pon_set_ps_hold_type(pon, PON_PS_HOLD_TYPE_SHUTDOWN);
++		/* The PMIC takes the release for a loss of power otherwise. */
++		err = regmap_clear_bits(pon->regmap, PON_SMPL_CTL, PON_SMPL_EN);
++		if (!ret)
++			ret = err;
++	} else {
++		ret = qcom_pon_set_ps_hold_type(pon, PON_PS_HOLD_TYPE_WARM_RESET);
++	}
++
++	if (ret)
++		dev_err(pon->dev, "failed to select the PS_HOLD action: %d\n", ret);
++
++	return NOTIFY_DONE;
++}
++
+ static int qcom_pon_probe(struct platform_device *pdev)
+ {
+ 	struct regmap_config qcom_pon_regmap_config = {
+@@ -94,6 +156,14 @@ static int qcom_pon_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++	if (device_property_read_bool(dev, "qcom,select-ps-hold-action")) {
++		pon->reboot_nb.notifier_call = qcom_pon_reboot_notify;
++		error = devm_register_reboot_notifier(dev, &pon->reboot_nb);
++		if (error)
++			return dev_err_probe(dev, error,
++					     "can't register reboot notifier\n");
++	}
++
+ 	platform_set_drvdata(pdev, pon);
+ 
+ 	return devm_of_platform_populate(&pdev->dev);
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 296da31c56f0bbce8b46bac7bed85215f2e2690e..eba87d5e6a5860eb013fabc5b78d88c8d59582ba 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1078,6 +1078,16 @@ config BATTERY_GOLDFISH
+ 	  driver. Originated in the Android Studio Emulator (goldfish) it is
+ 	  going to be used in other emulators.
+ 
++config BATTERY_SM5705
++	tristate "Silicon Mitus SM5705 fuel gauge"
++	depends on I2C
++	help
++	  Say Y here to enable support for the fuel gauge in the Silicon
++	  Mitus SM5705, as fitted to the Samsung Galaxy Tab S6.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called sm5705_fuelgauge.
++
+ config BATTERY_RT5033
+ 	tristate "RT5033 fuel gauge support"
+ 	depends on I2C
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index c63059f87cd42a83e1b138d0571e05a8e6d971ae..6f8bf79bff1a75e344e5cbbf5cfd777b98cdeda7 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -63,6 +63,7 @@ obj-$(CONFIG_BATTERY_MAX17042)	+= max17042_battery.o
+ obj-$(CONFIG_BATTERY_MAX1720X)	+= max1720x_battery.o
+ obj-$(CONFIG_BATTERY_MAX1721X)	+= max1721x_battery.o
+ obj-$(CONFIG_BATTERY_RT5033)	+= rt5033_battery.o
++obj-$(CONFIG_BATTERY_SM5705)	+= sm5705_fuelgauge.o
+ obj-$(CONFIG_CHARGER_RT5033)	+= rt5033_charger.o
+ obj-$(CONFIG_CHARGER_RT9455)	+= rt9455_charger.o
+ obj-$(CONFIG_CHARGER_RT9467)	+= rt9467-charger.o
+diff --git a/drivers/power/supply/sm5705_fuelgauge.c b/drivers/power/supply/sm5705_fuelgauge.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e85d598cc1e036c7604da66a0acfa3cf20bc80e5
+--- /dev/null
++++ b/drivers/power/supply/sm5705_fuelgauge.c
+@@ -0,0 +1,377 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Silicon Mitus SM5705 fuel gauge
++ *
++ * Samsung fit an SM5705 - a combined charger, fuel gauge and MUIC - on several
++ * Qualcomm devices, in preference to using the Qualcomm PMIC for the battery.
++ * On the Galaxy Tab S6 (SM-T860) the gauge sits at 0x71 on QUP se11 while the
++ * charger (0x49) and MUIC (0x25) share se4. That matters on this device
++ * because pm8150b, which would otherwise carry the charger and gauge, is not
++ * reachable at all: the SPMI arbiter denies the applications processor every
++ * register in that slave ID.
++ *
++ * There is no public datasheet. The register map here was established by
++ * reading the live part against a known reference - a separately calibrated
++ * ADC reading of the battery rail - and confirming that each value tracked
++ * reality over time:
++ *
++ *   0x05  SOC          high byte whole percent, low byte 1/256ths
++ *   0x06  OCV          raw / 2048 volts
++ *   0x07  VBAT         raw / 2048 volts
++ *   0x08  CURRENT      raw / 2048 amps, signed; positive while charging
++ *
++ * Voltage agreed with the reference to within 30 mV across every sample, SOC
++ * climbed steadily while charging, and current read a plausible ~1.1 A. Only
++ * registers that were confirmed this way are used; the rest of the map is left
++ * alone rather than guessed at.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/devm-helpers.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/mod_devicetable.h>
++#include <linux/power_supply.h>
++#include <linux/slab.h>
++#include <linux/workqueue.h>
++
++#define SM5705_FG_DEVICE_ID		0x00
++#define SM5705_FG_SOC			0x05
++#define SM5705_FG_OCV			0x06
++#define SM5705_FG_VBAT			0x07
++#define SM5705_FG_CURRENT		0x08
++
++/* Volts and amps are fixed point with 11 fractional bits. */
++#define SM5705_FG_FRACTIONAL_BITS	11
++
++/*
++ * Below this the current reading is treated as neither charging nor
++ * discharging. The part reports a small non-zero current when idle, and
++ * without a deadband the status flickers between charging and discharging.
++ */
++#define SM5705_FG_CURRENT_NOISE_UA	50000
++
++/*
++ * How often to look for a change in charging state or whole percent.
++ *
++ * The gauge interrupt line is described in the vendor device tree but is not
++ * wired up here, and nothing else on this board reports cable events, so
++ * without polling the desktop only notices a plug or unplug at its own leisure
++ * - upower re-reads on a timer measured in tens of seconds. Five seconds is
++ * frequent enough that pulling the charger updates while you are still looking
++ * at the screen, and two I2C word reads on a 400 kHz bus every five seconds
++ * costs nothing.
++ */
++#define SM5705_FG_POLL_INTERVAL		(5 * HZ)
++
++struct sm5705_fg {
++	struct i2c_client *client;
++	struct power_supply *psy;
++	struct power_supply_battery_info *info;
++	struct delayed_work poll_work;
++	int last_status;
++	int last_capacity;
++};
++
++static int sm5705_fg_read(struct sm5705_fg *fg, u8 reg)
++{
++	int ret = i2c_smbus_read_word_data(fg->client, reg);
++
++	if (ret < 0)
++		dev_err(&fg->client->dev, "read of reg 0x%02x failed: %d\n",
++			reg, ret);
++
++	return ret;
++}
++
++/* raw / 2048, scaled to micro-units, without losing the fraction. */
++static int sm5705_fg_to_micro(int raw)
++{
++	return ((long long)raw * 1000000) >> SM5705_FG_FRACTIONAL_BITS;
++}
++
++/*
++ * Current is SIGN-MAGNITUDE, not two's complement.
++ *
++ * Bit 15 is a sign flag on its own, bits 12:11 are whole amps and bits 10:0
++ * the fraction in 1/2048ths. Reading the register as a signed 16-bit value
++ * gets charging right purely by accident - bit 15 is clear then, and the
++ * layout happens to coincide with a plain divide by 2048 - while discharging
++ * comes out catastrophically wrong: -14.85 A for what is really about -1.15 A.
++ * Worth knowing, because the wrong answer looks plausible enough in the
++ * charging direction to pass a first test.
++ */
++#define SM5705_FG_CURRENT_SIGN		BIT(15)
++#define SM5705_FG_CURRENT_AMPS		GENMASK(12, 11)
++#define SM5705_FG_CURRENT_FRAC		GENMASK(10, 0)
++
++static int sm5705_fg_decode_current_ua(int raw)
++{
++	int ua;
++
++	ua = FIELD_GET(SM5705_FG_CURRENT_AMPS, raw) * 1000000;
++	ua += ((raw & SM5705_FG_CURRENT_FRAC) * 1000000) >>
++	      SM5705_FG_FRACTIONAL_BITS;
++
++	return (raw & SM5705_FG_CURRENT_SIGN) ? -ua : ua;
++}
++
++static int sm5705_fg_get_current_ua(struct sm5705_fg *fg, int *out)
++{
++	int raw = sm5705_fg_read(fg, SM5705_FG_CURRENT);
++
++	if (raw < 0)
++		return raw;
++
++	*out = sm5705_fg_decode_current_ua(raw);
++
++	return 0;
++}
++
++/* Whole percent from the high byte; clamp, the part can read over. */
++static int sm5705_fg_get_capacity(struct sm5705_fg *fg, int *out)
++{
++	int raw = sm5705_fg_read(fg, SM5705_FG_SOC);
++
++	if (raw < 0)
++		return raw;
++
++	*out = min(raw >> 8, 100);
++
++	return 0;
++}
++
++static int sm5705_fg_get_status(struct sm5705_fg *fg, int *out)
++{
++	int ret, cur, soc;
++
++	ret = sm5705_fg_get_current_ua(fg, &cur);
++	if (ret)
++		return ret;
++
++	if (cur > SM5705_FG_CURRENT_NOISE_UA) {
++		*out = POWER_SUPPLY_STATUS_CHARGING;
++		return 0;
++	}
++
++	if (cur < -SM5705_FG_CURRENT_NOISE_UA) {
++		*out = POWER_SUPPLY_STATUS_DISCHARGING;
++		return 0;
++	}
++
++	/*
++	 * Sitting still. Full if the gauge says so, otherwise there is external
++	 * power holding it steady without charging.
++	 */
++	soc = sm5705_fg_read(fg, SM5705_FG_SOC);
++	if (soc < 0)
++		return soc;
++
++	*out = (soc >> 8) >= 99 ? POWER_SUPPLY_STATUS_FULL :
++				  POWER_SUPPLY_STATUS_NOT_CHARGING;
++
++	return 0;
++}
++
++/*
++ * Notice a plug or unplug, or a new whole percent, and tell the power-supply
++ * core about it.
++ *
++ * Deliberately fires power_supply_changed() ONLY on a transition of the
++ * status or of the whole capacity percent. Calling it every poll would wake
++ * the whole desktop stack for nothing; without it, userspace that waits for
++ * uevents shows an old percentage and keeps charging after the cable is out.
++ */
++static void sm5705_fg_poll(struct work_struct *work)
++{
++	struct sm5705_fg *fg = container_of(work, struct sm5705_fg,
++					    poll_work.work);
++	bool changed = false;
++	int status, capacity;
++
++	if (!sm5705_fg_get_status(fg, &status) && status != fg->last_status) {
++		dev_dbg(&fg->client->dev, "status %d -> %d\n",
++			fg->last_status, status);
++		fg->last_status = status;
++		changed = true;
++	}
++
++	if (!sm5705_fg_get_capacity(fg, &capacity) &&
++	    capacity != fg->last_capacity) {
++		dev_dbg(&fg->client->dev, "capacity %d -> %d\n",
++			fg->last_capacity, capacity);
++		fg->last_capacity = capacity;
++		changed = true;
++	}
++
++	if (changed)
++		power_supply_changed(fg->psy);
++
++	schedule_delayed_work(&fg->poll_work, SM5705_FG_POLL_INTERVAL);
++}
++
++static int sm5705_fg_get_property(struct power_supply *psy,
++				  enum power_supply_property psp,
++				  union power_supply_propval *val)
++{
++	struct sm5705_fg *fg = power_supply_get_drvdata(psy);
++	int ret, raw;
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++		return sm5705_fg_get_status(fg, &val->intval);
++
++	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
++		raw = sm5705_fg_read(fg, SM5705_FG_VBAT);
++		if (raw < 0)
++			return raw;
++		val->intval = sm5705_fg_to_micro(raw);
++		return 0;
++
++	case POWER_SUPPLY_PROP_VOLTAGE_OCV:
++		raw = sm5705_fg_read(fg, SM5705_FG_OCV);
++		if (raw < 0)
++			return raw;
++		val->intval = sm5705_fg_to_micro(raw);
++		return 0;
++
++	case POWER_SUPPLY_PROP_CURRENT_NOW:
++		return sm5705_fg_get_current_ua(fg, &val->intval);
++
++	case POWER_SUPPLY_PROP_CAPACITY:
++		return sm5705_fg_get_capacity(fg, &val->intval);
++
++	case POWER_SUPPLY_PROP_PRESENT:
++		ret = sm5705_fg_read(fg, SM5705_FG_DEVICE_ID);
++		val->intval = ret >= 0;
++		return 0;
++
++	case POWER_SUPPLY_PROP_TECHNOLOGY:
++		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
++		return 0;
++
++	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
++		if (!fg->info || fg->info->charge_full_design_uah < 0)
++			return -ENODATA;
++		val->intval = fg->info->charge_full_design_uah;
++		return 0;
++
++	case POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN:
++		if (!fg->info || fg->info->voltage_min_design_uv < 0)
++			return -ENODATA;
++		val->intval = fg->info->voltage_min_design_uv;
++		return 0;
++
++	case POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN:
++		if (!fg->info || fg->info->voltage_max_design_uv < 0)
++			return -ENODATA;
++		val->intval = fg->info->voltage_max_design_uv;
++		return 0;
++
++	default:
++		return -EINVAL;
++	}
++}
++
++static enum power_supply_property sm5705_fg_props[] = {
++	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_PRESENT,
++	POWER_SUPPLY_PROP_TECHNOLOGY,
++	POWER_SUPPLY_PROP_CAPACITY,
++	POWER_SUPPLY_PROP_VOLTAGE_NOW,
++	POWER_SUPPLY_PROP_VOLTAGE_OCV,
++	POWER_SUPPLY_PROP_CURRENT_NOW,
++	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
++	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
++	POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN,
++};
++
++static const struct power_supply_desc sm5705_fg_desc = {
++	.name		= "sm5705-fuelgauge",
++	.type		= POWER_SUPPLY_TYPE_BATTERY,
++	.properties	= sm5705_fg_props,
++	.num_properties	= ARRAY_SIZE(sm5705_fg_props),
++	.get_property	= sm5705_fg_get_property,
++};
++
++static int sm5705_fg_probe(struct i2c_client *client)
++{
++	struct power_supply_config cfg = {};
++	struct device *dev = &client->dev;
++	struct sm5705_fg *fg;
++	int ret;
++
++	if (!i2c_check_functionality(client->adapter,
++				     I2C_FUNC_SMBUS_READ_WORD_DATA))
++		return dev_err_probe(dev, -ENODEV,
++				     "adapter cannot do SMBus word reads\n");
++
++	fg = devm_kzalloc(dev, sizeof(*fg), GFP_KERNEL);
++	if (!fg)
++		return -ENOMEM;
++
++	fg->client = client;
++
++	/* Prove the part is really there before claiming a battery exists. */
++	ret = i2c_smbus_read_word_data(client, SM5705_FG_DEVICE_ID);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "no response from fuel gauge\n");
++
++	dev_dbg(dev, "device id 0x%04x\n", ret);
++
++	cfg.drv_data = fg;
++	cfg.fwnode = dev_fwnode(dev);
++
++	fg->psy = devm_power_supply_register(dev, &sm5705_fg_desc, &cfg);
++	if (IS_ERR(fg->psy))
++		return dev_err_probe(dev, PTR_ERR(fg->psy),
++				     "failed to register power supply\n");
++
++	/*
++	 * Optional. Without it the design capacity and voltage limits are
++	 * simply not offered; everything measured still works.
++	 */
++	ret = power_supply_get_battery_info(fg->psy, &fg->info);
++	if (ret)
++		dev_warn(dev, "no battery info: %d\n", ret);
++
++	/* Seed the state so the first poll does not report a false transition. */
++	if (sm5705_fg_get_status(fg, &fg->last_status))
++		fg->last_status = POWER_SUPPLY_STATUS_UNKNOWN;
++	if (sm5705_fg_get_capacity(fg, &fg->last_capacity))
++		fg->last_capacity = -1;
++
++	ret = devm_delayed_work_autocancel(dev, &fg->poll_work, sm5705_fg_poll);
++	if (ret)
++		return ret;
++
++	schedule_delayed_work(&fg->poll_work, SM5705_FG_POLL_INTERVAL);
++
++	return 0;
++}
++
++static const struct of_device_id sm5705_fg_of_match[] = {
++	{ .compatible = "siliconmitus,sm5705-fuelgauge" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, sm5705_fg_of_match);
++
++static const struct i2c_device_id sm5705_fg_id[] = {
++	{ "sm5705-fuelgauge" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, sm5705_fg_id);
++
++static struct i2c_driver sm5705_fg_driver = {
++	.driver = {
++		.name = "sm5705-fuelgauge",
++		.of_match_table = sm5705_fg_of_match,
++	},
++	.probe = sm5705_fg_probe,
++	.id_table = sm5705_fg_id,
++};
++module_i2c_driver(sm5705_fg_driver);
++
++MODULE_DESCRIPTION("Silicon Mitus SM5705 fuel gauge");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/regulator/qcom-rpmh-regulator.c b/drivers/regulator/qcom-rpmh-regulator.c
+index a658de925433a69197ecaf966f63a1f388d30cbe..6adf21ddd43355e456262682342fb869393b4b69 100644
+--- a/drivers/regulator/qcom-rpmh-regulator.c
++++ b/drivers/regulator/qcom-rpmh-regulator.c
+@@ -155,6 +155,8 @@ struct rpmh_vreg_hw_data {
+  *				wait for an ACK from RPMh before continuing even
+  *				if it corresponds to a strictly lower power
+  *				state (e.g. enabled --> disabled).
++ * @no_read:			Boolean flag indicating that the RPMh firmware
++ *				does not answer read requests
+  * @enabled:			Flag indicating if the regulator is enabled or
+  *				not
+  * @bypassed:			Boolean indicating if the regulator is in
+@@ -170,6 +172,7 @@ struct rpmh_vreg {
+ 	struct regulator_desc		rdesc;
+ 	const struct rpmh_vreg_hw_data	*hw_data;
+ 	bool				always_wait_for_ack;
++	bool				no_read;
+ 
+ 	int				enabled;
+ 	bool				bypassed;
+@@ -279,7 +282,7 @@ static int rpmh_regulator_vrm_get_voltage_sel(struct regulator_dev *rdev)
+ 	struct rpmh_vreg *vreg = rdev_get_drvdata(rdev);
+ 	int ret, uV = 0;
+ 
+-	if (vreg->voltage_selector < 0) {
++	if (!vreg->no_read && vreg->voltage_selector < 0) {
+ 		ret = _rpmh_regulator_vrm_get_voltage(rdev, &uV);
+ 		if (!ret && uV != 0)
+ 			vreg->voltage_selector = regulator_map_voltage_linear_range(rdev,
+@@ -621,6 +624,7 @@ static int rpmh_regulator_init_vreg(struct rpmh_vreg *vreg, struct device *dev,
+ 
+ 	vreg->always_wait_for_ack = of_property_read_bool(node,
+ 						"qcom,always-wait-for-ack");
++	vreg->no_read = of_property_read_bool(dev->of_node, "qcom,no-rpmh-read");
+ 
+ 	vreg->rdesc.owner	= THIS_MODULE;
+ 	vreg->rdesc.type	= REGULATOR_VOLTAGE;
+@@ -642,9 +646,11 @@ static int rpmh_regulator_init_vreg(struct rpmh_vreg *vreg, struct device *dev,
+ 	 * Read back what the bootloader set before registering: registration
+ 	 * applies the initial mode, and that request then updates the cache.
+ 	 */
+-	ret = rpmh_regulator_determine_initial_mode(vreg);
+-	if (ret < 0)
+-		dev_err(dev, "%pOFn: failed to read the initial mode\n", node);
++	if (!vreg->no_read) {
++		ret = rpmh_regulator_determine_initial_mode(vreg);
++		if (ret < 0)
++			dev_err(dev, "%pOFn: failed to read the initial mode\n", node);
++	}
+ 
+ 	reg_config.dev		= dev;
+ 	reg_config.init_data	= init_data;
+diff --git a/drivers/usb/dwc3/gadget.c b/drivers/usb/dwc3/gadget.c
+index 022f840a6f88fd21b66e41baecdc4c97cbcb3118..c7d82a2550f5252bcc4908a2bda5bfbe3968f709 100644
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -2854,7 +2854,6 @@ static int dwc3_gadget_pullup(struct usb_gadget *g, int is_on)
+ 
+ 	is_on = !!is_on;
+ 
+-	pr_info("lavender-trace: dwc3 pullup %d begin\n", is_on);
+ 	dwc->softconnect = is_on;
+ 
+ 	/*
+@@ -2873,9 +2872,7 @@ static int dwc3_gadget_pullup(struct usb_gadget *g, int is_on)
+ 	 * successful resume, the DWC3 runtime PM resume routine will handle
+ 	 * the run stop sequence, so avoid duplicate operations here.
+ 	 */
+-	pr_info("lavender-trace: dwc3 runtime resume begin\n");
+ 	ret = pm_runtime_get_sync(dwc->dev);
+-	pr_info("lavender-trace: dwc3 runtime resume returned %d\n", ret);
+ 	if (!ret || ret < 0) {
+ 		pm_runtime_put(dwc->dev);
+ 		if (ret < 0)
+@@ -2896,7 +2893,6 @@ static int dwc3_gadget_pullup(struct usb_gadget *g, int is_on)
+ 		ret = dwc3_gadget_soft_disconnect(dwc);
+ 	else
+ 		ret = dwc3_gadget_soft_connect(dwc);
+-	pr_info("lavender-trace: dwc3 soft connect/disconnect returned %d\n", ret);
+ 	mutex_unlock(&dwc->connect_mutex);
+ 
+ 	pm_runtime_put(dwc->dev);
+@@ -3091,16 +3087,9 @@ static int dwc3_gadget_start(struct usb_gadget *g,
+ 	int			ret;
+ 	int			irq;
+ 
+-	pr_info("lavender-trace: DMA mask=%#llx limit=%#llx event=%pad len=%u ep0=%pad hwparams0=%#x\n",
+-		(unsigned long long)dma_get_mask(dwc->sysdev),
+-		(unsigned long long)dwc->sysdev->bus_dma_limit,
+-		&dwc->ev_buf->dma, dwc->ev_buf->length,
+-		&dwc->ep0_trb_addr, dwc->hwparams.hwparams0);
+ 	irq = dwc->irq_gadget;
+-	pr_info("lavender-trace: dwc3 request IRQ %d begin\n", irq);
+ 	ret = request_threaded_irq(irq, dwc3_interrupt, dwc3_thread_interrupt,
+ 			IRQF_SHARED, "dwc3", dwc->ev_buf);
+-	pr_info("lavender-trace: dwc3 request IRQ returned %d\n", ret);
+ 	if (ret) {
+ 		dev_err(dwc->dev, "failed to request irq #%d --> %d\n",
+ 				irq, ret);
+@@ -4722,20 +4711,12 @@ static irqreturn_t dwc3_thread_interrupt(int irq, void *_evt)
+ 	struct dwc3 *dwc = evt->dwc;
+ 	unsigned long flags;
+ 	irqreturn_t ret = IRQ_NONE;
+-	static atomic_t seen = ATOMIC_INIT(0);
+-	unsigned int n = atomic_inc_return(&seen);
+ 
+-	if (n <= 8)
+-		pr_info("lavender-trace: IRQ thread entry %u count=%u pos=%u raw=%#x\n",
+-			n, evt->count, evt->lpos,
+-			le32_to_cpup((__le32 *)(evt->cache + evt->lpos)));
+ 	local_bh_disable();
+ 	spin_lock_irqsave(&dwc->lock, flags);
+ 	ret = dwc3_process_event_buf(evt);
+ 	spin_unlock_irqrestore(&dwc->lock, flags);
+ 	local_bh_enable();
+-	if (n <= 8)
+-		pr_info("lavender-trace: IRQ thread exit %u ret=%u\n", n, ret);
+ 
+ 	return ret;
+ }
+@@ -4817,18 +4798,8 @@ static irqreturn_t dwc3_check_event_buf(struct dwc3_event_buffer *evt)
+ static irqreturn_t dwc3_interrupt(int irq, void *_evt)
+ {
+ 	struct dwc3_event_buffer	*evt = _evt;
+-	static atomic_t seen = ATOMIC_INIT(0);
+-	unsigned int n = atomic_inc_return(&seen);
+-	irqreturn_t ret;
+-
+-	if (n <= 8)
+-		pr_info("lavender-trace: IRQ %d entry %u flags=%#x\n",
+-			irq, n, evt->flags);
+-	ret = dwc3_check_event_buf(evt);
+-	if (n <= 8)
+-		pr_info("lavender-trace: IRQ %d exit %u ret=%u count=%u\n",
+-			irq, n, ret, evt->count);
+-	return ret;
++
++	return dwc3_check_event_buf(evt);
+ }
+ 
+ static int dwc3_gadget_get_irq(struct dwc3 *dwc)
+@@ -4896,7 +4867,6 @@ static void dwc3_err_recovery_work(struct work_struct *work)
+ 			goto err_unrecoverable;
+ 
+ 		ret = dwc3_gadget_soft_connect(dwc);
+-	pr_info("lavender-trace: dwc3 soft connect/disconnect returned %d\n", ret);
+ 		if (ret)
+ 			goto err_unrecoverable;
+ 	}
+diff --git a/drivers/usb/gadget/configfs.c b/drivers/usb/gadget/configfs.c
+index 7fbdf21324a2ec0839234e5fe248842d5d22223d..568b2a0a6df812d9974052af320ea88fc81fb7e4 100644
+--- a/drivers/usb/gadget/configfs.c
++++ b/drivers/usb/gadget/configfs.c
+@@ -1699,9 +1699,7 @@ static int configfs_composite_bind(struct usb_gadget *gadget,
+ 	gi->unbind = 0;
+ 	cdev->gadget = gadget;
+ 	set_gadget_data(gadget, cdev);
+-	pr_info("lavender-trace: composite prepare begin\n");
+ 	ret = composite_dev_prepare(composite, cdev);
+-	pr_info("lavender-trace: composite prepare returned %d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 	/* and now the gadget bind */
+@@ -1802,10 +1800,7 @@ static int configfs_composite_bind(struct usb_gadget *gadget,
+ 
+ 		list_for_each_entry_safe(f, tmp, &cfg->func_list, list) {
+ 			list_del(&f->list);
+-			pr_info("lavender-trace: function %s bind begin\n", f->name);
+ 			ret = usb_add_function(c, f);
+-			pr_info("lavender-trace: function %s bind returned %d\n",
+-				f->name, ret);
+ 			if (ret) {
+ 				list_add(&f->list, &cfg->func_list);
+ 				goto err_purge_funcs;
+diff --git a/drivers/usb/gadget/function/u_ether.c b/drivers/usb/gadget/function/u_ether.c
+index 235e87bc7a1ad944d114f88d2e284914cdabe456..0b4cc72206765ac9d13cd8f35027e6dbba9914d2 100644
+--- a/drivers/usb/gadget/function/u_ether.c
++++ b/drivers/usb/gadget/function/u_ether.c
+@@ -794,9 +794,7 @@ struct eth_dev *gether_setup_name(struct usb_gadget *g,
+ 	gether_set_gadget(net, g);
+ 	SET_NETDEV_DEVTYPE(net, &gadget_type);
+ 
+-	pr_info("lavender-trace: register netdev begin\n");
+ 	status = register_netdev(net);
+-	pr_info("lavender-trace: register netdev returned %d\n", status);
+ 	if (status < 0) {
+ 		dev_dbg(&g->dev, "register_netdev failed, %d\n", status);
+ 		free_netdev(net);
+@@ -873,16 +871,13 @@ int gether_register_netdev(struct net_device *net)
+ 
+ 	eth_hw_addr_set(net, dev->dev_mac);
+ 
+-	pr_info("lavender-trace: register netdev begin\n");
+ 	status = register_netdev(net);
+-	pr_info("lavender-trace: register netdev returned %d\n", status);
+ 	if (status < 0) {
+ 		dev_dbg(&g->dev, "register_netdev failed, %d\n", status);
+ 		return status;
+ 	} else {
+ 		netdev_info(net, "HOST MAC %pM\n", dev->host_mac);
+ 		netdev_info(net, "MAC %pM\n", dev->dev_mac);
+-		pr_info("lavender-trace: netdev MAC logs complete\n");
+ 
+ 		/* two kinds of host-initiated state changes:
+ 		 *  - iff DATA transfer is active, carrier is "on"
+diff --git a/drivers/usb/gadget/udc/core.c b/drivers/usb/gadget/udc/core.c
+index 941545860e8ef2f36f8a97ece0d45618ce3d3b5b..577bc15f61a15bff5fe94893be9b971d002daa1c 100644
+--- a/drivers/usb/gadget/udc/core.c
++++ b/drivers/usb/gadget/udc/core.c
+@@ -1668,25 +1668,19 @@ static int gadget_bind_driver(struct device *dev)
+ 
+ 	usb_gadget_udc_set_speed(udc, driver->max_speed);
+ 
+-	pr_info("lavender-trace: gadget driver bind begin\n");
+ 	ret = driver->bind(udc->gadget, driver);
+-	pr_info("lavender-trace: gadget driver bind returned %d\n", ret);
+ 	if (ret)
+ 		goto err_bind;
+ 
+ 	mutex_lock(&udc->connect_lock);
+-	pr_info("lavender-trace: UDC hardware start begin\n");
+ 	ret = usb_gadget_udc_start_locked(udc);
+-	pr_info("lavender-trace: UDC hardware start returned %d\n", ret);
+ 	if (ret) {
+ 		mutex_unlock(&udc->connect_lock);
+ 		goto err_start;
+ 	}
+ 	usb_gadget_enable_async_callbacks(udc);
+ 	udc->allow_connect = true;
+-	pr_info("lavender-trace: UDC connect begin\n");
+ 	ret = usb_udc_connect_control_locked(udc);
+-	pr_info("lavender-trace: UDC connect returned %d\n", ret);
+ 	if (ret)
+ 		goto err_connect_control;
+ 
+diff --git a/include/sound/cs48l32.h b/include/sound/cs48l32.h
+index 27b3e7cf999ab00503ce86d14ebe14b3e1435ca3..2d89a28f5fcd04fd89de536fa79f786d7b3f4e18 100644
+--- a/include/sound/cs48l32.h
++++ b/include/sound/cs48l32.h
+@@ -9,6 +9,8 @@
+ #ifndef CS48L32_H
+ #define CS48L32_H
+ 
++#include <linux/regulator/consumer.h>
++
+ /* pll_id for snd_soc_component_set_pll() */
+ #define CS48L32_FLL1_REFCLK			1
+ 
+diff --git a/sound/soc/codecs/cs48l32.c b/sound/soc/codecs/cs48l32.c
+index 72c4bf9e8be6d173327fdd925cb3dd14dc8b69d8..669dbbe65d7b9b1c43cf7069b73773b1add0c587 100644
+--- a/sound/soc/codecs/cs48l32.c
++++ b/sound/soc/codecs/cs48l32.c
+@@ -3985,6 +3985,7 @@ static int cs48l32_spi_probe(struct spi_device *spi)
+ 
+ 	switch (hwid) {
+ 	case CS48L32_SILICON_ID:
++	case CS48L33_SILICON_ID:
+ 		break;
+ 	default:
+ 		ret = -ENODEV;
+@@ -4065,11 +4066,13 @@ static void cs48l32_spi_remove(struct spi_device *spi)
+ 
+ static const struct of_device_id cs48l32_of_match[] = {
+ 	{ .compatible = "cirrus,cs48l32", },
++	{ .compatible = "cirrus,cs48l33", },
+ 	{},
+ };
+ 
+ static const struct spi_device_id cs48l32_spi_ids[] = {
+ 	{ "cs48l32", },
++	{ "cs48l33", },
+ 	{ },
+ };
+ MODULE_DEVICE_TABLE(spi, cs48l32_spi_ids);
+diff --git a/sound/soc/codecs/cs48l32.h b/sound/soc/codecs/cs48l32.h
+index c1b4e13feae41b11d24eb8d3b1543a5a5413dc6e..666d35bbd6401146f8ac127a0350d6f6d9cc2ce1 100644
+--- a/sound/soc/codecs/cs48l32.h
++++ b/sound/soc/codecs/cs48l32.h
+@@ -13,6 +13,7 @@
+ #include "wm_adsp.h"
+ 
+ #define CS48L32_SILICON_ID	0x48a32
++#define CS48L33_SILICON_ID	0x48a33
+ 
+ #define CS48L32_32K_MCLK1		0
+ 
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+index d3753501d50b42234001268bbf02852f69f471a8..3d51e09d4a08ec7da784c2ad4e323999767912d0 100644
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -7,6 +7,7 @@
+ #include <linux/of.h>
+ #include <linux/pinctrl/consumer.h>
+ #include <linux/platform_device.h>
++#include <sound/cs48l32.h>
+ #include <sound/soc.h>
+ #include <sound/soc-dapm.h>
+ #include <sound/pcm.h>
+@@ -37,6 +38,11 @@ struct sm8250_snd_data {
+ 	 * samples in 32-bit slots (64fs bit clock) as on stock.
+ 	 */
+ 	bool is_hawao;
++	/*
++	 * Galaxy Tab S6: four CS35L41 amps on the secondary TDM port and a
++	 * CS48L33 with the microphones on the quinary MI2S port.
++	 */
++	bool is_gts6lwifi;
+ 	/* Optional primary MI2S pin states, selected per stream */
+ 	struct pinctrl *pinctrl;
+ 	struct pinctrl_state *mi2s_active;
+@@ -82,6 +88,13 @@ static const int tdm_clk_rate = 12288000;
+  * the vendor driver), not through the LPASS TDM IBIT clock id. */
+ static const int tdm_pri_clk_id = LPAIF_DIG_CLK;
+ 
++/* Galaxy Tab S6: four slots of 32 bits, 6.144 MHz at 48 kHz as on stock */
++#define GTS6L_TDM_SLOTS		4
++#define GTS6L_TDM_SLOT_WIDTH	32
++/* FLL1 and SYSCLK of the CS48L33, from Samsung's card node */
++#define GTS6L_MIC_FLL_RATE	49152000
++#define GTS6L_MIC_SYSCLK_RATE	98304000
++
+ static int sm8250_tert_tdm_set_clk(struct sm8250_snd_data *data, bool enable)
+ {
+ 	unsigned int rate = enable ? (tdm_slots * tdm_slot_width * 48000) : 0;
+@@ -226,7 +239,8 @@ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 	 * format would still win.  Clear the mask to actually force the BE
+ 	 * format (stock barbet runs QUIN TDM RX as S24_LE).
+ 	 */
+-	if (data->is_barbet || data->is_hawao)
++	if (data->is_barbet || data->is_hawao ||
++	    (data->is_gts6lwifi && cpu_dai && cpu_dai->id == SECONDARY_TDM_RX_0))
+ 		snd_mask_none(fmt);
+ 	snd_mask_set_format(fmt, format);
+ 
+@@ -280,6 +294,116 @@ static void sm8250_barbet_clks_disable(struct sm8250_snd_data *data, int id)
+ 	clk_bulk_disable_unprepare(ARRAY_SIZE(data->votes), data->votes);
+ }
+ 
++/*
++ * The CS48L33 has no clock but the bit clock: FLL1 locks to it and gives
++ * SYSCLK, as on stock.
++ */
++static int sm8250_gts6l_mic_startup(struct snd_soc_pcm_runtime *rtd)
++{
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
++	struct snd_soc_component *codec = codec_dai->component;
++	int ret;
++
++	ret = snd_soc_dai_set_sysclk(cpu_dai, Q6AFE_LPASS_CLK_ID_QUI_MI2S_IBIT,
++				     MI2S_BCLK_RATE, SNDRV_PCM_STREAM_CAPTURE);
++	if (ret)
++		return ret;
++	ret = snd_soc_dai_set_fmt(cpu_dai, SND_SOC_DAIFMT_BP_FP |
++				  SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S);
++	if (ret)
++		return ret;
++	ret = snd_soc_dai_set_fmt(codec_dai, SND_SOC_DAIFMT_BC_FC |
++				  SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S);
++	if (ret)
++		return ret;
++	ret = snd_soc_component_set_pll(codec, CS48L32_FLL1_REFCLK,
++					CS48L32_FLL_SRC_ASP1_BCLK,
++					MI2S_BCLK_RATE, GTS6L_MIC_FLL_RATE);
++	if (ret)
++		return ret;
++
++	return snd_soc_component_set_sysclk(codec, CS48L32_CLK_SYSCLK_1,
++					    CS48L32_CLK_SRC_FLL1,
++					    GTS6L_MIC_SYSCLK_RATE,
++					    SND_SOC_CLOCK_IN);
++}
++
++/*
++ * The amps sample on the inverted edge of the bit clock. The port takes its
++ * format from the device tree.
++ */
++static int sm8250_gts6l_spk_startup(struct snd_soc_pcm_runtime *rtd)
++{
++	struct snd_soc_dai *codec_dai;
++	int i, ret;
++
++	for_each_rtd_codec_dais(rtd, i, codec_dai) {
++		ret = snd_soc_dai_set_fmt(codec_dai, SND_SOC_DAIFMT_BC_FC |
++					  SND_SOC_DAIFMT_IB_NF |
++					  SND_SOC_DAIFMT_DSP_A);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int sm8250_gts6l_spk_hw_params(struct snd_soc_pcm_runtime *rtd,
++				      struct snd_pcm_hw_params *params)
++{
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	unsigned int channels = params_channels(params);
++	unsigned int width = params_width(params);
++	/* The DSP wants the start of each channel in bytes, not in slots. */
++	unsigned int offsets[] = { 0, GTS6L_TDM_SLOT_WIDTH / 8 };
++	struct snd_soc_dai *codec_dai;
++	unsigned int bclk;
++	int i, ret;
++
++	if (!channels || channels > ARRAY_SIZE(offsets) ||
++	    !width || GTS6L_TDM_SLOT_WIDTH % width)
++		return -EINVAL;
++
++	bclk = GTS6L_TDM_SLOTS * GTS6L_TDM_SLOT_WIDTH * params_rate(params);
++	ret = snd_soc_dai_set_sysclk(cpu_dai, Q6AFE_LPASS_CLK_ID_SEC_TDM_IBIT,
++				     bclk, SNDRV_PCM_STREAM_PLAYBACK);
++	if (ret)
++		return ret;
++	ret = snd_soc_dai_set_tdm_slot(cpu_dai, 0, GENMASK(channels - 1, 0),
++				       GTS6L_TDM_SLOTS, GTS6L_TDM_SLOT_WIDTH);
++	if (ret)
++		return ret;
++	ret = snd_soc_dai_set_channel_map(cpu_dai, 0, NULL, channels, offsets);
++	if (ret)
++		return ret;
++
++	for_each_rtd_codec_dais(rtd, i, codec_dai) {
++		/*
++		 * The amps are in the order left, right, left, right. Each
++		 * counts slots as wide as a sample, the DSP as wide as
++		 * GTS6L_TDM_SLOT_WIDTH.
++		 */
++		unsigned int slot = (i % channels) *
++				    (GTS6L_TDM_SLOT_WIDTH / width);
++
++		/* One sets the PLL of the amp, the other its clock monitor. */
++		ret = snd_soc_component_set_sysclk(codec_dai->component, 0, 0,
++						   bclk, SND_SOC_CLOCK_IN);
++		if (ret)
++			return ret;
++		ret = snd_soc_dai_set_sysclk(codec_dai, 0, bclk,
++					     SND_SOC_CLOCK_IN);
++		if (ret)
++			return ret;
++		ret = snd_soc_dai_set_channel_map(codec_dai, 1, &slot, 1, &slot);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
+ static int __sm8250_snd_startup(struct snd_pcm_substream *substream);
+ 
+ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+@@ -367,6 +491,20 @@ static int __sm8250_snd_startup(struct snd_pcm_substream *substream)
+ 		if (ret)
+ 			return ret;
+ 		break;
++	case QUINARY_MI2S_TX:
++		if (!data->is_gts6lwifi)
++			break;
++		ret = sm8250_gts6l_mic_startup(rtd);
++		if (ret)
++			return ret;
++		break;
++	case SECONDARY_TDM_RX_0:
++		if (!data->is_gts6lwifi)
++			break;
++		ret = sm8250_gts6l_spk_startup(rtd);
++		if (ret)
++			return ret;
++		break;
+ 	case LPI_MI2S_RX_0:
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+ 		snd_soc_dai_set_sysclk(cpu_dai,
+@@ -544,10 +682,14 @@ static int sm8250_snd_hw_params(struct snd_pcm_substream *substream,
+ {
+ 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	struct sm8250_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
+ 	struct snd_soc_dai *codec_dai;
+ 	unsigned int bclk_rate;
+ 	int i, ret;
+ 
++	if (data->is_gts6lwifi && cpu_dai->id == SECONDARY_TDM_RX_0)
++		return sm8250_gts6l_spk_hw_params(rtd, params);
++
+ 	if (cpu_dai->id != TERTIARY_TDM_RX_0)
+ 		return 0;
+ 
+@@ -756,6 +898,8 @@ static int sm8250_platform_probe(struct platform_device *pdev)
+ 						"google,barbet-sndcard");
+ 	data->is_hawao = of_device_is_compatible(dev->of_node,
+ 					       "motorola,hawao-sndcard");
++	data->is_gts6lwifi = of_device_is_compatible(dev->of_node,
++						     "samsung,gts6lwifi-sndcard");
+ 	card->dev = dev;
+ 	dev_set_drvdata(dev, card);
+ 	snd_soc_card_set_drvdata(card, data);
+@@ -797,6 +941,7 @@ static const struct of_device_id snd_sm8250_dt_match[] = {
+ 	{ .compatible = "qcom,qrb5165-rb5-sndcard", .data = "sm8250" },
+ 	{ .compatible = "qcom,sdm660-sndcard", .data = "sdm660" },
+ 	{ .compatible = "qcom,sm8250-sndcard", .data = "sm8250" },
++	{ .compatible = "samsung,gts6lwifi-sndcard", .data = "sm8250" },
+ 	{}
+ };
+ 

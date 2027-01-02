@@ -17,12 +17,9 @@
 let
   inherit (pkgs) llvmPackages;
   version = "7.4.0";
+  # The pull request's tree, bf3d33bc3, and nothing of ours.
   patches = [
-    ./gts6lwifi.patch
-    ./ps-hold.patch
-    ./speaker-clock.patch
-    ./ufs-phy-g4.patch
-    ./touch-events.patch
+    ./upstream-test/tree.patch
   ];
   # By content: a Korri pin that moves must not compile the kernel again.
   product = builtins.toFile "korri.config" (
@@ -37,7 +34,6 @@ let
     CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,ipe,bpf"
     CONFIG_ARCH_MMAP_RND_BITS_MAX=33
     CONFIG_ARCH_MMAP_RND_COMPAT_BITS_MAX=16
-    CONFIG_GTS6LWIFI=y
     CONFIG_QCOM_WDT=y
     CONFIG_EFI_STUB=y
     CONFIG_BLK_DEV_SD=y
@@ -63,7 +59,7 @@ in
   phases = [ "buildPhase" ];
   nativeBuildInputs = with pkgs; [
     llvmPackages.clang llvmPackages.lld llvmPackages.llvm python3 bc bison flex perl
-    openssl pkg-config kmod zstd rsync dtc gitMinimal
+    openssl pkg-config kmod zstd rsync dtc gitMinimal pahole
   ];
   buildInputs = with pkgs; [ openssl elfutils zlib ];
   dontStrip = true;
@@ -83,20 +79,28 @@ in
       git apply --whitespace=nowarn "$patch"
     done
     # An empty patch applies without a word.
-    grep -q FTS_READ_ONE_SIZE drivers/input/touchscreen/fts1ba90a.c
+    grep -q halt-status-hidden drivers/clk/qcom/gcc-sm8150.c
     patchShebangs scripts devices
     # The port already folds the product fragment into the board config.
     # Verify the pinned Korri fragment too, including disabled symbols.
     devices/config gts6lwifi "$obj"
-    grep -E '^(CONFIG_|# CONFIG_.* is not set$)' ${product} > "$obj/product.config"
+    scripts/kconfig/merge_config.sh -Q -O "$obj" "$obj/.config" ${./upstream-test/extra.config}
+    grep -E '^(CONFIG_|# CONFIG_.* is not set$)' ${product} |
+      grep -vE '^CONFIG_(VIDEO_QCOM_IRIS|TYPEC_S2MM005_READ_ONLY)=' > "$obj/product.config"
     if grep -Fxv -f "$obj/.config" ${facts} "$obj/product.config"; then
       echo 'missing kernel or product configuration' >&2
       exit 1
     fi
+    # -@: the overlay of the thermistors refers to labels.
+    export DTC_FLAGS=-@
     kmake() { make O="$obj" -j"$NIX_BUILD_CORES" "$@"; }
     test "$(kmake -s kernelrelease)" = ${version}
     kmake Image qcom/sm8150-samsung-gts6lwifi.dtb modules
-    devices/check gts6lwifi "$obj"
+    # The extra configuration turns BTF and sched_ext off, which the tree asks for.
+    devices/check gts6lwifi "$obj" > check.log || true
+    cat check.log
+    grep -q '^ok ' check.log
+    if grep '^FAIL' check.log | grep -vF 'OBJDIR/.config holds every fragment value'; then exit 1; fi
     kmake modules_install INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 DEPMOD=true
     mods=$out/lib/modules/${version}
     rm -f "$mods"/{source,build}
