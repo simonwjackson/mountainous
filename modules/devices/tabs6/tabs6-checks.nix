@@ -37,6 +37,8 @@ in
 
     checks.tabs6-gnss = import ./_lib/tabs6/gnss/test.nix { inherit pkgs inputs; };
 
+    checks.tabs6-camera = import ./_lib/tabs6/camera/test.nix { inherit pkgs; };
+
     checks.tabs6-charger = import ./_lib/tabs6/charger/check.nix { inherit pkgs; };
 
     checks.tabs6-charge-watchdog = import ./_lib/tabs6/charger/watchdog-test.nix {
