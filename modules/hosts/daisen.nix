@@ -65,10 +65,14 @@
         # the Adreno 740 write to bad addresses and froze Denial once. With Mesa
         # 26.3.2 and without sysmem GL ran 60 s without a fault (2026-12-24), but the
         # Ubuntu port saw wrong pictures with GL on Wayland and none with Vulkan.
-        mountainous.ungoogledChromium.extraFlags = [ "--use-angle=vulkan" ];
-        # The video decoder of the chip for H.264, HEVC and VP9. nixpkgs builds Chromium for
-        # aarch64 with it, and it is off by default. Without the decoder, or when the GPU
-        # process may not open it, Chromium decodes in software as before.
+        mountainous.ungoogledChromium.extraFlags = [
+          "--use-angle=vulkan"
+          "--disable_accelerated_hevc_decode"
+        ];
+        # The video decoder of the chip for H.264 and VP9. nixpkgs builds Chromium for
+        # aarch64 with it, and it is off by default. Without the decoder Chromium decodes in
+        # software as before. HEVC goes: Chromium offers it then and fails at the first picture
+        # (docs/tabs9u-perpetua.md, "Video").
         mountainous.ungoogledChromium.extraFeatures = [ "AcceleratedVideoDecoder" ];
         mountainous.ungoogledChromium.webApps = {
           youtube = {
