@@ -22,7 +22,7 @@ let
 in
 {
   options.mountainous.tabs6.sensors.enable = lib.mkEnableOption "screen rotation from the sensor DSP of the Tab S6";
-  # Not proven: without its supply the light sensor did not show up (2027-01-01).
+  # Not proven: no light sensor showed up, with or without the supply (2027-01-01).
   options.mountainous.tabs6.sensors.light.enable = lib.mkEnableOption "the light sensor too, with its supply";
   options.mountainous.tabs6.sensors.programs = lib.mkOption {
     type = lib.types.raw;
