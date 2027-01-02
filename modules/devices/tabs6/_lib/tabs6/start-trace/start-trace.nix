@@ -2,7 +2,8 @@
 # 2027-01-01 left none, or eight seconds). start-trace.c writes the kernel log,
 # who waits, and the PMIC's reasons to a file on root, in place, while the
 # start runs. A start that is not ready for login after 120 s restarts itself,
-# at most twice in a row.
+# at most twice in a row, and never when Denial runs or the count of restarts
+# cannot be written.
 #
 # Read it: tabs6-start-trace list | show [START]; starts.tsv has one line per
 # start. The plan for cold starts: docs/operations/rokko-cold-starts.md.
@@ -53,7 +54,9 @@ in
       TRACE_FILE = "${dir}/ring";
       TRACE_HISTORY = "${dir}/starts.tsv";
       TRACE_HOOK = look;
-      TRACE_LIMIT = "120";
+      TRACE_LIMIT = "120"; # five starts on 2027-01-01 were ready after 14 to 19 s
+      # While one of these runs, no restart: Denial, and the shells for a repair.
+      TRACE_ALIVE = "deniald sulogin systemd-sulogin";
     };
     serviceConfig = {
       ExecStart = "${trace}/bin/start-trace run";

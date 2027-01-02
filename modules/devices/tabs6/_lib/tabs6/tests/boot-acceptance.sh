@@ -105,6 +105,21 @@ wait $job
 says 'lost start and clock jump: accepted' 'Accepted'
 is 'lost start and clock jump: no counter left' "$(with_esp entries)" "tabs6-current.conf tabs6-current.conf.saved $L"
 
+# tabs6-start-trace restarted two hung starts: this is the third and last try.
+ready
+with_esp rename '' +0-3
+assess 60
+says 'third start after two restarts: accepted' 'Accepted'
+is 'third start after two restarts: no counter left' "$(with_esp entries)" "tabs6-current.conf tabs6-current.conf.saved $L"
+ready
+with_esp rename '' +0-3
+rm state/session
+assess 0
+says 'third start, not ready: named' 'absent: display)'
+is 'third start, not ready: LAST KNOWN GOOD is next' "$(with_esp entries)" "tabs6-current+0-3.conf tabs6-current.conf.saved $L"
+is 'third start, not ready: restart' "$(rebooted)" yes
+with_esp rename +0-3 ''
+
 reject() { # name command
   ready
   with_esp rename '' +2-1
