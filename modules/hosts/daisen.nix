@@ -22,8 +22,7 @@
       system.stateVersion = lib.mkForce "26.11";
       # K2: only after tests/dsp-path.sh start icc_bwmon has passed on the tablet.
       mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];
-      # HEVC passed offscreen. Visible playback remains untested. Start only by hand:
-      # systemctl start tabs9u-video-decoder (docs/tabs9u-perpetua.md, "Video").
+      # It starts by itself after the audio DSP (docs/tabs9u-perpetua.md, "Video").
       mountainous.tabs9u.videoDecoder.enable = true;
       services.korri.bootSplash.enable = lib.mkForce false;
       specialisation = lib.mkForce { };
@@ -67,6 +66,10 @@
         # 26.3.2 and without sysmem GL ran 60 s without a fault (2026-12-24), but the
         # Ubuntu port saw wrong pictures with GL on Wayland and none with Vulkan.
         mountainous.ungoogledChromium.extraFlags = [ "--use-angle=vulkan" ];
+        # The video decoder of the chip for H.264, HEVC and VP9. nixpkgs builds Chromium for
+        # aarch64 with it, and it is off by default. Without the decoder, or when the GPU
+        # process may not open it, Chromium decodes in software as before.
+        mountainous.ungoogledChromium.extraFeatures = [ "AcceleratedVideoDecoder" ];
         mountainous.ungoogledChromium.webApps = {
           youtube = {
             name = "YouTube";
