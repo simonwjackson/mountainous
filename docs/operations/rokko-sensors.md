@@ -6,8 +6,8 @@ them for Denial. All of it is off. In `modules/hosts/rokko.nix`:
 
 | Option | Gives | State |
 | --- | --- | --- |
-| `mountainous.tabs6.sensors.enable = true;` | Rotation alone. No regulator changes, and nothing asks for light | The accelerometer worked by hand on 2027-01-01. The mount matrix waits for step 4 of the third try |
-| `mountainous.tabs6.sensors.light.enable = true;` | Light too, and its supply L8C always on | Not proven: two tries found no light sensor |
+| `mountainous.tabs6.sensors.enable = true;` | Rotation alone. No regulator changes, and nothing asks for light | The accelerometer worked by hand on 2027-01-01. The mount matrix waits for step 4 of the fourth try |
+| `mountainous.tabs6.sensors.light.enable = true;` | Light too, and its supplies L13A and L8C always on | Not proven: three tries without L13A found no light sensor |
 
 ## First try, without an install
 
@@ -25,8 +25,8 @@ r() { ssh -F /dev/null root@rokko "$try" "$@"; }
 | 1 | `r files` | `copied N configuration files and M registry entries`. A `note:` line is only a hint |
 | 2 | `r attach`, wait 10 s, `r state` | `hexagonrpcd: active`, slpi still `running`, no `fatal error`, no `context fault` |
 | 3 | `r accel`, flat on the table | Z about 9.8, X and Y near 0 |
-| 4 | `r accel`, standing in landscape | Y about **+9.8** |
-| 5 | `r accel`, left edge up | X about **-9.8** |
+| 4 | `r accel`, standing in landscape | See the table of revisions below |
+| 5 | `r accel`, left edge up | The same |
 | 6 | `r light`, in light, then covered | Which of the two streams gives lux, and that it changes |
 | 7 | `r state` | slpi `running`, sound and Wi-Fi still there |
 
@@ -58,29 +58,41 @@ refused writes the log showed what else the DSP asks for:
 **The revision picks the axes of the accelerometer.** Without it the DSP most
 likely took revision 0: it changed just the two entries that differ for that one.
 
-| Revision | File | Axes X, Y, Z | Standing in landscape | Left edge up |
+| Revision | File | Sensor x, y, z goes to | Standing in landscape | Left edge up |
 | --- | --- | --- | --- | --- |
-| 0 | `msmnile_lsm6dso_0` | -y, +x, -z: a mirror | X -9.8 | Y +9.8 |
-| 1 to 3 | `msmnile_lsm6dso_1` | -y, -x, -z | X -9.8 | Y -9.8 |
-| 4 to 31 | `msmnile_lsm6dso_4` | -x, +y, -z | **Y +9.8** | **X -9.8** |
+| 0 | `msmnile_lsm6dso_0` | -y, +x, -z: a mirror | Y +9.8 | X +9.8 |
+| 1 to 3 | `msmnile_lsm6dso_1` | -y, -x, -z | Y +9.8 | X -9.8 |
+| 4 to 31 | `msmnile_lsm6dso_4` | -x, +y, -z | **X +9.8** | **Y +9.8** |
 
-The last two columns follow from the files, when the last row is right for this
-tablet. The mount matrix in `default.nix` is for the last row. The files for the light
-sensor do not ask for a revision, so the revision may not bring the light.
+The last row is what [SputnikRocket's AOSP for the SM-T860](https://github.com/SputnikRocket/AOSP-android_device_samsung_gts6lwifi)
+found by turning the tablet; the others follow from the files. The mount matrix in
+`default.nix` is for the last row.
 
-## Third try: the revision
+## Third try, 2027-01-01: the revision is right, still no light
+
+With revision 6 the flat readings changed from X 0.165, Y 0.249 to X 0.247, Y 0.172:
+X and Y changed places, as from row 0 to row 4. None of 79 names was a light sensor.
+
+**The supply was most likely the wrong one.** The VEML3328 needs 2.6 to 3.6 V
+(datasheet), and L8C has 1.8 V. Samsung's overlay for this tablet keeps another one
+always on without naming its user: PM8150 L13, 2.8 V. Ours defines it, nothing uses
+it. SputnikRocket's kernel keeps L13 on and leaves L8C alone, and lists the light
+sensor. The DSP itself asks for `sensor_vddio` and `sensor_vdd`; on a OnePlus with
+the same chip these are L8C and L7C.
+
+## Fourth try: L13A, and the two poses
 
 Before another kernel is installed: `rail` loads only into the one it was built for.
-Start with a tablet that was restarted after the last attach. `try` and `r` as above.
+Start with a tablet that was restarted after the last attach. `try` and `r` as above,
+with the new program.
 
 | Step | Command | Read |
 | --- | --- | --- |
-| 1 | `r rail`, `r firmware` | `L8C is on at 1800000 uV`. Does the DSP's program have texts with `veml3328`? |
-| 2 | `r files` | `revision for the DSP: 6`, and the axes `-x`, `+y`, `-z` in Android's registry |
-| 3 | `r attach`, wait 20 s, `r types` (a minute or two) | The line `light:` |
-| 4 | `r accel` standing in landscape, then left edge up | Y about +9.8, then X about -9.8 |
-| 5 | `r state` | slpi `running`, and no `Could not open` for `ssc_hw_rev` |
-| 6 | Only with a light name: `r watch NAME`, in light, then covered | The numbers fall |
+| 1 | `r rail` | `ldo13 on, 2704000 uV` and `ldo8 on, 1800000 uV`. That is what Linux asked for, not a measurement |
+| 2 | `r files`, `r attach`, wait 20 s, `r types` | The line `light:` |
+| 3 | `r watch ambient_light`, in light, then covered | The numbers fall |
+| 4 | `r accel` standing in landscape, then left edge up | X about +9.8, then Y about +9.8 |
+| 5 | `r state` | slpi `running` |
 
 Only when there is no light: restart the tablet, then `r rail`, `r files oemconfig
 writable`, `r attach`, wait 30 s, `r types`, `r changes`, `r state`.
