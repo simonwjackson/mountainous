@@ -112,8 +112,10 @@ Each partition is opened only through a read-only loop device, with `ro,noload`.
 The DSP cannot write the copy either. The journal says which board revision it got.
 
 Denial turns the screen by itself when its rotation lock is off. Its switch for
-automatic brightness asks only for `steinerd` and stays hidden here; the setting
-is `display.automaticBrightness` in `~/.config/denial/settings.json`.
+automatic brightness asks only for `steinerd` and stays hidden here, so
+`sensors.light.enable` also makes `display.automaticBrightness` the default. To turn
+it off: `"display": { "automaticBrightness": false }` in `~/.config/denial/settings.json`,
+which wins over the default.
 
 ```sh
 ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-sensors -u iio-sensor-proxy -o cat; timeout 10 monitor-sensor --accel'
