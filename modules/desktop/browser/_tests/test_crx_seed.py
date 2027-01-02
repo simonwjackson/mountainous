@@ -2,8 +2,7 @@
 
 Chromium installs an external CRX only when the descriptor's file name (the
 extension ID) and external_version match the package. Reads CRX, EXPECTED_ID
-and EXPECTED_VERSION from the environment (checks.ungoogled-chromium,
-checks.onepassword).
+and EXPECTED_VERSION from the environment (checks.ungoogled-chromium).
 
 The ID comes from the CRX3 header's signed crx_id, which every CRX3 has.
 When the manifest also carries a "key" (chromium-web-store's does; Chrome

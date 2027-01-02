@@ -3678,18 +3678,6 @@
         "type": "github"
       }
     },
-    "onepassword-extension-crx": {
-      "flake": false,
-      "locked": {
-        "narHash": "sha256-XSQHWGhe86SsnR9GLebRajdCO/ZZ5bEL3iVqczoo9fY=",
-        "type": "file",
-        "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx"
-      },
-      "original": {
-        "type": "file",
-        "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx"
-      }
-    },
     "openclaw-basic-react-src": {
       "flake": false,
       "locked": {
@@ -3760,23 +3748,6 @@
         "owner": "saadkamal",
         "repo": "opensky",
         "rev": "507f4405883fc726b03998ecbee3a0716af8ca1d",
-        "type": "github"
-      }
-    },
-    "osmscout-server-valhalla38": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1787599031,
-        "narHash": "sha256-2aK4qU9RHwH0WGyBEPelWNbshPwuNZHXWW69m0zLEy0=",
-        "owner": "rinigus",
-        "repo": "osmscout-server",
-        "rev": "3cd99385a4ca6dc6dc49f4790c3bfb23e9bdba80",
-        "type": "github"
-      },
-      "original": {
-        "owner": "rinigus",
-        "repo": "osmscout-server",
-        "rev": "3cd99385a4ca6dc6dc49f4790c3bfb23e9bdba80",
         "type": "github"
       }
     },
@@ -4402,13 +4373,11 @@
           "nixos-nx809j",
           "nx809j-phonewave-camera"
         ],
-        "onepassword-extension-crx": "onepassword-extension-crx",
         "openclaw-basic-react-src": "openclaw-basic-react-src",
         "openclaw-budget-allocator-src": "openclaw-budget-allocator-src",
         "openclaw-node-arm64": "openclaw-node-arm64",
         "opensky": "opensky",
         "opensky-hyprland": "opensky-hyprland",
-        "osmscout-server-valhalla38": "osmscout-server-valhalla38",
         "ossicle": "ossicle",
         "pace": "pace",
         "pace-service": "pace-service",

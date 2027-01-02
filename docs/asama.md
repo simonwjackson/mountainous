@@ -233,7 +233,7 @@ Mountainous pushes to none; the nix-extras CI builds only its own list.
 ## Layers and what is not here yet
 
 `asama` is enrolled (2026-12-01) and takes `base`, `nx809j`, `kanata`,
-`maps`, `flatpak`, `ungoogled-chromium`, `onepassword`, `korri`,
+`maps`, `flatpak`, `ungoogled-chromium`, `korri`,
 `korri-nested` and `artcraft`. `phone` and `denial` assume Denial built from source
 (x86_64 only); `nx809j` carries Denial's own aarch64 packages.
 
@@ -939,8 +939,8 @@ and `secrets/notify/asama.yaml` (unused until a layer reads them again).
 
 ## Maps
 
-The `maps` layer (`modules/navigation/maps.nix`) adds Wayfare to the Denial launcher
-beside Pure Maps and OSM Scout Server. Since 2026-12-23 Wayfare needs no
+The `maps` layer (`modules/navigation/maps.nix`) adds Wayfare to the Denial launcher.
+Since 2026-12-23 Wayfare needs no
 network and no fleet server: it starts its own `valhalla_service` with the
 roads of its Colorado pack, and searches and draws from the same pack. The
 packs are in `~/.local/share/maps/packs/` (Colorado to Cheyenne and Laramie,
@@ -949,16 +949,7 @@ how to put one there. The `wayfare` input needs SSH read access to the private
 repository. The older single map, `~/.local/share/maps/nocolo.pmtiles`, still
 works without a pack.
 
-Pure Maps starts in its offline profile: OSM Scout Server serves tiles,
-search and Valhalla routes from `~/Maps.OSM` on 127.0.0.1:8553 (a user
-socket starts it). On 2026-12-23 that folder did not exist: home was made
-again on 2026-12-13 and the Colorado download of 2026-12-01 went with it, so
-Pure Maps has no offline data until a region is added. Add or update regions
-in the OSM Scout Server app; leave its "automatic
-activation" off, the layer declares the socket. Pure Maps' online and
-mixed profiles route with Unzen's Valhalla (router "Unzen (Valhalla)"),
-which needs the tailnet. Guidance needs a position from GeoClue: see the
-GNSS row below.
+Guidance needs a position from GeoClue: see the GNSS row below.
 
 ## ArtCraft apps
 
@@ -981,9 +972,9 @@ of `mountainous.artcraft.apps` first; the unit puts back what is missing.
 
 The browser is ungoogled-chromium 153 from nixpkgs (the
 `ungoogled-chromium` layer, `modules/desktop/browser/ungoogled-chromium.nix`, since
-2026-12-14). Firefox stays. Plain Chromium is gone: nothing else on asama
-used it. The layer is for the phone only until Simon approves it; Myoko
-keeps the desktop layer's Chromium with CDP.
+2026-12-14; daisen has it too). Plain Chromium is gone: nothing else on asama
+used it. The separate Firefox went on 2027-01-01 (Simon); Vector5 brings its own.
+Myoko keeps the desktop layer's Chromium with CDP.
 
 **Profile.** ungoogled-chromium uses Chromium's directory,
 `~/.config/chromium`, so Simon's profile, sign-ins and extensions carry
@@ -1004,7 +995,7 @@ browser's own switches are:
 
 Pages cannot see launch switches.
 
-**Extensions.** Nix seeds one extension, once:
+**Extensions.** Nix seeds two extensions, once. The first is
 [chromium-web-store](https://github.com/NeverDecaf/chromium-web-store)
 1.5.5.4 (ID `ocaahdebbfolfmndjeplogmgcagdmblk`). The layer links an
 external extension descriptor into
@@ -1014,8 +1005,10 @@ the flake input `chromium-web-store-crx`, as the ungoogled FAQ shows
 ("Installing the CRX file", option 4). An `external_update_url` would not
 work: ungoogled removes the extension update check, so it would never
 fetch. Chromium installs the seed at the next start and keeps any newer
-version. The `onepassword` layer seeds the 1Password extension the same way
-(see "1Password" below). Simon installs and updates every other extension
+version. Dark Reader is seeded the same way. Taking a seed out of the layer
+also takes the extension out of the browser: at its next start Chromium
+uninstalls an extension that came from a seed and has none now, and deletes
+that extension's own data. Simon installs and updates every other extension
 in the browser: open a Chrome Web Store page and use "Add to Chromium". chromium-web-store
 updates itself the same way, so the pin never needs to move. Uninstalling
 the seed in the browser is final for the profile.
@@ -1034,9 +1027,10 @@ says "Your browser is managed"):
 
 **App windows.** `web-app <url>` opens `--app=<url>` in the running browser,
 so the window has no tab strip or address bar and shares Simon's
-sign-ins. Denial's launcher lists each app in `modules/desktop/browser/web-apps.json`
-(Reddit, YouTube Music, Forgerie); `modules/desktop/browser/_lib/web-apps.nix` makes the entries
-and icons for this layer and for Myoko's. Add an app there.
+sign-ins. Denial's launcher lists one, YouTube (Simon, 2027-01-01), on asama and
+on daisen: the default of `mountainous.ungoogledChromium.webApps`, where an app is
+added. `modules/desktop/browser/web-apps.json` is the list of Myoko's desktop layer only.
+`modules/desktop/browser/_lib/web-apps.nix` makes the entries and icons for both.
 
 **AI control.** Agents drive Simon's real browser through Microsoft's
 [Playwright extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm)
@@ -1068,63 +1062,6 @@ Google sees store traffic: installing or updating an extension from the
 Chrome Web Store, and chromium-web-store's update checks, send extension
 IDs (the Playwright extension's too) to Google's update servers. Nothing
 else in this setup tells Google that automation is in use.
-
-## 1Password
-
-The 1Password desktop app, the `op` CLI and the 1Password extension in
-ungoogled-chromium, connected to the app (the `onepassword` layer,
-`modules/desktop/browser/onepassword.nix`, since 2026-12-14; Simon: "1password installed
-with chrome"). Simon signs in himself; nothing in the flake holds an
-account or secret.
-
-**App.** nixpkgs' `programs._1password-gui` (1Password 8.12.34; nixpkgs
-builds it for aarch64-linux from 1Password's arm64 tarball) with
-`polkitPolicyOwners = [ "simon" ]`, so system authentication can unlock
-it, and `programs._1password` for `op`. Both are unfree; the layer allows
-only `1password` and `1password-cli`. The app is Electron: the nixpkgs
-wrapper adds `--ozone-platform-hint=auto` when `NIXOS_OZONE_WL` is set,
-and Denial's session sets it (`modules/devices/denial/_session/denial.nix`), so it runs
-as a native Wayland client. Its desktop entry (`1password.desktop`) is in
-`/run/current-system/sw/share/applications`, where Denial's launcher finds
-every app.
-
-**Extension.** The layer seeds the store CRX of the 1Password extension
-(ID `aeblfdkhhhdcdjpifhhbdiojplfjncoa`, 8.12.48.25, flake input
-`onepassword-extension-crx`) through an external extension descriptor, as
-it seeds chromium-web-store. Chromium installs it at its next start;
-chromium-web-store then shows its updates. The usual managed route,
-`ExtensionInstallForcelist` with the store update URL, does not work in
-ungoogled-chromium: its `disable-webstore-urls.patch` removes the start of
-every update check (`ExtensionDownloader::DoStartAllPending`), and a
-forced install is an update check. The CRX URL is a Chrome Web Store blob
-named for the version. If Google drops it, a fresh store without the CRX
-cannot fetch the input; take a new one from
-`https://clients2.google.com/service/update2/crx?response=redirect&prodversion=153.0&acceptformat=crx3&x=id%3Daeblfdkhhhdcdjpifhhbdiojplfjncoa%26uc`
-and change `extension.version`. `checks.onepassword` reads the ID (from the
-CRX3 header) and the version from the pinned CRX.
-
-**Browser integration.** The extension talks to the app through
-`1Password-BrowserSupport`, a native messaging host. Two files make it
-work with this browser:
-
-| File | Content | Why |
-|---|---|---|
-| `/etc/chromium/native-messaging-hosts/com.1password.1password.json` | `path`: `/run/wrappers/bin/1Password-BrowserSupport`; the six extension origins that BrowserSupport 8.12.34 accepts | Chromium's system directory for native messaging hosts. The wrapper is the setgid `onepassword` copy that `programs._1password-gui` makes. The app also writes `~/.config/chromium/NativeMessagingHosts/com.1password.1password.json` when it starts; Chromium prefers that user copy |
-| `/etc/1password/custom_allowed_browsers` | `chromium` | BrowserSupport trusts a browser by its binary name. ungoogled-chromium runs as `.../libexec/chromium/chromium`. BrowserSupport ignores the file unless only root can write it (its log says so), so it is a root-owned copy (mode 0755, as on the NixOS wiki's 1Password page), not a store link |
-
-Sources: 1Password, "Connect additional browsers to the 1Password app"
-(<https://support.1password.com/additional-browsers/>, Linux: the binary
-name in `/etc/1password/custom_allowed_browsers`, then quit and reopen
-1Password); the `custom_allowed_browsers` example in 1Password's
-tarball; nixpkgs `nixos/modules/programs/_1password-gui.nix` (the
-wrapper); the strings in the 8.12.34 binaries (the six origins, the
-root-only check, the NativeMessagingHosts directories the app writes).
-
-**Simon's steps.** Open 1Password from the launcher and sign in. In its
-Settings > Browser, turn on "Integrate with 1Password browser extension"
-(on by default). Restart the browser once after the deploy, so it installs
-the seeded extension; the extension then shows the app's lock state.
-Then unlocking the app unlocks the extension.
 
 ## Droidloom
 

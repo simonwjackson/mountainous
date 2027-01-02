@@ -1,24 +1,20 @@
 # Launcher entries and lettermark icons for the declared web apps: Chromium
 # --app windows, which have no tab strip, address bar or title bar.
-# modules/desktop/browser/web-apps.json lists the apps; the desktop icon themes read it too
-# (modules/desktop/art/_lib/desktop-art.nix draws each a lettermark per theme).
 #
-# The caller gives the launcher: a command that takes the app's URL. The
-# browser, its profile and its flags stay with the layer that owns them
-# (modules/desktop/browser/web-apps.nix on the desktop, modules/desktop/browser/ungoogled-chromium.nix on
-# asama). Returns the packages to add to environment.systemPackages.
-# `extraApps` adds a host's own apps (same fields as web-apps.json) to the
-# shared list.
+# The caller gives the apps and the launcher, a command that takes the app's
+# URL. The browser, its profile and its flags stay with the layer that owns
+# them: modules/desktop/browser/web-apps.nix on the desktop, with the apps of
+# web-apps.json, and modules/desktop/browser/ungoogled-chromium.nix on asama and daisen,
+# with its own list. Returns the packages to add to environment.systemPackages.
+#
+# `apps`: by ID, each with name, url, host, letter and tint. `host` must match
+# the URL's host exactly, because Chromium builds the window class from it.
 {
   pkgs,
   launcher,
-  extraApps ? { },
+  apps,
 }:
 let
-  # `host` must match the URL's host exactly, because Chromium builds the
-  # window class from it.
-  webApps = builtins.fromJSON (builtins.readFile ../web-apps.json) // extraApps;
-
   # An entry with no Icon= makes every icon lookup fail, and the dock logs
   # the failure on each frame it repaints. The site's own favicon needs a
   # download, which a Nix build cannot do without a pinned hash, so each
@@ -52,4 +48,4 @@ let
       startupWMClass = "chrome-${app.host}__-Default";
     };
 in
-pkgs.lib.mapAttrsToList mkWebApp webApps ++ pkgs.lib.mapAttrsToList mkWebAppIcon webApps
+pkgs.lib.mapAttrsToList mkWebApp apps ++ pkgs.lib.mapAttrsToList mkWebAppIcon apps

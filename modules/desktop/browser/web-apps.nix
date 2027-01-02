@@ -39,6 +39,8 @@
     in
     {
       # One launcher entry and icon per app in web-apps.json (modules/desktop/browser/_lib/web-apps.nix).
+      # The desktop icon themes read that list too: modules/desktop/art/_lib/desktop-art.nix
+      # draws each app a lettermark per theme.
       environment.systemPackages = [
         pkgs.chromium
         web-app
@@ -46,6 +48,7 @@
       ++ import ./_lib/web-apps.nix {
         inherit pkgs;
         launcher = "${web-app}/bin/web-app";
+        apps = builtins.fromJSON (builtins.readFile ./web-apps.json);
       };
 
       # Correct for anything launched after a fresh login, and harmless for

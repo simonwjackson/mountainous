@@ -1,4 +1,4 @@
-{ inputs, self, ... }:
+{ inputs, ... }:
 {
   fleet.hostKeys.daisen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5xlUzvL0Jk7+NUiAi8162FmL3rRvrbTePskMmd9uVz";
   # daisen, the Galaxy Tab S9 Ultra. The hardware is modules/devices/tabs9u/_lib/tabs9u, layer "tabs9u".
@@ -9,7 +9,7 @@
       "denial-build"
       "power-limits"
       "tabs9u" "kanata" "maps" "flatpak" "ungoogled-chromium"
-      "onepassword" "opensky" "korri-guest" "korri-nested"
+      "opensky" "korri-guest" "korri-nested"
       "korri-nested-host" "artcraft" "pyxis"
     ];
     module = { lib, ... }: {
@@ -74,32 +74,6 @@
         # software as before. HEVC goes: Chromium offers it then and fails at the first picture
         # (docs/tabs9u-perpetua.md, "Video").
         mountainous.ungoogledChromium.extraFeatures = [ "AcceleratedVideoDecoder" ];
-        mountainous.ungoogledChromium.webApps = {
-          youtube = {
-            name = "YouTube";
-            url = "https://www.youtube.com";
-            host = "www.youtube.com";
-            letter = "Y";
-            tint = "#ff0000";
-          };
-          jellyfin = {
-            name = "Jellyfin";
-            url = "https://watch.hummingbird-lake.ts.net/";
-            host = "watch.hummingbird-lake.ts.net";
-            letter = "J";
-            tint = "#0089c2";
-          };
-        }
-        # Only while Ossicle runs on Unzen.
-        // lib.optionalAttrs self.nixosConfigurations.unzen.config.mountainous.serviceApps.ossicle.enable {
-          ossicle = {
-            name = "Ossicle";
-            url = "https://podcasts.hummingbird-lake.ts.net/";
-            host = "podcasts.hummingbird-lake.ts.net";
-            letter = "O";
-            tint = "#0f766e";
-          };
-        };
       };
   };
 }

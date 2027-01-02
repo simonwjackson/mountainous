@@ -1,4 +1,4 @@
-{ inputs, self, ... }:
+{ inputs, ... }:
 {
   # Its build-client identity, so it can send work to the builders
   # (docs/decisions/asama-heat.md: no local Nix builds).
@@ -31,7 +31,7 @@
       "nx809j"
       "vault-alerts"
       "kanata"
-      # Pure Maps and OSM Scout Server (modules/navigation/maps.nix).
+      # Wayfare (modules/navigation/maps.nix).
       "maps"
       # Denial is the only session. Myoko's desktop layers (Hyprland,
       # Quickshell, the Platinum and Memphis themes, Hensou Files, session
@@ -41,9 +41,6 @@
       # The browser: ungoogled-chromium, AI control through the Playwright
       # extension, app windows; no CDP port (modules/desktop/browser/ungoogled-chromium.nix).
       "ungoogled-chromium"
-      # 1Password, its CLI, and its extension in that browser, connected to
-      # the app (modules/desktop/browser/onepassword.nix).
-      "onepassword"
       # Opensky, desktop control by typed text through the AI gateway
       # (modules/desktop/opensky/opensky.nix).
       "opensky"
@@ -60,12 +57,7 @@
       # (modules/service-apps/pyxis.nix). Its own settings are below.
       "pyxis"
     ];
-    # No declared Flatpak apps. Delfin (Jellyfin) was replaced by Jellyfin's
-    # own web app as an app window below (Simon, 2026-12-14); the flatpak-apps
-    # unit never removes apps, so it was uninstalled by hand.
-    # The phone's own chromeless app windows (modules/desktop/browser/ungoogled-chromium.nix),
-    # beside the shared ones in modules/desktop/browser/web-apps.json. YouTube replaces the
-    # PWA installed in Chromium, which draws Chromium's web-app title bar.
+    # No declared Flatpak apps.
     module =
       {
         config,
@@ -148,33 +140,6 @@
         # answering for asama.local; this Avahi only browses.
         mountainous.features.pyxis.sonos.discoveryInterfaces = [ "wlan0" ];
         services.korriProduct.kernel.overrideReason = "The NX809J runs linux-perpetua 7.4 (Denial's phone kernel); SM8850 support is not in mainline 7.2.";
-
-        mountainous.ungoogledChromium.webApps = {
-          youtube = {
-            name = "YouTube";
-            url = "https://www.youtube.com";
-            host = "www.youtube.com";
-            letter = "Y";
-            tint = "#ff0000";
-          };
-          jellyfin = {
-            name = "Jellyfin";
-            url = "https://watch.hummingbird-lake.ts.net/";
-            host = "watch.hummingbird-lake.ts.net";
-            letter = "J";
-            tint = "#0089c2";
-          };
-        }
-        # Only while Ossicle runs on Unzen.
-        // lib.optionalAttrs self.nixosConfigurations.unzen.config.mountainous.serviceApps.ossicle.enable {
-          ossicle = {
-            name = "Ossicle";
-            url = "https://podcasts.hummingbird-lake.ts.net/";
-            host = "podcasts.hummingbird-lake.ts.net";
-            letter = "O";
-            tint = "#0f766e";
-          };
-        };
       };
   };
 }

@@ -104,14 +104,6 @@
       url = "file+https://github.com/NeverDecaf/chromium-web-store/releases/download/v1.5.5.4/Chromium.Web.Store.crx";
       flake = false;
     };
-    # The 1Password extension's store CRX, seeded once into asama's
-    # ungoogled-chromium (modules/desktop/browser/onepassword.nix). The Chrome Web Store
-    # serves it at this version-named blob; chromium-web-store updates the
-    # extension after the seed, so this pin never needs to move.
-    onepassword-extension-crx = {
-      url = "file+https://clients2.googleusercontent.com/crx/blobs/AVFY1MMiROnsf3JLtiGvPtRkavsuPrxSnsNvuFhI50KiAiSdxA-cPGgMkRg9yJXZEF5GLrOe2oDpVig2K7BrlOEa5Vbtw6rv5kOdMsobjRn5o1CEoG4o-9Px_rEBeKffPliLAMZSmuWPHg6vi-iXs8ogYSjiElyCqwgqlg/AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA_8_12_48_25.crx";
-      flake = false;
-    };
     # Asama only: the runtime and image from the same filum integration tag.
     # Its Android base and Google apps still come from upstream below.
     asama-droidloom-runtime = {
@@ -327,14 +319,6 @@
     vela = {
       url = "github:simonwjackson/vela";
       inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # OSM Scout Server's support for Valhalla 3.6 and 3.8 (modules/navigation/maps.nix).
-    # Release 3.1.5 knows only Valhalla 3.4's configuration, and nixpkgs
-    # builds it against Valhalla 3.8. Drop this once a release carries it.
-    osmscout-server-valhalla38 = {
-      url = "github:rinigus/osmscout-server/3cd99385a4ca6dc6dc49f4790c3bfb23e9bdba80";
-      flake = false;
     };
 
     # Keep the reviewed runtime's own nixpkgs (Quickshell 0.3.2).

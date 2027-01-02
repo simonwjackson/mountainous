@@ -1,15 +1,16 @@
-# The `ungoogled-chromium` layer: Simon's browser on asama (2026-12-13).
+# The `ungoogled-chromium` layer: Simon's browser on asama (2026-12-13) and daisen.
 # docs/asama.md "Browser" has the how and why.
 #
 #   - ungoogled-chromium from nixpkgs, on Simon's own profile
 #     (~/.config/chromium, the same directory as Chromium's).
-#   - One seeded extension, chromium-web-store. Simon installs and updates
+#   - Two seeded extensions, chromium-web-store and Dark Reader. Simon installs and updates
 #     every other extension in the browser; Nix never does.
 #   - AI agents drive tabs that Simon approves, through Microsoft's
 #     Playwright extension and `browser-mcp` (Playwright MCP, extension
 #     mode). It works through chrome.debugger: no CDP port, and nothing here
 #     passes --remote-debugging-port.
-#   - Chromeless app windows (--app) for the apps in web-apps.json.
+#   - A chromeless app window (--app) for YouTube, and for no other app
+#     (Simon, 2027-01-01). web-apps.json is the desktop layer's list.
 #   - Managed policies for the settings below. Chromium shows "Your browser
 #     is managed" because of them (accepted, Simon).
 { inputs, self, ... }:
@@ -67,6 +68,12 @@ in
       browser = c.mountainous.ungoogledChromium.package;
       # Only the text: the CRX it names is an aarch64 path.
       seed = builtins.fromJSON (builtins.unsafeDiscardStringContext c.mountainous.ungoogledChromium.seedJson);
+      # The launcher entries and icons of app windows, on each device.
+      webAppPackages =
+        host:
+        lib.filter (lib.hasPrefix "webapp-") (
+          map lib.getName self.nixosConfigurations.${host}.config.environment.systemPackages
+        );
       managed = builtins.fromJSON c.environment.etc."chromium/policies/managed/extra.json".text;
     in
     {
@@ -85,6 +92,9 @@ in
         assert lib.assertMsg (
           seed.external_version == webStore.version && lib.hasSuffix "-chromium-web-store-${webStore.version}.crx" seed.external_crx
         ) "asama: the seed descriptor does not name the pinned CRX";
+        assert lib.assertMsg (lib.all (
+          host: lib.sort lib.lessThan (webAppPackages host) == [ "webapp-youtube.desktop" "webapp-youtube.svg" ]
+        ) [ "asama" "daisen" ]) "asama or daisen: YouTube must be the only app window";
         pkgs.runCommand "ungoogled-chromium"
           {
             nativeBuildInputs = [ pkgs.python3 ];
@@ -230,19 +240,18 @@ in
         };
         webApps = lib.mkOption {
           type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
-          default = { };
-          example = {
-            ossicle = {
-              name = "Ossicle";
-              url = "https://podcasts.example.ts.net/";
-              host = "podcasts.example.ts.net";
-              letter = "O";
-              tint = "#0f766e";
+          default = {
+            youtube = {
+              name = "YouTube";
+              url = "https://www.youtube.com";
+              host = "www.youtube.com";
+              letter = "Y";
+              tint = "#ff0000";
             };
           };
           description = ''
-            This host's own app windows, added to modules/desktop/browser/web-apps.json. Same
-            fields: name, url, host (exactly the URL's host), letter, tint.
+            The app windows in the launcher. A host that sets this replaces the
+            list. Fields: name, url, host (exactly the URL's host), letter, tint.
           '';
         };
       };
@@ -258,7 +267,7 @@ in
         ++ import ./_lib/web-apps.nix {
           inherit pkgs;
           launcher = "${web-app}/bin/web-app";
-          extraApps = config.mountainous.ungoogledChromium.webApps;
+          apps = config.mountainous.ungoogledChromium.webApps;
         };
         environment.pathsToLink = [ "/share/chromium" ];
 
