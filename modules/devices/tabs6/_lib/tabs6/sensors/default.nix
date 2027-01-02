@@ -22,8 +22,8 @@ let
 in
 {
   options.mountainous.tabs6.sensors.enable = lib.mkEnableOption "screen rotation from the sensor DSP of the Tab S6";
-  # Not proven: no light sensor showed up, with or without the supply (2027-01-01).
-  options.mountainous.tabs6.sensors.light.enable = lib.mkEnableOption "the light sensor too, with its supply";
+  # Not proven: no light sensor showed up, also not with L8C on (2027-01-01).
+  options.mountainous.tabs6.sensors.light.enable = lib.mkEnableOption "the light sensor too, with its supplies";
   options.mountainous.tabs6.sensors.programs = lib.mkOption {
     type = lib.types.raw;
     internal = true;
@@ -48,11 +48,12 @@ in
 
       # In place of upstream's "ssc-light ssc-compass": the accelerometer, and the
       # light once it has read (control.sh). The compass has no user.
-      # The mount matrix: libssc gives Android's axes, Y up when the tablet stands in
-      # landscape, and iio-sensor-proxy calls that bottom-up (from the gts6l port's
-      # docs/SENSORS.md; check it on the tablet).
+      # The mount matrix: with the board's revision (files.py) the DSP gives the axes of
+      # Samsung's Android, which are for the panel's portrait: X up when the tablet
+      # stands in landscape, Y up with the left edge up. From SputnikRocket's AOSP for
+      # the SM-T860; the Tab S8+ has the same. Check it on the tablet.
       services.udev.extraRules = ''
-        ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", ENV{IIO_SENSOR_PROXY_TYPE}="ssc-accel", ENV{ACCEL_MOUNT_MATRIX}="-1,0,0;0,-1,0;0,0,1"
+        ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", ENV{IIO_SENSOR_PROXY_TYPE}="ssc-accel", ENV{ACCEL_MOUNT_MATRIX}="0,1,0;-1,0,0;0,0,1"
         ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", TEST=="${run}/light", ENV{IIO_SENSOR_PROXY_TYPE}="ssc-accel ssc-light"
         ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp", ENV{IIO_SENSOR_PROXY_TYPE}=""
       '';
