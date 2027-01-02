@@ -48,7 +48,7 @@ The ring keeps 16 starts: copy it before the 16th start after a death.
 | --- | --- |
 | `starting`, and the trace stops | the start died there; its last lines are in `show` |
 | `forced` | it hung; `stuck:` and `job:` lines say on what |
-| `left` | two forced restarts did not help |
+| `left` | no restart: two did not help, or a `no restart:` line says why |
 | `cut` | it was switched off in an orderly way before the login was ready |
 | no slot, and `not_traced_s` much larger than the time off | perhaps a start that died before its first unit; compare with the noted real times |
 | `ps_hold_85a_85b` begins with `04` | a watchdog reset would switch the tablet off |
@@ -61,8 +61,10 @@ about one time in eighteen. Starts by alarm may also differ from starts by key.
 ## Costs, and the way back
 
 A normal start writes about 0.2 MB (measured in a VM), the first one 8 MB more.
-No unit waits for it. A start that is slow but healthy is restarted after 120 s;
-good ones are ready after about 15 s.
+No unit waits for it. A start that is not ready after 120 s is restarted, also when
+it would still have come; five good ones were ready after 14 to 19 s. It is left
+alone while Denial or a repair shell runs, and when the count of restarts cannot be
+written. With less than 64 MB free there is no first file, so no trace.
 
 To stop the trace and its restarts until the next power-off:
 `systemctl stop tabs6-start-trace`. To remove it, install the system from before

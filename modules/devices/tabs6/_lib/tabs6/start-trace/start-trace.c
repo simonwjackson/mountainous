@@ -22,6 +22,7 @@
 #include <sys/mman.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -31,6 +32,7 @@
 #define ROOM (SLOT - BLOCK)
 #define OURS (64 * 1024) /* kept free of kernel lines, for ours */
 #define MAX_FORCED 2
+#define KEEP_FREE (64L * 1024 * 1024) /* no new file on a disk with less */
 
 struct head {
 	long seq, rtc, forced, len;
@@ -109,6 +111,26 @@ static void flush(void)
 		perror("header");
 }
 
+/* A new file, or none: a part of one would keep the last free space. */
+static int fill(int fd, const char *path)
+{
+	struct statvfs fs;
+	memset(text, 0, BLOCK);
+	if (ftruncate(fd, 0) || fstatvfs(fd, &fs))
+		return -1;
+	if ((double)fs.f_bavail * fs.f_frsize < KEEP_FREE) {
+		errno = ENOSPC;
+		unlink(path);
+		return -1;
+	}
+	for (long n = 0; n < SLOTS * (SLOT / BLOCK); n++)
+		if (write(fd, text, BLOCK) != BLOCK) {
+			unlink(path);
+			return -1;
+		}
+	return fsync(fd);
+}
+
 static int open_ring(const char *path)
 {
 	struct stat st;
@@ -116,16 +138,8 @@ static int open_ring(const char *path)
 	if (fd < 0)
 		return -1;
 	/* Written once, not only reserved: later writes change no metadata. */
-	if (fstat(fd, &st) || st.st_size != SLOTS * SLOT) {
-		memset(text, 0, BLOCK);
-		if (ftruncate(fd, 0))
-			return -1;
-		for (long n = 0; n < SLOTS * (SLOT / BLOCK); n++)
-			if (write(fd, text, BLOCK) != BLOCK)
-				return -1;
-		if (fsync(fd))
-			return -1;
-	}
+	if (fstat(fd, &st) || (st.st_size != SLOTS * SLOT && fill(fd, path)))
+		return -1;
 	close(fd);
 	return open(path, O_RDWR | O_DIRECT | O_DSYNC | O_CLOEXEC);
 }
@@ -309,6 +323,43 @@ static void read_children(void)
 	}
 }
 
+/* Somebody can use the tablet, or repairs it at a console: never restart that. */
+static const char *alive(void)
+{
+	static char name[64];
+	const char *names = env("TRACE_ALIVE", "deniald sulogin systemd-sulogin");
+	char path[300], find[70], list[256];
+	struct dirent *e;
+	DIR *d = opendir("/proc");
+	const char *found = NULL;
+	snprintf(list, sizeof list, " %s ", names);
+	while (d && !found && (e = readdir(d))) {
+		if (!isdigit((unsigned char)e->d_name[0]))
+			continue;
+		snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);
+		if (read_file(path, name, sizeof name) <= 0)
+			continue;
+		name[strcspn(name, "\n")] = 0;
+		snprintf(find, sizeof find, " %s ", name);
+		if (strstr(list, find))
+			found = name;
+	}
+	if (d)
+		closedir(d);
+	return found;
+}
+
+/* The next start counts from what is on flash. What is not there has no end. */
+static int counted(void)
+{
+	struct head h;
+	if (pread(ring, block, BLOCK, (me.seq % SLOTS) * (off_t)SLOT) != BLOCK)
+		return 0;
+	block[BLOCK - 1] = 0;
+	return parse(block, &h) && h.seq == me.seq && h.forced == me.forced &&
+	       !strcmp(h.state, "forced");
+}
+
 static void restart(void)
 {
 	/* reboot() lets the PMIC driver choose "reset", but a stuck driver can
@@ -323,16 +374,26 @@ static void restart(void)
 }
 
 /* Not ready in time: say who is stuck, then restart, but not for ever. */
-static void give_up(int kmsg, double limit)
+static void give_up(int kmsg, double limit, const char *done)
 {
 	long again = !strcmp(before.state, "forced") ? before.forced : 0;
+	const char *who = NULL;
 	note("not ready for login after %.0f s", limit);
 	look();
 	sysrq('w');
 	sysrq('l');
+	sysrq('s');
 	sleep(3);
 	read_kernel(kmsg);
 	read_children();
+	/* Those seconds may have been enough. */
+	if (stop || !access(done, F_OK) || (who = alive())) {
+		note("no restart: %s", stop ? "asked to stop" :
+		     !access(done, F_OK) ? "ready after all" : who);
+		strcpy(me.state, "left");
+		flush();
+		return;
+	}
 	if (again >= MAX_FORCED) {
 		note("%ld forced restarts did not help: left as it is", again);
 		strcpy(me.state, "left");
@@ -343,6 +404,13 @@ static void give_up(int kmsg, double limit)
 	strcpy(me.state, "forced");
 	note("forced restart %ld of %d", me.forced, MAX_FORCED);
 	flush();
+	if (!counted()) {
+		note("no restart: this one could not be counted");
+		fprintf(stderr, "no restart: the count is not on flash\n");
+		strcpy(me.state, "left");
+		flush();
+		return;
+	}
 	restart();
 }
 
@@ -426,8 +494,10 @@ static int run(void)
 		if (ready) {
 			if (up() - ready > 15)
 				break;
+		} else if (stop) {
+			break;
 		} else if (age > limit) {
-			give_up(kmsg, limit);
+			give_up(kmsg, limit, done);
 			break;
 		} else if (looked < sizeof looks / sizeof *looks && age > looks[looked]) {
 			looked++;
