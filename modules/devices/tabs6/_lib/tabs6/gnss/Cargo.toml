@@ -1,0 +1,19 @@
+[package]
+name = "tabs6-gnss"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The GNSS engine in the Tab S6's modem, by hand and for GeoClue"
+license = "MIT"
+
+[dependencies]
+async-channel = "2.5"
+async-executor = "1"
+async-io = "2.6"
+async-signal = "0.2"
+blocking = "1"
+futures-lite = "2.6"
+libc = "0.2"
+
+[profile.release]
+strip = true

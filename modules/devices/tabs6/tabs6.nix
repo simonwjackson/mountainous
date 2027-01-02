@@ -27,6 +27,7 @@
       ./_lib/tabs6/early-log.nix
       ./_lib/tabs6/video-decoder.nix
       ./_lib/tabs6/sensors
+      ./_lib/tabs6/gnss
     ];
   };
 }
