@@ -1,10 +1,8 @@
 # The video decoder of the SM8550 (Iris), docs/tabs9u-perpetua.md "Video".
-# Nothing here starts by itself:
-#
-#   systemctl start tabs9u-video-decoder
-#
-# loads its drivers for this boot. After a reset the next boot is a normal one, and
-# the unit stays off until /var/lib/tabs9u/video-decoder-started is gone.
+# tabs9u-video-decoder loads its drivers at each boot, about 100 seconds after the start:
+# when tabs9u-adsp has succeeded, and never without it. No target waits for it. After a
+# reset the next boot is a normal one without the decoder, and it stays off until
+# /var/lib/tabs9u/video-decoder-started is gone.
 { config, lib, pkgs, inputs, ... }:
 let
   guarded = config.system.build.tabs9uGuarded;
@@ -13,15 +11,21 @@ in
 {
   options.mountainous.tabs9u.videoDecoder.enable = lib.mkEnableOption ''
     the hardware video decoder: the built-in tree that has it, the units and the test
-    program. They load no driver by themselves. The kernel is the same build'';
+    program. It starts by itself after the audio DSP. The kernel is the same build'';
 
   config = lib.mkMerge [
-    # With the tree of the decoder udev would load the driver in each boot.
+    # With the tree of the decoder udev would load the driver early in each boot, and the
+    # votes of the boot would go before the suspend cycle of the panel. videocc_sm8550 is on
+    # the list of ../board.nix.
     (lib.mkIf (config.mountainous.tabs9u.kernel == "perpetua") {
       boot.blacklistedKernelModules = [ "qcom_iris" ];
     })
     (lib.mkIf (config.mountainous.tabs9u.kernel == "perpetua" && config.mountainous.tabs9u.videoDecoder.enable) {
+      # Its timer starts the DSP, and that start brings the decoder with it. (OnSuccess would
+      # wait until the unit of the DSP stops, and that is the shutdown.)
+      systemd.services.tabs9u-adsp.wants = [ "tabs9u-video-decoder.service" ];
       systemd.services.tabs9u-video-files = {
+        after = [ "tabs9u-adsp.service" ];
         description = "Copy the video decoder's firmware from the Android partitions";
         path = [ pkgs.util-linux pkgs.kmod ];
         restartIfChanged = false;
@@ -36,13 +40,27 @@ in
       systemd.services.tabs9u-video-decoder = {
         description = "Load the drivers of the video decoder";
         requires = [ "tabs9u-video-files.service" ];
-        after = [ "tabs9u-video-files.service" "tabs9u-panel.service" "tabs9u-adsp.service" ];
+        # Not "requires": a start by hand must not start the DSP too early. The others are
+        # there because they use the DSP and the power rails whose votes go here.
+        requisite = [ "tabs9u-adsp.service" ];
+        after = map (name: "tabs9u-${name}.service") [ "video-files" "panel" "adsp" "sensors" "cameras" "qcomtee" ];
         path = [ pkgs.kmod ];
         restartIfChanged = false;
-        serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 120; KillMode = "mixed"; TimeoutStopSec = 15; };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStartSec = 120;
+          KillMode = "mixed";
+          # The five steps take about 30 seconds. A restart in the middle waits for them, else
+          # it would look like a hang, and the next boot would have no decoder.
+          TimeoutStopSec = 60;
+        };
         script = ''
           exec ${guarded} video-decoder ${pkgs.bash}/bin/bash -eu ${./video-decoder.sh}
         '';
+        # At a second start in one boot guarded says so and does nothing. That is no success
+        # when the first start failed.
+        postStart = "grep -qsx qcom-iris-decoder \${TABS9U_TEST_SYS:-/sys}/class/video4linux/video*/name";
       };
       environment.systemPackages = [
         (pkgs.writeShellApplication {

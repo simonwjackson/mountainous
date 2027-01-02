@@ -136,6 +136,7 @@ in {
   '';
   tabs9u-cameras = import ./camera/vm.nix { inherit pkgs inputs; };
   tabs9u-sleep = import ./sleep/vm.nix { inherit pkgs; };
+  tabs9u-video = import ./perpetua/tests/video-vm.nix { inherit pkgs; };
   # The dock's script against a tablet of plain files.
   tabs9u-dock = pkgs.runCommand "check-tabs9u-dock" { nativeBuildInputs = with pkgs; [ gawk shellcheck ]; } ''
     shellcheck --shell=bash ${./dock/dock.sh}

@@ -15,7 +15,7 @@ cp "$BUSYBOX" $ram/bin/busybox && $ram/bin/busybox --install -s $ram/bin && cp "
 [ ! -e $mark ] || refuse "the last one did not come back. To try again: rm $mark /run/systemd/sleep.conf.d/tabs9u.conf"
 # The drivers that load late are not asleep in the middle of their start.
 [ "$(cut -d. -f1 /proc/uptime)" -ge 120 ] || refuse "the tablet has just started"
-for unit in panel adsp cameras qcomtee sensors; do
+for unit in panel adsp cameras qcomtee sensors video-files video-decoder; do
   [ "$(state tabs9u-$unit.service)" != activating ] || refuse "tabs9u-$unit still runs"
 done
 
