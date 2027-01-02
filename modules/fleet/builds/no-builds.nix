@@ -10,10 +10,8 @@
 #
 # Hosts that send every build away (layer `send-builds`).
 #
-# Unzen runs the media services and Pyxis. It overheated (x86_pkg_temp 115 °C,
-# load 17) and froze twice on 2026-12-22 while it built for the fleet, so on
-# 2026-12-24 Simon decided it builds nothing. Fuji (the chat server) and Yari
-# (Matrix, OpenClaw) followed on 2026-12-25. Such a host is no fleet builder,
+# Fuji (the chat server) and Yari (Matrix, OpenClaw) send every build away
+# since 2026-12-25. Such a host is no fleet builder,
 # runs no CI runner, lets no key start a build on it, and its own Nix daemon
 # (the app updater, `nix build` on the host) sends every build to the fleet's
 # builders with max-jobs = 0. When none of them can take a build, the build
@@ -29,7 +27,6 @@ let
   # The machines that build nothing themselves and send every build away.
   sendAway = [
     "fuji"
-    "unzen"
     "yari"
   ];
   # What a forced command for a build key runs on a builder.

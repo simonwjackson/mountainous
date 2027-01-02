@@ -1,15 +1,19 @@
 # Intel i7-9700K / ASRock Z390 Phantom Gaming-ITX/ac headless server.
 # Disko prepares the initial NVMe pool; applying it to hardware is destructive.
-{ inputs, ... }:
+{ inputs, config, ... }:
 {
-  # Unzen builds nothing (modules/fleet/builds/no-builds.nix, layer send-builds): it is no
-  # fleet builder. Its host key stays its identity as a build client.
   fleet.hostKeys.unzen = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEq/+tNqmJWnfSkPafwIgQP8JWLhmRERvsPuiKzMRTPT";
+  fleet.builders.unzen = {
+    cpus = 8;
+    hostKey = config.fleet.hostKeys.unzen;
+  };
 
   nixos.hosts.unzen = {
     system = "x86_64-linux";
     layers = [
       "server"
+      "launch"
+      "launch-behind-services"
       "media-applications"
       "media-scryer"
       "media-pipeline"
@@ -32,8 +36,6 @@
       "youtube"
       "valhalla-routing"
       "storage-alerts-media"
-      # Every build goes to the fleet's builders (modules/fleet/builds/no-builds.nix).
-      "send-builds"
     ];
 
     module =
@@ -59,6 +61,8 @@
           inputs.disko.nixosModules.disko
           ../../disks/unzen.nix
         ];
+        mountainous.launch.builds = true;
+
         # Off since 2026-12-28 (Simon; Ossicle "for the time being"). Account and
         # data stay; delete an app's line to bring it back
         # (docs/operations/apps-off.md). Pyxis imports from /var/lib/ossicle.

@@ -26,6 +26,7 @@
         daisen = "simon@daisen";
         ibuki = "simon@ibuki";
         myoko = "simon@myoko";
+        unzen = "simon@unzen";
         yakushi = "simon@yakushi";
         zao = "simonwjackson@zao"; # takes no builds; the Queue page still asks it
       };
