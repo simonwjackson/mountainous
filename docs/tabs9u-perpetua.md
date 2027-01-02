@@ -280,11 +280,20 @@ after the DSP runs, and the DSP went on ("Video").
 
 ## Video
 
-**The chip's video decoder (Iris) starts by itself**, about 100 seconds after the boot, with
-`mountainous.tabs9u.videoDecoder.enable` in `modules/hosts/daisen.nix`. Started by hand it gave the same pictures
-as the software decoder for five HEVC clips of 1,200 pictures, 8 and 10 bit, up to 2960x1848 (7.3.7 and 7.4,
-off screen). In the same boot of 7.4 the tablet then slept 20 times without a fault. The start by itself, H.264, VP9
-and Chromium on the screen were not tried on the tablet when this was written (2027-01-01).
+**The chip's video decoder (Iris) starts by itself**, about 110 seconds after the boot, with
+`mountainous.tabs9u.videoDecoder.enable` in `modules/hosts/daisen.nix`. Measured on the tablet with 7.4, 2027-01-01:
+
+| What | Result |
+|---|---|
+| The start by itself | The DSP was ready at 104 s. The decoder's steps ran from 109 to 134 s |
+| HEVC, H.264, VP9 off screen (GStreamer) | Each picture is the same as from the software decoder. HEVC again after 3 sleeps. Before, by hand: five HEVC clips, 8 and 10 bit, up to 2960x1848 |
+| AV1 off screen (GStreamer) | 1920x1080, 60 per second, 8 bit: 599 of 600 pictures in 2.2 s, all the same as from dav1d, three times. The first picture is missing; the cause is not known |
+| H.264 in Chromium, on the screen | 1,190 pictures in 20 s, 2 dropped. 36 % of one core; 70 % with the software decoder |
+| VP9 in Chromium, on the screen | 1,144 pictures in 20 s, 0 dropped. 31 % of one core |
+| HEVC in Chromium | It fails, so Chromium no longer offers it, see below |
+
+The processor numbers leave out Chromium's main process, which had left the group that was measured. By the journal it
+used 2.0 s in such a run of 22 s, and 1.6 s with the software decoder.
 
 | What | How |
 |---|---|
@@ -329,20 +338,30 @@ tabs9u-video-test check FILE.mp4          # each picture against the software de
 
 **GStreamer** takes the decoder by itself: its V4L2 decoders rank above the software ones. 8 bit pictures come out as
 NV12 and 10 bit ones as P010. **FFmpeg** needs `-c:v hevc_v4l2m2m` (or `h264_`, `vp9_`), has no P010 there, and
-copies each picture.
+copies each picture. The FFmpeg of nixpkgs has no V4L2 decoder for AV1.
 
 **Chromium** (153.0.8010.52) has the V4L2 decoder built in on aarch64, and the feature `AcceleratedVideoDecoder` is off
-by default. `mountainous.ungoogledChromium.extraFeatures` in `modules/hosts/daisen.nix` turns it on, for this
-tablet only. By its source:
+by default. `extraFeatures` in `modules/hosts/daisen.nix` turns it on, for this tablet only.
 
-* It covers H.264, HEVC and VP9. **AV1 stays in software**: nixpkgs does not build that part (`use_av1_hw_decoder`).
-* It looks for the decoder when its GPU process starts. A Chromium that started before the decoder plays in software
-  until it is closed and opened again.
-* Its sandbox for the GPU process lets no `/dev/video` through. On desktops that sandbox often does not start, because
-  the GPU driver has threads already, and then the decoder works. `tabs9u-video-day chromium` says which case this is.
-  If the sandbox is there, only `--disable-gpu-sandbox` or a changed Chromium helps, and the first costs safety.
-* When it does not get the decoder it plays in software, as before. Measured then, 2026-12-24: 1080p60 and 4K60 in AV1,
-  VP9 and H.264, with at most 3 of 720 pictures dropped. HEVC does not play in software.
+| Codec | In Chromium here | Why |
+|---|---|---|
+| H.264, VP9 | the chip | |
+| AV1 | software | nixpkgs does not build that part (`use_av1_hw_decoder`), and nobody has tried it here. It stays so: no Chromium of our own (Simon, 2027-01-01). YouTube often sends AV1 |
+| HEVC | does not play | For such a decoder Chromium's code for HEVC is empty: `V4L2StatefulVideoDecoder::Decode` says `NOTIMPLEMENTED()` and refuses the first picture. No setting changes that |
+
+But Chromium offers HEVC all the same, and then a site sends it and the film stops. `--disable_accelerated_hevc_decode` in
+`extraFlags` takes it off the list: `canPlayType`, MediaSource and MediaCapabilities then say no, and a site can choose
+another codec. Checked with the same version on a PC. `--disable-features=PlatformHEVCDecoderSupport` does nothing on
+Linux. When a later Chromium can decode HEVC here, take the switch out.
+
+A Chromium that started before the decoder plays in software until it is closed and opened again. Without the decoder it
+plays as before. Measured then, 2026-12-24: 1080p60 and 4K60 in AV1, VP9 and H.264, with at most 3 of 720 pictures dropped.
+
+**The sandbox of Chromium's GPU process is not active on this tablet**, and the decoder needs that: the sandbox would let no
+`/dev/video` through. It is not our switch that keeps it off. Chromium starts this sandbox after the graphics driver, and
+only while the process has one thread. Mesa has made threads by then (`disk$0`, `ir3q0`, `traceq0`), so Chromium gives up
+with the message `InitializeSandbox() called with multiple threads in process gpu-process`. It is the same without the
+video decoder. If a later Chromium or Mesa changes that, video goes back to software. `tabs9u-video-day chromium` shows it.
 
 ## The panel after a cold boot
 
