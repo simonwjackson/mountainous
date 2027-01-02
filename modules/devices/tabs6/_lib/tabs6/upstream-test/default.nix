@@ -8,5 +8,5 @@
   # It follows the role that the s2mm005 sets.
   systemd.services.tabs6-typec-role-watch.enable = lib.mkForce false;
   systemd.services.tabs6-video-decoder.enable = lib.mkForce false;
-  system.nixos.tags = [ "pull-request-kernel" ];
+  system.nixos.tags = [ "pull-request-kernel-2" ];
 }

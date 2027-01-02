@@ -17,7 +17,7 @@
 let
   inherit (pkgs) llvmPackages;
   version = "7.4.0";
-  # The pull request's tree, bf3d33bc3, and nothing of ours.
+  # The pull request's tree, ab83057f3, and nothing of ours.
   patches = [
     ./upstream-test/tree.patch
   ];

@@ -47,7 +47,7 @@ index 82d67b0d82d07f738a618d275cd094216cd97a54..ce19362cad38faf3caab6628e2186f45
    - clocks
 diff --git a/Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml b/Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..afe76a996382cceb73a2a1cf250a43604911c528
+index 0000000000000000000000000000000000000000..16af065875f43c02836003441d93159bac86922e
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/display/panel/samsung,ana38401-amsa05rb06.yaml
 @@ -0,0 +1,98 @@
@@ -64,7 +64,7 @@ index 0000000000000000000000000000000000000000..afe76a996382cceb73a2a1cf250a4360
 +
 +description:
 +  The 10.5 inch 2560x1600 panel of the Samsung Galaxy Tab S6. It takes its
-+  picture over two bonded DSI links and its commands over the first.
++  picture over two bonded DSI links and most of its commands over the first.
 +
 +allOf:
 +  - $ref: panel-common-dual.yaml#
@@ -326,7 +326,7 @@ index 2af07672f53d327d98b711acc32c4c69deaab54d..4d7e8eb502fce393b810fa958b732d26
  dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-hdk.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
 new file mode 100644
-index 0000000000000000000000000000000000000000..13390d81adb014f38ef9fa2aaefac437689c38b3
+index 0000000000000000000000000000000000000000..e01b3710434e84d7114f37e4b732566792c4825a
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sm8150-samsung-gts6lwifi.dts
 @@ -0,0 +1,1202 @@
@@ -1053,8 +1053,8 @@ index 0000000000000000000000000000000000000000..13390d81adb014f38ef9fa2aaefac437
 +};
 +
 +/*
-+ * The commands go to this link only, so there is no qcom,sync-dual-dsi: with it
-+ * msm would send them on both.
++ * Most commands go to this link only, so there is no qcom,sync-dual-dsi: with
++ * it msm would send every command on both.
 + */
 +&mdss_dsi0 {
 +	status = "okay";
@@ -2066,10 +2066,10 @@ index 994c10c725fdea75179fdc5f94a8d0ede8234057..fb148de547be78bd84fb169a45d13f64
  obj-$(CONFIG_DRM_PANEL_SAMSUNG_LD9040) += panel-samsung-ld9040.o
 diff --git a/drivers/gpu/drm/panel/panel-samsung-ana38401.c b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf4d2b3f3e
+index 0000000000000000000000000000000000000000..56d8a07be72ca7f0bd0b86d044a8fa3270db30e1
 --- /dev/null
 +++ b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
-@@ -0,0 +1,554 @@
+@@ -0,0 +1,573 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Samsung AMSA05RB06 AMOLED panel with an Anapass ANA38401 T-CON, as fitted
@@ -2086,7 +2086,8 @@ index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf
 + * Vendor behaviour this driver keeps on purpose:
 + *  - Power sequence "VDD on -> LP11 -> reset -> wait for T-CON ready -> HS"
 + *    (samsung,anapass-power-seq). prepare_prev_first gives LP11 before reset.
-+ *  - Every command goes to the first link only (samsung,cmds-unicast) and in
++ *  - The commands go to the first link (samsung,cmds-unicast), except for the
++ *    three that ana38401_prepare() and ana38401_enable() send to both, each in
 + *    its own transfer, with the packet type the vendor uses. The T-CON takes
 + *    the 2-byte "b2" parameter writes as DCS long writes, which the generic
 + *    mipi_dsi_dcs_write helpers would send as short ones.
@@ -2341,10 +2342,18 @@ index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf
 +	return 0;
 +}
 +
++/*
++ * Tear on, sleep out and display on go to the second link as well. Samsung
++ * sends nothing there. With msm the second link then gets no command at all
++ * before the first frame, and the panel stays black or shows stripes. A wait
++ * of 20 ms after display on does not help. Why it needs them is not known.
++ * AntarcDev/t860-linux-public sends its commands to both links too.
++ */
 +static int ana38401_prepare(struct drm_panel *panel)
 +{
 +	struct ana38401 *ctx = to_ana38401(panel);
 +	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++	struct mipi_dsi_multi_context dsi1_ctx = { .dsi = ctx->dsi[1] };
 +	int ret;
 +
 +	ret = regulator_enable(ctx->vdd);
@@ -2370,6 +2379,11 @@ index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf
 +	/* Exit sleep, sent like display on: "11 00". */
 +	ana38401_tx(&dsi_ctx, MIPI_DSI_DCS_SHORT_WRITE,
 +		    (const u8[]){ MIPI_DCS_EXIT_SLEEP_MODE, 0x00 }, 2);
++	mipi_dsi_dcs_set_tear_on_multi(&dsi1_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
++	ana38401_tx(&dsi1_ctx, MIPI_DSI_DCS_SHORT_WRITE,
++		    (const u8[]){ MIPI_DCS_EXIT_SLEEP_MODE, 0x00 }, 2);
++	if (!dsi_ctx.accum_err)
++		dsi_ctx.accum_err = dsi1_ctx.accum_err;
 +	ctx->sleep_out_time = ktime_get();
 +	ctx->on = !dsi_ctx.accum_err;
 +	mutex_unlock(&ctx->lock);
@@ -2390,6 +2404,7 @@ index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf
 +{
 +	struct ana38401 *ctx = to_ana38401(panel);
 +	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi[0] };
++	struct mipi_dsi_multi_context dsi1_ctx = { .dsi = ctx->dsi[1] };
 +	s64 since_sleep_out = ktime_ms_delta(ktime_get(), ctx->sleep_out_time);
 +
 +	if (since_sleep_out < ANA38401_DISPLAY_ON_DELAY_MS)
@@ -2399,6 +2414,10 @@ index 0000000000000000000000000000000000000000..298fc46b700e03a3321c2eadcde52faf
 +	mutex_lock(&ctx->lock);
 +	ana38401_tx(&dsi_ctx, MIPI_DSI_DCS_SHORT_WRITE,
 +		    (const u8[]){ MIPI_DCS_SET_DISPLAY_ON, 0x00 }, 2);
++	ana38401_tx(&dsi1_ctx, MIPI_DSI_DCS_SHORT_WRITE,
++		    (const u8[]){ MIPI_DCS_SET_DISPLAY_ON, 0x00 }, 2);
++	if (!dsi_ctx.accum_err)
++		dsi_ctx.accum_err = dsi1_ctx.accum_err;
 +	mutex_unlock(&ctx->lock);
 +
 +	schedule_delayed_work(&ctx->tsp_sync_work,
