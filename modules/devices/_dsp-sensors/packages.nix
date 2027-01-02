@@ -3,7 +3,8 @@
 # tablets use them: the Tab S9 Ultra (audio DSP) and the Tab S6 (sensor DSP).
 # lightBoard: a board, by its compatible, that has Samsung's light stream
 # "auto_brightness" in place of Qualcomm's. Without it: the Tab S9 Ultra.
-{ pkgs, port, lightBoard ? null }:
+# hexagonrpcPatches: more patches for one board.
+{ pkgs, port, lightBoard ? null, hexagonrpcPatches ? [ ] }:
 let
   inherit (pkgs) lib;
   inherit (import ./cross.nix { inherit pkgs; }) stdenv cross;
@@ -26,7 +27,7 @@ rec {
       "fix-fwrite-arity"
       "add-apps-std-rename"
       "raise-listener-inbuf-limit"
-    ];
+    ] ++ hexagonrpcPatches;
   };
   libssc = (cross.callPackage (recipe "libssc") {
     inherit stdenv;
