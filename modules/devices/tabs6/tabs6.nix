@@ -26,6 +26,7 @@
       ./_lib/tabs6/charger
       ./_lib/tabs6/early-log.nix
       ./_lib/tabs6/spen
+      ./_lib/tabs6/start-trace/start-trace.nix
       ./_lib/tabs6/video-decoder.nix
       ./_lib/tabs6/sensors
     ];
