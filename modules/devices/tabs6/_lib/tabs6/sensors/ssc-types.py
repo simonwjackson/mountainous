@@ -4,8 +4,8 @@
     ssc-types.py                 every sensor: data type, name, vendor, available
     ssc-types.py --watch TYPE    the events of one sensor for 5 s, as plain numbers
 
-It asks only: the DSP's lookup sensor (SUID) lists all others when the type is
-empty. --watch also turns that one sensor on for the 5 s. The messages are those of
+It asks only. The DSP's lookup sensor (SUID) lists all others when the type is
+empty; the Tab S6's lists only itself, and then this asks for KNOWN one by one. --watch also turns that one sensor on for the 5 s. The messages are those of
 libssc (data/*.proto): protobuf in QMI service 400, over QRTR.
 """
 import select
@@ -16,10 +16,18 @@ import time
 
 SERVICE = 400
 LOOKUP = (0xabababababababab, 0xabababababababab)
-# For a DSP that does not answer the empty type. From libssc and Samsung's HAL names.
-KNOWN = ('accel gyro mag ambient_light auto_brightness rgb light_cct ambient_light_rgb '
-         'proximity rotv game_rv geomag_rv gravity linear_acceleration device_orient tilt '
-         'amd rmd smd pedometer pressure sensor_temperature registry timer interrupt').split()
+# From libssc, Qualcomm's sensors and Samsung's HAL.
+LIGHT = ('ambient_light rgb auto_brightness light_cct light ambient_light_rgb cct als uv ir '
+         'light_ir light_seamless wake_up_light camera_light screen_mode sub_light color rgbw '
+         'veml3328 sns_veml3328 flicker light_autobrightness').split()
+KNOWN = LIGHT + (
+    'accel gyro mag proximity hover_proximity rotv game_rv geomag_rv gravity linear_acceleration '
+    'device_orient facing tilt sig_motion amd rmd smd basic_gestures pedometer step_detect '
+    'pressure sensor_temperature registry timer interrupt async_com_port gyro_cal mag_cal '
+    'data_acquisition_engine cmc psmd multishake bring_to_ear wrist_pedo tilt_to_wake ccd_walk '
+    'ccd_ttw ccd_amd distance_bound dpc fmv remote_proc_state resampler gyro_rot_matrix '
+    'motion_detect power_sensor signal_sensor hall ppg heart_rate test sar grip '
+    'auto_rotation device_position sns_hw_revision diag_sensor').split()
 
 
 def varint(value):
@@ -195,11 +203,16 @@ def main():
                 pass
         return
     sensors = dsp.find('')
-    if sensors:
+    if sensors and set(sensors) != {LOOKUP}:
         print(f'{len(sensors)} sensors')
     else:
-        print('no answer to the empty type; asking for known ones')
-        sensors = [sensor for name in KNOWN for sensor in dsp.find(name, 1) or []]
+        print(f'the DSP lists no others; asking for {len(KNOWN)} names')
+        found = {name: dsp.find(name, 1) for name in KNOWN}
+        silent = [name for name in KNOWN if found[name] is None]
+        if silent:
+            print('no answer for:', *silent)
+        print('light:', *([name for name in LIGHT if found[name]] or ['none of the names']))
+        sensors = [sensor for name in KNOWN for sensor in found[name] or []]
     rows = []
     for sensor in dict.fromkeys(sensors):
         about = dsp.attributes(sensor)

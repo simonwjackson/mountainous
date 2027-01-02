@@ -17,25 +17,40 @@ programs.script "tabs6-sensors-try" programs.tools ''
       grep -q '^tabs6_sensor_rail ' /proc/modules || insmod ${rail}/tabs6_sensor_rail.ko
       dmesg | grep tabs6_sensor_rail | tail -n 1
       ;;
-    # files: the DSP may only read the copy. files writable: it may change the copy.
+    # files [revision=N|revision=none] [oemconfig] [writable]
+    # Without revision: the one that Android's registry shows. writable: the DSP may
+    # change the copy.
     files)
+      shift
+      write=
+      for word; do
+        case "$word" in
+          revision=*) export TABS6_REVISION="''${word#*=}" ;;
+          oemconfig) export TABS6_OEMCONFIG=1 ;;
+          writable) write=1 ;;
+          *) echo "files does not know $word" >&2; exit 2 ;;
+        esac
+      done
       mkdir -p $run
       ${programs.copyFiles} $run
       rm -rf $run/before $run/writable
-      if [ "''${2:-}" = writable ]; then
+      if [ -n "$write" ]; then
         cp -a $run/files $run/before
         touch $run/writable
         echo "the DSP may change the copy"
       fi
+      ${programs.registryTool} show $run/files
       ;;
+    # What the DSP's program knows about the light. Reads files only.
+    firmware) ${programs.registryTool} firmware /lib/firmware/qcom/sm8150/gts6l/slpi.* ;;
     # What the DSP changed in a writable copy.
-    changes) diff -rq $run/before $run/files && echo "nothing changed" ;;
+    changes) ${programs.registryTool} changes $run/before $run/files ;;
     types) timeout 200 ${programs.sscTypes} ;;
     watch) timeout 20 ${programs.sscTypes} --watch "$2" ;;
     attach)
       test -d $run/files
       write=
-      if [ -e $run/writable ]; then write="-p ReadWritePaths=$run/files"; fi
+      if [ -e $run/writable ]; then write="-p ReadWritePaths=$run/files/sensors"; fi
       # Root without any capability: the device node is root's.
       systemd-run --unit=$unit --collect -p CapabilityBoundingSet= -p NoNewPrivileges=yes \
         -p ProtectSystem=strict -p ProtectHome=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p TimeoutStopSec=5 $write \
@@ -52,13 +67,13 @@ programs.script "tabs6-sensors-try" programs.tools ''
       grep -H . /sys/class/remoteproc/remoteproc*/name /sys/class/remoteproc/remoteproc*/state
       echo "hexagonrpcd: $(systemctl show -P ActiveState $unit)"
       journalctl -b -k -o short | grep -iE 'remoteproc|slpi|fastrpc|arm-smmu.*fault' | tail -n 15 || true
-      journalctl -b -u $unit -o cat | sed "s#.*/registry/registry/#registry: #" | sort | uniq -c | sort -rn | head -n 25
+      journalctl -b -u $unit -o cat | sed "s#.*/registry/registry/.*: Read-only#a registry file: Read-only#" | sort | uniq -c | sort -rn | head -n 40
       ;;
     # Battery current in mA, screen as it is: 20 looks in 60 s. Negative: discharge.
     power)
       for _ in $(seq 20); do cat /sys/class/power_supply/sm5705-fuelgauge/current_now; sleep 3; done |
         sort -n | sed -n '10p' | { read -r ua; echo "median $((ua / 1000)) mA"; }
       ;;
-    *) echo "use: rail, files [writable], attach, types, watch TYPE, changes, accel, light, state, power" >&2; exit 2 ;;
+    *) echo "use: rail, firmware, files [revision=N|none] [oemconfig] [writable], attach, types, watch TYPE, changes, accel, light, state, power" >&2; exit 2 ;;
   esac
 ''
