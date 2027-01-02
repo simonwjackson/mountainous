@@ -6,8 +6,8 @@ them for Denial. All of it is off. In `modules/hosts/rokko.nix`:
 
 | Option | Gives | State |
 | --- | --- | --- |
-| `mountainous.tabs6.sensors.enable = true;` | Rotation alone. No regulator changes, and nothing asks for light | The accelerometer worked by hand on 2027-01-01. The mount matrix waits for steps 4 and 5 |
-| `mountainous.tabs6.sensors.light.enable = true;` | Light too, and its supply L8C always on | Not proven: wait for the second try |
+| `mountainous.tabs6.sensors.enable = true;` | Rotation alone. No regulator changes, and nothing asks for light | The accelerometer worked by hand on 2027-01-01. The mount matrix waits for step 4 of the third try |
+| `mountainous.tabs6.sensors.light.enable = true;` | Light too, and its supply L8C always on | Not proven: two tries found no light sensor |
 
 ## First try, without an install
 
@@ -43,29 +43,47 @@ bus, and the bus lets nobody take that name without the installed policy.
 For the cost: cable out, screen off, `r power` before step 2 and again after step
 7. The sensors do not run between the commands, so the two should be equal.
 
-## Second try: light
+## Second try, 2027-01-01: the supply alone is not it
 
-In the first try the DSP offered no light sensor under any name that we asked for.
-Samsung's kernel turns on a supply, `sensor_vdd` (PM8150L L8, 1.8 V), before it
-starts the DSP. Ours never does. `rail` does it until the next restart of the
-tablet, with a small module for exactly the installed kernel.
+`rail` turned on L8C, the supply that Samsung's kernel gives the DSP. No light
+sensor, also not with a registry copy that the DSP may change. But without the
+refused writes the log showed what else the DSP asks for:
 
+| The DSP asks for | On Android | Here now |
+| --- | --- | --- |
+| `/sys/class/sensors/ssc_core/ssc_hw_rev` | `androidboot.revision`, 31 at most. Samsung's bootloader gives it to Samsung's kernel; ours does not see it | Served. `files.py` finds the number in Android's own registry in `persist` |
+| `/sys/class/sensors/ssc_core/ssc_mode` | Not there: `SUPPORT_SSC_MODE` is off in Samsung's gts6lwifi kernel | Not served |
+| `oemconfig.so` | Unknown | `files oemconfig` looks in `vendor` and `dsp`, and serves it if it is there |
+
+**The revision picks the axes of the accelerometer.** Without it the DSP most
+likely took revision 0: it changed just the two entries that differ for that one.
+
+| Revision | File | Axes X, Y, Z | Standing in landscape | Left edge up |
+| --- | --- | --- | --- | --- |
+| 0 | `msmnile_lsm6dso_0` | -y, +x, -z: a mirror | X -9.8 | Y +9.8 |
+| 1 to 3 | `msmnile_lsm6dso_1` | -y, -x, -z | X -9.8 | Y -9.8 |
+| 4 to 31 | `msmnile_lsm6dso_4` | -x, +y, -z | **Y +9.8** | **X -9.8** |
+
+The last two columns follow from the files, when the last row is right for this
+tablet. The mount matrix in `default.nix` is for the last row. The files for the light
+sensor do not ask for a revision, so the revision may not bring the light.
+
+## Third try: the revision
+
+Before another kernel is installed: `rail` loads only into the one it was built for.
 Start with a tablet that was restarted after the last attach. `try` and `r` as above.
 
 | Step | Command | Read |
 | --- | --- | --- |
-| 1 | `r rail` | `L8C is on at 1800000 uV`. Anything else: stop |
-| 2 | `r files`, `r attach`, wait 15 s, `r types` | The list of all sensors. Is there a `veml3328`, and what is its data type in the first column? |
-| 3 | `r watch TYPE`, in light, then covered | Numbers that fall when the sensor is covered |
-| 4 | `r accel`, `r state` | Accelerometer as before, slpi `running` |
+| 1 | `r rail`, `r firmware` | `L8C is on at 1800000 uV`. Does the DSP's program have texts with `veml3328`? |
+| 2 | `r files` | `revision for the DSP: 6`, and the axes `-x`, `+y`, `-z` in Android's registry |
+| 3 | `r attach`, wait 20 s, `r types` (a minute or two) | The line `light:` |
+| 4 | `r accel` standing in landscape, then left edge up | Y about +9.8, then X about -9.8 |
+| 5 | `r state` | slpi `running`, and no `Could not open` for `ssc_hw_rev` |
+| 6 | Only with a light name: `r watch NAME`, in light, then covered | The numbers fall |
 
-Only when step 2 has no `veml3328`: restart the tablet, then the same with a copy
-of the registry that the DSP may change. `vendor` and `persist` stay as they are.
-
-| Step | Command | Read |
-| --- | --- | --- |
-| 5 | `r rail`, `r files writable`, `r attach`, wait 30 s, `r types` | `veml3328` again |
-| 6 | `r changes`, `r state` | Which files the DSP changed. No more `Read-only file system` |
+Only when there is no light: restart the tablet, then `r rail`, `r files oemconfig
+writable`, `r attach`, wait 30 s, `r types`, `r changes`, `r state`.
 
 ## With the option on
 
@@ -79,7 +97,7 @@ of the registry that the DSP may change. `vendor` and `persist` stay as they are
 | The tablet dies in the first seconds of the sensors | The next start leaves them out. To try again: `rm /var/lib/tabs6-sensors/started`, then `systemctl start tabs6-sensors` |
 
 Each partition is opened only through a read-only loop device, with `ro,noload`.
-The DSP cannot write the copy either.
+The DSP cannot write the copy either. The journal says which board revision it got.
 
 Denial turns the screen by itself when its rotation lock is off. Its switch for
 automatic brightness asks only for `steinerd` and stays hidden here; the setting

@@ -26,10 +26,16 @@ let
   '';
   vendor = partition "vendor" ''
     mkdir -p etc/sensors/config
-    echo '{}' > etc/sensors/config/sm8150_lsm6dso_0.json; echo cfg > etc/sensors/sns_reg_config
+    echo '{}' > etc/sensors/config/sm8150_lsm6dso_0.json
+    # As Samsung's: one file for some revisions, with its commas missing and too many.
+    orient() { printf '{"config":{"soc_id":["361"],\n"revision":[%s],},\n"lsm6dso_0_platform":{"owner":"x"\n".orient":{"owner":"x","x":{"type":"str","data":"%s"}}}}' "$1" "$2"; }
+    orient '"0"' -y > etc/sensors/config/msmnile_lsm6dso_0.json
+    orient '"4","5","6","7"' -x > etc/sensors/config/msmnile_lsm6dso_4.json
+    echo cfg > etc/sensors/sns_reg_config
   '';
   persist = partition "persist" ''
     mkdir -p sensors/registry/registry; echo '{}' > sensors/registry/registry/lsm6dso_0.json
+    echo '{"lsm6dso_0_platform.orient":{"owner":"x","x":{"type":"str","data":"-x"}}}' > sensors/registry/registry/lsm6dso_0_platform.orient
   '';
   # libssc's own stand-in for the DSP, which also answers the lookup of all sensors here.
   python = pkgs.python3.withPackages (p: [ p.protobuf ]);
@@ -51,6 +57,42 @@ let
             for entry in data if not data_type else []:
                 suid_response.uid.append(SscCommon.SscUid(high=int(entry['sensor']['uid_high'], 16), low=int(entry['sensor']['uid_low'], 16)))
     "
+  '';
+  # Like the Tab S6's DSP, which lists only its lookup sensor.
+  mockAlone = pkgs.runCommand "ssc-mock-alone" { } ''
+    cp -r --no-preserve=mode ${mock} $out
+    sed -i "s#${mock}#$out#" $out/server.py
+    sed -i "s/for entry in data if not data_type else \[\]:/for entry in [{'sensor': {'uid_high': 'abababababababab', 'uid_low': 'abababababababab'}}] if not data_type else []:/" $out/ssc_server/ssc.py
+    grep -q abababababababab $out/ssc_server/ssc.py
+  '';
+  # The DSP's view of the files, from the real hexagonrpcd with our patches.
+  dspView = pkgs.runCommandCC "dsp-view" { } ''
+    cp -r --no-preserve=mode ${(import ./programs.nix { inherit pkgs inputs; }).hexagonrpc.src} src; cd src
+    ${pkgs.lib.concatMapStrings (p: "patch -p1 < ${p}\n") (import ./programs.nix { inherit pkgs inputs; }).hexagonrpc.patches}
+    cat > view.c <<'C'
+    #include <stdio.h>
+    #include <string.h>
+    #include "hexagonfs.h"
+    #include "rpcd_builder.h"
+    int main(int argc, char **argv)
+    {
+    	struct hexagonfs_fd *fds[HEXAGONFS_MAX_FD] = { 0 };
+    	char text[64] = "";
+    	int root = hexagonfs_open_root(fds, construct_root_dir(argv[1], "sdsp"));
+    	int fd = hexagonfs_openat(fds, root, root, argv[2]);
+
+    	if (fd < 0) {
+    		puts(strerror(-fd));
+    		return 1;
+    	}
+    	if (hexagonfs_read(fds, fd, sizeof(text) - 1, text) < 0)
+    		return 2;
+    	printf("%s", text);
+    	return 0;
+    }
+    C
+    mkdir -p $out/bin
+    $CC -D_GNU_SOURCE -Ihexagonrpcd -Iinclude -o $out/bin/dsp-view view.c hexagonrpcd/hexagonfs*.c hexagonrpcd/rpcd_builder.c
   '';
   tablet = light: {
     imports = [ ./default.nix ];
@@ -83,6 +125,10 @@ pkgs.testers.runNixOSTest {
         out = dsp.succeed(f"{types} --watch ambient_light")
         assert "1025 5.0 42.0 3" in out, out
         assert "does not offer" in dsp.fail(f"{types} --watch auto_brightness 2>&1")
+        dsp.succeed("systemctl stop mock; systemd-run --unit=alone ${python}/bin/python3 -B -u ${mockAlone}/server.py")
+        dsp.wait_until_succeeds("journalctl -u alone | grep 'Waiting for'", timeout=20)
+        out = dsp.succeed(f"{types}")
+        assert "light: ambient_light\n" in out and "light-mock" in out and "accelerometer-mock" in out, out
         dsp.shutdown()
 
     def show(name, unit="tabs6-sensors"):
@@ -107,6 +153,13 @@ pkgs.testers.runNixOSTest {
         rotation.succeed("test $(systemctl show -P ActiveState iio-sensor-proxy) = active")
         rotation.succeed("test -e /run/tabs6-sensors/ready; test ! -e /run/tabs6-sensors/light")
         rotation.fail("journalctl -u tabs6-sensors | grep -i light")
+        view = "${dspView}/bin/dsp-view /run/tabs6-sensors/files"
+        revision = "/sys/class/sensors/ssc_core/ssc_hw_rev"
+        assert rotation.succeed(f"{view} {revision}") == "6\n"
+        assert rotation.succeed(f"{view} /sys/devices/soc0/soc_id") == "361\n"
+        assert "No such file" in rotation.fail(f"{view} {revision.replace('hw_rev', 'mode')}")
+        rotation.succeed("rm -r /run/tabs6-sensors/files/ssc_core")
+        assert "No such file" in rotation.fail(f"{view} {revision}")
         rotation.succeed("sync; sha256sum -c /root/before")
         rotation.shutdown()
 

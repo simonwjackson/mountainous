@@ -1,0 +1,64 @@
+Serve Samsung's /sys/class/sensors/ssc_core to the sensor DSP.
+
+Samsung's sns_reg_config names ssc_core/ssc_hw_rev there as the "revision" that
+picks between the configurations of one sensor, for example three ways to mount
+the accelerometer. Samsung's kernel has the file, other kernels do not.
+
+DIR/ssc_core of -R DIR is that directory now, like DIR/socinfo is soc0. Without
+DIR/ssc_core nothing changes: the DSP gets "No such file or directory".
+
+diff --git a/hexagonrpcd/rpcd_builder.c b/hexagonrpcd/rpcd_builder.c
+index 1e7032b..3432933 100644
+--- a/hexagonrpcd/rpcd_builder.c
++++ b/hexagonrpcd/rpcd_builder.c
+@@ -32,6 +32,7 @@
+ #define SNS_REG_CONFIG		"/sensors/sns_reg.conf"
+ #define SENSORS_ROOT		"/sensors/"
+ #define SYSFS_SOCINFO		"/socinfo/"
++#define SYSFS_SSC_CORE		"/ssc_core/"
+ 
+ static struct hexagonfs_dirent *hfs_mkdir(const char *name, size_t n_ents, ...)
+ {
+@@ -111,7 +112,7 @@ static struct hexagonfs_dirent *hfs_map_or_empty(const char *name, const char *p
+  */
+ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ {
+-	char *acdbdata, *dsp_libs, *sns_cfg, *sns_root, *sns_reg_config, *socinfo;
++	char *acdbdata, *dsp_libs, *sns_cfg, *sns_root, *sns_reg_config, *socinfo, *ssc_core;
+ 	size_t n_prefix;
+ 	struct hexagonfs_dirent *persist_dir, *vendor_dir;
+ 
+@@ -122,6 +123,7 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 	sns_root = malloc(n_prefix + strlen(SENSORS_ROOT) + 1);
+ 	sns_reg_config = malloc(n_prefix + strlen(SNS_REG_CONFIG) + 1);
+ 	socinfo = malloc(n_prefix + strlen(SYSFS_SOCINFO) + 1);
++	ssc_core = malloc(n_prefix + strlen(SYSFS_SSC_CORE) + 1);
+ 
+ 	dsp_libs = malloc(n_prefix + strlen(DSP_LIBS) + strlen(dsp) + 1);
+ 
+@@ -150,6 +152,11 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 		strcat(socinfo, SYSFS_SOCINFO);
+ 	}
+ 
++	if (ssc_core != NULL) {
++		strcpy(ssc_core, prefix);
++		strcat(ssc_core, SYSFS_SSC_CORE);
++	}
++
+ 	if (dsp_libs != NULL) {
+ 		strcpy(dsp_libs, prefix);
+ 		strcat(dsp_libs, DSP_LIBS);
+@@ -187,7 +194,12 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 				)
+ 			),
+ 			persist_dir,
+-			hfs_mkdir("sys", 1,
++			hfs_mkdir("sys", 2,
++				hfs_mkdir("class", 1,
++					hfs_mkdir("sensors", 1,
++						hfs_map_or_empty("ssc_core", ssc_core)
++					)
++				),
+ 				hfs_mkdir("devices", 1,
+ 					hfs_map_or_empty("soc0", socinfo)
+ 				)
