@@ -289,6 +289,8 @@ static void lost_while_stopped(void)
 
 static void charger_sensor(void)
 {
+	int i;
+
 	start();
 	in.charger_temp = 799;
 	tick();
@@ -302,12 +304,35 @@ static void charger_sensor(void)
 	in.charger_temp = 770;
 	tick();
 	CHECK(normal());
+	/* Missing, open or shorted: the safe limits, and back in steps. */
+	for (i = 0; i < 3; i++) {
+		start();
+		in.offers_3a = true;
+		ticks(20);
+		CHECK(o.input_ma == 3000 && o.float_mv == 4350);
+		in.charger_temp_ok = i != 0;
+		in.charger_temp = i == 0 ? 350 :
+			sm5705_therm(sm5705_charger_therm, 23, i == 1 ? -40000 : 125000);
+		tick();
+		CHECK(o.enable && o.reason == SM5705_SENSOR);
+		CHECK(o.input_ma == 475 && o.charge_ma == 475 && o.float_mv == 4150);
+		ticks(100);
+		CHECK(o.input_ma == 475 && o.charge_ma == 475 && o.float_mv == 4150);
+		in.charger_temp_ok = true;
+		in.charger_temp = 350;
+		tick();
+		CHECK(normal() && o.float_mv == 4150);
+		ticks(2);
+		CHECK(o.float_mv == 4350);
+	}
+	/* Missing from the start, and it ends no stop. */
+	start();
 	in.charger_temp_ok = false;
-	tick();
-	CHECK(o.input_ma == 1000 && o.charge_ma == 1500);
-	in.charger_temp_ok = true;
-	tick();
-	CHECK(normal());
+	ticks(20);
+	CHECK(o.input_ma == 475 && o.charge_ma == 475 && o.float_mv == 4150);
+	in.vbat_mv = 4100;
+	temp_to(410);
+	CHECK(!o.enable && o.reason == SM5705_STOP_WARM);
 }
 
 static void full(void)
@@ -734,6 +759,7 @@ static void any_input(void)
 		CHECK(o.float_mv == 4150 || o.float_mv == sm5705_age(in.cycles)->float_mv);
 		CHECK(in.cycles >= 0 || o.float_mv <= 4240);
 		good = in.supply && !in.overvoltage && in.battery_temp_ok && in.gauge_ok &&
+		       in.charger_temp_ok && in.charger_temp > -200 &&
 		       !in.write_failed && in.battery_temp > 50 && in.battery_temp < 410 ?
 		       good + 1 : 0;
 		CHECK(o.float_mv == 4150 || good >= 3);
@@ -749,7 +775,8 @@ static void any_input(void)
 		if (in.battery_temp_ok && o.enable &&
 		    (in.battery_temp >= 410 || in.battery_temp <= 50))
 			CHECK(o.charge_ma <= 1800 && o.float_mv == 4150);
-		if (!(in.battery_temp_ok && in.gauge_ok) && o.enable)
+		if (!(in.battery_temp_ok && in.gauge_ok && in.charger_temp_ok &&
+		      in.charger_temp > -200 && in.charger_temp < 900) && o.enable)
 			CHECK(o.charge_ma == 475 && o.input_ma <= 475 && o.float_mv == 4150);
 		if (!o.enable)
 			CHECK(o.charge_ma == 200);
