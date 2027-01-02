@@ -114,6 +114,7 @@ class Limits:
         self.root = root
         self.journal = journal
         self.settings = Range()
+        self.learned = {}
         self.chosen = False
         self.waiting = set()
         self.uncertain = set()
@@ -131,15 +132,37 @@ class Limits:
             self.journal.unlink(missing_ok=True)
         self.owned = entries
 
+    def remember(self, domain, current, warm):
+        # A cool full-speed reading is evidence, not ownership. Never persist
+        # it: we cannot observe writes while the service is stopped.
+        name = domain.id
+        if not warm and current >= max(domain.normal()):
+            self.learned[name] = current
+        elif not warm or current > self.learned.get(name, current):
+            self.learned.pop(name, None)
+
+    def learn(self):
+        """Sample only unknown idle domains. Return whether to try again."""
+        unknown = False
+        for d in self.domains(self.root):
+            if d.id in self.owned or d.id in self.learned:
+                continue
+            if not cooling(self.root, d):
+                self.remember(d, d.current(), False)
+            unknown |= d.id not in self.learned
+        return unknown
+
     def snapshot(self):
         for domain in self.domains(self.root):
             warm = cooling(self.root, domain)
             current = domain.current()
             entry = self.owned.get(domain.id)
+            if not entry:
+                self.remember(domain, current, warm)
             # A masked maximum says nothing about the baseline. Use the
             # highest normal clock for display only until we can acquire it.
             if warm:
-                baseline = entry[0] if entry else max(domain.normal())
+                baseline = entry[0] if entry else self.learned.get(domain.id, max(domain.normal()))
             elif not entry or self.displaced(domain, current):
                 baseline = current
             else:
@@ -170,7 +193,9 @@ class Limits:
         if not lower:
             guard(self.root, domain)
         # Never use a transient cooling cap as the previous user request.
-        old = prior[domain.id][1] if lower else previous
+        old = previous
+        if lower:
+            old = prior[domain.id][1] if domain.id in prior else baseline
         pending = [baseline, old, target]
         self.save({**prior, domain.id: [*pending, 'intent']})
         try:
@@ -180,6 +205,7 @@ class Limits:
         except (OSError, ValueError):
             self.save(prior)
             raise
+        self.learned.pop(domain.id, None)
         self.submitted.add(domain.id)
         self.save({**prior, domain.id: pending})
         domain.settle(previous, target, deadline)
@@ -189,6 +215,8 @@ class Limits:
 
     def plan(self, settings, observed, applying):
         work, waiting = [], set()
+        for name in observed:
+            self.learned.pop(name, None)
         snapshot = list(self.snapshot())
         if applying and self.owned.keys() - {d.id for d, _, _ in snapshot}:
             self.restore()
@@ -204,6 +232,9 @@ class Limits:
                     self.uncertain.discard(name)
                 elif entry and name in observed and (name not in self.submitted or current != entry[-1]):
                     self.uncertain.add(name)
+                if not entry and name in self.learned and target < current:
+                    work.append((d, info, warm, target))
+                    continue
                 if not entry or len(entry) != 2 or name in self.uncertain:
                     waiting.add(name)
                     continue
@@ -280,6 +311,8 @@ class Limits:
                         confirmed[d.id] = [info['baseline'], target]
             if confirmed != self.owned:
                 self.save(confirmed)
+                for name in confirmed:
+                    self.learned.pop(name, None)
         except (OSError, ValueError):
             if not applying and any(len(self.owned.get(d.id, ())) > 2 for d, _ in attempted):
                 self.recovering = True
@@ -299,6 +332,8 @@ class Limits:
 
     def reclaim(self, observed=()):
         if self.recovering or not self.chosen:
+            for name in observed:
+                self.learned.pop(name, None)
             return []
         return self.reconcile(self.settings, observed)
 
@@ -325,7 +360,7 @@ class Limits:
                 if self.displaced(d, d.current()):
                     # Our write is already gone. reclaim restores the old level.
                     continue
-                previous = before.get(d.id, [None, info['current']])[1]
+                previous = before.get(d.id, [None, info['baseline']])[1]
                 self.write(d, entry[0], entry[-1], previous, deadline)
             except (OSError, ValueError):
                 failed.append(d.id)
@@ -375,6 +410,7 @@ class Limits:
                     self.write(d, baseline, current, baseline, deadline)
                 guard(self.root, d)
                 self.save({key: value for key, value in self.owned.items() if key != d.id})
+                self.remember(d, d.current(), cooling(self.root, d))
             except (OSError, ValueError):
                 continue
         if self.owned:

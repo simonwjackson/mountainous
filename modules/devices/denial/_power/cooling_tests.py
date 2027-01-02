@@ -22,7 +22,9 @@ class CoolingTests:
     def test_no_acquisition_while_masked(self):
         for host in ('asama', 'daisen'):
             limits = self.device(host)
-            for name, state in self.cooling.items():
+            for name in self.cooling:
+                limits = self.device(host)
+                state = self.cooling[name]
                 state.write_text('4')
                 original = self.maxima[name].read_text()
                 reply = limits.apply(Range(50))

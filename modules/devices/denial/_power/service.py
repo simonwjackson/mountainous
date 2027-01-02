@@ -20,11 +20,34 @@ class Power(dbus.service.Object):
         self.check = None
         self.said = None
         self.poll = None
+        self.learning = None
         self.observed = set()
         super().__init__(dbus.service.BusName(NAME, bus, do_not_queue=True), PATH)
 
         self.schedule_recovery()
         self.monitors = [self.watch(d) for d in discover(limits.root)]
+        self.schedule_learning()
+
+    def schedule_learning(self):
+        # Cooling release produces no event. Sample at startup and on idle
+        # writes, then twice a minute only until all baselines are known.
+        idle = not self.limits.chosen and not self.limits.recovering
+        try:
+            unknown = idle and self.limits.learn()
+        except (OSError, ValueError) as error:
+            self.say(f'could not learn idle maximum: {error}')
+            unknown = True
+        if unknown and self.learning is None:
+            self.learning = GLib.timeout_add_seconds(30, self.learn)
+        elif not unknown and self.learning is not None:
+            GLib.source_remove(self.learning)
+            self.learning = None
+
+    def learn(self):
+        self.learning = None
+        if self.check is None:
+            self.schedule_learning()
+        return False
 
     def watch(self, domain):
         # Another root program can write the same file: korri-limitsd rewrites
@@ -36,6 +59,7 @@ class Power(dbus.service.Object):
         return monitor
 
     def written(self, monitor, file, other, event, name):
+        self.limits.learned.pop(name, None)
         self.observed.add(name)
         # cpufreq publishes a write a little later, and a writer touches every
         # policy in turn. One short wait covers both, and bounds the rate if
@@ -44,6 +68,7 @@ class Power(dbus.service.Object):
             self.check = GLib.timeout_add(100, self.reclaim)
 
     def schedule_poll(self):
+        self.schedule_learning()
         # Keep the file debounce independent: a write should not wait for
         # the cooling timer. Kernel thermal changes produce no file event.
         if self.limits.waiting and not self.limits.recovering:
@@ -99,6 +124,7 @@ class Power(dbus.service.Object):
             except (OSError, ValueError):
                 return True
         self.retry = None
+        self.schedule_learning()
         return False
 
     @dbus.service.signal(NAME, signature='s')
