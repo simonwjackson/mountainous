@@ -275,52 +275,74 @@ a change of this path:
 `mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];` takes the name off the
 blacklist. daisen has it. The reset on 7.2.9 was measured with `qcrypto`, `icc_bwmon` and
 `videocc_sm8550` together, so it is not certain that LP0 was the cause:
-`videocc_sm8550` also holds the power domains. It is still on the blacklist and not
-tested. Test it alone.
-
-`videocc_sm8550` alone brings no video decoder. "Video" has the rest.
+`videocc_sm8550` also holds the power domains. It stays on the blacklist: only the unit of the video decoder loads it,
+after the DSP runs, and the DSP went on ("Video").
 
 ## Video
 
-Chromium decodes in software here. Measured on the tablet, 2026-12-24: 1080p60 and 4K60
-play in AV1, VP9 and H.264, with at most 3 of 720 frames dropped. HEVC does not play.
+**The chip's video decoder (Iris) starts by itself**, about 100 seconds after the boot, with
+`mountainous.tabs9u.videoDecoder.enable` in `modules/hosts/daisen.nix`. Started by hand it gave the same pictures
+as the software decoder for five HEVC clips of 1,200 pictures, 8 and 10 bit, up to 2960x1848 (7.3.7 and 7.4,
+off screen). In the same boot of 7.4 the tablet then slept 20 times without a fault. The start by itself, H.264, VP9
+and Chromium on the screen were not tried on the tablet when this was written (2027-01-01).
 
-**The hardware decoder (Iris) is off, and has not run on this tablet yet.** `mountainous.tabs9u.videoDecoder.enable` in
-`modules/hosts/daisen.nix` turns it on, without a kernel build. Three
-things kept it off, and each has its answer in `perpetua/video.nix` and the DTS:
+| What | How |
+|---|---|
+| The device `video-codec@aa00000` | on in the built-in tree, with `firmware-name`. `sm8550.dtsi` has it off, because each vendor signs the firmware |
+| The firmware | `tabs9u-video-files` copies `firmware/vpu30_4v.mbn` from the vendor partition in `super` to `/lib/firmware/qcom/vpu`. Never into Git or the Nix store |
+| The drivers `videocc_sm8550`, `qcom_iris` | on the blacklist, so udev does not load them. `tabs9u-video-decoder` does |
 
-| What | Before | Now |
-|---|---|---|
-| The device `video-codec@aa00000` | off in `sm8550.dtsi`, because each vendor signs the firmware | on, with `firmware-name` |
-| The firmware | not on the tablet | `tabs9u-video-files` copies `firmware/vpu30_4v.mbn` from the vendor partition in `super` to `/lib/firmware/qcom/vpu`. Never into Git or the Nix store |
-| The drivers `videocc_sm8550`, `qcom_iris` | the first on the blacklist | both on the blacklist; one command loads them |
+### When it starts, and why not earlier
+
+The danger is not the decoder but the votes of the boot. `videocc_sm8550` is the last driver that `rpmhpd` (the
+power rails) and `gcc` (the main clocks, and the power domains of the UFS, USB and PCIe) wait for. When it is there,
+both drop what the bootloader had asked for. The buses do the same and wait for `qcom_iris`, so until then they
+stay at full bandwidth, which costs power. On a Tab S9+ the votes that went before the first suspend cycle, or another
+change of the same build, reset the tablet; late, they did not (kat1ewolf/fedora-galaxy-tab-s9-plus, porting log,
+2026-11-23).
+
+So the timer of the audio DSP brings the decoder with it (`wants`), and the decoder waits until `tabs9u-adsp` has
+succeeded (`requisite`, `after`). No target waits for it. It drops the three groups of votes one after the other, looks at
+the DSP after each, and writes each step to the disk first.
+
+| Case | What happens |
+|---|---|
+| The DSP does not start | No decoder, and no vote goes |
+| The tablet resets or hangs in a step | The next boot is a normal one without the decoder. `journalctl -b -1 -t tabs9u-video` names the step. To try again: `rm /var/lib/tabs9u/video-decoder-started`, then restart |
+| The DSP stops after a step | The same, because it would take the sound at each boot |
+| A sleep during the start | Refused, as for the other drivers that load late |
+| A restart during the start | It waits up to 60 seconds for the steps. That is no hang |
+| A switch without a restart | Nothing starts. The next boot has it |
+| A second start | Nothing happens |
+| No firmware, or another tree is running | It fails before the first vote goes |
+
+`checks.x86_64-linux.tabs9u-video` tests this table in a virtual machine, except the firmware.
+
+### Programs
 
 ```
-systemctl start tabs9u-video-decoder      # for this boot only
-tabs9u-video-test look
-tabs9u-video-test check FILE.mp4          # compares each picture with the software decoder
+tabs9u-video-day boot                     # did it start by itself, and is all well
+tabs9u-video-day votes                    # bus votes, and the power from the battery
+tabs9u-video-day chromium FILE.mp4        # visible, and says what decoded it
+tabs9u-video-test check FILE.mp4          # each picture against the software decoder
 ```
 
-The danger is not the decoder but the votes of the boot. `videocc_sm8550` was the last
-driver that `rpmhpd` (the power rails) and `gcc` (the main clocks, and the power domains
-of the UFS, USB and PCIe) waited for. When it is there, both drop what the bootloader
-had asked for. The buses do the same, and wait for `qcom_iris` now too, so until the
-command runs they stay at full bandwidth, which costs power. The unit drops the three
-one after the other and writes each step to the disk first. After a reset
-`journalctl -b -1 -t kernel | grep tabs9u-video` names the step, the next boot is a
-normal one, and the unit refuses to run until
-`/var/lib/tabs9u/video-decoder-started` is removed.
+**GStreamer** takes the decoder by itself: its V4L2 decoders rank above the software ones. 8 bit pictures come out as
+NV12 and 10 bit ones as P010. **FFmpeg** needs `-c:v hevc_v4l2m2m` (or `h264_`, `vp9_`), has no P010 there, and
+copies each picture.
 
-Do not load the drivers during the boot. On a Tab S9+ the votes that went before the first
-suspend cycle, or another change of the same build, reset the tablet; late, they did not
-(kat1ewolf/fedora-galaxy-tab-s9-plus, porting log, 2026-11-23).
+**Chromium** (153.0.8010.52) has the V4L2 decoder built in on aarch64, and the feature `AcceleratedVideoDecoder` is off
+by default. `mountainous.ungoogledChromium.extraFeatures` in `modules/hosts/daisen.nix` turns it on, for this
+tablet only. By its source:
 
-8 bit pictures come out as NV12 and 10 bit ones as P010. GStreamer takes both. FFmpeg's
-`hevc_v4l2m2m` has no P010, and copies each picture. Chromium needs a switch: nixpkgs builds
-it with V4L2 decode for aarch64, but the feature `AcceleratedVideoDecoder` is off by default
-(153.0.8010.52). Put it into the one `--enable-features` of
-`modules/desktop/browser/ungoogled-chromium.nix`, because Chromium keeps only the last such
-switch. Not tried.
+* It covers H.264, HEVC and VP9. **AV1 stays in software**: nixpkgs does not build that part (`use_av1_hw_decoder`).
+* It looks for the decoder when its GPU process starts. A Chromium that started before the decoder plays in software
+  until it is closed and opened again.
+* Its sandbox for the GPU process lets no `/dev/video` through. On desktops that sandbox often does not start, because
+  the GPU driver has threads already, and then the decoder works. `tabs9u-video-day chromium` says which case this is.
+  If the sandbox is there, only `--disable-gpu-sandbox` or a changed Chromium helps, and the first costs safety.
+* When it does not get the decoder it plays in software, as before. Measured then, 2026-12-24: 1080p60 and 4K60 in AV1,
+  VP9 and H.264, with at most 3 of 720 pictures dropped. HEVC does not play in software.
 
 ## The panel after a cold boot
 
@@ -354,7 +376,7 @@ of hours, and the drain.
 |---|---|
 | `systemctl suspend`, or Sleep in Denial's power menu | After a time without use: logind has no idle action, Denial's is off (`modules/devices/tabs6/_lib/tabs6/settings-defaults.json`), and korrid is not told of a sleep state |
 | When the cover closes (logind, `SW_LID`), also on the charger | With the power button. It switches the screen, as before (Denial, `powerButtonAction`) |
-| | With a closed cover and a second monitor. In the first two minutes of a start |
+| | With a closed cover and a second monitor. In the first two minutes of a start, and while the video decoder starts just after them |
 
 It wakes by the power button (`pmic_pwrkey`), by opening the cover (the keyboard cover
 reports through the pen's controller, GPIO 154; a plain cover through `Book Cover` of
