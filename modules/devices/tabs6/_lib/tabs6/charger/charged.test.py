@@ -115,6 +115,42 @@ class Charged(unittest.TestCase):
                 if not text.strip().isdigit():
                     self.assertEqual(self.count(), text)
 
+    def test_a_count_that_vanished_is_unknown(self):
+        mark = self.sys / "var/lib/tabs6-charge-counted"
+        folder = self.sys / "var/lib/tabs6-charge"
+
+        def again():
+            self.proc.kill()
+            self.proc.wait(5)
+            said = self.run_it()
+            self.tick(3)
+            return said
+
+        # The first start ever: 122 cycles, also a second time before a save.
+        folder.mkdir(parents=True)
+        self.assertIn("122 cycles", self.run_it())
+        self.assertIn("122 cycles", again())
+        self.assertEqual((self.volt(), mark.exists()), (36, False))
+        self.tick(20)
+        self.assertEqual((self.count(), mark.exists()), ("70\n", True))
+        self.assertIn("122 cycles", again())
+        # The file gone, then its whole directory; and it stays unknown.
+        (folder / "charged-mah").unlink()
+        self.assertIn("full at 4240 mV", again())
+        self.assertEqual(self.volt(), 25)
+        self.tick(40)
+        self.assertFalse((folder / "charged-mah").exists())
+        folder.rmdir()
+        self.assertIn("full at 4240 mV", again())
+        # A number put back by hand counts again.
+        self.count("7040\n")
+        self.assertIn("123 cycles", again())
+        self.assertEqual(self.volt(), 36)
+        # A count from before the mark leaves one.
+        mark.unlink()
+        again()
+        self.assertTrue(mark.exists())
+
     def test_it_counts_what_goes_in(self):
         self.count("1000\n")
         self.run_it()
@@ -424,6 +460,24 @@ class Charged(unittest.TestCase):
         self.assertIn("a sensor is missing", self.run_it())
         self.assertEqual(self.limits(), (15, 7))
         self.assertEqual(self.reg("12") & 0x3F, 16)
+
+    def test_no_charger_sensor_means_safe_limits(self):
+        for name, text in {"gone": None, "empty": "", "open": "-40000\n", "shorted": "125000\n"}.items():
+            with self.subTest(name):
+                self.setUp()
+                sensor = self.iio / "in_temp_charger_therm_input"
+                self.source()
+                self.run_it()
+                self.tick(80)
+                self.assertEqual((*self.limits(), self.volt()), (116, 58, 36))
+                sensor.unlink() if text is None else sensor.write_text(text)
+                self.assertIn("a sensor is missing", self.tick(10))
+                self.assertEqual((*self.limits(), self.volt(), self.reg("pin")), (15, 7, 16, 0))
+                self.tick(20)
+                self.assertEqual((*self.limits(), self.volt()), (15, 7, 16))
+                sensor.write_text("35000\n")
+                self.tick()
+                self.assertEqual((*self.limits(), self.volt()), (76, 38, 16))
 
     def test_an_open_sensor_stops(self):
         self.temp(-40000)

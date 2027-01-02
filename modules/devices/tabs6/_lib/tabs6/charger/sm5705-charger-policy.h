@@ -282,13 +282,21 @@ static inline void sm5705_steps(struct sm5705_chg_policy *p, int t)
 		p->swell_charging = false;
 }
 
+static inline bool sm5705_charger_known(const struct sm5705_chg_input *in)
+{
+	return in->charger_temp_ok && sm5705_therm_plausible(in->charger_temp);
+}
+
 /* Fills out->reason, and the limits that differ from the normal ones. */
 static inline void sm5705_choose(struct sm5705_chg_policy *p,
 				 const struct sm5705_chg_input *in,
 				 struct sm5705_chg_output *out)
 {
 	const struct sm5705_age *age = sm5705_age(in->cycles);
-	bool trusted = in->battery_temp_ok && in->gauge_ok;
+	/* Stricter than stock, which takes an unreadable charger sensor for 0 C
+	 * (sec_battery.c:4034) and so never limits anything.
+	 */
+	bool trusted = in->battery_temp_ok && in->gauge_ok && sm5705_charger_known(in);
 	int full_mv = age->recharge_mv + SM5705_FULL_ABOVE_RECHARGE_MV;
 	int t = in->battery_temp;
 
@@ -380,7 +388,8 @@ static inline int sm5705_float(struct sm5705_chg_policy *p,
 			       const struct sm5705_chg_input *in,
 			       const struct sm5705_chg_output *out)
 {
-	bool good = in->battery_temp_ok && in->gauge_ok && !in->write_failed &&
+	bool good = in->battery_temp_ok && in->gauge_ok && sm5705_charger_known(in) &&
+		    !in->write_failed &&
 		    (out->reason == SM5705_CHARGING ||
 		     out->reason == SM5705_RESTART || out->reason == SM5705_FULL);
 
@@ -428,9 +437,11 @@ static inline void sm5705_extra(struct sm5705_chg_policy *p,
 static inline void sm5705_charger_heat(struct sm5705_chg_policy *p,
 				       const struct sm5705_chg_input *in)
 {
-	bool ok = in->charger_temp_ok && sm5705_therm_plausible(in->charger_temp);
+	bool ok = sm5705_charger_known(in);
 
-	/* A missing charger sensor counts as a hot charger. */
+	/* A missing charger sensor counts as a hot charger, until it is below the
+	 * end of that step again. sm5705_choose() has the lower limits meanwhile.
+	 */
 	p->charger_hot = !ok ||
 		sm5705_latch(p->charger_hot, in->charger_temp >= SM5705_CHARGER_HOT,
 			     in->charger_temp <= SM5705_CHARGER_HOT_END);

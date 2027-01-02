@@ -41,6 +41,8 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define HOLD "/run/tabs6-charge-2a"	/* while it exists, never above 2 A */
 #define COUNT_FILE "/var/lib/tabs6-charge/charged-mah"
+/* There was a count once. Beside the directory, so that it outlives it. */
+#define COUNTED_FILE "/var/lib/tabs6-charge-counted"
 #define ENABLE_PIN 143	/* low charges: stock's battery,chg_gpio_en */
 
 static const char *sys = "/sys";
@@ -388,9 +390,24 @@ static long charged_mah;
 static long long part_mams;	/* below one mAh, in mA x ms */
 static long saved_mah;
 
+static void count_mark(void)
+{
+	char path[PATH_MAX];
+	FILE *f;
+
+	if (!access(own(path, COUNTED_FILE), F_OK))
+		return;
+	f = fopen(path, "w");
+	if (!f || fclose(f))
+		perror(COUNTED_FILE);
+}
+
+/* No file is a count of 0 only before the first one was ever written: when the
+ * mark is surely not there either.
+ */
 static void count_load(void)
 {
-	char path[PATH_MAX], text[32] = "", *end;
+	char path[PATH_MAX], mark[PATH_MAX], text[32] = "", *end;
 	FILE *f = fopen(own(path, COUNT_FILE), "r");
 
 	if (f) {
@@ -398,7 +415,9 @@ static void count_load(void)
 		if (charged_mah < 0 || end == text || *end != '\n' || charged_mah > 1000000000)
 			charged_mah = -1;
 		fclose(f);
-	} else if (errno != ENOENT) {
+		count_mark();
+	} else if (errno != ENOENT || !access(own(mark, COUNTED_FILE), F_OK) ||
+		   errno != ENOENT) {
 		charged_mah = -1;
 	}
 	saved_mah = charged_mah;
@@ -422,6 +441,8 @@ static void count_save(void)
 		ok = false;
 	if (!ok || rename(fresh, own(path, COUNT_FILE)))
 		perror(COUNT_FILE);
+	else
+		count_mark();	/* after the count: never a mark alone */
 }
 
 static void count(const struct sm5705_chg_input *in)
