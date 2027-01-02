@@ -221,6 +221,15 @@ errors only (`_lib/tabs6/early-log.nix`).
 ssh -F /dev/null root@rokko 'journalctl -b -u tabs6-reset-reason -o cat'
 ```
 
+No log survived in RAM so far. `tabs6-start-trace` therefore writes each start to
+flash while it runs, and restarts one that hangs for 120 s, twice at most:
+
+```sh
+ssh -F /dev/null root@rokko 'tabs6-start-trace list; tabs6-start-trace show; cat /var/lib/tabs6-start-trace/starts.tsv'
+```
+
+How to read it, and the plan for ten cold starts: `rokko-cold-starts.md`.
+
 ## The name on the tailnet
 
 The node is `rokko` since 2027-01-01, with its old key and address,
