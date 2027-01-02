@@ -33,9 +33,13 @@ let
     # (chrome://flags/#overlay-scrollbars, "Overlay (with fade out)"; Simon,
     # 2026-12-13). Chromium keeps only the last --enable-features, and
     # nixpkgs' Wayland wrapper passes --enable-features=WaylandWindowDecorations
-    # before these, so that feature is repeated here.
+    # before these, so that feature is repeated here. A host adds its own with
+    # mountainous.ungoogledChromium.extraFeatures, never with extraFlags.
     "--enable-features=WaylandWindowDecorations,OverlayScrollbar:mode/overlay"
   ];
+  # The same switches with a host's features in the last one.
+  flagsWith =
+    lib: features: lib.init flags ++ [ (lib.concatStringsSep "," ([ (lib.last flags) ] ++ features)) ];
 
   policies = {
     # Keep cookies and site data across restarts. ungoogled 153 clears them
@@ -104,7 +108,8 @@ in
     let
       browser = pkgs.ungoogled-chromium.override {
         commandLineArgs = lib.concatStringsSep " " (
-          flags ++ config.mountainous.ungoogledChromium.extraFlags
+          flagsWith lib config.mountainous.ungoogledChromium.extraFeatures
+          ++ config.mountainous.ungoogledChromium.extraFlags
         );
       };
 
@@ -206,6 +211,15 @@ in
           type = lib.types.listOf lib.types.str;
           default = [ ];
           description = "More launch switches for this host. Pages cannot see them.";
+        };
+        extraFeatures = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "AcceleratedVideoDecoder" ];
+          description = ''
+            Chromium features to turn on for this host. They go into the one
+            --enable-features, because Chromium keeps only the last such switch.
+          '';
         };
         seedJson = lib.mkOption {
           type = lib.types.str;
