@@ -24,6 +24,7 @@
     ./audio.nix
     ./audio-policy.nix
     ./modem.nix
+    ./geoclue
     ./mobile-data.nix
     ./data-usage.nix
     ./fleet-ssh.nix

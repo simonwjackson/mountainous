@@ -1,0 +1,20 @@
+diff --git a/src/gclue-nmea-source.c b/src/gclue-nmea-source.c
+index e17d65a..5988bf6 100644
+--- a/src/gclue-nmea-source.c
++++ b/src/gclue-nmea-source.c
+@@ -732,6 +732,15 @@ on_read_nmea_sentence (GObject      *object,
+                                 }
+                                 service_broken (source);
+                                 return;
++                        } else if (g_buffered_input_stream_get_available
++                                        (G_BUFFERED_INPUT_STREAM (data_input_stream)) == 0) {
++                                /* Nothing is left to skip: the other side
++                                 * closed the connection. Another read would
++                                 * return at once, again and again.
++                                 */
++                                g_debug ("NMEA socket closed by the service.");
++                                service_broken (source);
++                                return;
+                         } else {
+                                 g_debug ("NMEA empty read");
+                                 /* GLib has a bug where g_data_input_stream_read_upto_finish
