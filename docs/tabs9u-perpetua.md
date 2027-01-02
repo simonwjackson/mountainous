@@ -363,6 +363,29 @@ only while the process has one thread. Mesa has made threads by then (`disk$0`, 
 with the message `InitializeSandbox() called with multiple threads in process gpu-process`. It is the same without the
 video decoder. If a later Chromium or Mesa changes that, video goes back to software. `tabs9u-video-day chromium` shows it.
 
+### Recording and encoding
+
+**Screen recording uses the chip's H.264 encoder** (`mountainous.denialDevice.hardwareScreenRecording`, daisen only).
+Denial's shell runs `screen-record capture` with arguments for `libx264`. Phonewave's recorder uses a hardware encoder only
+in its plain mode, which the shell never runs. `screen-record-hardware.patch` gives `capture` the same way: the GPU draws
+NV12 into the encoder's buffers, and ffmpeg only packs the stream with the sound. Not measured on the tablet yet.
+
+| What | How |
+|---|---|
+| Size | 2960x1848 as it is. The driver makes the buffers 3072x1856 and crops. The stream says level 5.2, because 5.1 is too low for this size at 60 per second |
+| Bitrate | 1 bit for 10 pixels: about 33 Mbit/s here, at most about 250 MB a minute. A key frame each second |
+| When `libx264` does the work | No encoder (the first 2 minutes after a boot), a busy one, one that fails a test of 4 pictures before each recording, a GPU that cannot draw into its buffers, or ffmpeg arguments the patch does not know. The recorder says which on its standard error |
+| When the encoder fails in the middle | The recording ends there. The file plays up to that moment |
+
+Tested on a PC with a stand-in for the encoder and the shell's own arguments, each of these cases.
+
+| Other task | Today |
+|---|---|
+| Video in Denial's Camera app | The chip, when the encoder is there: the same package as asama's, with `denial-camera-video.patch`. Without the device x264. With a device that GStreamer cannot use the recording fails |
+| Sending video in Chromium | The processor. In Chromium 153 `CreateV4L2VEA()` in `media/gpu/gpu_video_encode_accelerator_factory.cc` returns nothing on Linux, only ChromeOS has the encoder. No switch changes that |
+| Saving an edit in Clip | The processor (`libx264 veryfast`). A trim alone copies and encodes nothing |
+| The cameras as webcams | The processor: `braun-loopback` makes a JPEG of each picture, and `braun` develops the raw picture |
+
 ## The panel after a cold boot
 
 The port's kernel finds the panel's controller dead (ID `00 00 00`) until one
