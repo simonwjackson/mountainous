@@ -139,7 +139,8 @@ ssh -F /dev/null root@rokko bash -s -- switch < modules/devices/korri/_lib/korri
 (`_lib/tabs6/charger/sm5705-charger-policy.h`) and at most 2 A, or 3 A from a USB-C
 source that offers them at 5 V (below). Between 41 C and
 39 C it pauses; below 4.00 V it goes on at 1.8 A up to 4.15 V. At 50 C and 0 C
-nothing charges. Without a reading it stays at 475 mA. The battery fills to
+nothing charges. Without a reading of the battery, the
+charger chip or the gauge it stays at 475 mA and 4.15 V. The battery fills to
 4.35 V, Samsung's value below 300 cycles. That takes three good readings first;
 until then, and when the unit stops, it is 4.15 V.
 
@@ -147,8 +148,10 @@ Samsung's own count was 24 cycles on 2026-09-25 (sec_efs, eighth number of
 `cisd_data`, `CISD_DATA_CYCLE`). The unit adds 98 for the time until 2027-01-01,
 one a day, and counts from there what goes into the battery, in mAh, in
 `/var/lib/tabs6-charge/charged-mah`. One cycle is 7040. From 300, 400, 700 and 1000
-cycles it fills to 4.33, 4.31, 4.29 and 4.24 V. A file it cannot read means 4.24 V; no
-file means that the count starts at 122. Charging under another system is not
+cycles it fills to 4.33, 4.31, 4.29 and 4.24 V. A file it cannot read means 4.24 V. No
+file means that the count starts at 122, but only the first time: once there was a
+count, `/var/lib/tabs6-charge-counted` exists, and a count that is gone means 4.24 V.
+Write the last known number into the file to go on from there. Charging under another system is not
 counted. Samsung counts cycles only, not years, and this battery is from about
 2020 (inferred: `batt_after_manufactured` was 342, which fits weeks).
 
@@ -183,6 +186,7 @@ reads back as 450 mA for the battery: the chip has steps of 50):
 | About 20 s later, third good reading | 2000 mA | 2000 mA | 4.35 V, never more |
 | Then, only from a 3 A source: 200 mA more every 10 s | up to 3000 mA | up to 3000 mA | 4.35 V |
 | Charger chip at 80 C, until 77 C | 1000 mA | 1500 mA | 4.35 V |
+| No reading of the charger chip, or one at the end of its range | 475 mA | 450 mA | 4.15 V |
 | Battery at 41 C and charger at 59.5 C, until the battery is at 38 C | 730 mA | as its temperature allows | 4.15 V, 4.35 V below 39 C |
 | Unit stopped or killed, until its next reading | 475 mA | 450 mA | 4.15 V |
 | Unit hangs: systemd kills it 60 s after its last whole round | 475 mA | 450 mA | 4.15 V, until it runs again |
