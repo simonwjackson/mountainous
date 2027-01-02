@@ -15,11 +15,15 @@
   libglvnd,
   ffmpeg,
   phonewaveSource,
+  # `capture` uses the chip's H.264 encoder where it works, and ffmpeg's
+  # libx264 where not (screen-record-hardware.patch). Without this, only the
+  # plain `screen-record` does, which Denial's shell never runs.
+  hardwareCapture ? false,
 }:
 let
   crate = "${phonewaveSource}/services/screen/screen-record";
 in
-rustPlatform.buildRustPackage {
+rustPlatform.buildRustPackage (lib.optionalAttrs hardwareCapture { patches = [ ./screen-record-hardware.patch ]; } // {
   pname = "screen-record";
   version = "0.1.0-${phonewaveSource.shortRev or "source"}";
   src = crate;
@@ -57,7 +61,7 @@ rustPlatform.buildRustPackage {
     grep -qF 'usage: screen-record capture' usage
     runHook postInstallCheck
   '';
-  passthru = { inherit ffmpeg phonewaveSource; };
+  passthru = { inherit ffmpeg phonewaveSource hardwareCapture; };
   meta = {
     description = "Records the screen of a Denial phone or tablet";
     homepage = "https://github.com/denialwm/phonewave/tree/main/services/screen/screen-record";
@@ -65,4 +69,4 @@ rustPlatform.buildRustPackage {
     mainProgram = "screen-record";
     platforms = lib.platforms.linux;
   };
-}
+})

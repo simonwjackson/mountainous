@@ -24,6 +24,8 @@
       mountainous.tabs9u.releaseBootVotes = [ "icc_bwmon" ];
       # It starts by itself after the audio DSP (docs/tabs9u-perpetua.md, "Video").
       mountainous.tabs9u.videoDecoder.enable = true;
+      # Screen recording with the encoder of the same chip part.
+      mountainous.denialDevice.hardwareScreenRecording = true;
       services.korri.bootSplash.enable = lib.mkForce false;
       specialisation = lib.mkForce { };
       # Every locale, as the tablet has had. Another set changes the path that

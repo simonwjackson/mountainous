@@ -5,7 +5,8 @@
 # a device runs Denial without that module.
 #
 # The shell is the one part that differs in its build: only asama and daisen
-# have Power. So the shell is compared by its source and version.
+# have Power. So the shell is compared by its source and version. The screen
+# recorder is too: only daisen's has screen-record-hardware.patch.
 { config, self, ... }:
 let
   topConfig = config;
@@ -42,13 +43,22 @@ in
           in
           "${shell.version} ${builtins.unsafeDiscardStringContext "${shell.src or ""}"}";
         "Settings" = host: build (config host).mountainous.denialDevice.denial.settings;
+        "screen-record" =
+          host:
+          let
+            found = installed host "screen-record";
+            recorder = lib.head found;
+          in
+          if lib.length found != 1 then
+            "installed ${toString (lib.length found)} times"
+          else
+            "${recorder.version} ${recorder.phonewaveSource.rev} ${toString recorder.ffmpeg}";
         "the Polkit agent" = host: build (config host).mountainous.denialDevice.denial.polkitAgent;
       }
       // lib.genAttrs [
         "denial-markup"
         "denial-tasks"
         "denial-clip"
-        "screen-record"
         "denial-sounds"
         "vector5"
       ] (pname: host: only host pname);
@@ -74,6 +84,9 @@ in
             || lib.elem "silent_mode" shell.pluginNames
             || (shell.patches or [ ]) != [ ]
           ) "${host}: Power and its service belong on asama and daisen only"
+          ++ lib.optional (
+            (config host).mountainous.denialDevice.hardwareScreenRecording != (host == "daisen")
+          ) "${host}: only daisen records the screen with the chip's encoder"
           ++ lib.concatLists (
             lib.mapAttrsToList (
               part: of:

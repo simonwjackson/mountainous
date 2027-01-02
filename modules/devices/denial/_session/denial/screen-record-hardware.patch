@@ -1,0 +1,532 @@
+diff --git a/src/capture.rs b/src/capture.rs
+index d32c040..c3596b4 100644
+--- a/src/capture.rs
++++ b/src/capture.rs
+@@ -43,7 +43,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
+     zwp_linux_buffer_params_v1, zwp_linux_dmabuf_v1,
+ };
+ 
+-use crate::v4l2;
++use crate::{rewrite, v4l2};
+ 
+ const RENDER_NODE: &str = "/dev/dri/renderD128";
+ const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+@@ -104,7 +104,26 @@ pub struct Options {
+ 
+ pub struct Hardware {
+     pub device: PathBuf,
+-    pub bitrate: u32,
++    /// Bits a second; None follows the size of the picture.
++    pub bitrate: Option<u32>,
++}
++
++impl Hardware {
++    /// Opens the encoder after it has encoded a short stream of the same
++    /// size: one that is busy, or that takes frames and gives nothing back,
++    /// shows it here and not in a recording.
++    fn open(
++        &self,
++        width: u32,
++        height: u32,
++        fps: u32,
++    ) -> std::io::Result<(v4l2::Encoder, Vec<OwnedFd>, v4l2::Layout)> {
++        let bitrate = self
++            .bitrate
++            .unwrap_or_else(|| v4l2::bitrate_for(width, height, fps));
++        v4l2::probe(&self.device, width, height, fps, bitrate)?;
++        v4l2::Encoder::open(&self.device, width, height, fps, bitrate)
++    }
+ }
+ 
+ /// `[--size N] [--fps N] -- <ffmpeg output arguments>`.
+@@ -388,12 +407,22 @@ impl Gpu {
+         };
+         gpu.targets = match (readback, nv12) {
+             (Some(framebuffer), _) => Targets::Readback(framebuffer),
+-            (None, Some((buffers, layout))) => Targets::Nv12(
+-                buffers
++            (None, Some((buffers, layout))) => {
++                let targets = buffers
+                     .iter()
+                     .map(|fd| gpu.nv12_target(fd, layout))
+-                    .collect::<Result<_, _>>()?,
+-            ),
++                    .collect::<Result<_, _>>();
++                match targets {
++                    Ok(targets) => Targets::Nv12(targets),
++                    Err(error) => {
++                        // EGL keeps an open display after its GBM device is
++                        // gone and would hand it to the next `Gpu`.
++                        let _ = gpu.egl.make_current(gpu.display, None, None, None);
++                        let _ = gpu.egl.terminate(gpu.display);
++                        return Err(error);
++                    }
++                }
++            }
+             (None, None) => unreachable!("a readback target exists without NV12 buffers"),
+         };
+         Ok(gpu)
+@@ -800,7 +829,13 @@ impl Output {
+     fn finish(self) -> std::io::Result<()> {
+         match self {
+             Output::Raw(_) => Ok(()),
+-            Output::Hardware { encoder, mut pipe } => encoder.finish(&mut pipe, &mut |_| {}),
++            Output::Hardware { encoder, mut pipe } => {
++                let (sent, received) = encoder.finish(&mut pipe, &mut |_| {})?;
++                if received < sent {
++                    eprintln!("screen-record: the encoder gave {received} of {sent} frames");
++                }
++                Ok(())
++            }
+         }
+     }
+ }
+@@ -955,50 +990,71 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
+     let scaled = |side: u32| ((side as u64 * options.size as u64 / shorter) as u32 + 1) & !1;
+     let (width, height) = (scaled(source_width), scaled(source_height));
+     let fps = options.fps.to_string();
+-    // A hardware encoder that does not open leaves the encoding to ffmpeg.
+-    let hardware = options.hardware.as_ref().and_then(|hardware| {
+-        v4l2::Encoder::open(
+-            &hardware.device,
+-            width,
+-            height,
+-            options.fps,
+-            hardware.bitrate,
+-        )
+-        .inspect_err(|error| {
+-            eprintln!(
+-                "screen-record: {} does not encode: {error}",
+-                hardware.device.display()
+-            )
+-        })
+-        .ok()
+-    });
+-    // The encoder may have fitted the picture into its own limits; draw at
+-    // the size it encodes.
+-    let (width, height) = match &hardware {
+-        Some((_, _, layout)) => (layout.width, layout.height),
+-        None => (width, height),
++    // ffmpeg only copies what a hardware encoder gives. Each frame takes the
++    // next tick, and the stream's own timing says so: H.264 ticks at twice
++    // the frame rate, which Iris writes as the frame rate itself.
++    let tick = format!("1/({fps}*TB)");
++    let mut copy = vec![
++        "-c:v".to_owned(),
++        "copy".to_owned(),
++        "-bsf:v".to_owned(),
++        format!(
++            "h264_metadata=tick_rate={},setts=ts=N*{tick}:duration={tick}",
++            options.fps * 2
++        ),
++    ];
++    let copying = if options.codec.is_empty() {
++        rewrite::for_finished_h264(&options.ffmpeg, &copy)
++    } else {
++        copy.extend(["-video_track_timescale".to_owned(), fps.clone()]);
++        Some([copy, options.ffmpeg.clone()].concat())
+     };
++    if copying.is_none() && options.hardware.is_some() {
++        eprintln!("screen-record: the ffmpeg arguments ask for more than plain libx264");
++    }
++    // A hardware encoder that does not work, or whose buffers the GPU cannot
++    // draw into, leaves the encoding to ffmpeg.
++    let hardware = options.hardware.as_ref().zip(copying);
++    let hardware = hardware.and_then(|(hardware, copying)| {
++        let open = || -> Result<_, Box<dyn Error>> {
++            let (encoder, buffers, layout) = hardware.open(width, height, options.fps)?;
++            // The encoder may have fitted the picture into its own limits;
++            // draw at the size it encodes.
++            let gpu = Gpu::new(layout.width, layout.height, Some((&buffers, layout)))?;
++            Ok((encoder, buffers, gpu, copying))
++        };
++        open()
++            .inspect_err(|error| {
++                eprintln!(
++                    "screen-record: {} does not encode: {error}",
++                    hardware.device.display()
++                )
++            })
++            .ok()
++    });
+     let mut ffmpeg = Command::new("ffmpeg");
+     ffmpeg.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]);
+-    if hardware.is_some() {
+-        // Each frame takes the next tick, and the stream's own timing says
+-        // so: H.264 ticks at twice the frame rate, which Iris writes as the
+-        // frame rate itself.
+-        let tick = format!("1/({fps}*TB)");
+-        ffmpeg
+-            .args(["-f", "h264", "-i", "pipe:0", "-c:v", "copy", "-bsf:v"])
+-            .arg(format!(
+-                "h264_metadata=tick_rate={},setts=ts=N*{tick}:duration={tick}",
+-                options.fps * 2
+-            ))
+-            .args(["-video_track_timescale", &fps]);
+-    } else {
+-        ffmpeg
+-            .args(["-f", "rawvideo", "-pixel_format", "rgb0"])
+-            .args(["-video_size", &format!("{width}x{height}")])
+-            .args(["-framerate", &fps, "-i", "pipe:0"])
+-            .args(&options.codec);
+-    }
++    let (hardware, gpu) = match hardware {
++        Some((encoder, buffers, gpu, copying)) => {
++            // Without a limit ffmpeg reads half a second of H.264 before it
++            // opens the next input, and the sound would start that late.
++            ffmpeg
++                .args(["-probesize", "32", "-analyzeduration", "0"])
++                .args(["-f", "h264", "-framerate", &fps, "-i", "pipe:0"])
++                .args(copying);
++            (Some((encoder, buffers)), gpu)
++        }
++        None => {
++            ffmpeg
++                .args(["-f", "rawvideo", "-pixel_format", "rgb0"])
++                .args(["-video_size", &format!("{width}x{height}")])
++                .args(["-framerate", &fps, "-i", "pipe:0"])
++                .args(&options.codec)
++                .args(&options.ffmpeg);
++            (None, Gpu::new(width, height, None)?)
++        }
++    };
++    let (width, height) = (gpu.width, gpu.height);
+     eprintln!(
+         "screen-record: {source_width}x{source_height} -> {width}x{height} at {fps} fps, {}",
+         match (&hardware, &options.hardware) {
+@@ -1007,13 +1063,6 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
+         }
+     );
+ 
+-    let gpu = Gpu::new(
+-        width,
+-        height,
+-        hardware
+-            .as_ref()
+-            .map(|(_, buffers, layout)| (buffers.as_slice(), *layout)),
+-    )?;
+     let mut buffers = [
+         Some(gpu.create_buffer(&constraints, &dmabuf, &qh)?),
+         Some(gpu.create_buffer(&constraints, &dmabuf, &qh)?),
+@@ -1021,14 +1070,13 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
+     let mut constraints = constraints;
+ 
+     let mut ffmpeg = ffmpeg
+-        .args(&options.ffmpeg)
+         .stdin(Stdio::piped())
+         // Terminal Ctrl+C reaches only this process; ffmpeg ends at EOF.
+         .process_group(0)
+         .spawn()?;
+     let pipe = ffmpeg.stdin.take().ok_or("ffmpeg has no stdin")?;
+     let mut encoder = match hardware {
+-        Some((encoder, buffers, _)) => Encoder::start(
++        Some((encoder, buffers)) => Encoder::start(
+             Output::Hardware { encoder, pipe },
+             (0..buffers.len()).map(Image::Slot).collect(),
+             None,
+diff --git a/src/main.rs b/src/main.rs
+index 29a778d..d4e2dd1 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -10,6 +10,7 @@
+ //! captures into ffmpeg as given, for other formats and sizes.
+ 
+ mod capture;
++mod rewrite;
+ mod v4l2;
+ 
+ use std::error::Error;
+@@ -44,7 +45,15 @@ fn main() {
+         None => toggle(BITRATE),
+         Some("toggle") => bitrate(args).and_then(toggle),
+         Some("stop") => stop().map(drop),
+-        Some("capture") => capture::parse_options(args).and_then(capture::run),
++        Some("capture") => capture::parse_options(args).and_then(|options| {
++            capture::run(capture::Options {
++                hardware: v4l2::find_h264_encoder().map(|device| capture::Hardware {
++                    device,
++                    bitrate: None,
++                }),
++                ..options
++            })
++        }),
+         Some(other) => Err(format!("unknown command {other}; use toggle, stop or capture").into()),
+     };
+     if let Err(error) = result {
+@@ -130,7 +139,7 @@ fn record(_lock: File, bitrate: u32) -> Result<(), Box<dyn Error>> {
+         fps: FPS,
+         hardware: v4l2::find_h264_encoder().map(|device| capture::Hardware {
+             device,
+-            bitrate,
++            bitrate: Some(bitrate),
+         }),
+         codec: ENCODE.iter().map(|arg| (*arg).to_owned()).collect(),
+         ffmpeg: vec![
+diff --git a/src/rewrite.rs b/src/rewrite.rs
+new file mode 100644
+index 0000000..bf385a9
+--- /dev/null
++++ b/src/rewrite.rs
+@@ -0,0 +1,106 @@
++//! `capture`'s ffmpeg arguments, changed so that ffmpeg takes H.264 as it
++//! comes from a hardware encoder.
++
++/// Options of x264 and of the frames it reads: a finished stream has none.
++const ENCODER: [&str; 5] = ["-preset", "-crf", "-g", "-pix_fmt", "-threads"];
++/// Options that say nothing about how the picture is encoded.
++const WITH_VALUE: [&str; 7] = [
++    "-f",
++    "-i",
++    "-map",
++    "-c:a",
++    "-b:a",
++    "-shortest_buf_duration",
++    "-movflags",
++];
++const ALONE: [&str; 3] = ["-shortest", "-n", "-y"];
++
++/// `args` with `copy` in the place of `-c:v libx264` and without x264's
++/// options. None when they ask for anything else than x264, or for something
++/// this does not know, such as a filter: then ffmpeg has to encode.
++pub fn for_finished_h264(args: &[String], copy: &[String]) -> Option<Vec<String>> {
++    let (file, options) = args.split_last()?;
++    if file.starts_with('-') {
++        return None;
++    }
++    let mut out = Vec::new();
++    let mut replaced = false;
++    let mut options = options.iter();
++    while let Some(option) = options.next() {
++        let name = option.as_str();
++        if ALONE.contains(&name) {
++            out.push(option.clone());
++            continue;
++        }
++        let value = options.next()?;
++        if name == "-c:v" {
++            if value != "libx264" || std::mem::replace(&mut replaced, true) {
++                return None;
++            }
++            out.extend_from_slice(copy);
++        } else if WITH_VALUE.contains(&name) {
++            out.extend([option.clone(), value.clone()]);
++        } else if !ENCODER.contains(&name) {
++            return None;
++        }
++    }
++    out.push(file.clone());
++    replaced.then_some(out)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::for_finished_h264;
++
++    fn words(text: &str) -> Vec<String> {
++        text.split(' ').map(str::to_owned).collect()
++    }
++
++    /// What Denial 0.7.15's shell passes (screen_recorder_command.dart).
++    const SHELL: &str = "-f pulse -i @DEFAULT_MONITOR@ -map 0:v -map 1:a -c:a aac -b:a 160k \
++        -shortest -shortest_buf_duration 0.5 -c:v libx264 -preset ultrafast -crf 20 -g 60 \
++        -pix_fmt yuv420p -threads 2 -movflags +hybrid_fragmented -n /v/Recording.mp4";
++
++    #[test]
++    fn the_shell_s_arguments_keep_their_sound_and_file() {
++        let shell: Vec<String> = SHELL.split_whitespace().map(str::to_owned).collect();
++        let out = for_finished_h264(&shell, &words("-c:v copy")).unwrap();
++        assert_eq!(
++            out.join(" "),
++            "-f pulse -i @DEFAULT_MONITOR@ -map 0:v -map 1:a -c:a aac -b:a 160k -shortest \
++             -shortest_buf_duration 0.5 -c:v copy -movflags +hybrid_fragmented -n /v/Recording.mp4"
++        );
++    }
++
++    #[test]
++    fn the_shell_s_arguments_without_sound() {
++        let shell = words(
++            "-map 0:v -c:v libx264 -preset ultrafast -crf 20 -g 60 -pix_fmt yuv420p -threads 2 \
++             -movflags +hybrid_fragmented -n /v/a.mp4",
++        );
++        let out = for_finished_h264(&shell, &words("-c:v copy")).unwrap();
++        assert_eq!(
++            out.join(" "),
++            "-map 0:v -c:v copy -movflags +hybrid_fragmented -n /v/a.mp4"
++        );
++    }
++
++    #[test]
++    fn anything_else_stays_with_ffmpeg() {
++        for args in [
++            "-c:v libx265 a.mp4",
++            "-c:v libvpx-vp9 a.webm",
++            "-c:v libx264 -vf scale=640:-2 a.mp4",
++            "-c:v libx264 -c:v libx264 a.mp4",
++            "-c:a aac a.mp4",
++            "a.gif",
++            "-c:v libx264 -",
++        ] {
++            assert_eq!(
++                for_finished_h264(&words(args), &words("-c:v copy")),
++                None,
++                "{args}"
++            );
++        }
++    }
++}
+diff --git a/src/v4l2.rs b/src/v4l2.rs
+index d2ce636..1e83515 100644
+--- a/src/v4l2.rs
++++ b/src/v4l2.rs
+@@ -43,13 +43,18 @@ const CTRL_FLAG_READ_ONLY: u32 = 0x0004;
+ const CID_H264_LEVEL: u32 = CID_CODEC_BASE + 359;
+ const CID_H264_PROFILE: u32 = CID_CODEC_BASE + 363;
+ const BITRATE_MODE_VBR: i32 = 0;
+-/// Level 5.1: 1080x2376 at 60 fps is past level 5's macroblock rate.
+ const H264_LEVEL_5_1: i32 = 15;
++const H264_LEVEL_5_2: i32 = 16;
++const H264_LEVEL_6_0: i32 = 17;
+ const H264_PROFILE_HIGH: i32 = 4;
+ 
+ /// Input buffers: one shown, one being drawn, the rest in the encoder.
+ const INPUTS: u32 = 5;
+ const OUTPUTS: u32 = 4;
++/// Frames `probe` encodes.
++const PROBE_FRAMES: usize = 4;
++/// A recording gets one bit for this many pixels: 12 Mbit/s at 1080p60.
++const PIXELS_PER_BIT: u64 = 10;
+ /// A frame the encoder holds longer than this means it has stalled.
+ const STALL: Duration = Duration::from_secs(1);
+ 
+@@ -246,6 +251,38 @@ const QUERYCTRL: libc::c_ulong = request::<QueryCtrl>(true, 36);
+ const ENCODER_CMD: libc::c_ulong = request::<EncoderCmd>(true, 77);
+ const S_SELECTION: libc::c_ulong = request::<Selection>(true, 95);
+ 
++/// The lowest level from 5.1 up that allows this many macroblocks a second
++/// (H.264 table A-1): 1080x2376 at 60 fps is past level 5, and 2960x1848 at
++/// 60 fps past 5.1.
++fn level_for(width: u32, height: u32, fps: u32) -> i32 {
++    let blocks = u64::from(width.div_ceil(16)) * u64::from(height.div_ceil(16));
++    match blocks * u64::from(fps) {
++        0..=983_040 => H264_LEVEL_5_1,
++        983_041..=2_073_600 => H264_LEVEL_5_2,
++        _ => H264_LEVEL_6_0,
++    }
++}
++
++/// The bitrate for a picture of this size.
++pub fn bitrate_for(width: u32, height: u32, fps: u32) -> u32 {
++    let pixels = u64::from(width) * u64::from(height) * u64::from(fps);
++    (pixels / PIXELS_PER_BIT).min(i32::MAX as u64) as u32
++}
++
++/// Encodes one empty input a few times, as a still screen does, and throws
++/// the stream away: an error when the device stalls, keeps the input until
++/// another one comes, or gives nothing back.
++pub fn probe(path: &Path, width: u32, height: u32, fps: u32, bitrate: u32) -> io::Result<()> {
++    let (mut encoder, _inputs, _) = Encoder::open(path, width, height, fps, bitrate)?;
++    for _ in 0..PROBE_FRAMES {
++        encoder.encode(0, &mut io::sink(), &mut |_| {})?;
++    }
++    match encoder.finish(&mut io::sink(), &mut |_| {})? {
++        (_, 0) => Err(io::Error::other("no test frame came back")),
++        _ => Ok(()),
++    }
++}
++
+ fn zeroed<T>() -> T {
+     // SAFETY: only used for the plain-data V4L2 structs above, for which all
+     // zero bytes are valid.
+@@ -387,6 +424,8 @@ pub struct Encoder {
+     queued: Vec<bool>,
+     outputs: Vec<Mapping>,
+     frames: u64,
++    /// Pictures that came out.
++    pictures: u64,
+     period: Duration,
+     last: bool,
+ }
+@@ -528,7 +567,8 @@ impl Encoder {
+         }
+         set_control(CID_H264_PROFILE, H264_PROFILE_HIGH)?;
+         if let Some(control) = query_control(&file, CID_H264_LEVEL) {
+-            set_control(CID_H264_LEVEL, H264_LEVEL_5_1.min(control.maximum))?;
++            let level = level_for(width, height, fps);
++            set_control(CID_H264_LEVEL, level.min(control.maximum))?;
+         }
+         // The standard bitrate mode control is newer than some kernels.
+         if query_control(&file, CID_BITRATE_MODE).is_some() {
+@@ -559,6 +599,7 @@ impl Encoder {
+             queued: vec![false; inputs as usize],
+             outputs: Vec::new(),
+             frames: 0,
++            pictures: 0,
+             period: Duration::from_secs(1) / fps,
+             last: false,
+         };
+@@ -651,14 +692,15 @@ impl Encoder {
+         self.pump(false, out, released)
+     }
+ 
+-    /// Encodes everything queued and writes the rest of the stream.
++    /// Encodes everything queued and writes the rest of the stream. Returns
++    /// how many frames went in and how many pictures came out.
+     pub fn finish(
+         mut self,
+         out: &mut impl Write,
+         released: &mut impl FnMut(usize),
+-    ) -> io::Result<()> {
++    ) -> io::Result<(u64, u64)> {
+         if self.frames == 0 {
+-            return Ok(());
++            return Ok((0, 0));
+         }
+         ioctl(
+             &self.file,
+@@ -671,7 +713,7 @@ impl Encoder {
+         while !self.last {
+             self.pump(true, out, released)?;
+         }
+-        Ok(())
++        Ok((self.frames, self.pictures))
+     }
+ 
+     fn queue_output(&self, index: u32) -> io::Result<()> {
+@@ -734,6 +776,7 @@ impl Encoder {
+             let start = plane.data_offset as usize;
+             let end = (plane.bytesused as usize).min(mapping.length);
+             if end > start {
++                self.pictures += 1;
+                 // SAFETY: the device filled bytes start..end of this mapping
+                 // and holds no claim on it until it is queued again.
+                 out.write_all(unsafe {
+@@ -782,3 +825,29 @@ fn request_buffers(file: &File, kind: u32, count: u32) -> io::Result<u32> {
+     }
+     Ok(request.count)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_level_allows_the_size() {
++        assert_eq!(level_for(1920, 1080, 60), H264_LEVEL_5_1);
++        assert_eq!(level_for(1080, 2376, 60), H264_LEVEL_5_1);
++        assert_eq!(level_for(2960, 1848, 60), H264_LEVEL_5_2);
++        assert_eq!(level_for(3840, 2160, 60), H264_LEVEL_5_2);
++        assert_eq!(level_for(3840, 2160, 120), H264_LEVEL_6_0);
++    }
++
++    #[test]
++    fn the_bitrate_follows_the_size() {
++        assert_eq!(bitrate_for(1920, 1080, 60), 12_441_600);
++        assert_eq!(bitrate_for(2960, 1848, 60), 32_820_480);
++    }
++
++    #[test]
++    fn a_device_that_does_not_encode_is_an_error() {
++        assert!(probe(Path::new("/dev/null"), 2960, 1848, 60, 1).is_err());
++        assert!(probe(Path::new("/dev/no-such-encoder"), 2960, 1848, 60, 1).is_err());
++    }
++}

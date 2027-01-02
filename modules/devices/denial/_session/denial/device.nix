@@ -76,6 +76,7 @@ let
   screenRecord = pkgs.callPackage ./screen-record.nix {
     inherit ffmpeg;
     phonewaveSource = inputs.nx809j-phonewave;
+    hardwareCapture = cfg.hardwareScreenRecording;
   };
   # Denial's tones (denial-sounds.nix): deniald plays a notification's, and
   # Settings > Sound lists and tries them, both from their PATH. Clock rings
@@ -117,6 +118,7 @@ in
   options.mountainous.denialDevice = {
     build.enable = lib.mkEnableOption "the queue launcher and its build switch";
     powerTile = lib.mkEnableOption "the Power tile for the power-limits service";
+    hardwareScreenRecording = lib.mkEnableOption "the chip's H.264 encoder for the shell's screen recording, with libx264 where it does not work";
     quotaTile = lib.mkOption {
       type = lib.types.bool;
       default = false;
