@@ -1,10 +1,12 @@
 # The programs for the sensors, built on x86_64 (../../../../_dsp-sensors).
 # packages: others for the test (./test.nix).
+# lightBoard: the Tab S9 Ultra only. This DSP's program has Qualcomm's ambient_light and
+# not Samsung's auto_brightness.
 { pkgs, inputs, packages ? null }@args:
 let
   port = "${inputs.gts9u}/packaging";
   shared = ../../../../_dsp-sensors;
-  packages = if args.packages or null != null then args.packages else import (shared + "/packages.nix") { inherit pkgs port; lightBoard = "samsung,gts6lwifi"; hexagonrpcPatches = [ ./serve-ssc-core.patch ]; };
+  packages = if args.packages or null != null then args.packages else import (shared + "/packages.nix") { inherit pkgs port; lightBoard = "samsung,gts9uwifi"; hexagonrpcPatches = [ ./serve-ssc-core.patch ]; };
   inherit (import (shared + "/cross.nix") { inherit pkgs; }) buildPkgs;
   # A script for the tablet that needs no aarch64 builder.
   script = name: path: text: buildPkgs.writeTextFile {
